@@ -1,0 +1,524 @@
+:root {
+  color-scheme: dark;
+  --bg: #111315;
+  --surface: #1c2024;
+  --surface-2: #242a30;
+  --text: #eef1f3;
+  --muted: #a9b1ba;
+  --line: #343c44;
+  --right: #58c7f3;
+  --left: #f2b84b;
+  --good: #70d47b;
+  --bad: #ff6b6b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button,
+.fileButton span,
+select {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+
+button:disabled {
+  color: #68717a;
+  cursor: not-allowed;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  min-height: 100vh;
+}
+
+.workspace {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+
+.topbar,
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.topActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.demoButton {
+  border-color: color-mix(in srgb, var(--good) 55%, var(--line));
+}
+
+#mockAudioJobButton {
+  border-color: color-mix(in srgb, var(--left) 60%, var(--line));
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+p,
+dt,
+li,
+label {
+  color: var(--muted);
+}
+
+.fileButton input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.fileButton span {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.toolbar {
+  flex-wrap: wrap;
+}
+
+.toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar input[type="range"] {
+  width: 150px;
+}
+
+.toggle {
+  min-height: 38px;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 520px;
+  overflow: hidden;
+  background: #15181b;
+}
+
+#rollCanvas {
+  display: block;
+  inline-size: 100%;
+  block-size: calc(100% - 72px);
+}
+
+.keyboard {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 72px;
+  border-top: 1px solid var(--line);
+  background: #0f1113;
+}
+
+.key {
+  position: absolute;
+  bottom: 0;
+  border-right: 1px solid #15181b;
+}
+
+.key.white {
+  height: 72px;
+  background: #edf0f2;
+}
+
+.key.black {
+  z-index: 2;
+  height: 44px;
+  background: #15181b;
+  border: 1px solid #30363d;
+  border-top: 0;
+}
+
+.key.active {
+  background: var(--good);
+}
+
+.key.playable {
+  cursor: pointer;
+}
+
+.panel {
+  padding: 20px;
+  background: var(--surface);
+  overflow: auto;
+}
+
+.panel section + section {
+  margin-top: 28px;
+}
+
+.stats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats dd.low {
+  color: var(--bad);
+}
+
+.stats dd.medium {
+  color: var(--left);
+}
+
+.stats dd.high {
+  color: var(--good);
+}
+
+.stats dd.unknown {
+  color: var(--muted);
+}
+
+.pipeline {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.pipeline li {
+  padding: 5px 0;
+}
+
+.pipeline .done {
+  color: var(--good);
+}
+
+.editorStatus {
+  min-height: 42px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.practiceSummary {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.chordStrip {
+  margin-top: 12px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.audioJobStatus {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.audioCommand {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15181b;
+}
+
+.audioCommand p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.audioCommand .toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.audioCommand pre {
+  overflow-x: auto;
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: #0f1113;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.audioCommand button {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.tutorMessage {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.inputStatus {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.compactPipeline {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.editorGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.editorGrid button {
+  width: 100%;
+}
+
+#resetProgressButton {
+  width: 100%;
+  margin-top: 12px;
+}
+
+#nextLowConfidenceButton,
+#nextLowChordButton,
+#acceptNoteButton,
+#acceptChordButton,
+#acceptAllNotesButton,
+#acceptAllChordsButton,
+#muteChordButton {
+  width: 100%;
+  margin-top: 12px;
+}
+
+#nextLowChordButton,
+#acceptNoteButton,
+#acceptChordButton,
+#acceptAllNotesButton,
+#acceptAllChordsButton,
+#muteChordButton {
+  margin-top: 8px;
+}
+
+.chordEditGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chordEditGrid button {
+  grid-column: 1 / -1;
+}
+
+#focusChunkButton {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* Exercise list */
+#exerciseList {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#exerciseList h3 {
+  margin: 0 0 8px 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.exerciseItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.exerciseItem:last-child {
+  border-bottom: none;
+}
+.exerciseIcon {
+  font-size: 1.1rem;
+  padding-top: 1px;
+}
+.exerciseInfo {
+  flex: 1;
+  min-width: 0;
+}
+.exerciseLabel {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.exerciseDesc {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.exerciseStartBtn {
+  font-size: 0.75rem;
+  padding: 2px 10px;
+  min-height: 26px;
+  white-space: nowrap;
+}
+
+/* Audio preview */
+#audioPreviewPanel {
+  margin-top: 12px;
+}
+#audioPreviewPanel h3 {
+  margin: 0 0 6px 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.audioPreviewItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+}
+.audioPreviewItem span {
+  min-width: 80px;
+  color: var(--muted);
+}
+
+/* Project dialog */
+#projectDialog {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  padding: 20px 24px;
+  min-width: 420px;
+  max-width: 520px;
+}
+#projectDialog::backdrop {
+  background: rgba(0,0,0,0.6);
+}
+#projectDialog h2 {
+  margin-top: 0;
+}
+.projectGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.projectItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.projectTitle {
+  flex: 1;
+  font-weight: 600;
+}
+.projectMeta {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.dialogActions {
+  margin-top: 12px;
+  text-align: right;
+}
+
+@media (max-width: 920px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .topActions {
+    justify-content: flex-start;
+  }
+
+  .workspace {
+    border-right: 0;
+  }
+
+  .panel {
+    border-top: 1px solid var(--line);
+  }
+}

@@ -1,0 +1,139 @@
+const STORAGE_PREFIX = "piano-progress:";
+const MASTERED_ACCURACY = 90;
+const MASTERED_TEMPO = 70;
+
+export function makeProgressKey(song, arrangement) {
+  const level = arrangement.level ?? "unknown";
+  const left = arrangement.options?.leftHandStyle ?? "unknown";
+  return `${safeKey(song.title)}:${level}:${left}`;
+}
+
+export function loadProgress(storage, key) {
+  try {
+    const raw = storage.getItem(STORAGE_PREFIX + key);
+    return raw ? normalizeProgress(JSON.parse(raw)) : emptyProgress();
+  } catch {
+    return emptyProgress();
+  }
+}
+
+export function saveProgress(storage, key, progress) {
+  storage.setItem(STORAGE_PREFIX + key, JSON.stringify(normalizeProgress(progress)));
+}
+
+export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErrors) {
+  const next = normalizeProgress(progress);
+  const current = next.chunks[chunkId] ?? emptyChunkProgress();
+  const attempt = {
+    at: new Date().toISOString(),
+    accuracy: summary.accuracy,
+    hits: summary.hits,
+    misses: summary.misses,
+    extras: summary.extras,
+    tempoPercent,
+  };
+
+  current.attempts += 1;
+  current.bestAccuracy = Math.max(current.bestAccuracy, summary.accuracy);
+  current.bestTempoPercent = Math.max(current.bestTempoPercent, summary.accuracy >= MASTERED_ACCURACY ? tempoPercent : 0);
+  current.mastered = current.bestAccuracy >= MASTERED_ACCURACY && current.bestTempoPercent >= MASTERED_TEMPO;
+  current.lastAttempt = attempt;
+  current.history = [...current.history.slice(-9), attempt];
+  next.chunks[chunkId] = current;
+
+  // Per-note error tracking
+  if (noteErrors) {
+    updateNoteErrorHistory(current, noteErrors);
+  }
+
+  return next;
+}
+
+function updateNoteErrorHistory(chunkProgress, noteErrors) {
+  const problemNotes = chunkProgress.problemNotes ?? {};
+
+  // Track missed notes
+  for (const noteId of noteErrors.missedNoteIds ?? []) {
+    const entry = problemNotes[noteId] ?? { missCount: 0, firstMissedAt: null, lastMissedAt: null, totalTimingError: 0, timingCount: 0 };
+    entry.missCount += 1;
+    entry.lastMissedAt = new Date().toISOString();
+    if (!entry.firstMissedAt) {
+      entry.firstMissedAt = entry.lastMissedAt;
+    }
+    problemNotes[noteId] = entry;
+  }
+
+  // Track timing errors per note
+  const timingMap = noteErrors.timingErrorsByNote;
+  if (timingMap instanceof Map) {
+    for (const [noteId, errorBeats] of timingMap) {
+      const entry = problemNotes[noteId] ?? { missCount: 0, firstMissedAt: null, lastMissedAt: null, totalTimingError: 0, timingCount: 0 };
+      entry.totalTimingError += Math.abs(errorBeats);
+      entry.timingCount += 1;
+      if (!entry.firstMissedAt) {
+        entry.firstMissedAt = new Date().toISOString();
+      }
+      problemNotes[noteId] = entry;
+    }
+  }
+
+  // Prune notes that haven't been missed in over 20 attempts and have few misses
+  const recentAttempts = chunkProgress.attempts;
+  for (const [noteId, entry] of Object.entries(problemNotes)) {
+    if (entry.missCount <= 1 && recentAttempts > 5 && entry.timingCount <= 1) {
+      delete problemNotes[noteId];
+    }
+  }
+
+  chunkProgress.problemNotes = problemNotes;
+}
+
+export function summarizeProgress(progress, chunks) {
+  const normalized = normalizeProgress(progress);
+  const mastered = chunks.filter((chunk) => normalized.chunks[chunk.id]?.mastered).length;
+  const attempts = Object.values(normalized.chunks).reduce((sum, chunk) => sum + chunk.attempts, 0);
+  return {
+    mastered,
+    total: chunks.length,
+    attempts,
+    percent: chunks.length === 0 ? 0 : Math.round((mastered / chunks.length) * 100),
+  };
+}
+
+export function chunkLabel(chunk, progress) {
+  const chunkProgress = normalizeProgress(progress).chunks[chunk.id];
+  if (chunkProgress?.mastered) {
+    return `✓ ${chunk.name}`;
+  }
+  if (chunkProgress?.attempts > 0) {
+    return `${chunk.name} · ${chunkProgress.bestAccuracy}%`;
+  }
+  return chunk.name;
+}
+
+function normalizeProgress(progress) {
+  return {
+    version: 1,
+    chunks: progress?.chunks && typeof progress.chunks === "object" ? progress.chunks : {},
+  };
+}
+
+function emptyProgress() {
+  return { version: 1, chunks: {} };
+}
+
+function emptyChunkProgress() {
+  return {
+    attempts: 0,
+    bestAccuracy: 0,
+    bestTempoPercent: 0,
+    mastered: false,
+    lastAttempt: null,
+    history: [],
+  };
+}
+
+function safeKey(value) {
+  return String(value).toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi, "-").replace(/^-|-$/g, "") || "song";
+}
+

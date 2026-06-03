@@ -1,0 +1,20 @@
+# Generated music assets
+storage/originals/
+storage/stems/
+storage/generated/
+storage/projects/
+storage/uploads/
+
+# Python
+__pycache__/
+.venv/
+
+# Node
+node_modules/
+dist/
+.next/
+
+# OS
+.DS_Store
+
+storage/piano.db

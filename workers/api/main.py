@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""FastAPI backend for the Piano Beginner Arranger.
+
+Replaces audio_server.py (SimpleHTTPRequestHandler) with a proper
+async web framework.  Serves the static frontend and exposes API
+routes for audio upload, project management, and future features.
+
+Usage:
+    python -m workers.api.main
+    uvicorn workers.api.main:app --reload --port 4173
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from workers.api.db import init_db
+from workers.api.routes_audio import router as audio_router
+from workers.api.routes_projects import router as projects_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    yield
+
+
+app = FastAPI(
+    title="Piano Beginner Arranger",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(audio_router)
+app.include_router(projects_router)
+
+# Serve the frontend from apps/web/
+static_dir = Path(__file__).resolve().parent.parent.parent / "apps" / "web"
+if static_dir.exists():
+    app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+
+
+def main() -> None:
+    import uvicorn
+    uvicorn.run("workers.api.main:app", host="0.0.0.0", port=4173, reload=True)
+
+
+if __name__ == "__main__":
+    main()

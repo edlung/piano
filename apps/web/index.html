@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Piano Beginner Arranger</title>
+    <link rel="stylesheet" href="./styles.css?v=real-audio-mvp-1">
+  </head>
+  <body>
+    <main class="shell">
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <h1>Piano Trainer</h1>
+            <p id="songMeta">Загрузи MIDI, чтобы создать beginner piano roll.</p>
+          </div>
+          <div class="topActions">
+            <button id="demoSongButton" type="button" class="demoButton">Demo Song</button>
+            <label class="fileButton">
+              <input id="midiFile" type="file" accept=".mid,.midi,audio/midi">
+              <span>Загрузить MIDI</span>
+            </label>
+            <label class="fileButton">
+              <input id="audioJobFile" type="file" accept=".json,application/json">
+              <span>Audio Job</span>
+            </label>
+            <label class="fileButton">
+              <input id="audioFile" type="file" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,audio/*">
+              <span>Audio</span>
+            </label>
+            <button id="mockAudioJobButton" type="button">Mock Audio</button>
+            <label class="fileButton">
+              <input id="arrangementFile" type="file" accept=".json,application/json">
+              <span>Arrangement</span>
+            </label>
+          </div>
+        </header>
+
+        <section class="toolbar" aria-label="Practice controls">
+          <button id="playButton" type="button" disabled>Play</button>
+          <button id="stopButton" type="button" disabled>Stop</button>
+          <label>
+            Режим
+            <select id="modeSelect">
+              <option value="demo">Demo</option>
+              <option value="practice">Practice</option>
+              <option value="wait">Wait</option>
+            </select>
+          </label>
+          <label>
+            Темп
+            <input id="tempoSlider" type="range" min="40" max="120" value="70">
+            <span id="tempoValue">70%</span>
+          </label>
+          <label>
+            Уровень
+            <select id="levelSelect">
+              <option value="absolute_beginner">С нуля</option>
+              <option value="beginner">Beginner</option>
+              <option value="easy">Easy</option>
+            </select>
+          </label>
+          <label>
+            Transpose
+            <select id="transposeSelect">
+              <option value="auto">Auto</option>
+              <option value="0">0</option>
+              <option value="-5">-5</option>
+              <option value="-4">-4</option>
+              <option value="-3">-3</option>
+              <option value="-2">-2</option>
+              <option value="-1">-1</option>
+              <option value="1">+1</option>
+              <option value="2">+2</option>
+              <option value="3">+3</option>
+              <option value="4">+4</option>
+              <option value="5">+5</option>
+            </select>
+          </label>
+          <label>
+            Левая
+            <select id="leftStyleSelect">
+              <option value="root_notes">Root</option>
+              <option value="root_fifth">Root + 5th</option>
+              <option value="octaves">Octaves</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <label>
+            Источник LH
+            <select id="leftSourceSelect">
+              <option value="auto">Auto</option>
+              <option value="chords">Chords</option>
+              <option value="bass">Bass</option>
+            </select>
+          </label>
+          <label>
+            Chunk
+            <select id="chunkSelect" disabled></select>
+          </label>
+          <label>
+            Loop
+            <select id="loopSelect">
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+              <option value="3">3x</option>
+              <option value="5">5x</option>
+            </select>
+          </label>
+          <label>
+            Hands
+            <select id="handModeSelect">
+              <option value="both">Both</option>
+              <option value="right">Right</option>
+              <option value="left">Left</option>
+            </select>
+          </label>
+          <label class="toggle">
+            <input id="countInToggle" type="checkbox" checked>
+            <span>Count-in</span>
+          </label>
+          <label class="toggle">
+            <input id="metronomeToggle" type="checkbox" checked>
+            <span>Metro</span>
+          </label>
+          <label class="toggle">
+            <input id="fingeringToggle" type="checkbox" checked>
+            <span>Fingers</span>
+          </label>
+          <button id="midiButton" type="button">MIDI-клавиатура</button>
+          <button id="exportMidiButton" type="button" disabled>Export MIDI</button>
+          <button id="exportJsonButton" type="button" disabled>Export JSON</button>
+          <button id="exportReportButton" type="button" disabled>Report</button>
+          <button id="saveProjectButton" type="button" disabled>Save Project</button>
+          <button id="loadProjectButton" type="button">Open Project</button>
+        </section>
+
+        <section class="stage">
+          <canvas id="rollCanvas" width="1100" height="680" aria-label="Piano roll"></canvas>
+          <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+        </section>
+      </section>
+
+      <aside class="panel">
+        <section>
+          <h2>Аранжировка</h2>
+          <dl class="stats">
+            <div><dt>Нот справа</dt><dd id="rightCount">0</dd></div>
+            <div><dt>Нот слева</dt><dd id="leftCount">0</dd></div>
+            <div><dt>Фрагментов</dt><dd id="chunkCount">0</dd></div>
+            <div><dt>Сложность</dt><dd id="difficultyScore">0</dd></div>
+            <div><dt>Transpose</dt><dd id="transposeValue">0</dd></div>
+          </dl>
+        </section>
+
+        <section>
+          <h2>Гармония</h2>
+          <dl class="stats">
+            <div><dt>Тональность</dt><dd id="keyValue">-</dd></div>
+            <div><dt>Аккорд chunk</dt><dd id="chunkChordValue">-</dd></div>
+          </dl>
+          <p class="chordStrip" id="chordStrip">Аккорды появятся после загрузки MIDI.</p>
+        </section>
+
+        <section>
+          <h2>Audio Job</h2>
+          <p class="audioJobStatus" id="audioJobStatus">Загрузи job JSON из worker-а.</p>
+          <div class="audioCommand" id="audioCommandPanel" hidden>
+            <p id="audioCommandStatus"></p>
+            <label class="toggle">
+              <input id="realAudioUploadToggle" type="checkbox" checked>
+              <span>Real transcription</span>
+            </label>
+            <label class="toggle">
+              <input id="mockAudioUploadToggle" type="checkbox">
+              <span>Mock transcription</span>
+            </label>
+            <pre id="audioCommandText"></pre>
+            <button id="runAudioUploadButton" type="button">Run local worker</button>
+            <button id="copyAudioCommandButton" type="button">Copy command</button>
+          </div>
+          <div id="audioPreviewPanel" hidden>
+            <h3>Audio preview</h3>
+            <div id="audioPreviewList"></div>
+          </div>
+          <ol class="pipeline compactPipeline" id="audioJobStages"></ol>
+        </section>
+
+        <section>
+          <h2>Оценка</h2>
+          <dl class="stats">
+            <div><dt>Правильно</dt><dd id="hitCount">0</dd></div>
+            <div><dt>Пропущено</dt><dd id="missCount">0</dd></div>
+            <div><dt>Лишние</dt><dd id="extraCount">0</dd></div>
+            <div><dt>Точность</dt><dd id="accuracyValue">0%</dd></div>
+          </dl>
+          <p class="practiceSummary" id="practiceSummary">Сыграй chunk в Practice mode.</p>
+        </section>
+
+        <section>
+          <h2>Прогресс</h2>
+          <dl class="stats">
+            <div><dt>Освоено</dt><dd id="masteredCount">0/0</dd></div>
+            <div><dt>Всего попыток</dt><dd id="attemptCount">0</dd></div>
+            <div><dt>Лучший chunk</dt><dd id="bestChunkValue">0%</dd></div>
+            <div><dt>Последний темп</dt><dd id="lastTempoValue">0%</dd></div>
+          </dl>
+          <button id="resetProgressButton" type="button" disabled>Reset progress</button>
+        </section>
+
+        <section>
+          <h2>Tutor</h2>
+          <p class="tutorMessage" id="tutorMessage">Загрузи песню, и я предложу следующий фрагмент.</p>
+          <button id="focusChunkButton" type="button" disabled>Go focus</button>
+          <div id="exerciseList" hidden>
+            <h3>Упражнения</h3>
+            <div id="exerciseItems"></div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Input</h2>
+          <dl class="stats">
+            <div><dt>Latency</dt><dd id="latencyValue">0 ms</dd></div>
+          </dl>
+          <p class="inputStatus" id="inputStatus">MIDI, экранные клавиши или A W S E D F...</p>
+          <button id="latencyButton" type="button">Calibrate latency</button>
+        </section>
+
+        <section>
+          <h2>Редактор</h2>
+          <p class="editorStatus" id="editorStatus">Выбери ноту на piano roll.</p>
+          <div class="editorGrid">
+            <button id="pitchDownButton" type="button" disabled>-1</button>
+            <button id="pitchUpButton" type="button" disabled>+1</button>
+            <button id="timeBackButton" type="button" disabled>&lt;</button>
+            <button id="timeForwardButton" type="button" disabled>&gt;</button>
+            <button id="shorterButton" type="button" disabled>Short</button>
+            <button id="longerButton" type="button" disabled>Long</button>
+            <button id="undoButton" type="button" disabled>Undo</button>
+            <button id="deleteNoteButton" type="button" disabled>Delete</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Review</h2>
+          <dl class="stats">
+            <div><dt>Сомнительных</dt><dd id="lowConfidenceCount">0</dd></div>
+            <div><dt>Аккордов low</dt><dd id="lowChordCount">0</dd></div>
+            <div><dt>Ноты avg</dt><dd id="noteConfidenceAvg">n/a</dd></div>
+            <div><dt>Аккорды avg</dt><dd id="chordConfidenceAvg">n/a</dd></div>
+            <div><dt>Статус</dt><dd id="reviewStatusValue">n/a</dd></div>
+            <div><dt>Confidence</dt><dd id="selectedConfidence">n/a</dd></div>
+            <div><dt>Chord conf</dt><dd id="selectedChordConfidence">n/a</dd></div>
+          </dl>
+          <button id="nextLowConfidenceButton" type="button" disabled>Next doubtful</button>
+          <button id="nextLowChordButton" type="button" disabled>Next chord</button>
+          <button id="acceptNoteButton" type="button" disabled>Accept note</button>
+          <button id="acceptChordButton" type="button" disabled>Accept chord</button>
+          <button id="acceptAllNotesButton" type="button" disabled>Accept all notes</button>
+          <button id="acceptAllChordsButton" type="button" disabled>Accept all chords</button>
+          <button id="muteChordButton" type="button" disabled>Mute chord</button>
+          <div class="chordEditGrid">
+            <select id="chordRootSelect" disabled>
+              <option value="C">C</option>
+              <option value="C#">C#</option>
+              <option value="D">D</option>
+              <option value="D#">D#</option>
+              <option value="E">E</option>
+              <option value="F">F</option>
+              <option value="F#">F#</option>
+              <option value="G">G</option>
+              <option value="G#">G#</option>
+              <option value="A">A</option>
+              <option value="A#">A#</option>
+              <option value="B">B</option>
+            </select>
+            <select id="chordQualitySelect" disabled>
+              <option value="maj">maj</option>
+              <option value="min">min</option>
+              <option value="dim">dim</option>
+              <option value="sus">sus</option>
+            </select>
+            <button id="applyChordButton" type="button" disabled>Apply chord</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Пайплайн</h2>
+          <ol class="pipeline">
+            <li class="done">MIDI parser</li>
+            <li class="done">Beginner arranger</li>
+            <li class="done">Falling notes</li>
+            <li class="done">Practice chunks</li>
+            <li class="done">MIDI evaluation</li>
+            <li class="done">Latency calibration</li>
+            <li class="done">MIDI export</li>
+            <li class="done">Manual editor</li>
+            <li class="done">Adaptive practice</li>
+            <li class="done">Progress tracking</li>
+            <li class="done">Harmony analysis</li>
+            <li class="done">Audio job import</li>
+            <li class="done">Audio upload command</li>
+            <li class="done">Local audio API</li>
+            <li class="done">Confidence review</li>
+            <li class="done">Chord review editor</li>
+            <li class="done">Mock audio flow</li>
+            <li class="done">Review-aware JSON export</li>
+            <li class="done">Practice report</li>
+            <li class="done">Tutor focus</li>
+            <li class="done">Virtual keyboard</li>
+            <li class="done">Real audio transcription</li>
+            <li>Demucs models</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+
+    <dialog id="projectDialog">
+      <h2>Saved Projects</h2>
+      <div id="projectList">Loading...</div>
+      <div class="dialogActions">
+        <button id="projectDialogClose" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="./src/main.js?v=real-audio-mvp-1"></script>
+  </body>
+</html>
