@@ -424,7 +424,6 @@ async function pollAudioJob(jobId) {
     }
   }, 2000);
 }
-}
 
 async function copyAudioCommand() {
   const command = elements.audioCommandText.textContent;
