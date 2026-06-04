@@ -353,8 +353,14 @@ async function runSelectedAudioFile() {
       realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
       mockTranscription: elements.mockAudioUpload.checked,
     });
-    loadAudioJob(response.job);
-    elements.audioCommandStatus.textContent = `Audio job создан: ${response.jobPath}.`;
+    if (response.job?.jobId && response.job?.status === "pending") {
+      // Async job — start polling
+      pollAudioJob(response.job.jobId);
+    } else if (response.job) {
+      // Sync job — load immediately
+      loadAudioJob(response.job);
+      elements.audioCommandStatus.textContent = `Audio job создан: ${response.jobPath}.`;
+    }
   } catch (error) {
     elements.audioJobStatus.textContent = "Local audio API недоступен. Используй команду ниже.";
     elements.audioCommandStatus.textContent = `${error.message}. Run this from project root, then load ${plan.output} via Audio Job.`;
@@ -382,6 +388,42 @@ async function uploadAudioJob(file, options = {}) {
     throw new Error(payload?.error ?? `Local audio API returned HTTP ${response.status}`);
   }
   return payload;
+}
+
+// ---------------------------------------------------------------------------
+// Async audio job polling
+// ---------------------------------------------------------------------------
+
+async function pollAudioJob(jobId) {
+  elements.audioJobStatus.textContent = `Audio job: ${jobId} — pending...`;
+  elements.audioCommandStatus.textContent = "Transcription running in background. Polling...";
+  state._pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch(`/api/audio-jobs/${encodeURIComponent(jobId)}`);
+      const data = await res.json();
+      if (!data.ok) return;
+
+      if (data.status === "complete" && data.job) {
+        clearInterval(state._pollTimer);
+        state._pollTimer = null;
+        loadAudioJob(data.job);
+        elements.audioCommandStatus.textContent = `Transcription complete: ${data.jobPath || jobId}`;
+        elements.audioJobStatus.textContent = `Audio job: ${jobId} — complete ✓`;
+      } else if (data.status === "failed") {
+        clearInterval(state._pollTimer);
+        state._pollTimer = null;
+        elements.audioJobStatus.textContent = `Audio job failed: ${data.error || "unknown error"}`;
+        elements.audioCommandStatus.textContent = "Transcription failed. Check server logs.";
+        elements.runAudioUpload.disabled = false;
+      } else {
+        // pending or processing
+        elements.audioJobStatus.textContent = `Audio job: ${jobId} — ${data.status}...`;
+      }
+    } catch {
+      // Keep polling
+    }
+  }, 2000);
+}
 }
 
 async function copyAudioCommand() {

@@ -76,18 +76,21 @@ async def _pg_init() -> None:
                 job_path TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending',
                 backend TEXT,
+                task_id TEXT,
+                error TEXT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
-        # Index for fast lookups
-        await conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_projects_updated
-            ON projects (updated_at DESC)
-        """)
-        await conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_audio_jobs_created
-            ON audio_jobs (created_at DESC)
-        """)
+        # Add task_id / error columns if upgrading from old schema
+        for col, col_type in [("task_id", "TEXT"), ("error", "TEXT")]:
+            try:
+                await conn.execute(f"ALTER TABLE audio_jobs ADD COLUMN IF NOT EXISTS {col} {col_type}")
+            except Exception:
+                pass
+
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_jobs_task ON audio_jobs (task_id)")
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects (updated_at DESC)")
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_jobs_created ON audio_jobs (created_at DESC)")
 
 
 async def _sqlite_get_db() -> aiosqlite.Connection:
@@ -118,10 +121,19 @@ async def _sqlite_init() -> None:
                 job_path TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending',
                 backend TEXT,
+                task_id TEXT,
+                error TEXT,
                 created_at TEXT NOT NULL
             );
         """)
         await db.commit()
+        # Add task_id / error columns for existing DBs
+        for col in ("task_id", "error"):
+            try:
+                await db.execute(f"ALTER TABLE audio_jobs ADD COLUMN {col} TEXT")
+                await db.commit()
+            except Exception:
+                pass
     finally:
         await db.close()
 
@@ -271,27 +283,117 @@ async def db_save_audio_job(
     file_path: str,
     job_path: str,
     backend: str,
-    status: str = "complete",
+    status: str = "pending",
+    task_id: str = "",
 ) -> None:
     if _use_postgres():
         async with _pg_connection() as conn:
             await conn.execute("""
-                INSERT INTO audio_jobs (id, file_name, file_path, job_path, status, backend, created_at)
-                VALUES ($1, $2, $3, $4, $5, $6, NOW())
+                INSERT INTO audio_jobs (id, file_name, file_path, job_path, status, backend, task_id, created_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
                 ON CONFLICT (id) DO UPDATE SET
                     file_name = EXCLUDED.file_name,
                     file_path = EXCLUDED.file_path,
                     job_path = EXCLUDED.job_path,
                     status = EXCLUDED.status,
-                    backend = EXCLUDED.backend
-            """, job_id, file_name, file_path, job_path, status, backend)
+                    backend = EXCLUDED.backend,
+                    task_id = EXCLUDED.task_id
+            """, job_id, file_name, file_path, job_path, status, backend, task_id or None)
     else:
         db = await _sqlite_get_db()
         try:
             await db.execute(
-                """INSERT OR REPLACE INTO audio_jobs (id, file_name, file_path, job_path, status, backend, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (job_id, file_name, file_path, job_path, status, backend, datetime.now(timezone.utc).isoformat()),
+                """INSERT OR REPLACE INTO audio_jobs (id, file_name, file_path, job_path, status, backend, task_id, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (job_id, file_name, file_path, job_path, status, backend, task_id or None, datetime.now(timezone.utc).isoformat()),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+
+async def db_get_audio_job(job_id: str) -> dict[str, Any] | None:
+    """Return a single audio job record by id."""
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT id, file_name, file_path, job_path, status, backend, task_id, error, created_at "
+                "FROM audio_jobs WHERE id = $1",
+                job_id,
+            )
+            if row is None:
+                return None
+            return {
+                "id": row["id"],
+                "fileName": row["file_name"],
+                "filePath": row["file_path"],
+                "jobPath": row["job_path"],
+                "status": row["status"],
+                "backend": row["backend"] or "unknown",
+                "taskId": row["task_id"] or "",
+                "error": row["error"] or "",
+                "createdAt": row["created_at"].isoformat() if row["created_at"] else "",
+            }
+    # SQLite
+    db = await _sqlite_get_db()
+    try:
+        row = await db.execute(
+            "SELECT id, file_name, file_path, job_path, status, backend, task_id, error, created_at "
+            "FROM audio_jobs WHERE id = ?",
+            (job_id,),
+        )
+        result = await row.fetchone()
+        if result is None:
+            return None
+        return {
+            "id": result["id"],
+            "fileName": result["file_name"],
+            "filePath": result["file_path"],
+            "jobPath": result["job_path"],
+            "status": result["status"],
+            "backend": result["backend"] or "unknown",
+            "taskId": result["task_id"] or "",
+            "error": result["error"] or "",
+            "createdAt": result["created_at"],
+        }
+    finally:
+        await db.close()
+
+
+async def db_update_audio_job(
+    job_id: str,
+    *,
+    status: str | None = None,
+    job_path: str | None = None,
+    task_id: str | None = None,
+    error: str | None = None,
+) -> None:
+    """Update fields on an audio job record (only non-None fields are changed)."""
+    updates = [(k, v) for k, v in [("status", status), ("job_path", job_path),
+                                    ("task_id", task_id), ("error", error)] if v is not None]
+    if not updates:
+        return
+
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            parts = [f"{col} = ${i}" for i, (col, _) in enumerate(updates, 1)]
+            args = [v for _, v in updates]
+            parts.append("created_at = NOW()")
+            args.append(job_id)
+            await conn.execute(
+                f"UPDATE audio_jobs SET {', '.join(parts)} WHERE id = ${len(args)}",
+                *args,
+            )
+    else:
+        db = await _sqlite_get_db()
+        try:
+            sets = [f"{col} = ?" for col, _ in updates]
+            args = [v for _, v in updates]
+            args.append(datetime.now(timezone.utc).isoformat())
+            args.append(job_id)
+            await db.execute(
+                f"UPDATE audio_jobs SET {', '.join(sets)}, created_at = ? WHERE id = ?",
+                args,
             )
             await db.commit()
         finally:

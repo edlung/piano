@@ -2,7 +2,7 @@
 
 ## Current stage
 
-The project is at **MVP stage 5b: FastAPI backend**.
+The project is at **MVP stage 5d: Background audio processing**.
 
 This means the app can already be used end-to-end for MIDI and for local
 audio-analysis job creation with a proper async web framework:
@@ -69,23 +69,26 @@ Or `--list-backends` to see what's available.
 - API routes: `POST /api/audio-jobs`, `GET/POST /api/projects`, `GET/DELETE /api/projects/{id}`, `GET /api/health`.
 - **PostgreSQL support**: `asyncpg` connection pool, JSONB columns, TIMESTAMPTZ.
 - **Database driver abstraction**: `DATABASE_URL` env var selects PostgreSQL; falls back to SQLite for dev.
-- **docker-compose.yml**: PostgreSQL 16 Alpine for local development (app runs natively on host).
-- `.python-version` for pyenv; `Makefile` with test/start/db-up/db-down targets.
+- **docker-compose.yml**: PostgreSQL 16 + Redis 7 Alpine for local development.
+- `.python-version` for pyenv; `Makefile` with test/start/db-up/db-down/celery-worker targets.
 - GitHub Actions CI pipeline (`test.yml`): JS + Python tests on push/PR.
+- **Celery + Redis**: background audio transcription via `process_audio_job` task.
+- **Async job polling**: `GET /api/audio-jobs/{id}` returns status (pending/processing/complete/failed).
+- **Sync fallback**: if Redis unavailable, audio jobs process inline (no behaviour change).
 
 ## Not done yet
 
-- Background audio processing (Celery/Redis).
 - User authentication and multi-user isolation.
 - Deployable web application (Docker for the app, cloud hosting).
 - Public song catalog with proper licensing.
 
 ## Current stage
 
-**MVP stage 5c: PostgreSQL + CI/CD.**
+**MVP stage 5d: Background audio processing.**
 
-PostgreSQL support is implemented alongside SQLite fallback. The app
-selects the backend via `DATABASE_URL` env var. A `docker-compose.yml`
-provides a local PostgreSQL 16 instance for development.
+Celery + Redis handle audio transcription in background tasks.
+The FastAPI endpoint enqueues jobs and the frontend polls for status.
+Redis and PostgreSQL are available via `docker compose up -d`.
+The app still works without them (SQLite + inline processing fallback).
 
-Next: background audio processing with Celery/Redis.
+Next: user authentication and multi-user isolation.

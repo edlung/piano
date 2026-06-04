@@ -1,23 +1,52 @@
-"""Audio job routes — upload and retrieve transcription jobs."""
+"""Audio job routes — upload, enqueue, and poll transcription jobs."""
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from workers.audio_analysis.audio_pipeline import (
     SUPPORTED_SUFFIXES,
     create_audio_job,
     write_job,
 )
-from workers.api.db import db_save_audio_job
+from workers.api.db import (
+    db_get_audio_job,
+    db_save_audio_job,
+    db_update_audio_job,
+)
 from workers.api.models import AudioJobResponse, ErrorResponse
 
 router = APIRouter(prefix="/api")
 
 UPLOAD_DIR = Path("storage/uploads")
 OUTPUT_DIR = Path("storage/generated")
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_ENABLED = os.getenv("CELERY_ENABLED", "1") not in ("0", "false", "no")
+
+
+def _celery_available() -> bool:
+    """Check if Celery/Redis is reachable."""
+    if not CELERY_ENABLED:
+        return False
+    try:
+        from workers.celery_app import app
+        # Ping the broker
+        conn = app.connection()
+        conn.ensure_connection(max_retries=1, timeout=2)
+        conn.release()
+        return True
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# POST /api/audio-jobs  — upload + enqueue (or process synchronously)
+# ---------------------------------------------------------------------------
 
 
 @router.post("/audio-jobs", response_model=AudioJobResponse | ErrorResponse)
@@ -52,35 +81,155 @@ async def create_audio_job_endpoint(
     work_dir = OUTPUT_DIR / f"{base_name}.audio-work"
     output_path = OUTPUT_DIR / f"{base_name}.audio-job.json"
 
-    job = create_audio_job(
-        input_path,
-        mock_transcription=_truthy(mockTranscription),
-        run_demucs=_truthy(runDemucs),
-        work_dir=work_dir,
-        real_transcription=_truthy(realTranscription) and not _truthy(mockTranscription),
-        backend=backend,
-    )
-    write_job(job, output_path)
+    is_mock = _truthy(mockTranscription)
+    is_real = _truthy(realTranscription) and not is_mock
+    do_demucs = _truthy(runDemucs)
 
-    # Persist to DB
+    # --- Synchronous path (mock or Celery unavailable) ---
+    if is_mock or not is_real or not _celery_available():
+        job = create_audio_job(
+            input_path,
+            mock_transcription=is_mock,
+            run_demucs=do_demucs,
+            work_dir=work_dir,
+            real_transcription=is_real,
+            backend=backend,
+        )
+        write_job(job, output_path)
+        try:
+            await db_save_audio_job(
+                job_id=base_name,
+                file_name=filename,
+                file_path=str(input_path),
+                job_path=str(output_path),
+                backend=job.environment.get("transcriptionBackend", "unknown"),
+                status=job.status,
+            )
+        except Exception:
+            pass
+        return AudioJobResponse(
+            ok=True,
+            job=asdict(job),
+            jobPath=str(output_path),
+            inputPath=str(input_path),
+            backend=job.environment.get("transcriptionBackend", "unknown"),
+        )
+
+    # --- Async path: enqueue Celery task ---
+    from workers.tasks import process_audio_job
+
+    task = process_audio_job.delay(
+        job_id=base_name,
+        input_path=str(input_path),
+        output_path=str(output_path),
+        work_dir=str(work_dir),
+        backend=backend,
+        run_demucs=do_demucs,
+    )
+
     try:
         await db_save_audio_job(
             job_id=base_name,
             file_name=filename,
             file_path=str(input_path),
-            job_path=str(output_path),
-            backend=job.environment.get("transcriptionBackend", "unknown"),
+            job_path="",  # not ready yet
+            backend=backend,
+            status="pending",
+            task_id=task.id,
         )
     except Exception:
-        pass  # DB is best-effort for audio jobs
+        pass
 
     return AudioJobResponse(
         ok=True,
-        job=asdict(job),
-        jobPath=str(output_path),
+        job={
+            "jobId": base_name,
+            "taskId": task.id,
+            "status": "pending",
+            "fileName": filename,
+            "inputPath": str(input_path),
+            "message": "Audio job enqueued. Poll GET /api/audio-jobs/{jobId} for status.",
+        },
+        jobPath="",
         inputPath=str(input_path),
-        backend=job.environment.get("transcriptionBackend", "unknown"),
+        backend=backend,
     )
+
+
+# ---------------------------------------------------------------------------
+# GET /api/audio-jobs/{job_id}  — poll job status
+# ---------------------------------------------------------------------------
+
+
+@router.get("/audio-jobs/{job_id}")
+async def get_audio_job_status(job_id: str):
+    """Poll audio job status. Returns the job JSON when complete."""
+    record = await db_get_audio_job(job_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Audio job not found: {job_id}")
+
+    task_id = record.get("taskId", "")
+
+    # Check Celery task status if we have a task_id
+    if task_id and record["status"] in ("pending", "processing"):
+        try:
+            from celery.result import AsyncResult
+            from workers.celery_app import app as celery_app
+
+            result = AsyncResult(task_id, app=celery_app)
+            if result.ready():
+                if result.successful():
+                    task_result = result.get(timeout=5)
+                    await db_update_audio_job(
+                        job_id,
+                        status="complete",
+                        job_path=task_result.get("jobPath", ""),
+                    )
+                    record["status"] = "complete"
+                    record["jobPath"] = task_result.get("jobPath", "")
+                else:
+                    error_msg = str(result.info) if result.info else "Unknown error"
+                    await db_update_audio_job(job_id, status="failed", error=error_msg)
+                    record["status"] = "failed"
+                    record["error"] = error_msg
+            elif result.state == "STARTED":
+                record["status"] = "processing"
+        except Exception:
+            pass  # Redis might be temporarily down; return DB status
+
+    # If complete, try to load and return the full job JSON
+    if record["status"] == "complete" and record.get("jobPath"):
+        job_path = Path(record["jobPath"])
+        if job_path.exists():
+            try:
+                job_data = json.loads(job_path.read_text())
+                return {
+                    "ok": True,
+                    "jobId": job_id,
+                    "status": "complete",
+                    "job": job_data,
+                    "jobPath": str(job_path),
+                    "inputPath": record.get("filePath", ""),
+                    "backend": record.get("backend", "unknown"),
+                }
+            except Exception:
+                pass
+
+    return {
+        "ok": True,
+        "jobId": job_id,
+        "status": record["status"],
+        "error": record.get("error", ""),
+        "jobPath": record.get("jobPath", ""),
+        "inputPath": record.get("filePath", ""),
+        "backend": record.get("backend", "unknown"),
+        "taskId": task_id,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 
 def _truthy(value: str) -> bool:

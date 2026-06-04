@@ -68,12 +68,12 @@ lint:
 	$(PYTHON) -m ruff check workers/ tests/ 2>/dev/null || echo "ruff not installed, skipping"
 
 # ---------------------------------------------------------------------------
-# Database
+# Database & Redis
 # ---------------------------------------------------------------------------
 
 db-up:
 	docker compose up -d
-	@echo "PostgreSQL running on localhost:5432"
+	@echo "PostgreSQL :5432  |  Redis :6379"
 	@echo "Use: DATABASE_URL=postgresql://piano:piano@localhost:5432/piano make start"
 
 db-down:
@@ -85,3 +85,22 @@ db-reset:
 
 db-psql:
 	docker compose exec postgres psql -U piano -d piano
+
+redis-cli:
+	docker compose exec redis redis-cli
+
+# ---------------------------------------------------------------------------
+# Celery workers
+# ---------------------------------------------------------------------------
+
+celery-worker:
+	cd $(CURDIR) && $(PYTHON) -m celery -A workers.celery_app worker --loglevel=info --concurrency=1
+
+celery-flower:
+	cd $(CURDIR) && $(PYTHON) -m celery -A workers.celery_app flower --port=5555
+
+celery-all: db-up
+	@echo "Starting FastAPI + Celery worker..."
+	@echo "Terminal 1: make start"
+	@echo "Terminal 2: make celery-worker"
+	@echo "Monitor:   make celery-flower  → http://localhost:5555"
