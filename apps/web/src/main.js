@@ -227,6 +227,9 @@ elements.pause.addEventListener("click", togglePause);
 elements.stop.addEventListener("click", stopPlayback);
 elements.tempoSlider.addEventListener("input", handleTempoInput);
 elements.chunkSelect.addEventListener("change", () => {
+  if (state._seekInProgress) {
+    return;  // beatAtStart is set by seekToBeat
+  }
   state.beatAtStart = selectedChunk().startBeat;
   updateHarmonyUi();
   updateProgressUi();
@@ -590,7 +593,7 @@ function disableSongControls() {
   elements.difficultyScore.textContent = "0";
 }
 
-function startPlayback() {
+async function startPlayback() {
   if (!state.arrangement || state.playing) {
     return;
   }
@@ -600,7 +603,7 @@ function startPlayback() {
   }
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(elements.loopSelect.value);
-  beginChunkAttempt();
+  await beginChunkAttempt();
 }
 
 function handleTempoInput() {
@@ -634,10 +637,10 @@ function setTempoPercent(value, options = {}) {
   scheduleDraw();
 }
 
-function beginChunkAttempt() {
+async function beginChunkAttempt() {
   const chunk = selectedChunk();
   const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart) : chunk.startBeat;
-  audio.resume();
+  await audio.resume();
   state.playing = true;
   state.paused = false;
   state.pausedBeat = 0;
@@ -688,13 +691,21 @@ function seekToBeat(beat, options = {}) {
     return;
   }
   const nextBeat = clampBeat(beat);
-  if (options.selectFullSong && elements.chunkSelect.value !== "__full__") {
-    elements.chunkSelect.value = "__full__";
-  }
   state.beatAtStart = nextBeat;
   state.waitBeat = nextBeat;
   state.pausedBeat = state.paused ? nextBeat : 0;
   state.selectedNoteId = null;
+
+  // Suppress the chunkSelect change handler so it doesn't reset beatAtStart
+  state._seekInProgress = true;
+  try {
+    if (options.selectFullSong && elements.chunkSelect.value !== "__full__") {
+      elements.chunkSelect.value = "__full__";
+    }
+  } finally {
+    state._seekInProgress = false;
+  }
+
   if (state.playing) {
     state.startedAt = performance.now();
     state.countInUntil = performance.now();
@@ -783,7 +794,7 @@ function scheduleLoop() {
     draw();
     if (continueLoop) {
       state.currentRepeat += 1;
-      beginChunkAttempt();
+      beginChunkAttempt();  // fire-and-forget async: ok, sets state.playing=true
     } else {
       updatePlaybackButtons();
     }
@@ -1853,12 +1864,18 @@ class AudioEngine {
 
   resume() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    this.context = this.context ?? new AudioContextClass();
-    return this.context.resume();
+    if (!this.context) {
+      this.context = new AudioContextClass();
+    }
+    if (this.context.state === "suspended") {
+      return this.context.resume();
+    }
+    return Promise.resolve();
   }
 
   playNote(pitch, durationSec, velocity = 72) {
     this.resume();
+    if (!this.context) return;
     const now = this.context.currentTime;
     const frequency = 440 * 2 ** ((pitch - 69) / 12);
     const noteLength = Math.max(0.12, durationSec);
@@ -1927,6 +1944,7 @@ class AudioEngine {
 
   playClick(accent = false) {
     this.resume();
+    if (!this.context) return;
     const now = this.context.currentTime;
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
