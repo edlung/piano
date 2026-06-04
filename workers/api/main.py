@@ -51,7 +51,17 @@ app.include_router(projects_router)
 @app.get("/api/health")
 async def health():
     """Database and server health check."""
-    return await db_health()
+    result = await db_health()
+    # Check Celery/Redis availability
+    try:
+        from workers.celery_app import app as celery_app
+        conn = celery_app.connection()
+        conn.ensure_connection(max_retries=1, timeout=1)
+        conn.release()
+        result["celery"] = {"status": "ok", "broker": celery_app.conf.broker_url}
+    except Exception as exc:
+        result["celery"] = {"status": "unavailable", "reason": str(exc)}
+    return result
 
 # Serve the frontend from apps/web/
 static_dir = Path(__file__).resolve().parent.parent.parent / "apps" / "web"
