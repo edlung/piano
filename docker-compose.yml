@@ -1,0 +1,31 @@
+# Development PostgreSQL — only the database, not the application.
+# The app runs natively on the host for fast iteration.
+#
+# Usage:
+#   docker compose up -d              # start postgres
+#   DATABASE_URL=postgresql://piano:piano@localhost:5432/piano make start
+#   docker compose down               # stop postgres
+#   docker compose down -v            # stop and delete data
+
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: piano-postgres
+    environment:
+      POSTGRES_USER: piano
+      POSTGRES_PASSWORD: piano
+      POSTGRES_DB: piano
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U piano -d piano"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:

@@ -66,3 +66,22 @@ clean:
 
 lint:
 	$(PYTHON) -m ruff check workers/ tests/ 2>/dev/null || echo "ruff not installed, skipping"
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+
+db-up:
+	docker compose up -d
+	@echo "PostgreSQL running on localhost:5432"
+	@echo "Use: DATABASE_URL=postgresql://piano:piano@localhost:5432/piano make start"
+
+db-down:
+	docker compose down
+
+db-reset:
+	docker compose down -v
+	docker compose up -d
+
+db-psql:
+	docker compose exec postgres psql -U piano -d piano

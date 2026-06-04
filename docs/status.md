@@ -35,13 +35,13 @@ Or `--list-backends` to see what's available.
 
 - Browser piano trainer UI.
 - MIDI parser and beginner arranger.
-- Falling-note piano roll.
+- Falling-note piano roll (full 88 keys).
 - Practice chunks, loops, count-in, metronome, wait mode.
 - Right/left/both hand practice modes.
 - Web MIDI and virtual keyboard input.
 - Practice scoring and progress storage.
 - Harmony analysis and chord-guided left hand.
-- Manual note editor.
+- Manual note editor with timeline scrubbing.
 - Fingering hints.
 - Tutor focus.
 - MIDI export.
@@ -65,22 +65,27 @@ Or `--list-backends` to see what's available.
 - `requirements.txt` with all Python dependencies; `.venv/`-based isolation.
 - Per-note error tracking: missed notes and timing errors saved to localStorage.
 - Exercise generation: interval isolation, rhythm drills, hands-separate, tempo ramp.
-- FastAPI backend: async server, SQLite storage, CORS, proper REST API.
-- API routes: `POST /api/audio-jobs`, `GET /api/projects`, `POST /api/projects`, `DELETE /api/projects/{id}`.
+- FastAPI backend: async server, CORS, proper REST API.
+- API routes: `POST /api/audio-jobs`, `GET/POST /api/projects`, `GET/DELETE /api/projects/{id}`, `GET /api/health`.
+- **PostgreSQL support**: `asyncpg` connection pool, JSONB columns, TIMESTAMPTZ.
+- **Database driver abstraction**: `DATABASE_URL` env var selects PostgreSQL; falls back to SQLite for dev.
+- **docker-compose.yml**: PostgreSQL 16 Alpine for local development (app runs natively on host).
+- `.python-version` for pyenv; `Makefile` with test/start/db-up/db-down targets.
+- GitHub Actions CI pipeline (`test.yml`): JS + Python tests on push/PR.
 
 ## Not done yet
 
-- User authentication and multi-project management.
 - Background audio processing (Celery/Redis).
-- Deployable web application (Docker, cloud hosting).
-- PostgreSQL migration.
+- User authentication and multi-user isolation.
+- Deployable web application (Docker for the app, cloud hosting).
+- Public song catalog with proper licensing.
 
-## Next recommended milestone
+## Current stage
 
-**MVP stage 5: Production backend + dedicated ML models.**
+**MVP stage 5c: PostgreSQL + CI/CD.**
 
-1. Set up FastAPI with proper routing, async workers, and PostgreSQL.
-2. Integrate Demucs + Basic Pitch + dedicated bass/chord models when Python 3.14 wheels are available.
-3. Add user authentication and multi-project management.
-4. Add exercise generation from error patterns.
-5. Deploy as a real web application.
+PostgreSQL support is implemented alongside SQLite fallback. The app
+selects the backend via `DATABASE_URL` env var. A `docker-compose.yml`
+provides a local PostgreSQL 16 instance for development.
+
+Next: background audio processing with Celery/Redis.
