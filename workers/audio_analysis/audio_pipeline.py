@@ -7,6 +7,17 @@ pluggable backends (autocorrelation, librosa, Basic Pitch, Demucs stems).
 
 from __future__ import annotations
 
+import logging
+import os
+import warnings
+
+# Suppress noisy third-party warnings before any library imports
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+logging.getLogger("root").setLevel(logging.ERROR)
+warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
+warnings.filterwarnings("ignore", message=".*has not been tested with coremltools.*")
+warnings.filterwarnings("ignore", message=".*tflite-runtime.*")
+
 import argparse
 import hashlib
 import json

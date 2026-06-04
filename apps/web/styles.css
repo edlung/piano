@@ -19,6 +19,7 @@
 body {
   margin: 0;
   min-height: 100vh;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -49,11 +50,19 @@ button:disabled {
 .shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  transition: grid-template-columns 160ms ease;
+}
+
+.shell.sidebarCollapsed {
+  grid-template-columns: minmax(0, 1fr) 0;
 }
 
 .workspace {
   display: flex;
+  min-height: 0;
   min-width: 0;
   flex-direction: column;
   border-right: 1px solid var(--line);
@@ -63,8 +72,8 @@ button:disabled {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 18px 22px;
+  gap: 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -75,10 +84,13 @@ button:disabled {
 
 .topActions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
+  max-inline-size: 68%;
+  overflow-x: auto;
+  padding-bottom: 2px;
 }
 
 .demoButton {
@@ -96,7 +108,7 @@ p {
 }
 
 h1 {
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1.1;
 }
 
@@ -126,7 +138,13 @@ label {
 }
 
 .toolbar {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.toolbar > * {
+  flex: 0 0 auto;
 }
 
 .toolbar label {
@@ -136,7 +154,7 @@ label {
 }
 
 .toolbar input[type="range"] {
-  width: 150px;
+  width: 110px;
 }
 
 .toggle {
@@ -145,31 +163,58 @@ label {
 
 .stage {
   position: relative;
-  flex: 1;
-  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   background: #15181b;
 }
 
+.timelineBar {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #111315;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.timelineBar input {
+  width: 100%;
+  accent-color: var(--good);
+  cursor: pointer;
+}
+
+.timelineBar span:last-child {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 #rollCanvas {
   display: block;
+  flex: 1 1 auto;
   inline-size: 100%;
-  block-size: calc(100% - 72px);
+  block-size: auto;
+  min-height: 0;
 }
 
 .keyboard {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 72px;
+  position: relative;
+  flex: 0 0 72px;
+  width: 100%;
   border-top: 1px solid var(--line);
   background: #0f1113;
 }
 
 .key {
   position: absolute;
-  bottom: 0;
+  top: 0;
   border-right: 1px solid #15181b;
 }
 
@@ -195,9 +240,21 @@ label {
 }
 
 .panel {
+  min-height: 0;
+  height: 100vh;
   padding: 20px;
   background: var(--surface);
   overflow: auto;
+}
+
+.shell.sidebarCollapsed .panel {
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+}
+
+.shell.sidebarCollapsed .panel > * {
+  display: none;
 }
 
 .panel section + section {
@@ -503,6 +560,11 @@ label {
 @media (max-width: 920px) {
   .shell {
     grid-template-columns: 1fr;
+    height: 100vh;
+  }
+
+  .shell.sidebarCollapsed {
+    grid-template-columns: 1fr;
   }
 
   .topbar {
@@ -511,7 +573,13 @@ label {
   }
 
   .topActions {
+    max-inline-size: none;
+    flex-wrap: wrap;
     justify-content: flex-start;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
   }
 
   .workspace {
@@ -519,6 +587,12 @@ label {
   }
 
   .panel {
+    height: min(42vh, 420px);
     border-top: 1px solid var(--line);
+  }
+
+  .shell.sidebarCollapsed .panel {
+    height: 0;
+    border-top: 0;
   }
 }

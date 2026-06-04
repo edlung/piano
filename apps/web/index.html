@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Piano Beginner Arranger</title>
-    <link rel="stylesheet" href="./styles.css?v=real-audio-mvp-1">
+    <link rel="stylesheet" href="./styles.css?v=timeline-4">
   </head>
   <body>
     <main class="shell">
@@ -15,6 +15,7 @@
             <p id="songMeta">Загрузи MIDI, чтобы создать beginner piano roll.</p>
           </div>
           <div class="topActions">
+            <button id="toggleSidebarButton" type="button" aria-controls="sidePanel" aria-expanded="true">Panel</button>
             <button id="demoSongButton" type="button" class="demoButton">Demo Song</button>
             <label class="fileButton">
               <input id="midiFile" type="file" accept=".mid,.midi,audio/midi">
@@ -38,6 +39,7 @@
 
         <section class="toolbar" aria-label="Practice controls">
           <button id="playButton" type="button" disabled>Play</button>
+          <button id="pauseButton" type="button" disabled>Pause</button>
           <button id="stopButton" type="button" disabled>Stop</button>
           <label>
             Режим
@@ -49,8 +51,8 @@
           </label>
           <label>
             Темп
-            <input id="tempoSlider" type="range" min="40" max="120" value="70">
-            <span id="tempoValue">70%</span>
+            <input id="tempoSlider" type="range" min="40" max="120" value="100">
+            <span id="tempoValue">100%</span>
           </label>
           <label>
             Уровень
@@ -136,12 +138,17 @@
         </section>
 
         <section class="stage">
+          <div class="timelineBar" aria-label="Song timeline">
+            <span>Timeline</span>
+            <input id="timelineSlider" type="range" min="0" max="0" step="0.25" value="0" disabled>
+            <span id="timelineValue">0 / 0 beat</span>
+          </div>
           <canvas id="rollCanvas" width="1100" height="680" aria-label="Piano roll"></canvas>
           <div class="keyboard" id="keyboard" aria-hidden="true"></div>
         </section>
       </section>
 
-      <aside class="panel">
+      <aside class="panel" id="sidePanel">
         <section>
           <h2>Аранжировка</h2>
           <dl class="stats">
@@ -324,6 +331,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./src/main.js?v=real-audio-mvp-1"></script>
+    <script type="module" src="./src/main.js?v=full-88-keys-1"></script>
   </body>
 </html>

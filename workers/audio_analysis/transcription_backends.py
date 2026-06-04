@@ -7,8 +7,18 @@ available backend at runtime.
 
 from __future__ import annotations
 
+import logging
 import math
+import os
+import warnings
 from typing import Any
+
+# Suppress noisy third-party warnings before any library imports
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+logging.getLogger("root").setLevel(logging.ERROR)
+warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
+warnings.filterwarnings("ignore", message=".*has not been tested with coremltools.*")
+warnings.filterwarnings("ignore", message=".*tflite-runtime.*")
 
 
 # ---------------------------------------------------------------------------
@@ -418,8 +428,7 @@ class LibrosaBackend(TranscriptionBackend):
     ) -> tuple[float, dict[str, Any]]:
         audio = np.array(samples, dtype=np.float32)
         onset_env = librosa.onset.onset_strength(y=audio, sr=sample_rate)
-        # librosa.beat.tempo is the stable alias (rhythm submodule is lazy-loaded)
-        bpm = librosa.beat.tempo(
+        bpm = librosa.feature.tempo(
             onset_envelope=onset_env, sr=sample_rate, start_bpm=bpm_hint or 120
         )
         bpm_val = float(bpm[0]) if hasattr(bpm, "__len__") else float(bpm)

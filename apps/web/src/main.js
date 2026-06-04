@@ -64,11 +64,16 @@ import {
   saveProject,
 } from "./project-store.js";
 
-const LOW_NOTE = 36;
-const HIGH_NOTE = 84;
-const VISIBLE_BEATS = 12;
+const LOW_NOTE = 21;
+const HIGH_NOTE = 108;
+const VISIBLE_BEATS = 16;
+const NOTE_VISUAL_SCALE = 0.42;
+const MAX_NOTE_VISUAL_BEATS = 0.72;
+const PLAYHEAD_BOTTOM_OFFSET = 1;
 
 const elements = {
+  shell: document.querySelector(".shell"),
+  toggleSidebar: document.querySelector("#toggleSidebarButton"),
   file: document.querySelector("#midiFile"),
   audioJobFile: document.querySelector("#audioJobFile"),
   audioFile: document.querySelector("#audioFile"),
@@ -77,6 +82,7 @@ const elements = {
   demoSong: document.querySelector("#demoSongButton"),
   songMeta: document.querySelector("#songMeta"),
   play: document.querySelector("#playButton"),
+  pause: document.querySelector("#pauseButton"),
   stop: document.querySelector("#stopButton"),
   modeSelect: document.querySelector("#modeSelect"),
   tempoSlider: document.querySelector("#tempoSlider"),
@@ -96,6 +102,9 @@ const elements = {
   exportJson: document.querySelector("#exportJsonButton"),
   exportReport: document.querySelector("#exportReportButton"),
   canvas: document.querySelector("#rollCanvas"),
+  timelineBar: document.querySelector(".timelineBar"),
+  timelineSlider: document.querySelector("#timelineSlider"),
+  timelineValue: document.querySelector("#timelineValue"),
   keyboard: document.querySelector("#keyboard"),
   rightCount: document.querySelector("#rightCount"),
   leftCount: document.querySelector("#leftCount"),
@@ -172,13 +181,18 @@ const state = {
   song: null,
   arrangement: null,
   playing: false,
+  paused: false,
+  pausedBeat: 0,
   startedAt: 0,
   countInUntil: 0,
   lastMetronomeBeat: null,
   currentRepeat: 1,
   repeatCount: 1,
   beatAtStart: 0,
+  tempoPercent: Number(elements.tempoSlider.value),
   animation: null,
+  pendingDraw: null,
+  canvasSize: { width: 0, height: 0, ratio: 0 },
   scheduledNotes: new Set(),
   judgedNotes: new Set(),
   activePitches: new Set(),
@@ -201,6 +215,7 @@ const state = {
 buildKeyboard();
 drawEmpty();
 
+elements.toggleSidebar.addEventListener("click", toggleSidebar);
 elements.file.addEventListener("change", handleFile);
 elements.audioJobFile.addEventListener("change", handleAudioJobFile);
 elements.audioFile.addEventListener("change", handleAudioFile);
@@ -208,10 +223,9 @@ elements.mockAudioJob.addEventListener("click", loadMockAudioJob);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
 elements.demoSong.addEventListener("click", loadDemoSong);
 elements.play.addEventListener("click", startPlayback);
+elements.pause.addEventListener("click", togglePause);
 elements.stop.addEventListener("click", stopPlayback);
-elements.tempoSlider.addEventListener("input", () => {
-  elements.tempoValue.textContent = `${elements.tempoSlider.value}%`;
-});
+elements.tempoSlider.addEventListener("input", handleTempoInput);
 elements.chunkSelect.addEventListener("change", () => {
   state.beatAtStart = selectedChunk().startBeat;
   updateHarmonyUi();
@@ -231,7 +245,10 @@ elements.leftSourceSelect.addEventListener("change", rebuildArrangement);
 elements.exportMidi.addEventListener("click", exportMidi);
 elements.exportJson.addEventListener("click", exportJson);
 elements.exportReport.addEventListener("click", exportReport);
+elements.timelineSlider.addEventListener("input", handleTimelineSeek);
+elements.timelineBar.addEventListener("pointerdown", handleTimelinePointer);
 elements.canvas.addEventListener("click", selectNoteAtPointer);
+elements.canvas.addEventListener("wheel", handleRollWheel, { passive: false });
 elements.pitchDown.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, -1)));
 elements.pitchUp.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, 1)));
 elements.timeBack.addEventListener("click", () => editSelected((arrangement, noteId) => moveArrangementNote(arrangement, noteId, -0.25)));
@@ -475,21 +492,28 @@ function updateUi() {
   const { song, arrangement } = state;
   elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} beats · ${song.tracks.length} tracks`;
   elements.play.disabled = false;
+  elements.pause.disabled = !state.playing;
   elements.stop.disabled = false;
   elements.chunkSelect.disabled = false;
   elements.exportMidi.disabled = false;
   elements.exportJson.disabled = false;
   elements.exportReport.disabled = false;
   elements.saveProject.disabled = false;
+  updateTimelineUi();
   const currentChunkId = elements.chunkSelect.value;
   elements.chunkSelect.innerHTML = "";
+  // "Full song" option
+  const fullOption = document.createElement("option");
+  fullOption.value = "__full__";
+  fullOption.textContent = `Full song · ${Math.round(state.song.durationBeats)} beats`;
+  elements.chunkSelect.append(fullOption);
   for (const chunk of arrangement.practiceChunks) {
     const option = document.createElement("option");
     option.value = chunk.id;
     option.textContent = chunkLabel(chunk, state.progress);
     elements.chunkSelect.append(option);
   }
-  if (currentChunkId && arrangement.practiceChunks.some((chunk) => chunk.id === currentChunkId)) {
+  if (currentChunkId && (currentChunkId === "__full__" || arrangement.practiceChunks.some((chunk) => chunk.id === currentChunkId))) {
     elements.chunkSelect.value = currentChunkId;
   }
   elements.rightCount.textContent = arrangement.rightHand.length;
@@ -508,12 +532,17 @@ function updateUi() {
 
 function disableSongControls() {
   elements.play.disabled = true;
+  elements.pause.disabled = true;
   elements.stop.disabled = true;
   elements.chunkSelect.disabled = true;
   elements.exportMidi.disabled = true;
   elements.exportJson.disabled = true;
   elements.exportReport.disabled = true;
   elements.saveProject.disabled = true;
+  elements.timelineSlider.disabled = true;
+  elements.timelineSlider.value = "0";
+  elements.timelineSlider.max = "0";
+  elements.timelineValue.textContent = "0 / 0 beat";
   elements.rightCount.textContent = "0";
   elements.leftCount.textContent = "0";
   elements.chunkCount.textContent = "0";
@@ -524,32 +553,125 @@ function startPlayback() {
   if (!state.arrangement || state.playing) {
     return;
   }
+  if (state.paused) {
+    resumePlayback();
+    return;
+  }
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(elements.loopSelect.value);
   beginChunkAttempt();
 }
 
+function handleTempoInput() {
+  setTempoPercent(Number(elements.tempoSlider.value), { preservePlaybackPosition: true });
+}
+
+function setTempoPercent(value, options = {}) {
+  const wasPlaying = state.playing && !state.paused;
+  const now = performance.now();
+  const isCountingIn = wasPlaying && now < state.countInUntil;
+  const beatBeforeTempoChange = options.preservePlaybackPosition && wasPlaying && !isCountingIn
+    ? currentBeat()
+    : state.beatAtStart;
+  const min = Number(elements.tempoSlider.min);
+  const max = Number(elements.tempoSlider.max);
+  state.tempoPercent = Math.min(max, Math.max(min, Number(value) || min));
+  elements.tempoSlider.value = String(state.tempoPercent);
+  elements.tempoValue.textContent = `${state.tempoPercent}%`;
+
+  if (options.preservePlaybackPosition && wasPlaying) {
+    state.beatAtStart = beatBeforeTempoChange;
+    if (now < state.countInUntil) {
+      state.startedAt = state.countInUntil;
+    } else {
+      state.startedAt = now;
+      state.countInUntil = now;
+    }
+  }
+
+  updateTimelineUi();
+  scheduleDraw();
+}
+
 function beginChunkAttempt() {
+  const chunk = selectedChunk();
+  const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart) : chunk.startBeat;
   audio.resume();
   state.playing = true;
+  state.paused = false;
+  state.pausedBeat = 0;
   state.scheduledNotes.clear();
   state.judgedNotes.clear();
   state.evaluation = createEvaluationSession();
   state.lastMetronomeBeat = null;
   state.stats = { hits: 0, misses: 0, extras: 0 };
-  state.beatAtStart = selectedChunk().startBeat;
-  state.waitBeat = selectedChunk().startBeat;
+  state.beatAtStart = startBeat;
+  state.waitBeat = startBeat;
   const countInMs = elements.countInToggle.checked ? secondsPerBeat() * 4 * 1000 : 0;
   state.countInUntil = performance.now() + countInMs;
   state.startedAt = state.countInUntil;
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
   elements.practiceSummary.textContent = countInMs > 0 ? `${status} · ${hands} · Count-in...` : `${status} · ${hands} · Играем.`;
+  updatePlaybackButtons();
   scheduleLoop();
+}
+
+function handleTimelineSeek() {
+  seekToBeat(Number(elements.timelineSlider.value), { selectFullSong: true });
+}
+
+function handleTimelinePointer(event) {
+  if (!state.arrangement || event.button !== 0) {
+    return;
+  }
+  const rect = elements.timelineSlider.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right) {
+    return;
+  }
+  const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
+  seekToBeat(songEndBeat() * ratio, { selectFullSong: true });
+}
+
+function handleRollWheel(event) {
+  if (!state.arrangement) {
+    return;
+  }
+  event.preventDefault();
+  const step = event.shiftKey ? 4 : 1;
+  seekToBeat(state.beatAtStart + Math.sign(event.deltaY) * step, { selectFullSong: true });
+}
+
+function seekToBeat(beat, options = {}) {
+  if (!state.arrangement) {
+    return;
+  }
+  const nextBeat = clampBeat(beat);
+  if (options.selectFullSong && elements.chunkSelect.value !== "__full__") {
+    elements.chunkSelect.value = "__full__";
+  }
+  state.beatAtStart = nextBeat;
+  state.waitBeat = nextBeat;
+  state.pausedBeat = state.paused ? nextBeat : 0;
+  state.selectedNoteId = null;
+  if (state.playing) {
+    state.startedAt = performance.now();
+    state.countInUntil = performance.now();
+    state.scheduledNotes.clear();
+    state.judgedNotes.clear();
+    state.lastMetronomeBeat = null;
+  }
+  updateHarmonyUi();
+  updateProgressUi();
+  updateTimelineUi();
+  updateEditor();
+  scheduleDraw();
 }
 
 function stopPlayback() {
   state.playing = false;
+  state.paused = false;
+  state.pausedBeat = 0;
   cancelAnimationFrame(state.animation);
   state.activePitches.clear();
   state.activeComputerKeys.clear();
@@ -563,8 +685,43 @@ function stopPlayback() {
     state.latency = cancelLatencyCalibration(state.latency);
     updateLatencyUi();
   }
+  updatePlaybackButtons();
   updateKeyboard();
   draw();
+}
+
+function togglePause() {
+  if (!state.playing || state.paused) {
+    return;
+  }
+  state.paused = true;
+  state.pausedBeat = currentBeat();
+  state.playing = false;
+  cancelAnimationFrame(state.animation);
+  state.activePitches.clear();
+  state.activeComputerKeys.clear();
+  elements.practiceSummary.textContent = "⏸ Пауза. Нажми Play, чтобы продолжить.";
+  updatePlaybackButtons();
+  updateKeyboard();
+  draw();
+}
+
+function resumePlayback() {
+  state.playing = true;
+  state.startedAt = performance.now();
+  state.beatAtStart = state.pausedBeat;
+  state.countInUntil = performance.now();
+  state.paused = false;
+  state.pausedBeat = 0;
+  const status = loopStatus(state.currentRepeat, state.repeatCount);
+  const hands = handModeLabel(elements.handModeSelect.value);
+  elements.practiceSummary.textContent = `${status} · ${hands} · Играем.`;
+  updatePlaybackButtons();
+  scheduleLoop();
+}
+
+function updatePlaybackButtons() {
+  elements.pause.disabled = !state.playing;
 }
 
 function scheduleLoop() {
@@ -586,6 +743,8 @@ function scheduleLoop() {
     if (continueLoop) {
       state.currentRepeat += 1;
       beginChunkAttempt();
+    } else {
+      updatePlaybackButtons();
     }
     return;
   }
@@ -626,22 +785,65 @@ function currentBeat() {
   if (elements.modeSelect.value === "wait") {
     return state.waitBeat;
   }
-  if (performance.now() < state.countInUntil) {
-    return state.beatAtStart;
+  const now = performance.now();
+  if (now < state.countInUntil) {
+    return state.beatAtStart - (state.countInUntil - now) / 1000 / secondsPerBeat();
   }
-  const elapsedSec = (performance.now() - state.startedAt) / 1000;
+  const elapsedSec = (now - state.startedAt) / 1000;
   return state.beatAtStart + elapsedSec / secondsPerBeat();
 }
 
 function secondsPerBeat() {
   const bpm = state.song?.tempoEvents?.[0]?.bpm || 120;
-  const scale = Number(elements.tempoSlider.value) / 100;
+  const scale = state.tempoPercent / 100;
   return 60 / (bpm * scale);
 }
 
 function selectedChunk() {
+  if (elements.chunkSelect.value === "__full__") {
+    const dur = state.arrangement?.practiceChunks?.length
+      ? state.arrangement.practiceChunks[state.arrangement.practiceChunks.length - 1].endBeat
+      : state.song?.durationBeats ?? 16;
+    return { id: "__full__", startBeat: 0, endBeat: dur };
+  }
   const chunks = state.arrangement?.practiceChunks ?? [{ startBeat: 0, endBeat: 16 }];
   return chunks.find((chunk) => chunk.id === elements.chunkSelect.value) ?? chunks[0];
+}
+
+function songEndBeat() {
+  return Math.max(0, state.song?.durationBeats ?? state.arrangement?.summary?.durationBeats ?? 0);
+}
+
+function clampBeat(beat) {
+  const endBeat = songEndBeat();
+  if (!Number.isFinite(beat)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(endBeat, beat));
+}
+
+function updateTimelineUi() {
+  if (!state.arrangement) {
+    elements.timelineSlider.disabled = true;
+    elements.timelineSlider.max = "0";
+    elements.timelineSlider.value = "0";
+    elements.timelineValue.textContent = "0 / 0 beat";
+    return;
+  }
+  const endBeat = songEndBeat();
+  const beat = clampBeat(currentBeat());
+  elements.timelineSlider.disabled = false;
+  elements.timelineSlider.max = String(Math.max(0, endBeat));
+  elements.timelineSlider.step = String(timelineStep(endBeat));
+  elements.timelineSlider.value = String(beat);
+  elements.timelineValue.textContent = `${formatBeat(beat)} / ${formatBeat(endBeat)} beat`;
+}
+
+function timelineStep(endBeat = songEndBeat()) {
+  if (endBeat <= 64) {
+    return 0.125;
+  }
+  return Math.max(0.01, endBeat / 1600);
 }
 
 function visibleNotes() {
@@ -651,6 +853,40 @@ function visibleNotes() {
   const chunk = selectedChunk();
   return notesForHandMode(state.arrangement, elements.handModeSelect.value)
     .filter((note) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
+}
+
+function visibleRollNotes(nowBeat = currentBeat()) {
+  const fromBeat = Math.max(0, nowBeat - 1);
+  const toBeat = nowBeat + VISIBLE_BEATS + 1;
+  const chunk = selectedChunk();
+  const rangeStart = Math.max(fromBeat, chunk.startBeat);
+  const rangeEnd = Math.min(toBeat, chunk.endBeat);
+  if (rangeEnd <= rangeStart) {
+    return [];
+  }
+  if (elements.handModeSelect.value === "right") {
+    return notesInBeatRange(state.arrangement.rightHand, rangeStart, rangeEnd);
+  }
+  if (elements.handModeSelect.value === "left") {
+    return notesInBeatRange(state.arrangement.leftHand, rangeStart, rangeEnd);
+  }
+  return [
+    ...notesInBeatRange(state.arrangement.rightHand, rangeStart, rangeEnd),
+    ...notesInBeatRange(state.arrangement.leftHand, rangeStart, rangeEnd),
+  ];
+}
+
+function notesInBeatRange(notes, rangeStart, rangeEnd) {
+  const result = [];
+  for (const note of notes) {
+    if (note.startBeat > rangeEnd) {
+      break;
+    }
+    if (note.startBeat + note.durationBeats >= rangeStart && note.startBeat <= rangeEnd) {
+      result.push(note);
+    }
+  }
+  return result;
 }
 
 function exportMidi() {
@@ -712,13 +948,14 @@ function hitTestNote(x, y) {
   const width = elements.canvas.clientWidth;
   const height = elements.canvas.clientHeight;
   const nowBeat = currentBeat();
+  updateTimelineUi();
   const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
   const pxPerBeat = height / VISIBLE_BEATS;
-  const candidates = [...visibleNotes()].reverse();
+  const candidates = [...visibleRollNotes(nowBeat)].reverse();
 
   return candidates.find((note) => {
-    const noteY = height - (note.startBeat - nowBeat) * pxPerBeat - 80;
-    const noteHeight = Math.max(10, note.durationBeats * pxPerBeat);
+    const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height);
+    const noteHeight = noteVisualHeight(note, pxPerBeat);
     const noteX = (note.pitch - LOW_NOTE) * pxPerPitch;
     return x >= noteX && x <= noteX + pxPerPitch && y >= noteY - noteHeight && y <= noteY;
   });
@@ -783,6 +1020,13 @@ function formatSemitones(value) {
   return value > 0 ? `+${value}` : String(value);
 }
 
+function toggleSidebar() {
+  const collapsed = elements.shell.classList.toggle("sidebarCollapsed");
+  elements.toggleSidebar.setAttribute("aria-expanded", String(!collapsed));
+  elements.toggleSidebar.textContent = collapsed ? "Show Panel" : "Panel";
+  scheduleDraw();
+}
+
 function drawEmpty() {
   resizeCanvas();
   const width = elements.canvas.clientWidth;
@@ -792,6 +1036,16 @@ function drawEmpty() {
   ctx.fillStyle = "#a9b1ba";
   ctx.font = "18px system-ui";
   ctx.fillText("Загрузи MIDI-файл, чтобы увидеть падающие ноты.", 32, 48);
+}
+
+function scheduleDraw() {
+  if (state.pendingDraw !== null) {
+    return;
+  }
+  state.pendingDraw = requestAnimationFrame(() => {
+    state.pendingDraw = null;
+    draw();
+  });
 }
 
 function draw() {
@@ -811,9 +1065,9 @@ function draw() {
   drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat);
   drawCountIn(width, height);
 
-  for (const note of visibleNotes()) {
-    const y = height - (note.startBeat - nowBeat) * pxPerBeat - 80;
-    const noteHeight = Math.max(10, note.durationBeats * pxPerBeat);
+  for (const note of visibleRollNotes(nowBeat)) {
+    const y = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height);
+    const noteHeight = noteVisualHeight(note, pxPerBeat);
     if (y + noteHeight < -40 || y > height + 80) {
       continue;
     }
@@ -832,8 +1086,8 @@ function draw() {
   ctx.strokeStyle = "#70d47b";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, height - 80);
-  ctx.lineTo(width, height - 80);
+  ctx.moveTo(0, playheadY(height));
+  ctx.lineTo(width, playheadY(height));
   ctx.stroke();
 }
 
@@ -851,7 +1105,7 @@ function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
   ctx.strokeStyle = "#343c44";
   const firstBeat = Math.floor(nowBeat);
   for (let beat = firstBeat; beat < firstBeat + VISIBLE_BEATS + 2; beat += 1) {
-    const y = height - (beat - nowBeat) * pxPerBeat - 80;
+    const y = beatToRollY(beat, nowBeat, pxPerBeat, height);
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
@@ -859,12 +1113,30 @@ function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
   }
 }
 
+function playheadY(height) {
+  return height - PLAYHEAD_BOTTOM_OFFSET;
+}
+
+function beatToRollY(beat, nowBeat, pxPerBeat, height) {
+  return playheadY(height) - (beat - nowBeat) * pxPerBeat;
+}
+
 function resizeCanvas() {
   const rect = elements.canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
-  elements.canvas.width = Math.max(1, Math.floor(rect.width * ratio));
-  elements.canvas.height = Math.max(1, Math.floor(rect.height * ratio));
+  const width = Math.max(1, Math.floor(rect.width * ratio));
+  const height = Math.max(1, Math.floor(rect.height * ratio));
+  if (state.canvasSize.width !== width || state.canvasSize.height !== height || state.canvasSize.ratio !== ratio) {
+    elements.canvas.width = width;
+    elements.canvas.height = height;
+    state.canvasSize = { width, height, ratio };
+  }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+
+function noteVisualHeight(note, pxPerBeat) {
+  const beats = Math.min(note.durationBeats * NOTE_VISUAL_SCALE, MAX_NOTE_VISUAL_BEATS);
+  return Math.max(8, beats * pxPerBeat);
 }
 
 function buildKeyboard() {
@@ -1089,8 +1361,7 @@ function finishPractice() {
     state.progress, selectedChunk().id, summary, Number(elements.tempoSlider.value), noteErrors
   );
   saveProgress(localStorage, state.progressKey, state.progress);
-  elements.tempoSlider.value = String(summary.nextTempoPercent);
-  elements.tempoValue.textContent = `${summary.nextTempoPercent}%`;
+  setTempoPercent(summary.nextTempoPercent);
   updateUi();
   return shouldContinueLoop(state.currentRepeat, state.repeatCount);
 }
@@ -1107,6 +1378,7 @@ function advanceWaitMode() {
   if (nextBeat === null || nextBeat >= selectedChunk().endBeat) {
     state.waitBeat = selectedChunk().endBeat;
     state.playing = false;
+    updatePlaybackButtons();
     finishPractice();
     draw();
     return;
@@ -1168,11 +1440,11 @@ function updateProgressUi() {
   const chunks = state.arrangement?.practiceChunks ?? [];
   const summary = summarizeProgress(state.progress, chunks);
   const selected = selectedChunk();
-  const selectedProgress = state.progress.chunks[selected.id];
+  const selectedProgress = selected.id === "__full__" ? null : state.progress.chunks[selected.id];
   elements.masteredCount.textContent = `${summary.mastered}/${summary.total}`;
   elements.attemptCount.textContent = String(summary.attempts);
-  elements.bestChunkValue.textContent = `${selectedProgress?.bestAccuracy ?? 0}%`;
-  elements.lastTempoValue.textContent = `${selectedProgress?.lastAttempt?.tempoPercent ?? 0}%`;
+  elements.bestChunkValue.textContent = selectedProgress ? `${selectedProgress.bestAccuracy ?? 0}%` : "-";
+  elements.lastTempoValue.textContent = selectedProgress ? `${selectedProgress.lastAttempt?.tempoPercent ?? 0}%` : "-";
   elements.resetProgress.disabled = !state.progressKey || summary.attempts === 0;
 }
 
@@ -1186,10 +1458,13 @@ function updateHarmonyUi() {
   }
   const key = harmony.key;
   const chunk = selectedChunk();
-  const chunkChords = harmony.chords.filter((chord) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
+  const isFull = chunk.id === "__full__";
+  const chunkChords = isFull
+    ? harmony.chords
+    : harmony.chords.filter((chord) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
   elements.keyValue.textContent = key ? `${key.tonic} ${key.mode}` : "-";
   elements.chunkChordValue.textContent = chunkChords.length > 0 ? formatChord(chunkChords[0]) : "-";
-  elements.chordStrip.textContent = chunkChords.slice(0, 8).map(formatChord).join("  |  ") || "N.C.";
+  elements.chordStrip.textContent = chunkChords.slice(0, 16).map(formatChord).join("  |  ") || "N.C.";
 }
 
 function updateAudioJobUi() {
@@ -1240,7 +1515,7 @@ function selectTutorFocus() {
 
 function updateExercisesUi() {
   const chunk = selectedChunk();
-  if (!chunk || !state.arrangement) {
+  if (!chunk || !state.arrangement || chunk.id === "__full__") {
     elements.exerciseList.hidden = true;
     return;
   }
@@ -1299,8 +1574,7 @@ function startExercise(exercise) {
   }
 
   // Apply exercise settings
-  elements.tempoSlider.value = String(exercise.recommendedTempo);
-  elements.tempoValue.textContent = `${exercise.recommendedTempo}%`;
+  setTempoPercent(exercise.recommendedTempo);
   elements.handModeSelect.value = exercise.recommendedHandMode;
   elements.loopSelect.value = String(exercise.recommendedLoops || 1);
   elements.modeSelect.value = "practice";
@@ -1537,23 +1811,77 @@ class AudioEngine {
   }
 
   resume() {
-    this.context = this.context ?? new AudioContext();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    this.context = this.context ?? new AudioContextClass();
     return this.context.resume();
   }
 
   playNote(pitch, durationSec, velocity = 72) {
     this.resume();
     const now = this.context.currentTime;
-    const oscillator = this.context.createOscillator();
+    const frequency = 440 * 2 ** ((pitch - 69) / 12);
+    const noteLength = Math.max(0.12, durationSec);
+    const releaseLength = Math.min(1.8, Math.max(0.55, noteLength * 0.9));
+    const totalLength = noteLength + releaseLength;
+    const velocityGain = Math.min(0.34, Math.max(0.08, velocity / 380));
+    const output = this.context.createGain();
+    const toneFilter = this.context.createBiquadFilter();
+
+    toneFilter.type = "lowpass";
+    toneFilter.frequency.setValueAtTime(Math.max(1600, 5200 - pitch * 28), now);
+    toneFilter.Q.setValueAtTime(0.7, now);
+    output.gain.setValueAtTime(0.85, now);
+    output.connect(this.context.destination);
+    toneFilter.connect(output);
+
+    this.playHammerNoise(now, velocityGain, output);
+
+    const partials = [
+      { ratio: 1, type: "triangle", gain: 1, decay: 1 },
+      { ratio: 2.01, type: "sine", gain: 0.34, decay: 0.72, detune: -2 },
+      { ratio: 3.01, type: "sine", gain: 0.18, decay: 0.5, detune: 3 },
+      { ratio: 4.02, type: "triangle", gain: 0.09, decay: 0.36 },
+      { ratio: 5.04, type: "sine", gain: 0.045, decay: 0.28 },
+    ];
+
+    for (const partial of partials) {
+      const oscillator = this.context.createOscillator();
+      const gain = this.context.createGain();
+      const peak = velocityGain * partial.gain;
+      const endTime = now + Math.max(0.12, totalLength * partial.decay);
+
+      oscillator.type = partial.type;
+      oscillator.frequency.setValueAtTime(frequency * partial.ratio, now);
+      oscillator.detune.setValueAtTime(partial.detune ?? 0, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peak, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0008, peak * 0.28), now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+      oscillator.connect(gain).connect(toneFilter);
+      oscillator.start(now);
+      oscillator.stop(endTime + 0.05);
+    }
+  }
+
+  playHammerNoise(startTime, velocityGain, destination) {
+    const length = Math.floor(this.context.sampleRate * 0.028);
+    const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let index = 0; index < length; index += 1) {
+      const fade = 1 - index / length;
+      data[index] = (Math.random() * 2 - 1) * fade * fade;
+    }
+
+    const source = this.context.createBufferSource();
+    const filter = this.context.createBiquadFilter();
     const gain = this.context.createGain();
-    oscillator.type = "triangle";
-    oscillator.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(Math.min(0.22, velocity / 480), now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.06, durationSec));
-    oscillator.connect(gain).connect(this.context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + Math.max(0.08, durationSec + 0.03));
+    source.buffer = buffer;
+    filter.type = "highpass";
+    filter.frequency.setValueAtTime(1600, startTime);
+    gain.gain.setValueAtTime(velocityGain * 0.08, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.03);
+    source.connect(filter).connect(gain).connect(destination);
+    source.start(startTime);
   }
 
   playClick(accent = false) {
