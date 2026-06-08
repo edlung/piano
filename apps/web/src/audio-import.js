@@ -117,6 +117,7 @@ export function timelineTrackToSong(track) {
     durationBeats,
     timeSignature: { numerator: 4, denominator: 4 },
     tempoEvents: [{ beat: 0, bpm: tempo }],
+    notes,
     tracks: [
       {
         id: track.id || "audio-import-track",

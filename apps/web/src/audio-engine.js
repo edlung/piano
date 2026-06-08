@@ -4,14 +4,8 @@ export class AudioEngine {
   constructor() {
     this.context = null;
     this.sampleManifestUrl = PIANO_SAMPLE_MANIFEST;
-    /** @type {Map<number, {pitch:number, name:string, buffer:AudioBuffer}>} */
-    this._sampleCache = new Map();
-    /** @type {Promise<Array<{pitch:number, file:string, name:string}>>|null} */
-    this._manifestPromise = null;
-    /** @type {Set<number>} */
-    this._pendingPitches = new Set();
-    /** Octave radius to preload around the requested pitch */
-    this._preloadRadius = 12;
+    this.samples = null;
+    this.sampleLoadPromise = null;
   }
 
   resume() {
@@ -28,11 +22,7 @@ export class AudioEngine {
   async playNote(pitch, durationSec, velocity = 72) {
     await this.resume();
     if (!this.context) return;
-
-    // Warm the cache for the requested pitch and its neighbourhood
-    this._warmCacheNear(pitch);
-
-    const sample = this._nearestCachedSample(pitch);
+    const sample = await this.nearestSample(pitch);
     if (sample) {
       this.playSampleNote(sample, pitch, durationSec, velocity);
       return;
@@ -40,84 +30,53 @@ export class AudioEngine {
     this.playSynthNote(pitch, durationSec, velocity);
   }
 
-  /**
-   * Find the nearest sample already in the cache.
-   * Falls back to synth if none is close enough (within 6 semitones).
-   */
-  _nearestCachedSample(pitch) {
-    let best = null;
-    let bestDist = Infinity;
-    for (const sample of this._sampleCache.values()) {
-      const dist = Math.abs(sample.pitch - pitch);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = sample;
-      }
+  async nearestSample(pitch) {
+    const samples = await this.loadSamples();
+    if (!samples?.length) {
+      return null;
     }
-    // Only use the sample if it's reasonably close for pitch-shifting
-    return best && bestDist <= 6 ? best : null;
+    return samples.reduce((best, sample) => (
+      Math.abs(sample.pitch - pitch) < Math.abs(best.pitch - pitch) ? sample : best
+    ), samples[0]);
   }
 
-  /**
-   * Start preloading samples around `pitch` (± _preloadRadius semitones).
-   * Returns immediately — samples arrive asynchronously and will be
-   * available on subsequent playNote calls.
-   */
-  _warmCacheNear(pitch) {
-    const minPitch = Math.max(21, pitch - this._preloadRadius);
-    const maxPitch = Math.min(108, pitch + this._preloadRadius);
-
-    this._loadManifest().then((manifest) => {
-      const toLoad = manifest.filter(
-        (n) => n.pitch >= minPitch && n.pitch <= maxPitch && !this._sampleCache.has(n.pitch) && !this._pendingPitches.has(n.pitch)
-      );
-      for (const note of toLoad) {
-        this._pendingPitches.add(note.pitch);
-        this._loadSample(note).then((sample) => {
-          if (sample) {
-            this._sampleCache.set(sample.pitch, sample);
-          }
-          this._pendingPitches.delete(note.pitch);
-        });
-      }
-    }).catch(() => {
-      // Manifest load failed — synth fallback will be used
-    });
-  }
-
-  async _loadManifest() {
-    if (this._manifestPromise) {
-      return this._manifestPromise;
+  async loadSamples() {
+    if (!this.context) {
+      return null;
     }
-    this._manifestPromise = (async () => {
-      const response = await fetch(this.sampleManifestUrl);
-      if (!response.ok) {
-        throw new Error(`Sample manifest HTTP ${response.status}`);
-      }
-      return response.json().then((m) => m.notes || []);
-    })().catch((error) => {
-      this._manifestPromise = null;
-      console.warn("Piano samples unavailable; using synth fallback.", error);
-      return [];
-    });
-    return this._manifestPromise;
+    if (this.samples) {
+      return this.samples;
+    }
+    if (!this.sampleLoadPromise) {
+      this.sampleLoadPromise = this.fetchSamples().catch((error) => {
+        console.warn("Piano samples unavailable; using synth fallback.", error);
+        return null;
+      });
+    }
+    this.samples = await this.sampleLoadPromise;
+    return this.samples;
   }
 
-  async _loadSample(note) {
-    if (!this.context) return null;
-    try {
-      const baseUrl = new URL(".", new URL(this.sampleManifestUrl, window.location.href));
+  async fetchSamples() {
+    const manifestResponse = await fetch(this.sampleManifestUrl);
+    if (!manifestResponse.ok) {
+      throw new Error(`Sample manifest HTTP ${manifestResponse.status}`);
+    }
+    const manifest = await manifestResponse.json();
+    const baseUrl = new URL(".", new URL(this.sampleManifestUrl, window.location.href));
+    const loaded = await Promise.all(manifest.notes.map(async (note) => {
       const response = await fetch(new URL(encodeURIComponent(note.file), baseUrl));
-      if (!response.ok) return null;
+      if (!response.ok) {
+        throw new Error(`${note.file} HTTP ${response.status}`);
+      }
       const buffer = await response.arrayBuffer();
       return {
         pitch: note.pitch,
         name: note.name,
         buffer: await this.context.decodeAudioData(buffer),
       };
-    } catch {
-      return null;
-    }
+    }));
+    return loaded.sort((a, b) => a.pitch - b.pitch);
   }
 
   playSampleNote(sample, pitch, durationSec, velocity) {
