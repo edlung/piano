@@ -4,6 +4,7 @@ import math
 import random
 import unittest
 import tempfile
+from importlib.util import find_spec
 from pathlib import Path
 
 from workers.audio_analysis.transcription_backends import (
@@ -16,6 +17,13 @@ from workers.audio_analysis.transcription_backends import (
     _piano_note_events_to_notes,
     list_available_backends,
     resolve_backend,
+)
+
+# Skip decorator for tests that need optional ML packages
+_piano_transcription_available = find_spec("piano_transcription_inference") is not None
+skipWithoutPianoTranscription = unittest.skipUnless(
+    _piano_transcription_available,
+    "piano-transcription-inference is not installed",
 )
 
 
@@ -237,6 +245,7 @@ class PianoTranscriptionBackendTest(unittest.TestCase):
         self.assertEqual(len(events), 1500)
         self.assertGreater(events[-1]["startBeat"], 500)
 
+    @skipWithoutPianoTranscription
     def test_piano_backend_bass_does_not_duplicate_full_transcription(self):
         backend = PianoTranscriptionBackend()
 
@@ -256,6 +265,7 @@ class ResolveBackendTest(unittest.TestCase):
         b = resolve_backend("librosa")
         self.assertEqual(b.name, "librosa")
 
+    @skipWithoutPianoTranscription
     def test_piano_transcription_resolves(self):
         b = resolve_backend("piano_transcription")
         self.assertEqual(b.name, "piano_transcription")
