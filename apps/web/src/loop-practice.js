@@ -1,4 +1,7 @@
 export function normalizeRepeatCount(value) {
+  if (value === true || value === "loop" || value === "infinite" || value === Infinity) {
+    return Infinity;
+  }
   const count = Number(value);
   if (!Number.isFinite(count)) {
     return 1;
@@ -7,11 +10,14 @@ export function normalizeRepeatCount(value) {
 }
 
 export function shouldContinueLoop(currentRepeat, repeatCount) {
-  return currentRepeat < normalizeRepeatCount(repeatCount);
+  const count = normalizeRepeatCount(repeatCount);
+  return count === Infinity || currentRepeat < count;
 }
 
 export function loopStatus(currentRepeat, repeatCount) {
   const total = normalizeRepeatCount(repeatCount);
+  if (total === Infinity) {
+    return `Loop ${currentRepeat}/∞`;
+  }
   return total <= 1 ? "Single pass" : `Repeat ${currentRepeat}/${total}`;
 }
-

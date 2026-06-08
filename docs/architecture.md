@@ -54,7 +54,7 @@ Ingestion & normalization
 Music representation
         |
         v
-AI arranger
+Music mapping
         |
         v
 Beginner piano MIDI
@@ -226,7 +226,7 @@ difficulty =
   + tempo_score
 ```
 
-AI-arranger должен быть гибридом:
+Music mapping layer должен быть гибридом:
 
 - deterministic rules для надежных музыкальных ограничений;
 - LLM/ML model для выбора музыкально приятного варианта;
@@ -336,7 +336,7 @@ packages/
 workers/
   audio_analysis/          # MP3/WAV job contract and future model pipeline
   music-analysis/          # symbolic analysis
-  arranger/                # упрощение и генерация piano MIDI
+  arrangement/             # piano-roll mapping и генерация piano MIDI
 
 storage/
   originals/               # исходные файлы, gitignored
@@ -492,7 +492,7 @@ GET /practice-sessions/{session_id}/summary
 
 1. `apps/web`: загрузка MIDI и piano-roll.
 2. `workers/music-analysis`: MIDI parser + quantizer.
-3. `workers/arranger`: beginner simplifier.
+3. `workers/arrangement`: piano-roll mapper.
 4. `packages/practice-engine`: Web MIDI scoring.
 
 После этого добавить MP3 pipeline как отдельный worker, который производит такой же `Song` JSON, как MIDI pipeline.

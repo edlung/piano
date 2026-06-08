@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { createBeginnerArrangement } from "../apps/web/src/arranger.js";
+import { createFaithfulArrangement } from "../apps/web/src/arrangement.js";
 import { parseMidi } from "../apps/web/src/midi.js";
 import { writeArrangementMidi } from "../apps/web/src/midi-writer.js";
 
 const midi = makeSimpleMidi();
 const song = parseMidi(midi.buffer, "fixture.mid");
-const arrangement = createBeginnerArrangement(song);
+const arrangement = createFaithfulArrangement(song);
 const exported = writeArrangementMidi(song, arrangement);
-const exportedSong = parseMidi(exported.buffer, "fixture-beginner.mid");
+const exportedSong = parseMidi(exported.buffer, "fixture-mapped.mid");
 
 assert.equal(song.title, "fixture");
 assert.equal(song.ticksPerBeat, 480);
@@ -20,7 +20,7 @@ assert.equal(exportedSong.format, 1);
 assert.equal(exportedSong.tracks.length, 3);
 assert.equal(exportedSong.notes.length, arrangement.rightHand.length + arrangement.leftHand.length);
 
-console.log("MIDI parser and beginner arranger tests passed.");
+console.log("MIDI parser and faithful arrangement tests passed.");
 
 function makeSimpleMidi() {
   const header = [

@@ -6,7 +6,7 @@ import {
 } from "../apps/web/src/exercise-generator.js";
 
 function makeNote(id, pitch, startBeat, durationBeats, hand) {
-  return { id, pitch, startBeat, durationBeats, velocity: 74, source: "arranger", hand };
+  return { id, pitch, startBeat, durationBeats, velocity: 74, source: "fixture", hand };
 }
 
 function makeArrangement(rightNotes, leftNotes) {

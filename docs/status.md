@@ -34,7 +34,7 @@ Or `--list-backends` to see what's available.
 ## Done
 
 - Browser piano trainer UI.
-- MIDI parser and beginner arranger.
+- MIDI parser and faithful piano-roll mapping.
 - Falling-note piano roll (full 88 keys).
 - Practice chunks, loops, count-in, metronome, wait mode.
 - Right/left/both hand practice modes.

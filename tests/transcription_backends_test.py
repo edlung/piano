@@ -8,8 +8,12 @@ from pathlib import Path
 
 from workers.audio_analysis.transcription_backends import (
     AutocorrelationBackend,
+    BasicPitchBackend,
     DemucsStemsBackend,
     LibrosaBackend,
+    PianoTranscriptionBackend,
+    _basic_pitch_events_to_notes,
+    _piano_note_events_to_notes,
     list_available_backends,
     resolve_backend,
 )
@@ -139,6 +143,106 @@ class DemucsStemsBackendTest(unittest.TestCase):
             self.assertGreater(_count_notes(melody), 0)
 
 
+class BasicPitchBackendTest(unittest.TestCase):
+    def test_basic_pitch_events_keep_notes_after_first_two_seconds(self):
+        events = _basic_pitch_events_to_notes(
+            [
+                (0.0, 0.45, 60, 0.8, None),
+                (2.8, 3.25, 64, 0.82, None),
+                (5.4, 5.9, 67, 0.78, None),
+            ],
+            bpm=120,
+            role="melody",
+            min_pitch=36,
+            max_pitch=96,
+        )
+
+        self.assertEqual([event["pitch"] for event in events], [60, 64, 67])
+        self.assertGreater(events[-1]["startBeat"], 10)
+
+    def test_basic_pitch_event_cleanup_dedupes_same_pitch_onsets(self):
+        events = _basic_pitch_events_to_notes(
+            [
+                (1.0, 1.4, 64, 0.5, None),
+                (1.03, 1.55, 64, 0.85, None),
+                (1.5, 1.9, 65, 0.7, None),
+            ],
+            bpm=120,
+            role="melody",
+            min_pitch=36,
+            max_pitch=96,
+        )
+
+        self.assertEqual([event["pitch"] for event in events], [64, 65])
+        self.assertEqual(events[0]["confidence"], 0.85)
+
+    def test_basic_pitch_events_keep_full_piano_range(self):
+        events = _basic_pitch_events_to_notes(
+            [
+                (0.0, 0.5, 21, 0.8, None),
+                (0.5, 1.0, 108, 0.75, None),
+                (1.0, 1.5, 20, 0.9, None),
+                (1.5, 2.0, 109, 0.9, None),
+            ],
+            bpm=120,
+            role="melody",
+            min_pitch=21,
+            max_pitch=108,
+        )
+
+        self.assertEqual([event["pitch"] for event in events], [21, 108])
+
+    def test_basic_pitch_events_keep_long_song_tail(self):
+        raw = [
+            (index * 0.2, index * 0.2 + 0.12, 60 + index % 12, 0.7, None)
+            for index in range(1500)
+        ]
+
+        events = _basic_pitch_events_to_notes(raw, bpm=120, role="melody", min_pitch=21, max_pitch=108)
+
+        self.assertEqual(len(events), 1500)
+        self.assertGreater(events[-1]["startBeat"], 500)
+
+
+class PianoTranscriptionBackendTest(unittest.TestCase):
+    def test_piano_events_convert_full_range_polyphony(self):
+        events = _piano_note_events_to_notes(
+            [
+                {"midi_note": 21, "onset_time": 0.0, "offset_time": 0.4, "velocity": 60},
+                {"midi_note": 64, "onset_time": 0.0, "offset_time": 0.5, "velocity": 92},
+                {"midi_note": 108, "onset_time": 0.5, "offset_time": 0.9, "velocity": 88},
+                {"midi_note": 109, "onset_time": 1.0, "offset_time": 1.4, "velocity": 100},
+            ],
+            bpm=120,
+        )
+
+        self.assertEqual([event["pitch"] for event in events], [21, 64, 108])
+        self.assertEqual(events[0]["velocity"], 60)
+        self.assertEqual(events[0]["role"], "melody")
+        self.assertEqual(events[1]["durationBeats"], 1.0)
+
+    def test_piano_events_keep_long_song_tail(self):
+        raw = [
+            {
+                "midi_note": 48 + index % 36,
+                "onset_time": index * 0.18,
+                "offset_time": index * 0.18 + 0.1,
+                "velocity": 72,
+            }
+            for index in range(1500)
+        ]
+
+        events = _piano_note_events_to_notes(raw, bpm=120)
+
+        self.assertEqual(len(events), 1500)
+        self.assertGreater(events[-1]["startBeat"], 500)
+
+    def test_piano_backend_bass_does_not_duplicate_full_transcription(self):
+        backend = PianoTranscriptionBackend()
+
+        self.assertEqual(backend.transcribe_bass([], 44100, 120), [])
+
+
 class ResolveBackendTest(unittest.TestCase):
     def test_auto_resolves(self):
         b = resolve_backend("auto")
@@ -152,9 +256,13 @@ class ResolveBackendTest(unittest.TestCase):
         b = resolve_backend("librosa")
         self.assertEqual(b.name, "librosa")
 
+    def test_piano_transcription_resolves(self):
+        b = resolve_backend("piano_transcription")
+        self.assertEqual(b.name, "piano_transcription")
+
     def test_list_available(self):
         backends = list_available_backends()
-        self.assertEqual(len(backends), 3)
+        self.assertEqual(len(backends), 4)
         self.assertTrue(backends[0]["available"])  # autocorr always available
 
     def test_unknown_backend_raises(self):

@@ -1,10 +1,10 @@
-# Piano Beginner Arranger
+# Piano Trainer
 
 Проект для превращения любимой песни в тренировку на пианино в стиле Flowkey / Synthesia:
 
 1. пользователь загружает `MIDI`, `MusicXML` или `MP3/WAV`;
 2. система анализирует темп, тональность, аккорды, мелодию, бас и структуру;
-3. AI-arranger упрощает материал под уровень новичка;
+3. ноты раскладываются в piano roll без устаревшего beginner-arranger;
 4. генерируется piano-roll с падающими нотами;
 5. ученик тренируется по кускам;
 6. MIDI-клавиатура дает оценку точности, ритма и прогресса.
@@ -20,7 +20,7 @@
 
 - загрузка `.mid` / `.midi`;
 - MIDI parser;
-- beginner arranger для правой и левой руки;
+- faithful MIDI/audio mapping для правой и левой руки;
 - piano roll с падающими нотами;
 - chunks для тренировки;
 - простой Web Audio синтезатор;
@@ -35,6 +35,7 @@
 - стили левой руки: root, root + fifth, octaves, off;
 - ручной piano-roll редактор: выбрать, сдвинуть, транспонировать, изменить длительность, удалить;
 - экспорт beginner-аранжировки в `.mid`;
+- интеграция с Neothesia: `Open Neothesia` сохраняет MIDI и открывает его в установленном visualizer;
 - экспорт внутренней модели в `.json`.
 - импорт ранее экспортированного arrangement JSON.
 - экспорт practice report JSON для анализа прогресса.
@@ -49,6 +50,7 @@
 - импорт audio-analysis job JSON в web UI.
 - mock audio flow для проверки MP3-пайплайна без ML-моделей.
 - Real Audio Transcription MVP для reviewable draft из WAV/MP3.
+- Audio Import flow: YouTube URL или MP3/WAV/FLAC/M4A upload → generated MIDI track.
 - confidence review для сомнительных нот и аккордов из audio pipeline.
 - ручная проверка audio-результата: accept note, accept chord, mute chord, edit chord.
 - сохранение review-сводки в practice report и arrangement JSON.
@@ -66,13 +68,63 @@ http://localhost:4173/apps/web/
 python3 -m http.server 4173
 ```
 
-Для прямой загрузки MP3/WAV из web UI запусти сервер с local audio API:
+Если приложение запущено через FastAPI (`npm start` или
+`.venv/bin/python3 -m workers.api.main`), frontend доступен в корне:
+
+```text
+http://localhost:4173/
+```
+
+Для полного web UI с backend API запусти FastAPI сервер:
+
+```sh
+npm start
+```
+
+или напрямую:
+
+```sh
+.venv/bin/python3 -m workers.api.main
+```
+
+Кнопка `Open Neothesia` работает только через FastAPI backend. Она отправляет
+сгенерированный MIDI в `POST /api/visualizers/neothesia/open`, backend сохраняет
+файл в `storage/visualizer/` и открывает `/Applications/Neothesia.app`.
+Если Neothesia лежит в другом месте, задай путь:
+
+```sh
+NEOTHESIA_APP_PATH="/Applications/Neothesia.app" npm start
+```
+
+Тогда кнопка `Audio` открывает import modal: можно вставить YouTube URL или
+загрузить MP3/WAV/FLAC/M4A. Frontend создает job через
+`POST /api/audio-import/jobs`, опрашивает статус
+`GET /api/audio-import/jobs/{jobId}`, затем забирает результат
+`GET /api/audio-import/jobs/{jobId}/result` и добавляет generated MIDI track на
+timeline. Backend хранит исходное audio только во временной job-директории
+`storage/audio-import/<jobId>/` вне public web root; API не отдает исходный
+YouTube/audio файл, только generated MIDI и timeline JSON. Временные исходники
+рассчитаны на cleanup по политике `TEMP_FILE_TTL_HOURS = 24`.
+
+Для YouTube flow нужны `yt-dlp` и `ffmpeg` в PATH. Для file upload `ffmpeg`
+нужен для MP3/FLAC/M4A и WAV resampling. Audio Import по умолчанию оптимизирован
+под piano-only источники: сначала используется специализированный
+`piano_transcription_inference` backend по полному диапазону A0-C8, затем руки
+делятся после transcription. Checkpoint модели хранится в
+`storage/models/piano_transcription/`; путь можно переопределить через
+`PIANO_TRANSCRIPTION_CHECKPOINT_PATH`. Если piano backend недоступен, pipeline
+откатывается к Basic Pitch, затем к `librosa` / autocorrelation backend из
+`song_transcriber.py` / `transcription_backends.py`. Demucs оставлен как
+опциональный слой для будущего режима full-song/vocal separation, но не включен
+по умолчанию для чистого пианино.
+
+Legacy local audio job API также доступен:
 
 ```sh
 python3 -m workers.audio_analysis.audio_server --port 4173
 ```
 
-Тогда кнопка `Audio` сможет отправить файл в `/api/audio-jobs`, получить
+Тогда старый worker-flow сможет отправить файл в `/api/audio-jobs`, получить
 `audio-job.json` и сразу загрузить его в тренажер. По умолчанию UI запускает
 Real Audio Transcription MVP; `Mock transcription` можно включить отдельно для
 детерминированного демо. Если запущен простой `http.server`, UI покажет команду

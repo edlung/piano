@@ -78,6 +78,47 @@ python3 -m workers.audio_analysis.audio_pipeline song.mp3 --output storage/gener
 This keeps the worker honest by marking simulated stages as mocked while still
 emitting melody, bass, and chord events that the web app can arrange.
 
+## AI MP3 to MIDI SongIR module
+
+The production transcription module exposes a canonical SongIR-first API:
+
+```python
+from workers.audio_analysis import TranscriptionConfig, transcribe_song
+
+result = transcribe_song(
+    "song.mp3",
+    TranscriptionConfig(
+        run_demucs=True,
+        backend="auto",
+    ),
+)
+
+result.song_ir
+result.midi_file
+result.chords
+result.tempo
+result.key
+```
+
+Pipeline stages:
+
+1. import MP3/WAV/FLAC/M4A into mono 44.1 kHz WAV;
+2. separate HTDemucs stems into vocals, bass, drums, other;
+3. analyze BPM, beat grid, downbeats, key, time signature, and coarse sections;
+4. extract piano notes with `piano_transcription_inference` for piano-only imports, with Basic Pitch/librosa/autocorrelation fallback;
+5. extract simplified bass/root notes;
+6. detect supported chord qualities from accompaniment plus melody/bass context;
+7. build canonical `SongIR`;
+8. export multi-track MIDI: Melody, Bass, Chord Guide, Metadata;
+9. clean ghost notes, duplicates, vocal slides, short notes, octave errors, and sustained fragments;
+10. export MIDI, SongIR JSON, and result JSON.
+
+The module is intentionally piano-learning oriented. It prioritizes recognizable
+melody, stable harmony, rhythm, playability, and noise reduction over dense
+instrument-by-instrument transcription. When optional ML/DSP dependencies are
+missing, it falls back to deterministic local analysis so the app can still
+generate a reviewable draft.
+
 The web app can already import model-filled stage outputs. A future worker may
 either fill `symbolicDraft.tracks` directly or emit events from individual
 stages:

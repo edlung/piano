@@ -7,13 +7,44 @@
   --muted: #a9b1ba;
   --line: #343c44;
   --right: #58c7f3;
-  --left: #f2b84b;
+  --left: #ff9f1c;
   --good: #70d47b;
   --bad: #ff6b6b;
+  --roll-bg: #15181b;
+  --roll-grid: #242a30;
+  --roll-line: #343c44;
+  --roll-bar: #4a5661;
+  --roll-playhead: #70d47b;
+  --roll-selection: rgba(112, 212, 123, 0.12);
+  --roll-selection-line: rgba(112, 212, 123, 0.72);
+}
+
+body.neothesiaSkin {
+  --bg: #06080c;
+  --surface: #10161d;
+  --surface-2: #17202a;
+  --text: #f4fbff;
+  --muted: #8fa2b4;
+  --line: #263544;
+  --right: #36d8ff;
+  --left: #ffb52e;
+  --good: #54ff9f;
+  --bad: #ff5f7a;
+  --roll-bg: #05070b;
+  --roll-grid: rgba(60, 91, 112, 0.32);
+  --roll-line: rgba(80, 111, 132, 0.46);
+  --roll-bar: rgba(141, 207, 255, 0.62);
+  --roll-playhead: #54ff9f;
+  --roll-selection: rgba(84, 255, 159, 0.12);
+  --roll-selection-line: rgba(84, 255, 159, 0.72);
 }
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -23,6 +54,10 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body.neothesiaSkin {
+  background: linear-gradient(180deg, #080b12 0%, #05070b 100%);
 }
 
 button,
@@ -40,6 +75,89 @@ select {
   border-radius: 8px;
   min-height: 38px;
   padding: 0 12px;
+}
+
+.iconButton {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 38px;
+  padding: 0;
+}
+
+.transportButton {
+  color: var(--text);
+}
+
+.transportButton:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--good) 58%, var(--line));
+}
+
+.toggleIconButton[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--good) 72%, var(--line));
+  background: color-mix(in srgb, var(--good) 22%, var(--surface-2));
+  color: var(--good);
+}
+
+.transportIcon {
+  position: relative;
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.playIcon {
+  inline-size: 0;
+  block-size: 0;
+  border-block: 8px solid transparent;
+  border-inline-start: 13px solid currentColor;
+  transform: translateX(2px);
+}
+
+.pauseIcon::before,
+.pauseIcon::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  inline-size: 5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.pauseIcon::before {
+  left: 2px;
+}
+
+.pauseIcon::after {
+  right: 2px;
+}
+
+.stopIcon {
+  inline-size: 13px;
+  block-size: 13px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.loopIcon {
+  inline-size: 16px;
+  block-size: 16px;
+  border: 2px solid currentColor;
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  transform: rotate(-34deg);
+}
+
+.loopIcon::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -1px;
+  inline-size: 0;
+  block-size: 0;
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid currentColor;
+  transform: rotate(30deg);
 }
 
 button:disabled {
@@ -153,8 +271,27 @@ label {
   gap: 8px;
 }
 
+.toolbar label.tempoControl {
+  display: grid;
+  grid-template-columns: auto 110px 4ch;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.toolbar label.transportToggle {
+  min-height: 38px;
+}
+
 .toolbar input[type="range"] {
   width: 110px;
+}
+
+#tempoValue {
+  display: inline-block;
+  min-inline-size: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .toggle {
@@ -168,7 +305,11 @@ label {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-  background: #15181b;
+  background: var(--roll-bg);
+}
+
+body.neothesiaSkin .stage {
+  box-shadow: inset 0 18px 60px rgba(54, 216, 255, 0.06);
 }
 
 .timelineBar {
@@ -179,14 +320,67 @@ label {
   min-height: 44px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
-  background: #111315;
+  background: color-mix(in srgb, var(--surface) 76%, var(--roll-bg));
   color: var(--muted);
   font-size: 13px;
 }
 
-.timelineBar input {
+.timelineTrack {
+  position: relative;
+  min-height: 28px;
+}
+
+.timelineTrack input {
+  position: relative;
+  z-index: 3;
   width: 100%;
   accent-color: var(--good);
+  pointer-events: none;
+}
+
+.timelineTrack::before {
+  content: "";
+  position: absolute;
+  inset: 13px 0 auto;
+  height: 2px;
+  background: var(--line);
+}
+
+.timelineBars,
+.timelineSelection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.timelineBarTick {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: color-mix(in srgb, var(--muted) 36%, transparent);
+}
+
+.timelineBarTick.strong {
+  background: color-mix(in srgb, var(--text) 48%, transparent);
+}
+
+.timelineSelection {
+  z-index: 1;
+  top: 5px;
+  bottom: 5px;
+  border: 1px solid color-mix(in srgb, var(--good) 72%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--good) 26%, transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.timelineSelection.active {
+  opacity: 1;
+}
+
+.timelineTrack:not(.disabled) {
   cursor: pointer;
 }
 
@@ -209,34 +403,57 @@ label {
   flex: 0 0 72px;
   width: 100%;
   border-top: 1px solid var(--line);
-  background: #0f1113;
+  background: color-mix(in srgb, var(--roll-bg) 84%, black);
 }
 
 .key {
   position: absolute;
   top: 0;
-  border-right: 1px solid #15181b;
+  border-right: 1px solid color-mix(in srgb, var(--roll-bg) 70%, black);
 }
 
 .key.white {
   height: 72px;
-  background: #edf0f2;
+  background: linear-gradient(180deg, #f8fbff 0%, #cdd5dc 100%);
 }
 
 .key.black {
   z-index: 2;
   height: 44px;
-  background: #15181b;
-  border: 1px solid #30363d;
+  background: linear-gradient(180deg, #1b2632 0%, #030507 100%);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, black);
   border-top: 0;
 }
 
 .key.active {
-  background: var(--good);
+  background: linear-gradient(180deg, var(--good) 0%, color-mix(in srgb, var(--good) 40%, #061008) 100%);
+  box-shadow: 0 -10px 28px color-mix(in srgb, var(--good) 44%, transparent);
 }
 
 .key.playable {
   cursor: pointer;
+}
+
+.keyLabel {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  translate: -50% 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(8, 12, 16, 0.12);
+  color: #25303a;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.key.active .keyLabel {
+  background: rgba(8, 12, 16, 0.2);
+  color: #061008;
 }
 
 .panel {
@@ -513,21 +730,206 @@ label {
   color: var(--muted);
 }
 
-/* Project dialog */
-#projectDialog {
+/* Dialogs */
+#projectDialog,
+#audioImportDialog {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--text);
   padding: 20px 24px;
+}
+
+#projectDialog {
   min-width: 420px;
   max-width: 520px;
 }
-#projectDialog::backdrop {
+
+#audioImportDialog {
+  width: min(620px, calc(100vw - 28px));
+  margin: auto;
+  overflow: hidden;
+  outline: 0;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5);
+}
+
+#projectDialog::backdrop,
+#audioImportDialog::backdrop {
   background: rgba(0,0,0,0.6);
 }
-#projectDialog h2 {
+
+#projectDialog h2,
+#audioImportDialog h2 {
   margin-top: 0;
+}
+
+.audioImportForm {
+  display: grid;
+  gap: 16px;
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dialogHeader h2 {
+  margin-bottom: 0;
+  font-size: 20px;
+}
+
+.dialogHeader p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+#audioImportCloseButton {
+  flex: 0 0 36px;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+  border-radius: 8px;
+}
+
+.audioImportOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15181b;
+}
+
+.audioImportOptions button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.audioImportOptions button.active {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.audioImportField {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.audioImportField span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.audioImportField input {
+  min-height: 42px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15181b;
+  color: var(--text);
+  padding: 0 12px;
+}
+
+.audioImportField input:focus {
+  border-color: color-mix(in srgb, var(--right) 70%, var(--line));
+  outline: 2px solid color-mix(in srgb, var(--right) 24%, transparent);
+}
+
+.audioDropzone {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 150px;
+  padding: 22px;
+  border: 1px dashed color-mix(in srgb, var(--right) 60%, var(--line));
+  border-radius: 8px;
+  background: #15181b;
+  cursor: pointer;
+  text-align: center;
+}
+
+.audioDropzone:hover {
+  border-color: var(--right);
+  background: #171d21;
+}
+
+.audioDropzone input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.audioDropzone span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.audioDropzone small,
+.audioDisclaimer {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.audioDisclaimer {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #15181b;
+  line-height: 1.35;
+}
+
+.audioImportProgress {
+  display: grid;
+  gap: 8px;
+}
+
+.progressTrack {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #0f1113;
+}
+
+.progressTrack span {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--good);
+  transition: width 160ms ease;
+}
+
+.audioImportError {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bad) 10%, #15181b);
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.audioImportSuccess {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--good) 10%, #15181b);
+  color: var(--good);
+  font-size: 14px;
 }
 .projectGrid {
   display: flex;
@@ -553,8 +955,19 @@ label {
   color: var(--muted);
 }
 .dialogActions {
-  margin-top: 12px;
-  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+#audioImportGenerateButton {
+  border-color: color-mix(in srgb, var(--good) 48%, var(--line));
+}
+
+#audioImportGenerateButton:not(:disabled) {
+  background: color-mix(in srgb, var(--good) 24%, var(--surface-2));
+  color: var(--text);
 }
 
 @media (max-width: 920px) {

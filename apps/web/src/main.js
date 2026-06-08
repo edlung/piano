@@ -1,4 +1,4 @@
-import { createBeginnerArrangement } from "./arranger.js";
+import { createFaithfulArrangement } from "./arrangement.js?v=hand-split-4";
 import {
   cloneArrangement,
   deleteArrangementNote,
@@ -8,7 +8,7 @@ import {
   transposeArrangementNote,
   updateArrangementNote,
 } from "./editor.js";
-import { parseMidi } from "./midi.js";
+import { parseMidi } from "./midi.js?v=hand-split-4";
 import { writeArrangementMidi } from "./midi-writer.js";
 import { summarizePractice } from "./practice-engine.js";
 import {
@@ -41,7 +41,6 @@ import { keyboardKeyToPitch } from "./keyboard-input.js";
 import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "./loop-practice.js";
 import { handModeLabel, notesForHandMode } from "./hand-mode.js";
 import { allExpectedAtBeatJudged, expectedNotesAtBeat, nextExpectedBeat } from "./wait-mode.js";
-import { assignFingering } from "./fingering.js";
 import { createDemoMidi } from "./demo-song.js";
 import { createMockAudioJob } from "./mock-audio-job.js?v=edit-chord-1";
 import { createAudioPipelineCommand } from "./audio-command.js";
@@ -56,6 +55,15 @@ import {
   startLatencyCalibration,
 } from "./latency-calibration.js";
 import {
+  audioImportStageLabel,
+  cancelAudioImportJob,
+  createAudioImportJob,
+  getAudioImportResult,
+  getAudioImportStatus,
+  timelineTrackToSong,
+  validateAudioImportInput,
+} from "./audio-import.js";
+import {
   buildProjectSnapshot,
   deleteProject,
   listProjects,
@@ -63,12 +71,36 @@ import {
   restoreProjectState,
   saveProject,
 } from "./project-store.js";
+import { notesDueSince } from "./playback-scheduler.js";
+import { openMidiInNeothesia } from "./neothesia.js";
+import {
+  barSelectionLabel,
+  beatToRollY,
+  canvasPoint,
+  clampBeat,
+  colorWithAlpha,
+  formatBeat,
+  formatSemitones,
+  isBlackPitch,
+  isFormControl,
+  isTypingControl,
+  makeAudioUrl,
+  noteVisualHeight,
+  notesInBeatRange,
+  patchChordAtPosition,
+  pitchName,
+  playheadY,
+  reviewedNote,
+  safeFileName,
+  sameChordPosition,
+  themeRgbFromValue,
+  timelineStep,
+  velocityAlpha,
+} from "./piano-utils.js";
 
 const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
 const VISIBLE_BEATS = 16;
-const NOTE_VISUAL_SCALE = 0.42;
-const MAX_NOTE_VISUAL_BEATS = 0.72;
 const PLAYHEAD_BOTTOM_OFFSET = 1;
 
 const elements = {
@@ -76,33 +108,48 @@ const elements = {
   toggleSidebar: document.querySelector("#toggleSidebarButton"),
   file: document.querySelector("#midiFile"),
   audioJobFile: document.querySelector("#audioJobFile"),
-  audioFile: document.querySelector("#audioFile"),
+  audioImportButton: document.querySelector("#audioImportButton"),
+  audioImportDialog: document.querySelector("#audioImportDialog"),
+  audioImportClose: document.querySelector("#audioImportCloseButton"),
+  audioImportCancel: document.querySelector("#audioImportCancelButton"),
+  audioImportGenerate: document.querySelector("#audioImportGenerateButton"),
+  audioImportYoutubeTab: document.querySelector("#audioImportYoutubeTab"),
+  audioImportFileTab: document.querySelector("#audioImportFileTab"),
+  youtubeImportPanel: document.querySelector("#youtubeImportPanel"),
+  youtubeUrlInput: document.querySelector("#youtubeUrlInput"),
+  audioDropzone: document.querySelector("#audioDropzone"),
+  audioUploadInput: document.querySelector("#audioUploadInput"),
+  audioDropzoneText: document.querySelector("#audioDropzoneText"),
+  audioImportProgress: document.querySelector("#audioImportProgress"),
+  audioImportProgressBar: document.querySelector("#audioImportProgressBar"),
+  audioImportStatus: document.querySelector("#audioImportStatus"),
+  audioImportError: document.querySelector("#audioImportError"),
+  audioImportSuccess: document.querySelector("#audioImportSuccess"),
   mockAudioJob: document.querySelector("#mockAudioJobButton"),
   arrangementFile: document.querySelector("#arrangementFile"),
   demoSong: document.querySelector("#demoSongButton"),
   songMeta: document.querySelector("#songMeta"),
   play: document.querySelector("#playButton"),
-  pause: document.querySelector("#pauseButton"),
   stop: document.querySelector("#stopButton"),
   modeSelect: document.querySelector("#modeSelect"),
   tempoSlider: document.querySelector("#tempoSlider"),
   tempoValue: document.querySelector("#tempoValue"),
-  levelSelect: document.querySelector("#levelSelect"),
   transposeSelect: document.querySelector("#transposeSelect"),
-  leftStyleSelect: document.querySelector("#leftStyleSelect"),
-  leftSourceSelect: document.querySelector("#leftSourceSelect"),
   chunkSelect: document.querySelector("#chunkSelect"),
   loopSelect: document.querySelector("#loopSelect"),
   handModeSelect: document.querySelector("#handModeSelect"),
   countInToggle: document.querySelector("#countInToggle"),
   metronomeToggle: document.querySelector("#metronomeToggle"),
-  fingeringToggle: document.querySelector("#fingeringToggle"),
   midiButton: document.querySelector("#midiButton"),
   exportMidi: document.querySelector("#exportMidiButton"),
+  openNeothesia: document.querySelector("#openNeothesiaButton"),
   exportJson: document.querySelector("#exportJsonButton"),
   exportReport: document.querySelector("#exportReportButton"),
   canvas: document.querySelector("#rollCanvas"),
   timelineBar: document.querySelector(".timelineBar"),
+  timelineTrack: document.querySelector("#timelineTrack"),
+  timelineBars: document.querySelector("#timelineBars"),
+  timelineSelection: document.querySelector("#timelineSelection"),
   timelineSlider: document.querySelector("#timelineSlider"),
   timelineValue: document.querySelector("#timelineValue"),
   keyboard: document.querySelector("#keyboard"),
@@ -183,6 +230,9 @@ const state = {
   playing: false,
   paused: false,
   pausedBeat: 0,
+  barSelection: null,
+  barDrag: null,
+  previousChunkSelection: null,
   startedAt: 0,
   countInUntil: 0,
   lastMetronomeBeat: null,
@@ -194,6 +244,7 @@ const state = {
   pendingDraw: null,
   canvasSize: { width: 0, height: 0, ratio: 0 },
   scheduledNotes: new Set(),
+  lastPlaybackBeat: null,
   judgedNotes: new Set(),
   activePitches: new Set(),
   activeComputerKeys: new Set(),
@@ -206,7 +257,10 @@ const state = {
   harmony: null,
   baseHarmony: null,
   audioJob: null,
-  audioFile: null,
+  audioImportFile: null,
+  audioImportSource: "youtube",
+  audioImportJobId: null,
+  audioImportPollTimer: null,
   evaluation: createEvaluationSession(),
   latency: createLatencyProfile(),
   stats: { hits: 0, misses: 0, extras: 0 },
@@ -214,17 +268,28 @@ const state = {
 
 buildKeyboard();
 drawEmpty();
+elements.countInToggle.checked = false;
+elements.metronomeToggle.checked = false;
 
 elements.toggleSidebar.addEventListener("click", toggleSidebar);
 elements.file.addEventListener("change", handleFile);
 elements.audioJobFile.addEventListener("change", handleAudioJobFile);
-elements.audioFile.addEventListener("change", handleAudioFile);
+elements.audioImportButton.addEventListener("click", openAudioImportDialog);
+elements.audioImportClose.addEventListener("click", closeAudioImportDialog);
+elements.audioImportCancel.addEventListener("click", cancelAudioImport);
+elements.audioImportGenerate.addEventListener("click", generateAudioImport);
+elements.audioImportYoutubeTab.addEventListener("click", () => setAudioImportSource("youtube"));
+elements.audioImportFileTab.addEventListener("click", () => setAudioImportSource("file"));
+elements.youtubeUrlInput.addEventListener("input", updateAudioImportForm);
+elements.audioUploadInput.addEventListener("change", handleAudioImportFile);
+elements.audioDropzone.addEventListener("dragover", handleAudioDropOver);
+elements.audioDropzone.addEventListener("drop", handleAudioDrop);
 elements.mockAudioJob.addEventListener("click", loadMockAudioJob);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
 elements.demoSong.addEventListener("click", loadDemoSong);
-elements.play.addEventListener("click", startPlayback);
-elements.pause.addEventListener("click", togglePause);
+elements.play.addEventListener("click", togglePlayback);
 elements.stop.addEventListener("click", stopPlayback);
+elements.loopSelect.addEventListener("click", toggleLoop);
 elements.tempoSlider.addEventListener("input", handleTempoInput);
 elements.chunkSelect.addEventListener("change", () => {
   if (state._seekInProgress) {
@@ -239,18 +304,18 @@ elements.handModeSelect.addEventListener("change", () => {
   updateStats();
   draw();
 });
-elements.fingeringToggle.addEventListener("change", draw);
 elements.midiButton.addEventListener("click", connectMidi);
-elements.levelSelect.addEventListener("change", rebuildArrangement);
 elements.transposeSelect.addEventListener("change", rebuildArrangement);
-elements.leftStyleSelect.addEventListener("change", rebuildArrangement);
-elements.leftSourceSelect.addEventListener("change", rebuildArrangement);
 elements.exportMidi.addEventListener("click", exportMidi);
+elements.openNeothesia.addEventListener("click", openInNeothesia);
 elements.exportJson.addEventListener("click", exportJson);
 elements.exportReport.addEventListener("click", exportReport);
-elements.timelineSlider.addEventListener("input", handleTimelineSeek);
-elements.timelineBar.addEventListener("pointerdown", handleTimelinePointer);
+elements.timelineTrack.addEventListener("pointerdown", handleTimelinePointerDown);
+window.addEventListener("pointermove", handleTimelinePointerMove);
+window.addEventListener("pointerup", handleRangePointerUp);
 elements.canvas.addEventListener("click", selectNoteAtPointer);
+elements.canvas.addEventListener("pointerdown", handleRollPointerDown);
+elements.canvas.addEventListener("pointermove", handleRollPointerMove);
 elements.canvas.addEventListener("wheel", handleRollWheel, { passive: false });
 elements.pitchDown.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, -1)));
 elements.pitchUp.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, 1)));
@@ -304,6 +369,7 @@ function loadDemoSong() {
 }
 
 function loadMidiBuffer(buffer, fileName) {
+  resetBarSelection();
   state.song = parseMidi(buffer, fileName);
   state.baseHarmony = analyzeHarmony(state.song);
   state.harmony = state.baseHarmony;
@@ -325,24 +391,192 @@ async function handleAudioJobFile(event) {
   }
 }
 
-async function handleAudioFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) {
+function openAudioImportDialog() {
+  resetAudioImportModal();
+  elements.audioImportDialog.showModal();
+  elements.youtubeUrlInput.focus();
+}
+
+function closeAudioImportDialog() {
+  stopAudioImportPolling();
+  elements.audioImportDialog.close();
+}
+
+async function cancelAudioImport() {
+  if (state.audioImportJobId) {
+    try {
+      await cancelAudioImportJob(state.audioImportJobId);
+    } catch {
+      // The job may already be complete or the backend may be unavailable.
+    }
+  }
+  closeAudioImportDialog();
+}
+
+function resetAudioImportModal() {
+  stopAudioImportPolling();
+  state.audioImportJobId = null;
+  state.audioImportFile = null;
+  state.audioImportSource = "youtube";
+  elements.youtubeUrlInput.value = "";
+  elements.audioUploadInput.value = "";
+  elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
+  elements.audioImportProgress.hidden = true;
+  elements.audioImportError.hidden = true;
+  elements.audioImportSuccess.hidden = true;
+  elements.audioImportProgressBar.style.width = "0%";
+  elements.audioImportStatus.textContent = "Waiting for input";
+  elements.audioImportGenerate.disabled = true;
+  elements.audioImportGenerate.textContent = "Generate MIDI";
+  setAudioImportSource("youtube");
+}
+
+function setAudioImportSource(source) {
+  state.audioImportSource = source;
+  const isYoutube = source === "youtube";
+  elements.audioImportYoutubeTab.classList.toggle("active", isYoutube);
+  elements.audioImportFileTab.classList.toggle("active", !isYoutube);
+  elements.youtubeImportPanel.hidden = !isYoutube;
+  elements.audioDropzone.hidden = isYoutube;
+  if (isYoutube) {
+    state.audioImportFile = null;
+    elements.audioUploadInput.value = "";
+    elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
+  } else {
+    elements.youtubeUrlInput.value = "";
+  }
+  updateAudioImportForm();
+}
+
+function handleAudioImportFile(event) {
+  const file = event.target.files?.[0] ?? null;
+  setAudioImportFile(file);
+}
+
+function handleAudioDropOver(event) {
+  event.preventDefault();
+}
+
+function handleAudioDrop(event) {
+  event.preventDefault();
+  const file = event.dataTransfer?.files?.[0] ?? null;
+  if (file) {
+    setAudioImportSource("file");
+    setAudioImportFile(file);
+  }
+}
+
+function setAudioImportFile(file) {
+  state.audioImportFile = file;
+  elements.audioDropzoneText.textContent = file ? file.name : "Drop audio here or choose a file";
+  updateAudioImportForm();
+}
+
+function updateAudioImportForm() {
+  const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
+  const file = state.audioImportSource === "file" ? state.audioImportFile : null;
+  const error = validateAudioImportInput({ url, file });
+  elements.audioImportGenerate.disabled = Boolean(error);
+  elements.audioImportError.hidden = true;
+}
+
+async function generateAudioImport() {
+  const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
+  const file = state.audioImportSource === "file" ? state.audioImportFile : null;
+  const error = validateAudioImportInput({ url, file });
+  if (error) {
+    showAudioImportError(error);
     return;
   }
-  state.audioFile = file;
-  const plan = createAudioPipelineCommand(file.name);
-  elements.audioCommandPanel.hidden = false;
-  elements.audioCommandStatus.textContent = `Audio selected: ${file.name}. Пробую local audio API...`;
-  elements.audioCommandText.textContent = plan.command;
-  await runSelectedAudioFile();
+
+  elements.audioImportGenerate.disabled = true;
+  elements.audioImportGenerate.textContent = "Generating...";
+  setAudioImportProgress({ stage: "queued", progress: 0, message: "Waiting for input" });
+  elements.audioImportProgress.hidden = false;
+  elements.audioImportSuccess.hidden = true;
+  elements.audioImportError.hidden = true;
+  try {
+    const created = await createAudioImportJob({ url, file });
+    state.audioImportJobId = created.jobId;
+    pollAudioImportJob(created.jobId);
+  } catch (err) {
+    showAudioImportError(err.message);
+    elements.audioImportGenerate.textContent = "Generate MIDI";
+    updateAudioImportForm();
+  }
+}
+
+function pollAudioImportJob(jobId) {
+  stopAudioImportPolling();
+  checkAudioImportJob(jobId);
+  state.audioImportPollTimer = setInterval(() => checkAudioImportJob(jobId), 1200);
+}
+
+async function checkAudioImportJob(jobId) {
+  try {
+    const status = await getAudioImportStatus(jobId);
+    setAudioImportProgress(status);
+    if (status.status === "completed") {
+      stopAudioImportPolling();
+      const result = await getAudioImportResult(jobId);
+      loadAudioImportResult(result);
+      elements.audioImportSuccess.hidden = false;
+      elements.audioImportGenerate.textContent = "Generate MIDI";
+      elements.audioImportDialog.close();
+    } else if (status.status === "failed" || status.status === "cancelled") {
+      stopAudioImportPolling();
+      showAudioImportError(status.error || status.message || "Transcription failed.");
+      elements.audioImportGenerate.textContent = "Generate MIDI";
+      updateAudioImportForm();
+    }
+  } catch (err) {
+    stopAudioImportPolling();
+    showAudioImportError(err.message || "Backend timeout.");
+    elements.audioImportGenerate.textContent = "Generate MIDI";
+    updateAudioImportForm();
+  }
+}
+
+function stopAudioImportPolling() {
+  if (state.audioImportPollTimer) {
+    clearInterval(state.audioImportPollTimer);
+    state.audioImportPollTimer = null;
+  }
+}
+
+function setAudioImportProgress(status) {
+  const progress = Math.max(0, Math.min(100, Number(status.progress) || 0));
+  elements.audioImportProgress.hidden = false;
+  elements.audioImportProgressBar.style.width = `${progress}%`;
+  elements.audioImportStatus.textContent = status.message || audioImportStageLabel(status.stage);
+}
+
+function showAudioImportError(message) {
+  elements.audioImportError.textContent = message;
+  elements.audioImportError.hidden = false;
+  elements.audioImportProgress.hidden = true;
+}
+
+function loadAudioImportResult(result) {
+  const song = timelineTrackToSong(result.timelineTrack);
+  stopPlayback();
+  resetBarSelection();
+  state.song = song;
+  state.baseHarmony = analyzeHarmony(song);
+  state.harmony = state.baseHarmony;
+  state.audioJob = null;
+  state.audioImportJobId = result.jobId;
+  updateAudioJobUi();
+  rebuildArrangement();
+  elements.songMeta.textContent = `${song.title} · MIDI track generated`;
+  elements.inputStatus.textContent = "MIDI track generated from audio import.";
 }
 
 async function runSelectedAudioFile() {
-  if (!state.audioFile) {
+  if (!state.audioImportFile) {
     return;
   }
-  const plan = createAudioPipelineCommand(state.audioFile.name, {
+  const plan = createAudioPipelineCommand(state.audioImportFile.name, {
     realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
     mockTranscription: elements.mockAudioUpload.checked,
   });
@@ -350,9 +584,9 @@ async function runSelectedAudioFile() {
   elements.audioCommandText.textContent = plan.command;
   elements.runAudioUpload.disabled = true;
   elements.audioJobStatus.textContent = "Audio upload: запускаю local worker...";
-  elements.audioCommandStatus.textContent = `Uploading ${state.audioFile.name} to local audio API.`;
+  elements.audioCommandStatus.textContent = `Uploading ${state.audioImportFile.name} to local audio API.`;
   try {
-    const response = await uploadAudioJob(state.audioFile, {
+    const response = await uploadAudioJob(state.audioImportFile, {
       realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
       mockTranscription: elements.mockAudioUpload.checked,
     });
@@ -457,6 +691,7 @@ function loadAudioJob(job) {
 
 function loadAudioJobText(text) {
   const parsed = parseAudioJob(text);
+  resetBarSelection();
   state.audioJob = parsed.job;
   state.song = parsed.song;
   state.baseHarmony = parsed.harmony.chords.length > 0 ? parsed.harmony : analyzeHarmony(parsed.song);
@@ -483,11 +718,12 @@ async function handleArrangementFile(event) {
   try {
     const parsed = parseArrangementFile(await file.text());
     stopPlayback();
+    resetBarSelection();
     state.song = parsed.song;
     state.baseHarmony = parsed.harmony;
     state.harmony = parsed.harmony;
     state.audioJob = null;
-    state.arrangement = assignFingering(parsed.arrangement);
+    state.arrangement = parsed.arrangement;
     state.beatAtStart = 0;
     state.selectedNoteId = null;
     state.selectedChordKey = null;
@@ -511,13 +747,8 @@ function rebuildArrangement(options = {}) {
   const transposeSemitones = selectedTransposeSemitones();
   state.harmony = transposeHarmony(state.baseHarmony, transposeSemitones);
   stopPlayback();
-  const baseArrangement = createBeginnerArrangement(state.song, {
-    level: elements.levelSelect.value,
-    leftHandStyle: elements.leftStyleSelect.value,
-    leftHandSource: elements.leftSourceSelect.value,
-    chords: state.harmony?.chords ?? [],
-  });
-  state.arrangement = assignFingering(transposeArrangement(baseArrangement, transposeSemitones));
+  const baseArrangement = createFaithfulArrangement(state.song);
+  state.arrangement = transposeArrangement(baseArrangement, transposeSemitones);
   state.beatAtStart = 0;
   state.selectedNoteId = null;
   if (!options.keepSelectedChord) {
@@ -532,14 +763,41 @@ function rebuildArrangement(options = {}) {
   draw();
 }
 
+function resetBarSelection() {
+  const restoreChunk = state.previousChunkSelection;
+  state.barSelection = null;
+  state.barDrag = null;
+  state.previousChunkSelection = null;
+  elements.timelineSelection?.classList.remove("active");
+  const barOption = elements.chunkSelect.querySelector('option[value="__bars__"]');
+  barOption?.remove();
+  if (elements.chunkSelect.value === "__bars__") {
+    const restoreOption = restoreChunk
+      ? elements.chunkSelect.querySelector(`option[value="${restoreChunk}"]`)
+      : null;
+    const nextValue =
+      restoreOption?.value ??
+      elements.chunkSelect.querySelector('option[value="__full__"]')?.value ??
+      elements.chunkSelect.querySelector('option[value^="chunk-"]')?.value ??
+      "";
+    if (nextValue) {
+      elements.chunkSelect.value = nextValue;
+    }
+  }
+  if (elements.timelineBars) {
+    elements.timelineBars.dataset.barCount = "";
+    elements.timelineBars.dataset.endBeat = "";
+  }
+}
+
 function updateUi() {
   const { song, arrangement } = state;
   elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} beats · ${song.tracks.length} tracks`;
   elements.play.disabled = false;
-  elements.pause.disabled = !state.playing;
   elements.stop.disabled = false;
   elements.chunkSelect.disabled = false;
   elements.exportMidi.disabled = false;
+  elements.openNeothesia.disabled = false;
   elements.exportJson.disabled = false;
   elements.exportReport.disabled = false;
   elements.saveProject.disabled = false;
@@ -551,14 +809,26 @@ function updateUi() {
   fullOption.value = "__full__";
   fullOption.textContent = `Full song · ${Math.round(state.song.durationBeats)} beats`;
   elements.chunkSelect.append(fullOption);
+  if (state.barSelection) {
+    const barOption = document.createElement("option");
+    barOption.value = "__bars__";
+    barOption.textContent = barSelectionLabel(state.barSelection, songBeatsPerBar());
+    elements.chunkSelect.append(barOption);
+  }
   for (const chunk of arrangement.practiceChunks) {
     const option = document.createElement("option");
     option.value = chunk.id;
     option.textContent = chunkLabel(chunk, state.progress);
     elements.chunkSelect.append(option);
   }
-  if (currentChunkId && (currentChunkId === "__full__" || arrangement.practiceChunks.some((chunk) => chunk.id === currentChunkId))) {
+  if (currentChunkId && (
+    currentChunkId === "__full__" ||
+    currentChunkId === "__bars__" && state.barSelection ||
+    arrangement.practiceChunks.some((chunk) => chunk.id === currentChunkId)
+  )) {
     elements.chunkSelect.value = currentChunkId;
+  } else if (state.barSelection) {
+    elements.chunkSelect.value = "__bars__";
   }
   elements.rightCount.textContent = arrangement.rightHand.length;
   elements.leftCount.textContent = arrangement.leftHand.length;
@@ -576,10 +846,10 @@ function updateUi() {
 
 function disableSongControls() {
   elements.play.disabled = true;
-  elements.pause.disabled = true;
   elements.stop.disabled = true;
   elements.chunkSelect.disabled = true;
   elements.exportMidi.disabled = true;
+  elements.openNeothesia.disabled = true;
   elements.exportJson.disabled = true;
   elements.exportReport.disabled = true;
   elements.saveProject.disabled = true;
@@ -587,6 +857,9 @@ function disableSongControls() {
   elements.timelineSlider.value = "0";
   elements.timelineSlider.max = "0";
   elements.timelineValue.textContent = "0 / 0 beat";
+  elements.timelineTrack.classList.add("disabled");
+  elements.timelineBars.innerHTML = "";
+  elements.timelineSelection.classList.remove("active");
   elements.rightCount.textContent = "0";
   elements.leftCount.textContent = "0";
   elements.chunkCount.textContent = "0";
@@ -602,8 +875,28 @@ async function startPlayback() {
     return;
   }
   state.currentRepeat = 1;
-  state.repeatCount = normalizeRepeatCount(elements.loopSelect.value);
+  state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : 1);
   await beginChunkAttempt();
+}
+
+function togglePlayback() {
+  if (state.playing) {
+    togglePause();
+    return;
+  }
+  startPlayback();
+}
+
+function toggleLoop() {
+  setLoopEnabled(!loopEnabled());
+}
+
+function loopEnabled() {
+  return elements.loopSelect.getAttribute("aria-pressed") === "true";
+}
+
+function setLoopEnabled(enabled) {
+  elements.loopSelect.setAttribute("aria-pressed", enabled ? "true" : "false");
 }
 
 function handleTempoInput() {
@@ -639,12 +932,15 @@ function setTempoPercent(value, options = {}) {
 
 async function beginChunkAttempt() {
   const chunk = selectedChunk();
-  const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart) : chunk.startBeat;
-  await audio.resume();
+  const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart, songEndBeat()) : chunk.startBeat;
+  audio.resume().catch(() => {
+    elements.inputStatus.textContent = "Audio: нажми Play еще раз, если браузер заблокировал звук.";
+  });
   state.playing = true;
   state.paused = false;
   state.pausedBeat = 0;
   state.scheduledNotes.clear();
+  state.lastPlaybackBeat = startBeat - 0.001;
   state.judgedNotes.clear();
   state.evaluation = createEvaluationSession();
   state.lastMetronomeBeat = null;
@@ -661,20 +957,29 @@ async function beginChunkAttempt() {
   scheduleLoop();
 }
 
-function handleTimelineSeek() {
-  seekToBeat(Number(elements.timelineSlider.value), { selectFullSong: true });
-}
-
-function handleTimelinePointer(event) {
+function handleTimelinePointerDown(event) {
   if (!state.arrangement || event.button !== 0) {
     return;
   }
-  const rect = elements.timelineSlider.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right) {
+  event.preventDefault();
+  const barIndex = barIndexFromTimelineX(event.clientX);
+  state.barDrag = { source: "timeline", anchorBar: barIndex };
+  selectBarRange(barIndex, barIndex);
+  elements.timelineTrack.setPointerCapture?.(event.pointerId);
+}
+
+function handleTimelinePointerMove(event) {
+  if (!state.barDrag || state.barDrag.source !== "timeline") {
     return;
   }
-  const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
-  seekToBeat(songEndBeat() * ratio, { selectFullSong: true });
+  selectBarRange(state.barDrag.anchorBar, barIndexFromTimelineX(event.clientX));
+}
+
+function handleRangePointerUp() {
+  if (!state.barDrag) {
+    return;
+  }
+  state.barDrag = null;
 }
 
 function handleRollWheel(event) {
@@ -690,7 +995,7 @@ function seekToBeat(beat, options = {}) {
   if (!state.arrangement) {
     return;
   }
-  const nextBeat = clampBeat(beat);
+  const nextBeat = clampBeat(beat, songEndBeat());
   state.beatAtStart = nextBeat;
   state.waitBeat = nextBeat;
   state.pausedBeat = state.paused ? nextBeat : 0;
@@ -710,6 +1015,7 @@ function seekToBeat(beat, options = {}) {
     state.startedAt = performance.now();
     state.countInUntil = performance.now();
     state.scheduledNotes.clear();
+    state.lastPlaybackBeat = nextBeat - 0.001;
     state.judgedNotes.clear();
     state.lastMetronomeBeat = null;
   }
@@ -724,10 +1030,13 @@ function stopPlayback() {
   state.playing = false;
   state.paused = false;
   state.pausedBeat = 0;
+  state.beatAtStart = 0;
+  state.waitBeat = 0;
   cancelAnimationFrame(state.animation);
   state.activePitches.clear();
   state.activeComputerKeys.clear();
   state.scheduledNotes.clear();
+  state.lastPlaybackBeat = null;
   state.judgedNotes.clear();
   state.evaluation = createEvaluationSession();
   state.lastMetronomeBeat = null;
@@ -737,6 +1046,8 @@ function stopPlayback() {
     state.latency = cancelLatencyCalibration(state.latency);
     updateLatencyUi();
   }
+  resetBarSelection();
+  updateTimelineUi(0);
   updatePlaybackButtons();
   updateKeyboard();
   draw();
@@ -763,6 +1074,7 @@ function resumePlayback() {
   state.startedAt = performance.now();
   state.beatAtStart = state.pausedBeat;
   state.countInUntil = performance.now();
+  state.lastPlaybackBeat = state.beatAtStart - 0.001;
   state.paused = false;
   state.pausedBeat = 0;
   const status = loopStatus(state.currentRepeat, state.repeatCount);
@@ -773,7 +1085,12 @@ function resumePlayback() {
 }
 
 function updatePlaybackButtons() {
-  elements.pause.disabled = !state.playing;
+  elements.play.disabled = !state.arrangement;
+  const pausedOrStopped = !state.playing;
+  const icon = elements.play.querySelector(".transportIcon");
+  icon.className = `transportIcon ${pausedOrStopped ? "playIcon" : "pauseIcon"}`;
+  elements.play.setAttribute("aria-label", pausedOrStopped ? "Play" : "Pause");
+  elements.play.title = pausedOrStopped ? "Play" : "Pause";
 }
 
 function scheduleLoop() {
@@ -782,6 +1099,7 @@ function scheduleLoop() {
     return;
   }
   const beat = currentBeat();
+  updateTimelineUi(beat);
   const chunk = selectedChunk();
   playMetronome(beat);
   playDueNotes(beat);
@@ -807,16 +1125,13 @@ function playDueNotes(beat) {
   if (elements.modeSelect.value !== "demo" || performance.now() < state.countInUntil) {
     return;
   }
-  for (const note of visibleNotes()) {
-    if (state.scheduledNotes.has(note.id)) {
-      continue;
-    }
-    if (note.startBeat <= beat) {
-      state.scheduledNotes.add(note.id);
-      audio.playNote(note.pitch, note.durationBeats * secondsPerBeat(), note.velocity);
-      flashKey(note.pitch);
-    }
+  const dueNotes = notesDueSince(visibleNotes(), state.lastPlaybackBeat, beat, state.scheduledNotes);
+  for (const note of dueNotes) {
+    state.scheduledNotes.add(note.id);
+    audio.playNote(note.pitch, note.durationBeats * secondsPerBeat(), note.velocity);
+    flashKey(note.pitch);
   }
+  state.lastPlaybackBeat = beat;
 }
 
 function markMisses(beat) {
@@ -852,29 +1167,90 @@ function secondsPerBeat() {
 }
 
 function selectedChunk() {
+  if (elements.chunkSelect.value === "__bars__" && state.barSelection) {
+    return state.barSelection;
+  }
   if (elements.chunkSelect.value === "__full__") {
-    const dur = state.arrangement?.practiceChunks?.length
-      ? state.arrangement.practiceChunks[state.arrangement.practiceChunks.length - 1].endBeat
-      : state.song?.durationBeats ?? 16;
+    const dur = songEndBeat() || 16;
     return { id: "__full__", startBeat: 0, endBeat: dur };
   }
   const chunks = state.arrangement?.practiceChunks ?? [{ startBeat: 0, endBeat: 16 }];
   return chunks.find((chunk) => chunk.id === elements.chunkSelect.value) ?? chunks[0];
 }
 
+function selectBarRange(startBar, endBar) {
+  if (!state.arrangement) {
+    return;
+  }
+  if (elements.chunkSelect.value !== "__bars__") {
+    state.previousChunkSelection = elements.chunkSelect.value;
+  }
+  const beatsPerBar = songBeatsPerBar();
+  const maxBar = Math.max(0, Math.ceil(songEndBeat() / beatsPerBar) - 1);
+  const firstBar = Math.max(0, Math.min(maxBar, Math.min(startBar, endBar)));
+  const lastBar = Math.max(0, Math.min(maxBar, Math.max(startBar, endBar)));
+  const startBeat = firstBar * beatsPerBar;
+  const endBeat = Math.min(songEndBeat(), (lastBar + 1) * beatsPerBar);
+  state.barSelection = {
+    id: "__bars__",
+    name: barSelectionLabel({ startBeat, endBeat }, beatsPerBar),
+    startBeat,
+    endBeat,
+    startBar: firstBar,
+    endBar: lastBar,
+  };
+  state.beatAtStart = startBeat;
+  state.waitBeat = startBeat;
+  state.selectedNoteId = null;
+  ensureBarOption();
+  elements.chunkSelect.value = "__bars__";
+  if (state.playing) {
+    state.startedAt = performance.now();
+    state.countInUntil = performance.now();
+    state.scheduledNotes.clear();
+    state.lastPlaybackBeat = startBeat - 0.001;
+    state.judgedNotes.clear();
+    state.lastMetronomeBeat = null;
+  }
+  updateHarmonyUi();
+  updateProgressUi();
+  updateTimelineUi();
+  updateEditor();
+  scheduleDraw();
+}
+
+function ensureBarOption() {
+  if (!state.barSelection || elements.chunkSelect.querySelector('option[value="__bars__"]')) {
+    const option = elements.chunkSelect.querySelector('option[value="__bars__"]');
+    if (option) {
+      option.textContent = barSelectionLabel(state.barSelection, songBeatsPerBar());
+    }
+    return;
+  }
+  const option = document.createElement("option");
+  option.value = "__bars__";
+  option.textContent = barSelectionLabel(state.barSelection, songBeatsPerBar());
+  const firstChunk = elements.chunkSelect.querySelector('option[value^="chunk-"]');
+  elements.chunkSelect.insertBefore(option, firstChunk);
+}
+
+function songBeatsPerBar() {
+  return state.song?.timeSignature?.numerator || 4;
+}
+
+function barIndexFromTimelineX(clientX) {
+  const rect = elements.timelineTrack.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const beatsPerBar = songBeatsPerBar();
+  const barCount = Math.max(1, Math.ceil(songEndBeat() / beatsPerBar));
+  return Math.min(barCount - 1, Math.floor(ratio * barCount));
+}
+
 function songEndBeat() {
   return Math.max(0, state.song?.durationBeats ?? state.arrangement?.summary?.durationBeats ?? 0);
 }
 
-function clampBeat(beat) {
-  const endBeat = songEndBeat();
-  if (!Number.isFinite(beat)) {
-    return 0;
-  }
-  return Math.max(0, Math.min(endBeat, beat));
-}
-
-function updateTimelineUi() {
+function updateTimelineUi(beatOverride = null) {
   if (!state.arrangement) {
     elements.timelineSlider.disabled = true;
     elements.timelineSlider.max = "0";
@@ -883,19 +1259,47 @@ function updateTimelineUi() {
     return;
   }
   const endBeat = songEndBeat();
-  const beat = clampBeat(currentBeat());
+  const beat = clampBeat(beatOverride ?? currentBeat(), endBeat);
   elements.timelineSlider.disabled = false;
+  elements.timelineTrack.classList.remove("disabled");
   elements.timelineSlider.max = String(Math.max(0, endBeat));
   elements.timelineSlider.step = String(timelineStep(endBeat));
   elements.timelineSlider.value = String(beat);
   elements.timelineValue.textContent = `${formatBeat(beat)} / ${formatBeat(endBeat)} beat`;
+  renderTimelineBars();
+  renderTimelineSelection();
 }
 
-function timelineStep(endBeat = songEndBeat()) {
-  if (endBeat <= 64) {
-    return 0.125;
+function renderTimelineBars() {
+  const endBeat = songEndBeat();
+  const beatsPerBar = songBeatsPerBar();
+  const barCount = Math.max(1, Math.ceil(endBeat / beatsPerBar));
+  if (elements.timelineBars.dataset.barCount === String(barCount) && elements.timelineBars.dataset.endBeat === String(endBeat)) {
+    return;
   }
-  return Math.max(0.01, endBeat / 1600);
+  elements.timelineBars.dataset.barCount = String(barCount);
+  elements.timelineBars.dataset.endBeat = String(endBeat);
+  elements.timelineBars.innerHTML = "";
+  for (let bar = 0; bar <= barCount; bar += 1) {
+    const tick = document.createElement("span");
+    tick.className = `timelineBarTick ${bar % 4 === 0 ? "strong" : ""}`;
+    tick.style.left = `${(bar / barCount) * 100}%`;
+    elements.timelineBars.append(tick);
+  }
+}
+
+function renderTimelineSelection() {
+  const selection = state.barSelection;
+  const endBeat = songEndBeat();
+  if (!selection || endBeat <= 0) {
+    elements.timelineSelection.classList.remove("active");
+    return;
+  }
+  const left = Math.max(0, Math.min(100, selection.startBeat / endBeat * 100));
+  const right = Math.max(left, Math.min(100, selection.endBeat / endBeat * 100));
+  elements.timelineSelection.style.left = `${left}%`;
+  elements.timelineSelection.style.width = `${Math.max(0.4, right - left)}%`;
+  elements.timelineSelection.classList.add("active");
 }
 
 function visibleNotes() {
@@ -928,25 +1332,32 @@ function visibleRollNotes(nowBeat = currentBeat()) {
   ];
 }
 
-function notesInBeatRange(notes, rangeStart, rangeEnd) {
-  const result = [];
-  for (const note of notes) {
-    if (note.startBeat > rangeEnd) {
-      break;
-    }
-    if (note.startBeat + note.durationBeats >= rangeStart && note.startBeat <= rangeEnd) {
-      result.push(note);
-    }
-  }
-  return result;
-}
-
 function exportMidi() {
   if (!state.song || !state.arrangement) {
     return;
   }
   const bytes = writeArrangementMidi(state.song, state.arrangement);
   downloadBlob(bytes, `${safeFileName(state.song.title)}-beginner.mid`, "audio/midi");
+}
+
+async function openInNeothesia() {
+  if (!state.song || !state.arrangement) {
+    return;
+  }
+  const fileName = `${safeFileName(state.song.title)}-beginner.mid`;
+  const bytes = writeArrangementMidi(state.song, state.arrangement);
+  elements.openNeothesia.disabled = true;
+  elements.songMeta.textContent = `Opening ${state.song.title} in Neothesia...`;
+  try {
+    const result = await openMidiInNeothesia(bytes, fileName);
+    elements.songMeta.textContent = result.opened
+      ? `${state.song.title} · Opened in Neothesia`
+      : `${state.song.title} · MIDI saved for Neothesia: ${result.midiPath}`;
+  } catch (error) {
+    elements.songMeta.textContent = `Neothesia unavailable: ${error.message}. Use Export MIDI as fallback.`;
+  } finally {
+    elements.openNeothesia.disabled = false;
+  }
 }
 
 function exportJson() {
@@ -984,6 +1395,10 @@ function selectNoteAtPointer(event) {
   if (!state.arrangement) {
     return;
   }
+  if (state.skipNextCanvasClick) {
+    state.skipNextCanvasClick = false;
+    return;
+  }
   const rect = elements.canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
@@ -994,6 +1409,30 @@ function selectNoteAtPointer(event) {
   }
   updateEditor();
   draw();
+}
+
+function handleRollPointerDown(event) {
+  if (!state.arrangement || event.button !== 0) {
+    return;
+  }
+  const point = canvasPoint(event);
+  if (hitTestNote(point.x, point.y)) {
+    return;
+  }
+  event.preventDefault();
+  const barIndex = barIndexFromRollY(point.y);
+  state.barDrag = { source: "roll", anchorBar: barIndex };
+  state.skipNextCanvasClick = true;
+  selectBarRange(barIndex, barIndex);
+  elements.canvas.setPointerCapture?.(event.pointerId);
+}
+
+function handleRollPointerMove(event) {
+  if (!state.barDrag || state.barDrag.source !== "roll") {
+    return;
+  }
+  event.preventDefault();
+  selectBarRange(state.barDrag.anchorBar, barIndexFromRollY(canvasPoint(event).y));
 }
 
 function hitTestNote(x, y) {
@@ -1011,6 +1450,16 @@ function hitTestNote(x, y) {
     const noteX = (note.pitch - LOW_NOTE) * pxPerPitch;
     return x >= noteX && x <= noteX + pxPerPitch && y >= noteY - noteHeight && y <= noteY;
   });
+}
+
+function barIndexFromRollY(y) {
+  const height = elements.canvas.clientHeight;
+  const nowBeat = currentBeat();
+  const pxPerBeat = height / VISIBLE_BEATS;
+  const beat = nowBeat + (playheadY(height) - y) / pxPerBeat;
+  const beatsPerBar = songBeatsPerBar();
+  const maxBar = Math.max(0, Math.ceil(songEndBeat() / beatsPerBar) - 1);
+  return Math.max(0, Math.min(maxBar, Math.floor(beat / beatsPerBar)));
 }
 
 function editSelected(operation) {
@@ -1057,19 +1506,11 @@ function downloadBlob(data, fileName, type) {
   URL.revokeObjectURL(url);
 }
 
-function safeFileName(value) {
-  return value.replace(/[^a-z0-9а-яё_-]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "song";
-}
-
 function selectedTransposeSemitones() {
   if (elements.transposeSelect.value === "auto") {
     return recommendTranspose(state.baseHarmony?.key);
   }
   return Number(elements.transposeSelect.value);
-}
-
-function formatSemitones(value) {
-  return value > 0 ? `+${value}` : String(value);
 }
 
 function toggleSidebar() {
@@ -1083,9 +1524,9 @@ function drawEmpty() {
   resizeCanvas();
   const width = elements.canvas.clientWidth;
   const height = elements.canvas.clientHeight;
-  ctx.fillStyle = "#15181b";
+  ctx.fillStyle = themeColor("--roll-bg", "#15181b");
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = "#a9b1ba";
+  ctx.fillStyle = themeColor("--muted", "#a9b1ba");
   ctx.font = "18px system-ui";
   ctx.fillText("Загрузи MIDI-файл, чтобы увидеть падающие ноты.", 32, 48);
 }
@@ -1109,12 +1550,14 @@ function draw() {
   const width = elements.canvas.clientWidth;
   const height = elements.canvas.clientHeight;
   const nowBeat = currentBeat();
+  updateTimelineUi(nowBeat);
   const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
   const pxPerBeat = height / VISIBLE_BEATS;
 
-  ctx.fillStyle = "#15181b";
+  drawRollBackground(width, height);
   ctx.fillRect(0, 0, width, height);
   drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat);
+  drawBarSelection(width, height, pxPerBeat, nowBeat);
   drawCountIn(width, height);
 
   for (const note of visibleRollNotes(nowBeat)) {
@@ -1124,40 +1567,54 @@ function draw() {
       continue;
     }
     const x = (note.pitch - LOW_NOTE) * pxPerPitch;
-    ctx.fillStyle = note.hand === "left" ? "#f2b84b" : "#58c7f3";
-    ctx.fillRect(x + 1, y - noteHeight, Math.max(4, pxPerPitch - 2), noteHeight);
-    drawConfidenceMarker(note, x, y, noteHeight, pxPerPitch);
-    drawFingering(note, x, y, noteHeight, pxPerPitch);
+    const noteWidth = Math.max(4, pxPerPitch - 2);
+    ctx.fillStyle = noteFillStyle(note);
+    ctx.shadowColor = note.hand === "left" ? themeColor("--left", "#ff9f1c") : themeColor("--right", "#58c7f3");
+    ctx.shadowBlur = 12;
+    fillRoundedRect(x + 1, y - noteHeight, noteWidth, noteHeight, 6);
+    ctx.shadowBlur = 0;
+    drawNoteLabel(note, x + 1, y - noteHeight, noteWidth, noteHeight);
     if (note.id === state.selectedNoteId) {
-      ctx.strokeStyle = "#eef1f3";
+      ctx.strokeStyle = themeColor("--text", "#eef1f3");
       ctx.lineWidth = 2;
-      ctx.strokeRect(x + 1, y - noteHeight, Math.max(4, pxPerPitch - 2), noteHeight);
+      strokeRoundedRect(x + 1, y - noteHeight, noteWidth, noteHeight, 6);
     }
   }
 
-  ctx.strokeStyle = "#70d47b";
+  ctx.strokeStyle = themeColor("--roll-playhead", "#70d47b");
+  ctx.shadowColor = themeColor("--roll-playhead", "#70d47b");
+  ctx.shadowBlur = 10;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, playheadY(height));
   ctx.lineTo(width, playheadY(height));
   ctx.stroke();
+  ctx.shadowBlur = 0;
 }
 
 function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
-  ctx.strokeStyle = "#242a30";
+  ctx.strokeStyle = themeColor("--roll-grid", "#242a30");
   ctx.lineWidth = 1;
   for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
     const x = (pitch - LOW_NOTE) * pxPerPitch;
+    const isOctaveC = pitch % 12 === 0;
+    ctx.strokeStyle = isOctaveC
+      ? colorWithAlpha(themeColor("--text", "#eef1f3"), 0.16)
+      : themeColor("--roll-grid", "#242a30");
+    ctx.lineWidth = isOctaveC ? 1.5 : 1;
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
     ctx.stroke();
   }
 
-  ctx.strokeStyle = "#343c44";
+  ctx.strokeStyle = themeColor("--roll-line", "#343c44");
   const firstBeat = Math.floor(nowBeat);
   for (let beat = firstBeat; beat < firstBeat + VISIBLE_BEATS + 2; beat += 1) {
     const y = beatToRollY(beat, nowBeat, pxPerBeat, height);
+    const isBar = beat % songBeatsPerBar() === 0;
+    ctx.strokeStyle = isBar ? themeColor("--roll-bar", "#4a5661") : themeColor("--roll-line", "#343c44");
+    ctx.lineWidth = isBar ? 2 : 1;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
@@ -1165,12 +1622,23 @@ function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
   }
 }
 
-function playheadY(height) {
-  return height - PLAYHEAD_BOTTOM_OFFSET;
-}
-
-function beatToRollY(beat, nowBeat, pxPerBeat, height) {
-  return playheadY(height) - (beat - nowBeat) * pxPerBeat;
+function drawBarSelection(width, height, pxPerBeat, nowBeat) {
+  const selection = state.barSelection;
+  if (!selection) {
+    return;
+  }
+  const top = beatToRollY(selection.endBeat, nowBeat, pxPerBeat, height);
+  const bottom = beatToRollY(selection.startBeat, nowBeat, pxPerBeat, height);
+  const y = Math.max(0, Math.min(top, bottom));
+  const h = Math.min(height, Math.max(top, bottom)) - y;
+  if (h <= 0) {
+    return;
+  }
+  ctx.fillStyle = themeColor("--roll-selection", "rgba(112, 212, 123, 0.1)");
+  ctx.fillRect(0, y, width, h);
+  ctx.strokeStyle = themeColor("--roll-selection-line", "rgba(112, 212, 123, 0.72)");
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0, y, width, h);
 }
 
 function resizeCanvas() {
@@ -1186,16 +1654,50 @@ function resizeCanvas() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 
-function noteVisualHeight(note, pxPerBeat) {
-  const beats = Math.min(note.durationBeats * NOTE_VISUAL_SCALE, MAX_NOTE_VISUAL_BEATS);
-  return Math.max(8, beats * pxPerBeat);
+function noteFillStyle(note) {
+  const alpha = velocityAlpha(note.velocity);
+  const color = note.hand === "left" ? themeRgb("--left", [255, 159, 28]) : themeRgb("--right", [88, 199, 243]);
+  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
+}
+
+function drawNoteLabel(note, x, y, width, height) {
+  if (width < 8 || height < 20) {
+    return;
+  }
+  const label = pitchName(note.pitch);
+  const fontSize = Math.max(9, Math.min(12, width - 2));
+  ctx.save();
+  ctx.translate(x + width / 2, y + height - 4);
+  ctx.font = `700 ${fontSize}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = "rgba(5, 7, 10, 0.52)";
+  const labelWidth = Math.min(width - 4, ctx.measureText(label).width + 10);
+  fillRoundedRect(-labelWidth / 2, -fontSize - 2, labelWidth, fontSize + 6, 5);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.fillText(label, 0, -2);
+  ctx.restore();
+}
+
+function drawRollBackground(width, height) {
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, themeColor("--roll-bg", "#15181b"));
+  gradient.addColorStop(1, themeColor("--bg", "#111315"));
+  ctx.fillStyle = gradient;
+}
+
+function themeColor(name, fallback) {
+  return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+}
+
+function themeRgb(name, fallback) {
+  return themeRgbFromValue(themeColor(name, ""), fallback);
 }
 
 function buildKeyboard() {
   const whitePitches = [];
-  const isBlack = (pitch) => [1, 3, 6, 8, 10].includes(pitch % 12);
   for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
-    if (!isBlack(pitch)) {
+    if (!isBlackPitch(pitch)) {
       whitePitches.push(pitch);
     }
   }
@@ -1203,12 +1705,19 @@ function buildKeyboard() {
   for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
     const key = document.createElement("div");
     key.dataset.pitch = String(pitch);
-    const black = isBlack(pitch);
+    key.title = pitchName(pitch);
+    const black = isBlackPitch(pitch);
     key.className = `key playable ${black ? "black" : "white"}`;
     const whiteIndex = whitePitches.findIndex((candidate) => candidate >= pitch) - (black ? 0.35 : 0);
     const whiteWidth = 100 / whitePitches.length;
     key.style.left = `${whiteIndex * whiteWidth}%`;
     key.style.width = `${black ? whiteWidth * 0.6 : whiteWidth}%`;
+    if (!black && pitch % 12 === 0) {
+      const label = document.createElement("span");
+      label.className = "keyLabel";
+      label.textContent = pitchName(pitch);
+      key.append(label);
+    }
     key.addEventListener("pointerdown", handleVirtualKeyDown);
     key.addEventListener("pointerup", handleVirtualKeyUp);
     key.addEventListener("pointerleave", handleVirtualKeyUp);
@@ -1241,7 +1750,18 @@ function handleMidiMessage(message) {
 }
 
 function handleComputerKeyDown(event) {
-  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isFormControl(event.target)) {
+  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+    return;
+  }
+  if (event.code === "Space" || event.key === " ") {
+    if (isTypingControl(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    togglePlayback();
+    return;
+  }
+  if (isFormControl(event.target)) {
     return;
   }
   const pitch = keyboardKeyToPitch(event.key);
@@ -1265,10 +1785,6 @@ function handleComputerKeyUp(event) {
   state.activeComputerKeys.delete(event.key.toLowerCase());
   state.activePitches.delete(pitch);
   updateKeyboard();
-}
-
-function isFormControl(target) {
-  return ["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(target?.tagName);
 }
 
 function handleVirtualKeyDown(event) {
@@ -1483,7 +1999,7 @@ function updateEditor() {
   }
   elements.undo.disabled = state.undoStack.length === 0;
   elements.editorStatus.textContent = note
-    ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · finger ${note.finger ?? "-"} · beat ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} beats · conf ${confidenceLabel(note.confidence)}`
+    ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · beat ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} beats · conf ${confidenceLabel(note.confidence)}`
     : "Выбери ноту на piano roll.";
   updateReviewUi();
 }
@@ -1628,7 +2144,7 @@ function startExercise(exercise) {
   // Apply exercise settings
   setTempoPercent(exercise.recommendedTempo);
   elements.handModeSelect.value = exercise.recommendedHandMode;
-  elements.loopSelect.value = String(exercise.recommendedLoops || 1);
+  setLoopEnabled(Number(exercise.recommendedLoops || 1) > 1);
   elements.modeSelect.value = "practice";
 
   updateHarmonyUi();
@@ -1770,10 +2286,6 @@ function acceptAllChords() {
   updateReviewUi();
 }
 
-function reviewedNote(note) {
-  return { ...note, confidence: 1, source: "manual" };
-}
-
 function muteSelectedChord() {
   const chord = selectedReviewChord();
   if (!chord || !state.harmony) {
@@ -1810,56 +2322,43 @@ function patchChordEverywhere(chord, patch) {
   state.baseHarmony = patchChordAtPosition(state.baseHarmony, chord, patch);
 }
 
-function patchChordAtPosition(harmony, chord, patch) {
-  if (!harmony) {
-    return harmony;
-  }
-  return {
-    ...harmony,
-    chords: (harmony.chords ?? []).map((candidate) => sameChordPosition(candidate, chord)
-      ? { ...candidate, ...patch }
-      : candidate),
-  };
+function fillRoundedRect(x, y, width, height, radius) {
+  roundedRectPath(x, y, width, height, radius);
+  ctx.fill();
 }
 
-function sameChordPosition(a, b) {
-  return a.startBeat === b.startBeat && a.durationBeats === b.durationBeats;
+function strokeRoundedRect(x, y, width, height, radius) {
+  roundedRectPath(x, y, width, height, radius);
+  ctx.stroke();
 }
 
-function drawConfidenceMarker(note, x, y, noteHeight, pxPerPitch) {
-  if (typeof note.confidence !== "number" || note.confidence >= 0.6) {
+function roundedRectPath(x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, width, height, r);
     return;
   }
-  ctx.strokeStyle = note.confidence < 0.45 ? "#ff6b6b" : "#f2b84b";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y - noteHeight, Math.max(4, pxPerPitch - 2), noteHeight);
-  ctx.fillStyle = note.confidence < 0.45 ? "#ff6b6b" : "#f2b84b";
-  ctx.fillRect(x + 1, y - noteHeight, Math.max(4, pxPerPitch - 2), 3);
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
 }
 
-function drawFingering(note, x, y, noteHeight, pxPerPitch) {
-  if (!elements.fingeringToggle.checked || !note.finger) {
-    return;
-  }
-  ctx.fillStyle = "#111315";
-  ctx.font = "12px system-ui";
-  ctx.textAlign = "center";
-  ctx.fillText(String(note.finger), x + pxPerPitch / 2, y - Math.max(4, noteHeight / 2) + 4);
-  ctx.textAlign = "start";
-}
-
-function pitchName(pitch) {
-  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  return `${names[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
-}
-
-function formatBeat(beat) {
-  return beat % 1 === 0 ? String(beat) : beat.toFixed(2);
-}
+const PIANO_SAMPLE_MANIFEST = new URL("../assets/piano/salamander-velocity4/manifest.json", import.meta.url).href;
 
 class AudioEngine {
   constructor() {
     this.context = null;
+    this.sampleManifestUrl = PIANO_SAMPLE_MANIFEST;
+    this.samples = null;
+    this.sampleLoadPromise = null;
   }
 
   resume() {
@@ -1873,20 +2372,99 @@ class AudioEngine {
     return Promise.resolve();
   }
 
-  playNote(pitch, durationSec, velocity = 72) {
-    this.resume();
+  async playNote(pitch, durationSec, velocity = 72) {
+    await this.resume();
     if (!this.context) return;
+    const sample = await this.nearestSample(pitch);
+    if (sample) {
+      this.playSampleNote(sample, pitch, durationSec, velocity);
+      return;
+    }
+    this.playSynthNote(pitch, durationSec, velocity);
+  }
+
+  async nearestSample(pitch) {
+    const samples = await this.loadSamples();
+    if (!samples?.length) {
+      return null;
+    }
+    return samples.reduce((best, sample) => (
+      Math.abs(sample.pitch - pitch) < Math.abs(best.pitch - pitch) ? sample : best
+    ), samples[0]);
+  }
+
+  async loadSamples() {
+    if (!this.context) {
+      return null;
+    }
+    if (this.samples) {
+      return this.samples;
+    }
+    if (!this.sampleLoadPromise) {
+      this.sampleLoadPromise = this.fetchSamples().catch((error) => {
+        console.warn("Piano samples unavailable; using synth fallback.", error);
+        return null;
+      });
+    }
+    this.samples = await this.sampleLoadPromise;
+    return this.samples;
+  }
+
+  async fetchSamples() {
+    const manifestResponse = await fetch(this.sampleManifestUrl);
+    if (!manifestResponse.ok) {
+      throw new Error(`Sample manifest HTTP ${manifestResponse.status}`);
+    }
+    const manifest = await manifestResponse.json();
+    const baseUrl = new URL(".", new URL(this.sampleManifestUrl, window.location.href));
+    const loaded = await Promise.all(manifest.notes.map(async (note) => {
+      const response = await fetch(new URL(encodeURIComponent(note.file), baseUrl));
+      if (!response.ok) {
+        throw new Error(`${note.file} HTTP ${response.status}`);
+      }
+      const buffer = await response.arrayBuffer();
+      return {
+        pitch: note.pitch,
+        name: note.name,
+        buffer: await this.context.decodeAudioData(buffer),
+      };
+    }));
+    return loaded.sort((a, b) => a.pitch - b.pitch);
+  }
+
+  playSampleNote(sample, pitch, durationSec, velocity) {
+    const now = this.context.currentTime;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    const noteLength = Math.max(0.12, durationSec);
+    const releaseLength = Math.min(1.4, Math.max(0.35, noteLength * 0.7));
+    const stopAt = now + noteLength + releaseLength;
+    const velocityGain = this.velocityGain(velocity, 0.08, 0.98, 1.55);
+
+    source.buffer = sample.buffer;
+    source.playbackRate.setValueAtTime(2 ** ((pitch - sample.pitch) / 12), now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(velocityGain, now + 0.008);
+    gain.gain.setValueAtTime(velocityGain, now + noteLength);
+    gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+    source.connect(gain).connect(this.context.destination);
+    source.start(now);
+    source.stop(stopAt + 0.05);
+  }
+
+  playSynthNote(pitch, durationSec, velocity = 72) {
     const now = this.context.currentTime;
     const frequency = 440 * 2 ** ((pitch - 69) / 12);
     const noteLength = Math.max(0.12, durationSec);
     const releaseLength = Math.min(1.8, Math.max(0.55, noteLength * 0.9));
     const totalLength = noteLength + releaseLength;
-    const velocityGain = Math.min(0.34, Math.max(0.08, velocity / 380));
+    const normalizedVelocity = this.normalizedVelocity(velocity);
+    const velocityGain = this.velocityGain(velocity, 0.035, 0.38, 1.65);
     const output = this.context.createGain();
     const toneFilter = this.context.createBiquadFilter();
 
     toneFilter.type = "lowpass";
-    toneFilter.frequency.setValueAtTime(Math.max(1600, 5200 - pitch * 28), now);
+    toneFilter.frequency.setValueAtTime(Math.max(1400, 3600 + normalizedVelocity * 3200 - pitch * 18), now);
     toneFilter.Q.setValueAtTime(0.7, now);
     output.gain.setValueAtTime(0.85, now);
     output.connect(this.context.destination);
@@ -1940,6 +2518,15 @@ class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.03);
     source.connect(filter).connect(gain).connect(destination);
     source.start(startTime);
+  }
+
+  normalizedVelocity(velocity = 72) {
+    return Math.max(0, Math.min(1, ((Number(velocity) || 72) - 1) / 126));
+  }
+
+  velocityGain(velocity, minGain, maxGain, curve = 1.4) {
+    const shaped = this.normalizedVelocity(velocity) ** curve;
+    return minGain + (maxGain - minGain) * shaped;
   }
 
   playClick(accent = false) {
@@ -2019,19 +2606,6 @@ function updateAudioPreview() {
     row.append(label, player);
     elements.audioPreviewList.append(row);
   }
-}
-
-function makeAudioUrl(path) {
-  // Convert absolute filesystem path to a relative URL the static server serves.
-  // storage/generated/... -> /storage/generated/...
-  const normalized = String(path).replace(/\\/g, "/");
-  const storageIdx = normalized.indexOf("storage/");
-  if (storageIdx >= 0) {
-    return "/" + normalized.slice(storageIdx);
-  }
-  // Fallback: use basename only
-  const parts = normalized.split("/");
-  return "/storage/generated/" + parts[parts.length - 1];
 }
 
 // -----------------------------------------------------------------------

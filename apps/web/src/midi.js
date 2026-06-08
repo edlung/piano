@@ -39,9 +39,13 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
   }
 
   const normalizedTempoEvents = dedupeTempoEvents(tempoEvents);
-  const notes = tracks.flatMap((track) =>
+  const trackModels = tracks.map((track) => ({ track, role: inferTrackRole(track) }));
+  const notes = trackModels.flatMap(({ track, role }) =>
     track.notes.map((note) => ({
       ...note,
+      trackId: `track-${track.index}`,
+      trackName: track.name || `Track ${track.index + 1}`,
+      trackRole: role,
       startBeat: note.startTick / ticksPerBeat,
       durationBeats: Math.max(1 / 16, (note.endTick - note.startTick) / ticksPerBeat),
       source: "midi",
@@ -57,13 +61,16 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
       beat: event.tick / ticksPerBeat,
       bpm: event.bpm,
     })),
-    tracks: tracks.map((track) => ({
+    tracks: trackModels.map(({ track, role }) => ({
       id: `track-${track.index}`,
       name: track.name || `Track ${track.index + 1}`,
       channel: track.channel,
-      role: inferTrackRole(track),
+      role,
       notes: track.notes.map((note) => ({
         ...note,
+        trackId: `track-${track.index}`,
+        trackName: track.name || `Track ${track.index + 1}`,
+        trackRole: role,
         startBeat: note.startTick / ticksPerBeat,
         durationBeats: Math.max(1 / 16, (note.endTick - note.startTick) / ticksPerBeat),
         source: "midi",
@@ -180,11 +187,19 @@ function inferTrackRole(track) {
   if (track.notes.length === 0) {
     return "unknown";
   }
+  const name = track.name?.toLowerCase?.() ?? "";
+  const pitches = [...track.notes.map((note) => note.pitch)].sort((a, b) => a - b);
+  const median = pitches[Math.floor(pitches.length / 2)] ?? pitches[0];
+  const lowerQuartile = pitches[Math.floor(Math.max(0, pitches.length - 1) * 0.25)] ?? median;
+  const upperQuartile = pitches[Math.floor(Math.max(0, pitches.length - 1) * 0.75)] ?? median;
+  const lowShare = pitches.filter((pitch) => pitch <= 57).length / pitches.length;
+  const highShare = pitches.filter((pitch) => pitch >= 64).length / pitches.length;
   const avgPitch = track.notes.reduce((sum, note) => sum + note.pitch, 0) / track.notes.length;
-  if (avgPitch < 52) {
+
+  if (/\b(bass|left|lh|low)\b/.test(name) || avgPitch < 50 || (lowShare >= 0.6 && median <= 58) || (lowerQuartile <= 50 && median <= 55)) {
     return "bass";
   }
-  if (avgPitch > 62) {
+  if (/\b(melody|lead|right|rh|top)\b/.test(name) || avgPitch > 64 || (highShare >= 0.6 && median >= 64) || (upperQuartile >= 67 && median >= 62)) {
     return "melody";
   }
   return "harmony";

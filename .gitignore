@@ -2,6 +2,8 @@
 storage/originals/
 storage/stems/
 storage/generated/
+storage/audio-import/
+storage/models/
 storage/projects/
 storage/uploads/
 
@@ -16,5 +18,9 @@ dist/
 
 # OS
 .DS_Store
+
+# Playwright
+test-results/
+pw-browsers/
 
 storage/piano.db

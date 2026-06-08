@@ -1,0 +1,529 @@
+"""Audio import services for YouTube/file -> MIDI -> timeline workflows."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import uuid
+import wave
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
+
+from workers.audio_analysis.song_transcriber import (
+    BassNote,
+    MelodyNote,
+    SongIR,
+    TranscriptionConfig,
+    TranscriptionResult,
+    export_midi,
+    transcribe_song,
+)
+
+MAX_AUDIO_DURATION_SECONDS = 600
+MAX_AUDIO_SIZE_MB = 100
+TEMP_FILE_TTL_HOURS = 24
+USE_DEMUCS = False
+PRIMARY_AUDIO_IMPORT_BACKEND = "piano_transcription"
+FALLBACK_AUDIO_IMPORT_BACKEND = "basic_pitch"
+QUANTIZE_GRID = "1/64"
+MIN_NOTE_DURATION_MS = 30
+MERGE_GAP_MS = 15
+
+SUPPORTED_UPLOAD_SUFFIXES = {".mp3", ".wav", ".flac", ".m4a"}
+ALLOWED_YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+}
+
+STAGE_PROGRESS = {
+    "queued": 0,
+    "downloading_audio": 10,
+    "validating_audio": 20,
+    "converting_audio": 30,
+    "separating_stems": 45,
+    "detecting_tempo": 55,
+    "transcribing_melody": 70,
+    "detecting_chords": 78,
+    "cleaning_midi": 85,
+    "building_timeline_track": 95,
+    "completed": 100,
+    "failed": 100,
+}
+
+STAGE_MESSAGES = {
+    "queued": "Queued audio import.",
+    "downloading_audio": "Downloading audio...",
+    "validating_audio": "Validating audio...",
+    "converting_audio": "Preparing audio...",
+    "separating_stems": "Separating stems...",
+    "detecting_tempo": "Detecting tempo...",
+    "transcribing_melody": "Transcribing melody...",
+    "detecting_chords": "Detecting chords...",
+    "cleaning_midi": "Cleaning MIDI...",
+    "building_timeline_track": "Adding MIDI to timeline...",
+    "completed": "Done.",
+    "failed": "Audio import failed.",
+}
+
+
+class AudioImportError(ValueError):
+    """User-safe audio import failure."""
+
+
+@dataclass(slots=True)
+class TimelineMidiNote:
+    id: str
+    pitch: int
+    start: float
+    duration: float
+    velocity: int
+    hand: str
+
+
+@dataclass(slots=True)
+class TimelineMidiTrack:
+    id: str
+    type: str
+    name: str
+    source: str
+    notes: list[TimelineMidiNote]
+    analysis: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class AudioToMidiResult:
+    midi_path: str
+    song_ir: SongIR
+    timeline_track: TimelineMidiTrack
+    analysis: dict[str, Any]
+
+
+def new_job_id() -> str:
+    return f"job_{uuid.uuid4().hex[:12]}"
+
+
+def sanitize_filename(filename: str) -> str:
+    name = Path(filename).name
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip(".-")
+    return safe or "audio"
+
+
+def validate_youtube_url(url: str) -> str:
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in ALLOWED_YOUTUBE_HOSTS:
+        raise AudioImportError("Invalid YouTube URL.")
+    if parsed.username or parsed.password:
+        raise AudioImportError("Invalid YouTube URL.")
+    if host == "youtu.be" and parsed.path.strip("/"):
+        return parsed.geturl()
+    if host.endswith("youtube.com") and (parse_qs(parsed.query).get("v") or parsed.path.startswith("/shorts/")):
+        return parsed.geturl()
+    raise AudioImportError("Invalid YouTube URL.")
+
+
+def parse_quantize_grid(value: str) -> float:
+    if value == "1/16":
+        return 0.25
+    if value == "1/8":
+        return 0.5
+    if value == "1/32":
+        return 0.125
+    if value == "1/64":
+        return 0.0625
+    return 0.25
+
+
+class YouTubeAudioService:
+    """Validate and download YouTube audio into a job-specific temp directory.
+
+    Storage policy: downloaded source audio is placed under the job temp
+    directory outside the public web root. It is intermediate-only and should
+    be removed by scheduled cleanup after TEMP_FILE_TTL_HOURS. The API never
+    exposes the source audio path or a source-audio download URL.
+    """
+
+    def __init__(
+        self,
+        max_duration_seconds: int = MAX_AUDIO_DURATION_SECONDS,
+        max_size_mb: int = MAX_AUDIO_SIZE_MB,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self.max_duration_seconds = max_duration_seconds
+        self.max_size_mb = max_size_mb
+        self.runner = runner
+
+    def validate_url(self, url: str) -> str:
+        return validate_youtube_url(url)
+
+    def extract_audio(self, url: str, job_dir: Path) -> Path:
+        safe_url = self.validate_url(url)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        output_template = job_dir / "youtube-source.%(ext)s"
+        command = [
+            "yt-dlp",
+            "--no-playlist",
+            "--extract-audio",
+            "--audio-format",
+            "wav",
+            "--audio-quality",
+            "0",
+            "--max-filesize",
+            f"{self.max_size_mb}M",
+            "--match-filter",
+            f"duration <= {self.max_duration_seconds}",
+            "-o",
+            str(output_template),
+            safe_url,
+        ]
+        try:
+            self.runner(command, check=True, capture_output=True, text=True)
+        except FileNotFoundError as exc:
+            raise AudioImportError("yt-dlp is not installed on the server.") from exc
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or "").strip()
+            message = "Could not download audio from this YouTube link."
+            if "duration" in detail.lower():
+                message = "The audio is too long. Please use a file shorter than 10 minutes."
+            raise AudioImportError(message) from exc
+
+        candidates = sorted(job_dir.glob("youtube-source.*"))
+        if not candidates:
+            raise AudioImportError("Could not download audio from this YouTube link.")
+        source = candidates[0]
+        self._validate_size(source)
+        return self.convert_to_wav(source, job_dir / "input.wav")
+
+    def convert_to_wav(self, source: Path, target: Path) -> Path:
+        return convert_to_wav(source, target, self.runner)
+
+    def _validate_size(self, path: Path) -> None:
+        max_bytes = self.max_size_mb * 1024 * 1024
+        if path.stat().st_size > max_bytes:
+            raise AudioImportError("The audio file is too large.")
+
+
+class UploadedAudioService:
+    """Validate uploaded audio and normalize it into a job temp directory."""
+
+    def __init__(
+        self,
+        max_duration_seconds: int = MAX_AUDIO_DURATION_SECONDS,
+        max_size_mb: int = MAX_AUDIO_SIZE_MB,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self.max_duration_seconds = max_duration_seconds
+        self.max_size_mb = max_size_mb
+        self.runner = runner
+
+    def validate_filename(self, filename: str) -> str:
+        safe = sanitize_filename(filename)
+        suffix = Path(safe).suffix.lower()
+        if suffix not in SUPPORTED_UPLOAD_SUFFIXES:
+            raise AudioImportError("This file format is not supported.")
+        return safe
+
+    def save_temporary_file(self, filename: str, content: bytes, job_dir: Path) -> Path:
+        safe = self.validate_filename(filename)
+        if not content:
+            raise AudioImportError("The uploaded audio file is empty.")
+        max_bytes = self.max_size_mb * 1024 * 1024
+        if len(content) > max_bytes:
+            raise AudioImportError("The audio file is too large.")
+        job_dir.mkdir(parents=True, exist_ok=True)
+        source = job_dir / safe
+        source.write_bytes(content)
+        return source
+
+    def prepare_upload(self, filename: str, content: bytes, job_dir: Path) -> Path:
+        source = self.save_temporary_file(filename, content, job_dir)
+        wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner)
+        duration = audio_duration_seconds(wav_path)
+        if duration > self.max_duration_seconds:
+            raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
+        return wav_path
+
+
+class AudioToMidiService:
+    """Run audio transcription and turn the result into a timeline track."""
+
+    def __init__(
+        self,
+        transcriber: Callable[[str | Path, TranscriptionConfig], TranscriptionResult] = transcribe_song,
+    ) -> None:
+        self.transcriber = transcriber
+
+    def transcribe_to_midi(self, input_wav_path: str, job_id: str, output_dir: Path | None = None) -> AudioToMidiResult:
+        output = output_dir or Path(input_wav_path).parent
+        try:
+            result = self._transcribe(input_wav_path, output, PRIMARY_AUDIO_IMPORT_BACKEND)
+            cleaned = cleanup_song_ir_for_timeline(result.song_ir)
+            track = build_timeline_track(cleaned, job_id)
+            if not track.notes:
+                raise AudioImportError("No usable notes were detected.")
+        except Exception:
+            result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND)
+            cleaned = cleanup_song_ir_for_timeline(result.song_ir)
+            track = build_timeline_track(cleaned, job_id)
+            if not track.notes:
+                raise AudioImportError("No usable notes were detected.")
+
+        cleaned_midi = output / "output.mid"
+        export_midi(cleaned, cleaned_midi)
+        return AudioToMidiResult(
+            midi_path=str(cleaned_midi),
+            song_ir=cleaned,
+            timeline_track=track,
+            analysis={
+                "tempo": round(cleaned.tempo, 3),
+                "key": cleaned.key,
+                "duration": round(cleaned.duration, 3),
+                "backend": cleaned.metadata.get("backend", "auto"),
+                "demucs": cleaned.metadata.get("demucs", {}),
+            },
+        )
+
+    def _transcribe(self, input_wav_path: str, output: Path, backend: str) -> TranscriptionResult:
+        return self.transcriber(
+            input_wav_path,
+            TranscriptionConfig(
+                work_dir=output / "work",
+                output_dir=output,
+                run_demucs=USE_DEMUCS,
+                backend=backend,
+                quantize_grid=parse_quantize_grid(QUANTIZE_GRID),
+                min_note_seconds=MIN_NOTE_DURATION_MS / 1000,
+                merge_gap_seconds=MERGE_GAP_MS / 1000,
+                max_melody_notes=20_000,
+                max_bass_notes=8_000,
+            ),
+        )
+
+
+def cleanup_song_ir_for_timeline(song_ir: SongIR) -> SongIR:
+    # Audio Import should preserve the transcription, not create a beginner
+    # arrangement. Keep polyphony and model dynamics; only remove obvious
+    # duplicates/fragments and split hands later for UI controls.
+    song_ir.melody = preserve_transcribed_piano_notes([*song_ir.melody, *song_ir.bass])
+    song_ir.bass = []
+    return song_ir
+
+
+def preserve_transcribed_piano_notes(notes: list[MelodyNote | BassNote]) -> list[MelodyNote]:
+    filtered: list[MelodyNote] = []
+    for note in notes:
+        pitch = min(108, max(21, int(note.pitch)))
+        velocity = min(127, max(1, int(note.velocity)))
+        confidence = float(note.confidence)
+        if confidence < 0.18:
+            continue
+        if note.end - note.start < MIN_NOTE_DURATION_MS / 1000:
+            continue
+        filtered.append(MelodyNote(pitch, note.start, note.end, confidence, velocity))
+    deduped = dedupe_song_notes(filtered, start_tolerance=0.018)
+    return merge_adjacent_practice_notes(sorted(deduped, key=lambda item: (item.start, item.pitch)))
+
+
+def select_piano_practice_notes(notes: list[MelodyNote | BassNote]) -> list[MelodyNote]:
+    filtered = []
+    for note in notes:
+        pitch = min(108, max(21, int(note.pitch)))
+        velocity = min(110, max(45, int(note.velocity)))
+        confidence = float(note.confidence)
+        if confidence < 0.28:
+            continue
+        if note.end - note.start < MIN_NOTE_DURATION_MS / 1000:
+            continue
+        filtered.append(MelodyNote(pitch, note.start, note.end, confidence, velocity))
+    filtered.sort(key=lambda item: (quantize_time(item.start, 0.0625), item.pitch, -item.confidence))
+
+    onset_groups: dict[float, list[MelodyNote]] = {}
+    for note in filtered:
+        onset = quantize_time(note.start, 0.075)
+        onset_groups.setdefault(onset, []).append(note)
+
+    selected: list[MelodyNote] = []
+    for onset in sorted(onset_groups):
+        group = dedupe_song_notes(onset_groups[onset])
+        low = [note for note in group if note.pitch < 60]
+        high = [note for note in group if note.pitch >= 60]
+
+        if low:
+            selected.append(max(low, key=lambda item: (item.confidence, item.end - item.start)))
+        if high:
+            selected.extend(sorted(high, key=lambda item: (item.pitch, item.confidence), reverse=True)[:2])
+        elif not low:
+            selected.extend(sorted(group, key=lambda item: (item.pitch, item.confidence), reverse=True)[:2])
+
+    return merge_adjacent_practice_notes(sorted(selected, key=lambda item: (item.start, item.pitch)))
+
+
+def dedupe_song_notes(notes: list[MelodyNote], start_tolerance: float = 0.075) -> list[MelodyNote]:
+    deduped: list[MelodyNote] = []
+    for note in sorted(notes, key=lambda item: (item.pitch, -item.confidence)):
+        duplicate = next(
+            (
+                existing
+                for existing in deduped
+                if abs(existing.pitch - note.pitch) <= 0
+                and abs(existing.start - note.start) <= start_tolerance
+            ),
+            None,
+        )
+        if duplicate:
+            duplicate.end = max(duplicate.end, note.end)
+            duplicate.confidence = max(duplicate.confidence, note.confidence)
+            duplicate.velocity = max(duplicate.velocity, note.velocity)
+            continue
+        deduped.append(note)
+    return deduped
+
+
+def merge_adjacent_practice_notes(notes: list[MelodyNote]) -> list[MelodyNote]:
+    merged: list[MelodyNote] = []
+    for note in notes:
+        if (
+            merged
+            and merged[-1].pitch == note.pitch
+            and 0 <= note.start - merged[-1].end <= MERGE_GAP_MS / 1000
+        ):
+            merged[-1].end = max(merged[-1].end, note.end)
+            merged[-1].confidence = max(merged[-1].confidence, note.confidence)
+            continue
+        merged.append(note)
+    return merged
+
+
+def quantize_time(value: float, grid_seconds: float) -> float:
+    return round(value / grid_seconds) * grid_seconds
+
+
+def build_timeline_track(song_ir: SongIR, job_id: str) -> TimelineMidiTrack:
+    notes: list[TimelineMidiNote] = []
+    for role, collection in (("right", song_ir.melody), ("left", song_ir.bass)):
+        for index, note in enumerate(collection, start=1):
+            start_beat = seconds_to_beats(note.start, song_ir.tempo)
+            duration_beat = max(0.125, seconds_to_beats(note.end - note.start, song_ir.tempo))
+            pitch = min(108, max(21, int(note.pitch)))
+            hand = "left" if pitch < 60 or role == "left" else "right"
+            notes.append(
+                TimelineMidiNote(
+                    id=f"{job_id}-{role}-{index}",
+                    pitch=pitch,
+                    start=round(start_beat, 6),
+                    duration=round(duration_beat, 6),
+                    velocity=min(127, max(1, int(note.velocity))),
+                    hand=hand,
+                )
+            )
+    notes = dedupe_timeline_notes(notes)
+    return TimelineMidiTrack(
+        id=f"track_{job_id.removeprefix('job_')}",
+        type="midi",
+        name="Generated MIDI",
+        source="audio_import",
+        notes=notes,
+        analysis={
+            "tempo": round(song_ir.tempo, 3),
+            "key": song_ir.key,
+            "duration": round(song_ir.duration, 3),
+            "durationBeats": round(seconds_to_beats(song_ir.duration, song_ir.tempo), 6),
+        },
+    )
+
+
+def dedupe_timeline_notes(notes: list[TimelineMidiNote]) -> list[TimelineMidiNote]:
+    deduped: list[TimelineMidiNote] = []
+    for note in sorted(notes, key=lambda item: (item.start, item.pitch, -item.velocity)):
+        duplicate = next(
+            (
+                existing
+                for existing in deduped
+                if existing.pitch == note.pitch and abs(existing.start - note.start) <= 0.025
+            ),
+            None,
+        )
+        if duplicate:
+            duplicate.duration = max(duplicate.duration, note.duration)
+            duplicate.velocity = max(duplicate.velocity, note.velocity)
+            duplicate.hand = "left" if duplicate.pitch < 60 else "right"
+            continue
+        deduped.append(note)
+    return sorted(deduped, key=lambda item: (item.start, item.pitch))
+
+
+def timeline_track_to_dict(track: TimelineMidiTrack) -> dict[str, Any]:
+    return {
+        "id": track.id,
+        "type": track.type,
+        "name": track.name,
+        "source": track.source,
+        "notes": [
+            {
+                "id": note.id,
+                "pitch": note.pitch,
+                "start": note.start,
+                "duration": note.duration,
+                "velocity": note.velocity,
+                "hand": note.hand,
+            }
+            for note in track.notes
+        ],
+        "analysis": track.analysis,
+    }
+
+
+def seconds_to_beats(seconds: float, bpm: float) -> float:
+    return seconds * bpm / 60
+
+
+def convert_to_wav(
+    source: Path,
+    target: Path,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.suffix.lower() == ".wav":
+        try:
+            duration = audio_duration_seconds(source)
+            if duration <= MAX_AUDIO_DURATION_SECONDS:
+                if source.resolve() != target.resolve():
+                    shutil.copyfile(source, target)
+                return target
+        except (wave.Error, EOFError):
+            pass
+    command = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(source),
+        "-ac",
+        "1",
+        "-ar",
+        "44100",
+        str(target),
+    ]
+    try:
+        runner(command, check=True, capture_output=True, text=True)
+    except FileNotFoundError as exc:
+        raise AudioImportError("ffmpeg is required to prepare audio.") from exc
+    except subprocess.CalledProcessError as exc:
+        raise AudioImportError("Could not prepare this audio file.") from exc
+    duration = audio_duration_seconds(target)
+    if duration > MAX_AUDIO_DURATION_SECONDS:
+        raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
+    return target
+
+
+def audio_duration_seconds(path: Path) -> float:
+    with wave.open(str(path), "rb") as wav:
+        sample_rate = wav.getframerate()
+        if sample_rate <= 0:
+            return 0.0
+        return wav.getnframes() / sample_rate

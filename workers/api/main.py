@@ -20,8 +20,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from workers.api.db import close_db, db_health, init_db
+from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_audio import router as audio_router
 from workers.api.routes_projects import router as projects_router
+from workers.api.routes_visualizers import router as visualizers_router
 
 
 @asynccontextmanager
@@ -45,7 +47,9 @@ app.add_middleware(
 )
 
 app.include_router(audio_router)
+app.include_router(audio_import_router)
 app.include_router(projects_router)
+app.include_router(visualizers_router)
 
 
 @app.get("/api/health")
@@ -66,6 +70,7 @@ async def health():
 # Serve the frontend from apps/web/
 static_dir = Path(__file__).resolve().parent.parent.parent / "apps" / "web"
 if static_dir.exists():
+    app.mount("/apps/web", StaticFiles(directory=str(static_dir), html=True), name="static_apps_web")
     app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
 
 

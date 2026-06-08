@@ -10,15 +10,20 @@ from __future__ import annotations
 import logging
 import math
 import os
+import tempfile
 import warnings
+from pathlib import Path
 from typing import Any
 
 # Suppress noisy third-party warnings before any library imports
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "matplotlib"))
 logging.getLogger("root").setLevel(logging.ERROR)
 warnings.filterwarnings("ignore", message=".*pkg_resources.*deprecated.*")
 warnings.filterwarnings("ignore", message=".*has not been tested with coremltools.*")
 warnings.filterwarnings("ignore", message=".*tflite-runtime.*")
+
+LOGGER = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +189,7 @@ def _merge_pitch_frames(
     frames: list[tuple[float, int | None, float]],
     bpm: float,
     role: str,
-    max_events: int = 256,
+    max_events: int = 4096,
 ) -> list[dict[str, Any]]:
     """Convert frame-level pitch estimates into note events."""
     events: list[dict[str, Any]] = []
@@ -593,6 +598,17 @@ try:
 except ImportError:  # pragma: no cover
     pass
 
+_PIANO_TRANSCRIPTION_AVAILABLE = False
+try:
+    from piano_transcription_inference import (  # noqa: F401
+        PianoTranscription,
+        sample_rate as PIANO_TRANSCRIPTION_SAMPLE_RATE,
+    )
+
+    _PIANO_TRANSCRIPTION_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    pass
+
 
 class BasicPitchBackend(TranscriptionBackend):
     """Wrapper around Spotify's Basic Pitch model for melody transcription."""
@@ -618,8 +634,13 @@ class BasicPitchBackend(TranscriptionBackend):
         bpm: float,
         stems_dir: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Run Basic Pitch on the audio (writes temp WAV, model expects file path)."""
-        return _basic_pitch_transcribe(samples, sample_rate, bpm, "melody", 80, 1040)
+        """Run Basic Pitch on the full piano range.
+
+        Basic Pitch is polyphonic, so for piano-only sources this should keep
+        left-hand and right-hand notes together. Hand splitting happens later
+        in the timeline builder.
+        """
+        return _basic_pitch_transcribe(samples, sample_rate, bpm, "melody", 21, 108)
 
     def transcribe_bass(
         self,
@@ -654,7 +675,74 @@ class BasicPitchBackend(TranscriptionBackend):
 
 
 # ---------------------------------------------------------------------------
-# Backend 4: Demucs Stems decorator
+# Backend 4: Piano Transcription Inference adapter
+# ---------------------------------------------------------------------------
+
+
+class PianoTranscriptionBackend(TranscriptionBackend):
+    """Piano-specific neural transcription for solo piano recordings.
+
+    Uses Qiuqiang Kong's ``piano_transcription_inference`` package, which is a
+    better fit for piano-only imports than generic pitch extraction. It returns
+    polyphonic notes across the full piano range; downstream cleanup turns that
+    into a beginner-friendly practice track.
+    """
+
+    name = "piano_transcription"
+
+    def __init__(self) -> None:
+        if not _PIANO_TRANSCRIPTION_AVAILABLE:
+            raise RuntimeError("piano-transcription-inference is not installed")
+
+    def estimate_tempo(
+        self, samples: list[float], sample_rate: int, bpm_hint: float | None = None
+    ) -> tuple[float, dict[str, Any]]:
+        if _LIBROSA_AVAILABLE:
+            return LibrosaBackend().estimate_tempo(samples, sample_rate, bpm_hint)
+        return AutocorrelationBackend().estimate_tempo(samples, sample_rate, bpm_hint)
+
+    def transcribe_melody(
+        self,
+        samples: list[float],
+        sample_rate: int,
+        bpm: float,
+        stems_dir: str | None = None,
+    ) -> list[dict[str, Any]]:
+        events = _piano_transcription_transcribe(samples, sample_rate, bpm)
+        if events is not None:
+            return events
+        if _BASIC_PITCH_AVAILABLE:
+            return BasicPitchBackend().transcribe_melody(samples, sample_rate, bpm, stems_dir)
+        if _LIBROSA_AVAILABLE:
+            return LibrosaBackend().transcribe_melody(samples, sample_rate, bpm, stems_dir)
+        return AutocorrelationBackend().transcribe_melody(samples, sample_rate, bpm, stems_dir)
+
+    def transcribe_bass(
+        self,
+        samples: list[float],
+        sample_rate: int,
+        bpm: float,
+        stems_dir: str | None = None,
+    ) -> list[dict[str, Any]]:
+        # The piano model already emits both hands in transcribe_melody().
+        # Returning bass again would duplicate the same low notes.
+        return []
+
+    def recognize_chords(
+        self,
+        melody: list[dict[str, Any]],
+        bass: list[dict[str, Any]],
+        samples: list[float],
+        sample_rate: int,
+        bpm: float,
+    ) -> list[dict[str, Any]]:
+        if _LIBROSA_AVAILABLE:
+            return LibrosaBackend().recognize_chords(melody, bass, samples, sample_rate, bpm)
+        return AutocorrelationBackend().recognize_chords(melody, bass, samples, sample_rate, bpm)
+
+
+# ---------------------------------------------------------------------------
+# Backend 5: Demucs Stems decorator
 # ---------------------------------------------------------------------------
 
 
@@ -779,16 +867,19 @@ def _basic_pitch_transcribe(
     import soundfile as sf  # noqa: F811
 
     audio = np.array(samples, dtype=np.float32)
-    model_sr = 22050
-    if sample_rate != model_sr:
-        import librosa as _librosa  # noqa: F811
-        audio = _librosa.resample(audio, orig_sr=sample_rate, target_sr=model_sr)
-        effective_sr = model_sr
-    else:
-        effective_sr = sample_rate
+    if len(audio) == 0:
+        return []
 
-    # Try Basic Pitch first
-    note_events = _predict_with_basic_pitch(audio, effective_sr, min_pitch, max_pitch)
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        sf.write(tmp_path, audio, sample_rate)
+        note_events = _predict_with_basic_pitch_file(tmp_path, bpm, min_pitch, max_pitch, role)
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
 
     # Fall back to librosa if Basic Pitch failed
     if note_events is None and _LIBROSA_AVAILABLE:
@@ -796,146 +887,184 @@ def _basic_pitch_transcribe(
     if note_events is None:
         return AutocorrelationBackend().transcribe_melody(samples, sample_rate, bpm)
 
-    # Convert to our note format
+    return _basic_pitch_events_to_notes(note_events, bpm, role, min_pitch, max_pitch)
+
+
+def _piano_transcription_transcribe(
+    samples: list[float],
+    sample_rate: int,
+    bpm: float,
+    max_events: int = 20000,
+) -> list[dict[str, Any]] | None:
+    """Run a piano-specific model and return full-range piano note events."""
+    if not _PIANO_TRANSCRIPTION_AVAILABLE:
+        return None
+
+    import contextlib
+    import io
+    import librosa as _librosa  # noqa: F811
+    import soundfile as sf  # noqa: F811
+
+    audio = np.array(samples, dtype=np.float32)
+    if len(audio) == 0:
+        return []
+
+    model_dir = Path(os.environ.get("PIANO_TRANSCRIPTION_MODEL_DIR", "storage/models/piano_transcription"))
+    checkpoint_path = Path(
+        os.environ.get(
+            "PIANO_TRANSCRIPTION_CHECKPOINT_PATH",
+            str(model_dir / "note_F1=0.9677_pedal_F1=0.9186.pth"),
+        )
+    )
+
+    with tempfile.TemporaryDirectory(prefix="piano-transcription-") as tmp:
+        tmp_dir = Path(tmp)
+        source_wav = tmp_dir / "input.wav"
+        model_midi = tmp_dir / "model-output.mid"
+        sf.write(source_wav, audio, sample_rate)
+
+        try:
+            model_dir.mkdir(parents=True, exist_ok=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                piano_audio, _ = _librosa.load(str(source_wav), sr=PIANO_TRANSCRIPTION_SAMPLE_RATE, mono=True)
+                transcriptor = PianoTranscription(
+                    checkpoint_path=str(checkpoint_path),
+                    segment_samples=PIANO_TRANSCRIPTION_SAMPLE_RATE * 10,
+                    device="cpu",
+                )
+                transcribed = transcriptor.transcribe(piano_audio, str(model_midi))
+        except Exception as exc:  # pragma: no cover - depends on local model files
+            LOGGER.warning("Piano transcription backend failed; falling back: %s", exc)
+            return None
+
+    return _piano_note_events_to_notes(
+        transcribed.get("est_note_events", []),
+        bpm=bpm,
+        min_pitch=21,
+        max_pitch=108,
+        max_events=max_events,
+    )
+
+
+def _piano_note_events_to_notes(
+    note_events: list[dict[str, Any]],
+    bpm: float,
+    min_pitch: int = 21,
+    max_pitch: int = 108,
+    max_events: int = 20000,
+) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    for event in note_events:
+        pitch = int(event.get("midi_note", event.get("pitch", -1)))
+        if pitch < min_pitch or pitch > max_pitch:
+            continue
+        start_sec = float(event.get("onset_time", event.get("start", 0.0)))
+        end_sec = float(event.get("offset_time", event.get("end", start_sec)))
+        duration_sec = max(0.0, end_sec - start_sec)
+        if duration_sec < 0.05:
+            continue
+        velocity = min(115, max(40, int(event.get("velocity", 76))))
+        confidence = min(0.96, max(0.45, velocity / 127))
+        start_beat = round(start_sec * bpm / 60, 6)
+        duration_beats = max(round(0.03 * bpm / 60, 6), round(duration_sec * bpm / 60, 6))
+        note = _note_event(pitch, start_beat, duration_beats, confidence, "melody")
+        note["velocity"] = velocity
+        events.append(note)
+
+    events = _dedupe_overlapping_notes(events, start_tolerance=0.025)
+    events.sort(key=lambda item: (item["startBeat"], item["pitch"]))
+    for i, ev in enumerate(events):
+        ev["id"] = f"piano-{i + 1}"
+    return events[:max_events]
+
+
+def _basic_pitch_events_to_notes(
+    note_events: list[tuple[float, float, int, float, list[int] | None]],
+    bpm: float,
+    role: str,
+    min_pitch: int,
+    max_pitch: int,
+    max_events: int = 20000,
+) -> list[dict[str, Any]]:
     events = []
     for start_sec, end_sec, pitch, confidence, _ in note_events:
         if pitch < min_pitch or pitch > max_pitch:
             continue
         duration_sec = max(0.0, end_sec - start_sec)
-        if duration_sec < 0.06:
+        if duration_sec < 0.08:
             continue
-        start_beat = _quantize(start_sec * bpm / 60, 0.125)
-        duration_beats = max(0.125, _quantize(duration_sec * bpm / 60, 0.125))
+        start_beat = _quantize(start_sec * bpm / 60, 0.25)
+        duration_beats = max(0.125, _quantize(duration_sec * bpm / 60, 0.25))
         events.append(
-            _note_event(int(pitch), start_beat, duration_beats, min(0.9, float(confidence)), role)
+            _note_event(
+                int(pitch),
+                start_beat,
+                duration_beats,
+                min(0.95, max(0.2, float(confidence))),
+                role,
+            )
         )
+    events = _dedupe_overlapping_notes(events)
     for i, ev in enumerate(events):
         ev["id"] = f"{role}-{i + 1}"
-    return events[:256]
+    return events[:max_events]
 
 
-def _predict_with_basic_pitch(
-    audio: "np.ndarray",
-    sample_rate: int,
-    min_freq: float | None = None,
-    max_freq: float | None = None,
+def _predict_with_basic_pitch_file(
+    audio_path: str,
+    bpm: float,
+    min_pitch: int,
+    max_pitch: int,
+    role: str,
 ) -> list[tuple[float, float, int, float, list[int] | None]] | None:
-    """Run Basic Pitch inference via TF compat v1 session.
-
-    Basic Pitch 0.3.0 ships with a TF1-format saved model that TF 2.16+
-    cannot load via the standard API.  We use the compatibility loader to
-    run inference directly, then use pretty_midi / mir_eval to convert
-    model output to note events.
-    """
-    import os
-    import tempfile
-
+    """Run Spotify Basic Pitch over the whole audio file."""
     try:
-        import tensorflow as tf
         from basic_pitch import ICASSP_2022_MODEL_PATH
+        from basic_pitch.inference import predict
     except ImportError:
         return None
 
-    # Resample and pad/trim to the model's expected length (43844 samples)
-    target_len = 43844
-    if len(audio) < target_len:
-        padded = np.zeros(target_len, dtype=np.float32)
-        padded[:len(audio)] = audio
-    else:
-        padded = audio[:target_len]
-    model_input = padded.reshape(1, -1, 1).astype(np.float32)
-
-    model_path = ICASSP_2022_MODEL_PATH
-    if not os.path.isdir(model_path):
-        return None
-
-    graph = tf.Graph()
     try:
-        with graph.as_default():
-            sess = tf.compat.v1.Session()
-            tf.compat.v1.saved_model.loader.load(sess, ["serve"], model_path)
+        import contextlib
+        import io
 
-            input_tensor = graph.get_tensor_by_name("serving_default_input_2:0")
-            # The model has Identity ops as outputs — find them via naming convention
-            output_tensors = []
-            for op in graph.get_operations():
-                if op.type == "Identity" and op.name.startswith("Identity"):
-                    output_tensors.append(op.outputs[0])
-
-            if len(output_tensors) < 2:
-                return None
-
-            result = sess.run(output_tensors, feed_dict={input_tensor: model_input})
-            sess.close()
-
-        # result[0] = onset probabilities, result[1] = pitch activations
-        onsets = result[0].squeeze()  # (frames,)
-        pitch_activations = result[1].squeeze()  # (frames, midi_bins)
-
-        return _model_output_to_notes(onsets, pitch_activations, sample_rate, min_freq, max_freq)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, _, note_events = predict(
+                audio_path,
+                ICASSP_2022_MODEL_PATH,
+                onset_threshold=0.5 if role == "melody" else 0.45,
+                frame_threshold=0.32 if role == "melody" else 0.28,
+                minimum_note_length=90 if role == "melody" else 120,
+                minimum_frequency=_freq_from_midi(min_pitch),
+                maximum_frequency=_freq_from_midi(max_pitch),
+                multiple_pitch_bends=False,
+                melodia_trick=role == "melody",
+                midi_tempo=bpm,
+            )
+        return note_events
     except Exception:
         return None
 
 
-def _model_output_to_notes(
-    onsets: "np.ndarray",
-    pitch_activations: "np.ndarray",
-    sample_rate: int,
-    min_freq: float | None,
-    max_freq: float | None,
-) -> list[tuple[float, float, int, float, None]]:
-    """Convert Basic Pitch model output to note events.
-
-    Uses a simplified version of Basic Pitch's post-processing:
-    threshold onsets, find pitch peaks, merge into notes.
-    """
-    # Parameters matching Basic Pitch defaults
-    onset_threshold = 0.5
-    frame_threshold = 0.3
-    min_note_len_ms = 127.7
-    hop_size = 512  # samples per frame in the mel spectrogram
-
-    # Find onset peaks
-    onset_frames = np.where(onsets > onset_threshold)[0]
-
-    # If no onsets, return empty
-    if len(onset_frames) == 0:
-        return []
-
-    # For each onset frame, find the strongest pitch
-    notes = []
-    midi_min = max(0, int(8.1757989156 * 12 / np.log2(2)) if min_freq else 0)  # ~21 = A0
-    if min_freq is not None:
-        midi_min = max(0, int(np.round(69 + 12 * np.log2(min_freq / 440))))
-
-    midi_max = pitch_activations.shape[-1] - 1
-    if max_freq is not None:
-        midi_max = min(midi_max, int(np.round(69 + 12 * np.log2(max_freq / 440))))
-
-    for onset_frame in onset_frames:
-        # Get pitch activation at this frame
-        pitch_probs = pitch_activations[onset_frame, midi_min:midi_max + 1]
-        if pitch_probs.max() < frame_threshold:
+def _dedupe_overlapping_notes(events: list[dict[str, Any]], start_tolerance: float = 0.125) -> list[dict[str, Any]]:
+    """Keep the strongest event when Basic Pitch emits overlapping duplicates."""
+    cleaned: list[dict[str, Any]] = []
+    for event in sorted(events, key=lambda item: (item["startBeat"], item["pitch"], -item["confidence"])):
+        duplicate = next(
+            (
+                existing
+                for existing in cleaned
+                if existing["pitch"] == event["pitch"]
+                and abs(existing["startBeat"] - event["startBeat"]) <= start_tolerance
+            ),
+            None,
+        )
+        if duplicate:
+            duplicate["durationBeats"] = max(duplicate["durationBeats"], event["durationBeats"])
+            duplicate["confidence"] = max(duplicate["confidence"], event["confidence"])
             continue
-        pitch_bin = midi_min + int(np.argmax(pitch_probs))
-        confidence = float(pitch_probs.max())
-
-        # Find note end (where pitch drops below threshold)
-        end_frame = onset_frame + 1
-        while end_frame < pitch_activations.shape[0]:
-            if pitch_activations[end_frame, pitch_bin] < frame_threshold:
-                break
-            end_frame += 1
-
-        start_sec = onset_frame * hop_size / sample_rate
-        end_sec = end_frame * hop_size / sample_rate
-        duration_ms = (end_sec - start_sec) * 1000
-        if duration_ms < min_note_len_ms:
-            continue
-
-        notes.append((start_sec, end_sec, pitch_bin, min(0.9, confidence), None))
-
-    return notes
+        cleaned.append(event)
+    return cleaned
 
 
 def _transcribe_stem_with_basic_pitch(
@@ -969,6 +1098,8 @@ def resolve_backend(
         backend = LibrosaBackend()
     elif backend_name == "basic_pitch":
         backend = BasicPitchBackend()
+    elif backend_name in {"piano", "piano_transcription"}:
+        backend = PianoTranscriptionBackend()
     elif backend_name == "auto":
         if _BASIC_PITCH_AVAILABLE:
             backend = BasicPitchBackend()
@@ -995,5 +1126,10 @@ def list_available_backends() -> list[dict[str, Any]]:
         {"name": "autocorr", "available": True, "description": "Autocorrelation pitch tracking (no dependencies)"},
         {"name": "librosa", "available": _LIBROSA_AVAILABLE, "description": "Improved DSP with librosa (chroma, HPSS, beat tracking)"},
         {"name": "basic_pitch", "available": _BASIC_PITCH_AVAILABLE, "description": "Spotify Basic Pitch neural model for melody"},
+        {
+            "name": "piano_transcription",
+            "available": _PIANO_TRANSCRIPTION_AVAILABLE,
+            "description": "Piano-specific Onsets-and-Frames/CRNN model for solo piano",
+        },
     ]
     return backends
