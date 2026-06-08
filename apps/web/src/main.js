@@ -409,6 +409,7 @@ const {
   handleAudioDrop,
   generateAudioImport,
   setAudioImportSource,
+  updateAudioImportForm,
 } = audioImport;
 
 function loadAudioImportResultImpl(result) {
