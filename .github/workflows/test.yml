@@ -49,8 +49,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Node dependencies
-        run: npm ci
+        run: npm install
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx --no-install playwright install --with-deps chromium
       - name: Run E2E tests
-        run: npx playwright test --config=playwright.config.js
+        run: npx --no-install playwright test --config=playwright.config.js
