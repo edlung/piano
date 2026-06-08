@@ -268,6 +268,25 @@ const state = {
   stats: { hits: 0, misses: 0, extras: 0 },
 };
 
+const audioImport = createAudioImportUI({
+  state,
+  elements,
+  loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
+});
+
+// Re-export commonly used functions for event binding
+const {
+  openAudioImportDialog,
+  closeAudioImportDialog,
+  cancelAudioImport,
+  handleAudioImportFile,
+  handleAudioDropOver,
+  handleAudioDrop,
+  generateAudioImport,
+  setAudioImportSource,
+  updateAudioImportForm,
+} = audioImport;
+
 buildKeyboard();
 drawEmpty();
 elements.countInToggle.checked = false;
@@ -392,25 +411,6 @@ async function handleAudioJobFile(event) {
     elements.songMeta.textContent = error.message;
   }
 }
-
-const audioImport = createAudioImportUI({
-  state,
-  elements,
-  loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
-});
-
-// Re-export commonly used functions for event binding
-const {
-  openAudioImportDialog,
-  closeAudioImportDialog,
-  cancelAudioImport,
-  handleAudioImportFile,
-  handleAudioDropOver,
-  handleAudioDrop,
-  generateAudioImport,
-  setAudioImportSource,
-  updateAudioImportForm,
-} = audioImport;
 
 function loadAudioImportResultImpl(result) {
   const song = timelineTrackToSong(result.timelineTrack);
