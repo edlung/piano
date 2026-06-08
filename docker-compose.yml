@@ -1,28 +1,27 @@
-# Development PostgreSQL — only the database, not the application.
+# Development services — PostgreSQL and Redis only.
 # The app runs natively on the host for fast iteration.
 #
 # Usage:
-#   docker compose up -d              # start postgres
-#   DATABASE_URL=postgresql://piano:piano@localhost:5432/piano make start
-#   docker compose down               # stop postgres
-#   docker compose down -v            # stop and delete data
-
-version: "3.9"
+#   cp .env.example .env   # edit credentials in .env
+#   docker compose up -d    # start services
+#   DATABASE_URL=postgresql://piano:${POSTGRES_PASSWORD}@localhost:5432/piano make start
+#   docker compose down     # stop services
+#   docker compose down -v  # stop and delete data
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: piano-postgres
     environment:
-      POSTGRES_USER: piano
-      POSTGRES_PASSWORD: piano
-      POSTGRES_DB: piano
+      POSTGRES_USER: ${POSTGRES_USER:-piano}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-piano_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-piano}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U piano -d piano"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-piano} -d ${POSTGRES_DB:-piano}"]
       interval: 3s
       timeout: 3s
       retries: 5
@@ -31,7 +30,7 @@ services:
     image: redis:7-alpine
     container_name: piano-redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
     healthcheck:

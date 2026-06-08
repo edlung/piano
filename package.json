@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": ".venv/bin/python3 -m workers.api.main",
-    "test": "node tests/midi.test.js && node tests/midi-writer.test.js && node tests/editor.test.js && node tests/practice-engine.test.js && node tests/progress-store.test.js && node tests/harmonic-analysis.test.js && node tests/arrangement.test.js && node tests/audio-job.test.js && node tests/audio-import.test.js && node tests/audio-command.test.js && node tests/review.test.js && node tests/transpose.test.js && node tests/arrangement-import.test.js && node tests/report.test.js && node tests/tutor.test.js && node tests/keyboard-input.test.js && node tests/loop-practice.test.js && node tests/hand-mode.test.js && node tests/wait-mode.test.js && node tests/playback-scheduler.test.js && node tests/demo-song.test.js && node tests/live-evaluator.test.js && node tests/latency-calibration.test.js && node tests/exercise-generator.test.js && node tests/visualizer.test.js && node tests/mock-audio-job.test.js && node tests/project-store.test.js && node tests/piano-utils.test.js && node tests/main.test.js && .venv/bin/python3 -m unittest tests/audio_pipeline_test.py tests/transcription_backends_test.py tests/song_transcriber_test.py tests/audio_import_test.py tests/visualizer_api_test.py tests/models_test.py tests/db_test.py tests/routes_audio_test.py tests/routes_projects_test.py tests/main_test.py tests/celery_test.py tests/audio_server_test.py",
+    "test": "node tests/run-all.mjs && .venv/bin/python3 -m pytest tests/ -v -p no:warnings",
     "test:e2e": "npx playwright test --config=playwright.config.js",
     "test:all": "npm test && npm run test:e2e"
   },

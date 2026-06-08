@@ -12,6 +12,7 @@ Usage:
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,14 +21,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from workers.api.db import close_db, db_health, init_db
+from workers.api.logging_config import setup_logging
 from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_audio import router as audio_router
 from workers.api.routes_projects import router as projects_router
 from workers.api.routes_visualizers import router as visualizers_router
 
+# CORS origins — comma-separated env var, defaults to "*" for local dev
+_cors_raw = os.getenv("CORS_ORIGINS", "*").strip()
+CORS_ORIGINS = [o.strip() for o in _cors_raw.split(",") if o.strip()] if _cors_raw != "*" else ["*"]
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    setup_logging()
     await init_db()
     yield
     await close_db()
@@ -41,7 +48,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

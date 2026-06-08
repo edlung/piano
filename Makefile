@@ -1,4 +1,4 @@
-.PHONY: test test-js test-py start clean lint backends
+.PHONY: test test-js test-py start clean lint backends setup lock
 
 VENV := .venv/bin
 PYTHON := $(VENV)/python3
@@ -16,31 +16,10 @@ start:
 # ---------------------------------------------------------------------------
 
 test-js:
-	node tests/midi.test.js
-	node tests/editor.test.js
-	node tests/practice-engine.test.js
-	node tests/progress-store.test.js
-	node tests/harmonic-analysis.test.js
-	node tests/arranger.test.js
-	node tests/audio-job.test.js
-	node tests/audio-command.test.js
-	node tests/review.test.js
-	node tests/transpose.test.js
-	node tests/arrangement-import.test.js
-	node tests/report.test.js
-	node tests/tutor.test.js
-	node tests/keyboard-input.test.js
-	node tests/loop-practice.test.js
-	node tests/hand-mode.test.js
-	node tests/wait-mode.test.js
-	node tests/fingering.test.js
-	node tests/demo-song.test.js
-	node tests/live-evaluator.test.js
-	node tests/latency-calibration.test.js
-	node tests/exercise-generator.test.js
+	node tests/run-all.mjs
 
 test-py:
-	$(PYTHON) -m unittest tests.audio_pipeline_test tests.transcription_backends_test
+	$(PYTHON) -m pytest tests/ -v -p no:warnings
 
 test: test-js test-py
 	@echo ""
@@ -104,3 +83,17 @@ celery-all: db-up
 	@echo "Terminal 1: make start"
 	@echo "Terminal 2: make celery-worker"
 	@echo "Monitor:   make celery-flower  → http://localhost:5555"
+
+# ---------------------------------------------------------------------------
+# Setup & maintenance
+# ---------------------------------------------------------------------------
+
+setup:
+	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip install pytest pytest-asyncio ruff pre-commit
+	pre-commit install
+	@echo "Setup complete. Run 'make test' to verify."
+
+lock:
+	$(PYTHON) -m pip freeze > requirements.lock.txt
+	@echo "Lock file written to requirements.lock.txt"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +27,9 @@ from workers.audio_analysis.audio_import import (
 router = APIRouter(prefix="/api")
 
 STORAGE_DIR = Path("storage/audio-import")
+
+# Maximum upload size in bytes (default 100 MB)
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100")) * 1024 * 1024
 
 
 @dataclass
@@ -76,6 +80,9 @@ async def create_audio_import_job(request: Request, background_tasks: Background
             raise AudioImportError("Upload an audio file with sourceType=file.")
         filename = upload.filename or "audio"
         content = await upload.read()
+        if len(content) > MAX_UPLOAD_BYTES:
+            max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+            raise AudioImportError(f"File too large. Maximum size is {max_mb} MB.")
         uploaded_audio_service.validate_filename(filename)
         job = AudioImportJob(job_id=job_id, source_type="file", job_dir=job_dir)
         jobs[job_id] = job

@@ -25,6 +25,9 @@ router = APIRouter(prefix="/api")
 UPLOAD_DIR = Path("storage/uploads")
 OUTPUT_DIR = Path("storage/generated")
 
+# Maximum upload size in bytes (default 100 MB)
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100")) * 1024 * 1024
+
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_ENABLED = os.getenv("CELERY_ENABLED", "1") not in ("0", "false", "no")
 
@@ -73,8 +76,12 @@ async def create_audio_job_endpoint(
         input_path = UPLOAD_DIR / f"{Path(safe).stem}-{counter}{Path(safe).suffix}"
         counter += 1
 
+    content = await audio.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+        return ErrorResponse(error=f"File too large. Maximum size is {max_mb} MB.")
+
     with input_path.open("wb") as f:
-        content = await audio.read()
         f.write(content)
 
     base_name = input_path.stem

@@ -24,3 +24,6 @@ test-results/
 pw-browsers/
 
 storage/piano.db
+
+# Environment
+.env

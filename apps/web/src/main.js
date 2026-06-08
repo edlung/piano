@@ -56,13 +56,14 @@ import {
 } from "./latency-calibration.js";
 import {
   audioImportStageLabel,
-  cancelAudioImportJob,
   createAudioImportJob,
   getAudioImportResult,
   getAudioImportStatus,
   timelineTrackToSong,
   validateAudioImportInput,
 } from "./audio-import.js";
+import { createAudioImportUI } from "./audio-import-ui.js";
+import { createState, updateState } from "./state-store.js";
 import {
   buildProjectSnapshot,
   deleteProject,
@@ -72,6 +73,7 @@ import {
   saveProject,
 } from "./project-store.js";
 import { notesDueSince } from "./playback-scheduler.js";
+import { AudioEngine } from "./audio-engine.js";
 import { openMidiInNeothesia } from "./neothesia.js";
 import {
   barSelectionLabel,
@@ -391,173 +393,25 @@ async function handleAudioJobFile(event) {
   }
 }
 
-function openAudioImportDialog() {
-  resetAudioImportModal();
-  elements.audioImportDialog.showModal();
-  elements.youtubeUrlInput.focus();
-}
+const audioImport = createAudioImportUI({
+  state,
+  elements,
+  loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
+});
 
-function closeAudioImportDialog() {
-  stopAudioImportPolling();
-  elements.audioImportDialog.close();
-}
+// Re-export commonly used functions for event binding
+const {
+  openAudioImportDialog,
+  closeAudioImportDialog,
+  cancelAudioImport,
+  handleAudioImportFile,
+  handleAudioDropOver,
+  handleAudioDrop,
+  generateAudioImport,
+  setAudioImportSource,
+} = audioImport;
 
-async function cancelAudioImport() {
-  if (state.audioImportJobId) {
-    try {
-      await cancelAudioImportJob(state.audioImportJobId);
-    } catch {
-      // The job may already be complete or the backend may be unavailable.
-    }
-  }
-  closeAudioImportDialog();
-}
-
-function resetAudioImportModal() {
-  stopAudioImportPolling();
-  state.audioImportJobId = null;
-  state.audioImportFile = null;
-  state.audioImportSource = "youtube";
-  elements.youtubeUrlInput.value = "";
-  elements.audioUploadInput.value = "";
-  elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
-  elements.audioImportProgress.hidden = true;
-  elements.audioImportError.hidden = true;
-  elements.audioImportSuccess.hidden = true;
-  elements.audioImportProgressBar.style.width = "0%";
-  elements.audioImportStatus.textContent = "Waiting for input";
-  elements.audioImportGenerate.disabled = true;
-  elements.audioImportGenerate.textContent = "Generate MIDI";
-  setAudioImportSource("youtube");
-}
-
-function setAudioImportSource(source) {
-  state.audioImportSource = source;
-  const isYoutube = source === "youtube";
-  elements.audioImportYoutubeTab.classList.toggle("active", isYoutube);
-  elements.audioImportFileTab.classList.toggle("active", !isYoutube);
-  elements.youtubeImportPanel.hidden = !isYoutube;
-  elements.audioDropzone.hidden = isYoutube;
-  if (isYoutube) {
-    state.audioImportFile = null;
-    elements.audioUploadInput.value = "";
-    elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
-  } else {
-    elements.youtubeUrlInput.value = "";
-  }
-  updateAudioImportForm();
-}
-
-function handleAudioImportFile(event) {
-  const file = event.target.files?.[0] ?? null;
-  setAudioImportFile(file);
-}
-
-function handleAudioDropOver(event) {
-  event.preventDefault();
-}
-
-function handleAudioDrop(event) {
-  event.preventDefault();
-  const file = event.dataTransfer?.files?.[0] ?? null;
-  if (file) {
-    setAudioImportSource("file");
-    setAudioImportFile(file);
-  }
-}
-
-function setAudioImportFile(file) {
-  state.audioImportFile = file;
-  elements.audioDropzoneText.textContent = file ? file.name : "Drop audio here or choose a file";
-  updateAudioImportForm();
-}
-
-function updateAudioImportForm() {
-  const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
-  const file = state.audioImportSource === "file" ? state.audioImportFile : null;
-  const error = validateAudioImportInput({ url, file });
-  elements.audioImportGenerate.disabled = Boolean(error);
-  elements.audioImportError.hidden = true;
-}
-
-async function generateAudioImport() {
-  const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
-  const file = state.audioImportSource === "file" ? state.audioImportFile : null;
-  const error = validateAudioImportInput({ url, file });
-  if (error) {
-    showAudioImportError(error);
-    return;
-  }
-
-  elements.audioImportGenerate.disabled = true;
-  elements.audioImportGenerate.textContent = "Generating...";
-  setAudioImportProgress({ stage: "queued", progress: 0, message: "Waiting for input" });
-  elements.audioImportProgress.hidden = false;
-  elements.audioImportSuccess.hidden = true;
-  elements.audioImportError.hidden = true;
-  try {
-    const created = await createAudioImportJob({ url, file });
-    state.audioImportJobId = created.jobId;
-    pollAudioImportJob(created.jobId);
-  } catch (err) {
-    showAudioImportError(err.message);
-    elements.audioImportGenerate.textContent = "Generate MIDI";
-    updateAudioImportForm();
-  }
-}
-
-function pollAudioImportJob(jobId) {
-  stopAudioImportPolling();
-  checkAudioImportJob(jobId);
-  state.audioImportPollTimer = setInterval(() => checkAudioImportJob(jobId), 1200);
-}
-
-async function checkAudioImportJob(jobId) {
-  try {
-    const status = await getAudioImportStatus(jobId);
-    setAudioImportProgress(status);
-    if (status.status === "completed") {
-      stopAudioImportPolling();
-      const result = await getAudioImportResult(jobId);
-      loadAudioImportResult(result);
-      elements.audioImportSuccess.hidden = false;
-      elements.audioImportGenerate.textContent = "Generate MIDI";
-      elements.audioImportDialog.close();
-    } else if (status.status === "failed" || status.status === "cancelled") {
-      stopAudioImportPolling();
-      showAudioImportError(status.error || status.message || "Transcription failed.");
-      elements.audioImportGenerate.textContent = "Generate MIDI";
-      updateAudioImportForm();
-    }
-  } catch (err) {
-    stopAudioImportPolling();
-    showAudioImportError(err.message || "Backend timeout.");
-    elements.audioImportGenerate.textContent = "Generate MIDI";
-    updateAudioImportForm();
-  }
-}
-
-function stopAudioImportPolling() {
-  if (state.audioImportPollTimer) {
-    clearInterval(state.audioImportPollTimer);
-    state.audioImportPollTimer = null;
-  }
-}
-
-function setAudioImportProgress(status) {
-  const progress = Math.max(0, Math.min(100, Number(status.progress) || 0));
-  elements.audioImportProgress.hidden = false;
-  elements.audioImportProgressBar.style.width = `${progress}%`;
-  elements.audioImportStatus.textContent = status.message || audioImportStageLabel(status.stage);
-}
-
-function showAudioImportError(message) {
-  elements.audioImportError.textContent = message;
-  elements.audioImportError.hidden = false;
-  elements.audioImportProgress.hidden = true;
-}
-
-function loadAudioImportResult(result) {
+function loadAudioImportResultImpl(result) {
   const song = timelineTrackToSong(result.timelineTrack);
   stopPlayback();
   resetBarSelection();
@@ -936,20 +790,23 @@ async function beginChunkAttempt() {
   audio.resume().catch(() => {
     elements.inputStatus.textContent = "Audio: нажми Play еще раз, если браузер заблокировал звук.";
   });
-  state.playing = true;
-  state.paused = false;
-  state.pausedBeat = 0;
-  state.scheduledNotes.clear();
-  state.lastPlaybackBeat = startBeat - 0.001;
-  state.judgedNotes.clear();
-  state.evaluation = createEvaluationSession();
-  state.lastMetronomeBeat = null;
-  state.stats = { hits: 0, misses: 0, extras: 0 };
-  state.beatAtStart = startBeat;
-  state.waitBeat = startBeat;
   const countInMs = elements.countInToggle.checked ? secondsPerBeat() * 4 * 1000 : 0;
-  state.countInUntil = performance.now() + countInMs;
-  state.startedAt = state.countInUntil;
+  const countInUntil = performance.now() + countInMs;
+  updateState(state, {
+    playing: true,
+    paused: false,
+    pausedBeat: 0,
+    beatAtStart: startBeat,
+    waitBeat: startBeat,
+    scheduledNotes: new Set(),
+    lastPlaybackBeat: startBeat - 0.001,
+    judgedNotes: new Set(),
+    evaluation: createEvaluationSession(),
+    lastMetronomeBeat: null,
+    stats: { hits: 0, misses: 0, extras: 0 },
+    countInUntil,
+    startedAt: countInUntil,
+  });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
   elements.practiceSummary.textContent = countInMs > 0 ? `${status} · ${hands} · Count-in...` : `${status} · ${hands} · Играем.`;
@@ -1027,21 +884,22 @@ function seekToBeat(beat, options = {}) {
 }
 
 function stopPlayback() {
-  state.playing = false;
-  state.paused = false;
-  state.pausedBeat = 0;
-  state.beatAtStart = 0;
-  state.waitBeat = 0;
   cancelAnimationFrame(state.animation);
   state.activePitches.clear();
   state.activeComputerKeys.clear();
   state.scheduledNotes.clear();
-  state.lastPlaybackBeat = null;
   state.judgedNotes.clear();
-  state.evaluation = createEvaluationSession();
-  state.lastMetronomeBeat = null;
-  state.currentRepeat = 1;
-  state.repeatCount = 1;
+  updateState(state, {
+    playing: false,
+    paused: false,
+    pausedBeat: 0,
+    beatAtStart: 0,
+    waitBeat: 0,
+    evaluation: createEvaluationSession(),
+    lastMetronomeBeat: null,
+    currentRepeat: 1,
+    repeatCount: 1,
+  });
   if (state.latency.active) {
     state.latency = cancelLatencyCalibration(state.latency);
     updateLatencyUi();
@@ -1070,13 +928,16 @@ function togglePause() {
 }
 
 function resumePlayback() {
-  state.playing = true;
-  state.startedAt = performance.now();
-  state.beatAtStart = state.pausedBeat;
-  state.countInUntil = performance.now();
-  state.lastPlaybackBeat = state.beatAtStart - 0.001;
-  state.paused = false;
-  state.pausedBeat = 0;
+  const startBeat = state.pausedBeat;
+  updateState(state, {
+    playing: true,
+    startedAt: performance.now(),
+    beatAtStart: startBeat,
+    countInUntil: performance.now(),
+    lastPlaybackBeat: startBeat - 0.001,
+    paused: false,
+    pausedBeat: 0,
+  });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
   elements.practiceSummary.textContent = `${status} · ${hands} · Играем.`;
@@ -2349,200 +2210,6 @@ function roundedRectPath(x, y, width, height, radius) {
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
-}
-
-const PIANO_SAMPLE_MANIFEST = new URL("../assets/piano/salamander-velocity4/manifest.json", import.meta.url).href;
-
-class AudioEngine {
-  constructor() {
-    this.context = null;
-    this.sampleManifestUrl = PIANO_SAMPLE_MANIFEST;
-    this.samples = null;
-    this.sampleLoadPromise = null;
-  }
-
-  resume() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!this.context) {
-      this.context = new AudioContextClass();
-    }
-    if (this.context.state === "suspended") {
-      return this.context.resume();
-    }
-    return Promise.resolve();
-  }
-
-  async playNote(pitch, durationSec, velocity = 72) {
-    await this.resume();
-    if (!this.context) return;
-    const sample = await this.nearestSample(pitch);
-    if (sample) {
-      this.playSampleNote(sample, pitch, durationSec, velocity);
-      return;
-    }
-    this.playSynthNote(pitch, durationSec, velocity);
-  }
-
-  async nearestSample(pitch) {
-    const samples = await this.loadSamples();
-    if (!samples?.length) {
-      return null;
-    }
-    return samples.reduce((best, sample) => (
-      Math.abs(sample.pitch - pitch) < Math.abs(best.pitch - pitch) ? sample : best
-    ), samples[0]);
-  }
-
-  async loadSamples() {
-    if (!this.context) {
-      return null;
-    }
-    if (this.samples) {
-      return this.samples;
-    }
-    if (!this.sampleLoadPromise) {
-      this.sampleLoadPromise = this.fetchSamples().catch((error) => {
-        console.warn("Piano samples unavailable; using synth fallback.", error);
-        return null;
-      });
-    }
-    this.samples = await this.sampleLoadPromise;
-    return this.samples;
-  }
-
-  async fetchSamples() {
-    const manifestResponse = await fetch(this.sampleManifestUrl);
-    if (!manifestResponse.ok) {
-      throw new Error(`Sample manifest HTTP ${manifestResponse.status}`);
-    }
-    const manifest = await manifestResponse.json();
-    const baseUrl = new URL(".", new URL(this.sampleManifestUrl, window.location.href));
-    const loaded = await Promise.all(manifest.notes.map(async (note) => {
-      const response = await fetch(new URL(encodeURIComponent(note.file), baseUrl));
-      if (!response.ok) {
-        throw new Error(`${note.file} HTTP ${response.status}`);
-      }
-      const buffer = await response.arrayBuffer();
-      return {
-        pitch: note.pitch,
-        name: note.name,
-        buffer: await this.context.decodeAudioData(buffer),
-      };
-    }));
-    return loaded.sort((a, b) => a.pitch - b.pitch);
-  }
-
-  playSampleNote(sample, pitch, durationSec, velocity) {
-    const now = this.context.currentTime;
-    const source = this.context.createBufferSource();
-    const gain = this.context.createGain();
-    const noteLength = Math.max(0.12, durationSec);
-    const releaseLength = Math.min(1.4, Math.max(0.35, noteLength * 0.7));
-    const stopAt = now + noteLength + releaseLength;
-    const velocityGain = this.velocityGain(velocity, 0.08, 0.98, 1.55);
-
-    source.buffer = sample.buffer;
-    source.playbackRate.setValueAtTime(2 ** ((pitch - sample.pitch) / 12), now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(velocityGain, now + 0.008);
-    gain.gain.setValueAtTime(velocityGain, now + noteLength);
-    gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-    source.connect(gain).connect(this.context.destination);
-    source.start(now);
-    source.stop(stopAt + 0.05);
-  }
-
-  playSynthNote(pitch, durationSec, velocity = 72) {
-    const now = this.context.currentTime;
-    const frequency = 440 * 2 ** ((pitch - 69) / 12);
-    const noteLength = Math.max(0.12, durationSec);
-    const releaseLength = Math.min(1.8, Math.max(0.55, noteLength * 0.9));
-    const totalLength = noteLength + releaseLength;
-    const normalizedVelocity = this.normalizedVelocity(velocity);
-    const velocityGain = this.velocityGain(velocity, 0.035, 0.38, 1.65);
-    const output = this.context.createGain();
-    const toneFilter = this.context.createBiquadFilter();
-
-    toneFilter.type = "lowpass";
-    toneFilter.frequency.setValueAtTime(Math.max(1400, 3600 + normalizedVelocity * 3200 - pitch * 18), now);
-    toneFilter.Q.setValueAtTime(0.7, now);
-    output.gain.setValueAtTime(0.85, now);
-    output.connect(this.context.destination);
-    toneFilter.connect(output);
-
-    this.playHammerNoise(now, velocityGain, output);
-
-    const partials = [
-      { ratio: 1, type: "triangle", gain: 1, decay: 1 },
-      { ratio: 2.01, type: "sine", gain: 0.34, decay: 0.72, detune: -2 },
-      { ratio: 3.01, type: "sine", gain: 0.18, decay: 0.5, detune: 3 },
-      { ratio: 4.02, type: "triangle", gain: 0.09, decay: 0.36 },
-      { ratio: 5.04, type: "sine", gain: 0.045, decay: 0.28 },
-    ];
-
-    for (const partial of partials) {
-      const oscillator = this.context.createOscillator();
-      const gain = this.context.createGain();
-      const peak = velocityGain * partial.gain;
-      const endTime = now + Math.max(0.12, totalLength * partial.decay);
-
-      oscillator.type = partial.type;
-      oscillator.frequency.setValueAtTime(frequency * partial.ratio, now);
-      oscillator.detune.setValueAtTime(partial.detune ?? 0, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(peak, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0008, peak * 0.28), now + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
-      oscillator.connect(gain).connect(toneFilter);
-      oscillator.start(now);
-      oscillator.stop(endTime + 0.05);
-    }
-  }
-
-  playHammerNoise(startTime, velocityGain, destination) {
-    const length = Math.floor(this.context.sampleRate * 0.028);
-    const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let index = 0; index < length; index += 1) {
-      const fade = 1 - index / length;
-      data[index] = (Math.random() * 2 - 1) * fade * fade;
-    }
-
-    const source = this.context.createBufferSource();
-    const filter = this.context.createBiquadFilter();
-    const gain = this.context.createGain();
-    source.buffer = buffer;
-    filter.type = "highpass";
-    filter.frequency.setValueAtTime(1600, startTime);
-    gain.gain.setValueAtTime(velocityGain * 0.08, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.03);
-    source.connect(filter).connect(gain).connect(destination);
-    source.start(startTime);
-  }
-
-  normalizedVelocity(velocity = 72) {
-    return Math.max(0, Math.min(1, ((Number(velocity) || 72) - 1) / 126));
-  }
-
-  velocityGain(velocity, minGain, maxGain, curve = 1.4) {
-    const shaped = this.normalizedVelocity(velocity) ** curve;
-    return minGain + (maxGain - minGain) * shaped;
-  }
-
-  playClick(accent = false) {
-    this.resume();
-    if (!this.context) return;
-    const now = this.context.currentTime;
-    const oscillator = this.context.createOscillator();
-    const gain = this.context.createGain();
-    oscillator.type = "square";
-    oscillator.frequency.value = accent ? 1320 : 880;
-    gain.gain.setValueAtTime(accent ? 0.16 : 0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
-    oscillator.connect(gain).connect(this.context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.05);
-  }
 }
 
 const audio = new AudioEngine();
