@@ -23,3 +23,11 @@ redis>=5.0
 
 # YouTube download
 yt-dlp>=2025.1
+
+# Database migrations
+alembic>=1.18
+sqlalchemy>=2.0
+
+# Auth
+python-jose[cryptography]>=3.3
+passlib[bcrypt]>=1.7

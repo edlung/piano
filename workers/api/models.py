@@ -47,3 +47,27 @@ class AudioJobResponse(BaseModel):
     jobPath: str
     inputPath: str
     backend: str = "unknown"
+
+
+# ---------------------------------------------------------------------------
+# Auth models
+# ---------------------------------------------------------------------------
+
+
+class UserCreate(BaseModel):
+    username: str
+    password: str
+    email: str = ""
+
+
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    email: str = ""
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user_id: str
+    username: str

@@ -2,12 +2,16 @@
 
 Supports PostgreSQL (via DATABASE_URL env var) and SQLite (fallback).
 Uses asyncpg for PostgreSQL with connection pooling.
+Schema migrations are managed by Alembic.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sqlite3
+import subprocess
+import sys
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,42 +59,89 @@ async def _pg_connection() -> AsyncIterator[Any]:
         yield conn
 
 
-async def _pg_init() -> None:
-    """Create PostgreSQL tables if they don't exist."""
-    async with _pg_connection() as conn:
-        await conn.execute("""
-            CREATE TABLE IF NOT EXISTS projects (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL DEFAULT 'Untitled',
-                source_type TEXT NOT NULL DEFAULT 'midi',
-                data JSONB NOT NULL DEFAULT '{}',
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )
-        """)
-        await conn.execute("""
-            CREATE TABLE IF NOT EXISTS audio_jobs (
-                id TEXT PRIMARY KEY,
-                file_name TEXT NOT NULL,
-                file_path TEXT NOT NULL,
-                job_path TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                backend TEXT,
-                task_id TEXT,
-                error TEXT,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )
-        """)
-        # Add task_id / error columns if upgrading from old schema
-        for col, col_type in [("task_id", "TEXT"), ("error", "TEXT")]:
-            try:
-                await conn.execute(f"ALTER TABLE audio_jobs ADD COLUMN IF NOT EXISTS {col} {col_type}")
-            except Exception:
-                pass
+def _run_alembic_migrations() -> bool:
+    """Run Alembic migrations. Returns False if Alembic is unavailable."""
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=str(repo_root),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return True
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return False
 
-        await conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_jobs_task ON audio_jobs (task_id)")
-        await conn.execute("CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects (updated_at DESC)")
-        await conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_jobs_created ON audio_jobs (created_at DESC)")
+
+def _create_tables_direct_sync() -> None:
+    """Fallback: create tables directly (synchronous, for init)."""
+    if _use_postgres():
+        import asyncio as _asyncio
+
+        async def _pg_create() -> None:
+            async with _pg_connection() as conn:
+                await conn.execute("""
+                    CREATE TABLE IF NOT EXISTS projects (
+                        id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',
+                        source_type TEXT NOT NULL DEFAULT 'midi', data JSONB NOT NULL DEFAULT '{}',
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        user_id TEXT
+                    )
+                """)
+                await conn.execute("""
+                    CREATE TABLE IF NOT EXISTS audio_jobs (
+                        id TEXT PRIMARY KEY, file_name TEXT NOT NULL, file_path TEXT NOT NULL,
+                        job_path TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+                        backend TEXT, task_id TEXT, error TEXT,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                """)
+                await conn.execute("""
+                    CREATE TABLE IF NOT EXISTS users (
+                        id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                        email TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                """)
+
+        try:
+            loop = _asyncio.get_running_loop()
+        except RuntimeError:
+            _asyncio.run(_pg_create())
+        else:
+            # Running inside an event loop — create a task (fire-and-forget)
+            import asyncio as _aio
+            _aio.ensure_future(_pg_create())
+        return
+
+    # SQLite — synchronous, no event loop needed
+    import sqlite3
+    db_path = str(SQLITE_PATH)
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS projects (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',
+                source_type TEXT NOT NULL DEFAULT 'midi', data JSON NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, user_id TEXT
+            );
+            CREATE TABLE IF NOT EXISTS audio_jobs (
+                id TEXT PRIMARY KEY, file_name TEXT NOT NULL, file_path TEXT NOT NULL,
+                job_path TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+                backend TEXT, task_id TEXT, error TEXT, created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                email TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+        """)
+        conn.commit()
+    finally:
+        conn.close()
 
 
 async def _sqlite_get_db() -> aiosqlite.Connection:
@@ -100,56 +151,22 @@ async def _sqlite_get_db() -> aiosqlite.Connection:
     return db
 
 
-async def _sqlite_init() -> None:
-    """Create SQLite tables if they don't exist."""
-    db = await _sqlite_get_db()
-    try:
-        await db.executescript("""
-            CREATE TABLE IF NOT EXISTS projects (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL DEFAULT 'Untitled',
-                source_type TEXT NOT NULL DEFAULT 'midi',
-                data JSON NOT NULL DEFAULT '{}',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS audio_jobs (
-                id TEXT PRIMARY KEY,
-                file_name TEXT NOT NULL,
-                file_path TEXT NOT NULL,
-                job_path TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                backend TEXT,
-                task_id TEXT,
-                error TEXT,
-                created_at TEXT NOT NULL
-            );
-        """)
-        await db.commit()
-        # Add task_id / error columns for existing DBs
-        for col in ("task_id", "error"):
-            try:
-                await db.execute(f"ALTER TABLE audio_jobs ADD COLUMN {col} TEXT")
-                await db.commit()
-            except Exception:
-                pass
-    finally:
-        await db.close()
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
 
 async def init_db() -> None:
-    """Initialise database tables. Called on FastAPI startup."""
+    """Run Alembic migrations, then ensure tables exist (safety net)."""
+    if not _run_alembic_migrations():
+        print("[db] Alembic unavailable — creating tables directly", file=sys.stderr)
+    # Always run as safety net (uses IF NOT EXISTS, so idempotent)
+    _create_tables_direct_sync()
+
     if _use_postgres():
-        await _pg_init()
-        print(f"[db] PostgreSQL connected: {DATABASE_URL.split('@')[1] if '@' in DATABASE_URL else DATABASE_URL}")
+        sanitised = DATABASE_URL.split("@")[1] if "@" in DATABASE_URL else DATABASE_URL
+        print(f"[db] PostgreSQL connected: {sanitised}")
     else:
-        await _sqlite_init()
         print(f"[db] SQLite: {SQLITE_PATH}")
 
 
@@ -237,7 +254,7 @@ async def db_load_project(project_id: str) -> dict[str, Any] | None:
             )
             if row is None:
                 return None
-            project = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
+            project: dict[str, Any] = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
             project["id"] = project_id
             return project
     # SQLite
@@ -247,9 +264,9 @@ async def db_load_project(project_id: str) -> dict[str, Any] | None:
         result = await row.fetchone()
         if result is None:
             return None
-        project = json.loads(result["data"])
-        project["id"] = project_id
-        return project
+        db_project: dict[str, Any] = json.loads(result["data"])
+        db_project["id"] = project_id
+        return db_project
     finally:
         await db.close()
 
@@ -398,6 +415,79 @@ async def db_update_audio_job(
             await db.commit()
         finally:
             await db.close()
+
+
+# ---------------------------------------------------------------------------
+# User CRUD
+# ---------------------------------------------------------------------------
+
+
+async def db_create_user(username: str, email: str, password_hash: str) -> str:
+    """Create a user and return the user ID."""
+    import uuid
+    user_id = uuid.uuid4().hex
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            await conn.execute(
+                """INSERT INTO users (id, username, email, password_hash)
+                   VALUES ($1, $2, $3, $4)
+                   ON CONFLICT (username) DO NOTHING""",
+                user_id, username, email, password_hash,
+            )
+    else:
+        db = await _sqlite_get_db()
+        try:
+            await db.execute(
+                "INSERT OR IGNORE INTO users (id, username, email, password_hash) VALUES (?, ?, ?, ?)",
+                (user_id, username, email, password_hash),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+    return user_id
+
+
+async def db_get_user_by_username(username: str) -> dict[str, Any] | None:
+    """Look up a user by username."""
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT id, username, email, password_hash FROM users WHERE username = $1",
+                username,
+            )
+            if row is None:
+                return None
+            return {"id": row["id"], "username": row["username"], "email": row["email"], "password_hash": row["password_hash"]}
+    db = await _sqlite_get_db()
+    try:
+        row = await db.execute("SELECT id, username, email, password_hash FROM users WHERE username = ?", (username,))
+        result = await row.fetchone()
+        if result is None:
+            return None
+        return {"id": result["id"], "username": result["username"], "email": result["email"], "password_hash": result["password_hash"]}
+    finally:
+        await db.close()
+
+
+async def db_get_user_by_id(user_id: str) -> dict[str, Any] | None:
+    """Look up a user by ID."""
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT id, username, email FROM users WHERE id = $1", user_id
+            )
+            if row is None:
+                return None
+            return {"id": row["id"], "username": row["username"], "email": row["email"]}
+    db = await _sqlite_get_db()
+    try:
+        row = await db.execute("SELECT id, username, email FROM users WHERE id = ?", (user_id,))
+        result = await row.fetchone()
+        if result is None:
+            return None
+        return {"id": result["id"], "username": result["username"], "email": result["email"]}
+    finally:
+        await db.close()
 
 
 # ---------------------------------------------------------------------------

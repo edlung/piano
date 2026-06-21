@@ -4,7 +4,7 @@ import {
   createAudioImportJob,
   getAudioImportResult,
   getAudioImportStatus,
-  timelineTrackToSong,
+  watchAudioImportJob,
   validateAudioImportInput,
 } from "./audio-import.js";
 
@@ -109,6 +109,7 @@ export function createAudioImportUI(deps) {
   async function generateAudioImport() {
     const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
+    const runDemucs = elements.audioImportDemucsToggle?.checked ?? false;
     const error = validateAudioImportInput({ url, file });
     if (error) {
       showAudioImportError(error);
@@ -116,15 +117,15 @@ export function createAudioImportUI(deps) {
     }
 
     elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = "Generating...";
+    elements.audioImportGenerate.textContent = runDemucs ? "Generating (Demucs)..." : "Generating...";
     setAudioImportProgress({ stage: "queued", progress: 0, message: "Waiting for input" });
     elements.audioImportProgress.hidden = false;
     elements.audioImportSuccess.hidden = true;
     elements.audioImportError.hidden = true;
     try {
-      const created = await createAudioImportJob({ url, file });
+      const created = await createAudioImportJob({ url, file, runDemucs });
       state.audioImportJobId = created.jobId;
-      pollAudioImportJob(created.jobId);
+      watchJob(created.jobId);
     } catch (err) {
       showAudioImportError(err.message);
       elements.audioImportGenerate.textContent = "Generate MIDI";
@@ -132,10 +133,41 @@ export function createAudioImportUI(deps) {
     }
   }
 
-  function pollAudioImportJob(jobId) {
+  let _unwatchJob = null;
+
+  function watchJob(jobId) {
     stopAudioImportPolling();
-    checkAudioImportJob(jobId);
-    state.audioImportPollTimer = setInterval(() => checkAudioImportJob(jobId), 1200);
+    _unwatchJob = watchAudioImportJob(
+      jobId,
+      // onUpdate
+      (status) => setAudioImportProgress(status),
+      // onError
+      (err) => {
+        showAudioImportError(err);
+        elements.audioImportGenerate.textContent = "Generate MIDI";
+        updateAudioImportForm();
+      },
+      // onComplete — load result if successful
+      async () => {
+        try {
+          const status = await getAudioImportResult(jobId);
+          if (status && status.jobId) {
+            loadAudioImportResult(status);
+            elements.audioImportSuccess.hidden = false;
+            elements.audioImportGenerate.textContent = "Generate MIDI";
+            elements.audioImportDialog.close();
+          }
+        } catch {
+          // Result might not be ready — check via status
+          const s = await getAudioImportResult(jobId).catch(() => null);
+          if (s) {
+            loadAudioImportResult(s);
+            elements.audioImportSuccess.hidden = false;
+            elements.audioImportDialog.close();
+          }
+        }
+      }
+    );
   }
 
   async function checkAudioImportJob(jobId) {
@@ -164,6 +196,10 @@ export function createAudioImportUI(deps) {
   }
 
   function stopAudioImportPolling() {
+    if (_unwatchJob) {
+      _unwatchJob();
+      _unwatchJob = null;
+    }
     if (state.audioImportPollTimer) {
       clearInterval(state.audioImportPollTimer);
       state.audioImportPollTimer = null;
@@ -195,7 +231,7 @@ export function createAudioImportUI(deps) {
     setAudioImportFile,
     updateAudioImportForm,
     generateAudioImport,
-    pollAudioImportJob,
+    watchJob,
     stopAudioImportPolling,
     setAudioImportProgress,
     showAudioImportError,

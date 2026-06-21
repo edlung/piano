@@ -24,6 +24,7 @@ from workers.api.db import close_db, db_health, init_db
 from workers.api.logging_config import setup_logging
 from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_audio import router as audio_router
+from workers.api.routes_auth import router as auth_router
 from workers.api.routes_projects import router as projects_router
 from workers.api.routes_visualizers import router as visualizers_router
 
@@ -53,6 +54,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(audio_router)
 app.include_router(audio_import_router)
 app.include_router(projects_router)
@@ -74,11 +76,18 @@ async def health():
         result["celery"] = {"status": "unavailable", "reason": str(exc)}
     return result
 
-# Serve the frontend from apps/web/
-static_dir = Path(__file__).resolve().parent.parent.parent / "apps" / "web"
-if static_dir.exists():
-    app.mount("/apps/web", StaticFiles(directory=str(static_dir), html=True), name="static_apps_web")
-    app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+# Serve the frontend — prefer Vite production build, fall back to raw sources
+_root = Path(__file__).resolve().parent.parent.parent
+_prod_dir = _root / "storage" / "static"   # Vite build output
+_src_dir = _root / "apps" / "web"           # raw source (dev)
+
+if _prod_dir.exists() and any(_prod_dir.iterdir()):
+    app.mount("/", StaticFiles(directory=str(_prod_dir), html=True), name="static")
+    print(f"[app] Serving Vite production build from {_prod_dir}")
+elif _src_dir.exists():
+    app.mount("/apps/web", StaticFiles(directory=str(_src_dir), html=True), name="static_apps_web")
+    app.mount("/", StaticFiles(directory=str(_src_dir), html=True), name="static")
+    print(f"[app] Serving raw frontend from {_src_dir}")
 
 
 def main() -> None:

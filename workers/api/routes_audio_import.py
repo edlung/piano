@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile
 
+from workers.api.ws_manager import ws_manager
 from workers.audio_analysis.audio_import import (
     AudioImportError,
     AudioToMidiService,
@@ -23,6 +25,7 @@ from workers.audio_analysis.audio_import import (
     new_job_id,
     timeline_track_to_dict,
 )
+from fastapi import WebSocket, WebSocketDisconnect
 
 router = APIRouter(prefix="/api")
 
@@ -36,6 +39,7 @@ MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100")) * 1024 * 1024
 class AudioImportJob:
     job_id: str
     source_type: str
+    run_demucs: bool = False
     status: str = "queued"
     stage: str = "queued"
     progress: int = 0
@@ -65,10 +69,11 @@ async def create_audio_import_job(request: Request, background_tasks: Background
             payload = await request.json()
             source_type = payload.get("sourceType")
             url = payload.get("url", "")
+            run_demucs = bool(payload.get("runDemucs", False))
             if source_type != "youtube":
                 raise AudioImportError("sourceType must be youtube.")
             youtube_audio_service.validate_url(url)
-            job = AudioImportJob(job_id=job_id, source_type="youtube", job_dir=job_dir)
+            job = AudioImportJob(job_id=job_id, source_type="youtube", run_demucs=run_demucs, job_dir=job_dir)
             jobs[job_id] = job
             background_tasks.add_task(_process_youtube_job, job_id, url)
             return {"jobId": job_id, "status": "queued"}
@@ -76,6 +81,7 @@ async def create_audio_import_job(request: Request, background_tasks: Background
         form = await request.form()
         source_type = str(form.get("sourceType", "file"))
         upload = form.get("file")
+        run_demucs = str(form.get("runDemucs", "false")).lower() == "true"
         if source_type != "file" or not isinstance(upload, UploadFile):
             raise AudioImportError("Upload an audio file with sourceType=file.")
         filename = upload.filename or "audio"
@@ -84,7 +90,7 @@ async def create_audio_import_job(request: Request, background_tasks: Background
             max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
             raise AudioImportError(f"File too large. Maximum size is {max_mb} MB.")
         uploaded_audio_service.validate_filename(filename)
-        job = AudioImportJob(job_id=job_id, source_type="file", job_dir=job_dir)
+        job = AudioImportJob(job_id=job_id, source_type="file", run_demucs=run_demucs, job_dir=job_dir)
         jobs[job_id] = job
         background_tasks.add_task(_process_upload_job, job_id, filename, content)
         return {"jobId": job_id, "status": "queued"}
@@ -125,6 +131,34 @@ async def get_audio_import_midi(job_id: str):
     return FileResponse(midi_path, media_type="audio/midi", filename=f"{job_id}.mid")
 
 
+@router.websocket("/ws/jobs/{job_id}")
+async def ws_job_progress(websocket: WebSocket, job_id: str):
+    """WebSocket endpoint for real-time job progress updates."""
+    conn_id = await ws_manager.connect(websocket)
+    ws_manager.subscribe(conn_id, job_id)
+    try:
+        # Send current status immediately on connect
+        job = jobs.get(job_id)
+        if job:
+            await websocket.send_json({
+                "jobId": job.job_id,
+                "status": job.status,
+                "stage": job.stage,
+                "progress": job.progress,
+                "message": job.message,
+                **({"error": job.error} if job.error else {}),
+            })
+        while True:
+            # Keep connection alive — client may send pings
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        ws_manager.disconnect(conn_id)
+
+
 @router.delete("/audio-import/jobs/{job_id}")
 async def cancel_audio_import_job(job_id: str):
     job = _get_job(job_id)
@@ -160,7 +194,9 @@ def _run_transcription_job(job: AudioImportJob, wav_path: Path) -> None:
     _set_stage(job, "detecting_tempo")
     _set_stage(job, "transcribing_melody")
     _set_stage(job, "detecting_chords")
-    result = audio_to_midi_service.transcribe_to_midi(str(wav_path), job.job_id, job.job_dir)
+    result = audio_to_midi_service.transcribe_to_midi(
+        str(wav_path), job.job_id, job.job_dir, run_demucs=job.run_demucs,
+    )
     _set_stage(job, "cleaning_midi")
     output_midi = job.job_dir / "output.mid"
     source_midi = Path(result.midi_path)
@@ -184,6 +220,8 @@ def _set_stage(job: AudioImportJob, stage: str, status: str = "processing", mess
     job.stage = stage
     job.progress = STAGE_PROGRESS.get(stage, job.progress)
     job.message = message or STAGE_MESSAGES.get(stage, stage.replace("_", " ").title())
+    # Broadcast to WebSocket subscribers (fire-and-forget via background task)
+    _broadcast_job_update(job)
 
 
 def _fail_job(job: AudioImportJob, exc: Exception) -> None:
@@ -193,6 +231,23 @@ def _fail_job(job: AudioImportJob, exc: Exception) -> None:
     job.progress = STAGE_PROGRESS["failed"]
     job.message = message
     job.error = message
+
+
+def _broadcast_job_update(job: AudioImportJob) -> None:
+    """Fire-and-forget broadcast to WebSocket subscribers."""
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            asyncio.create_task(ws_manager.broadcast(job.job_id, {
+                "jobId": job.job_id,
+                "status": job.status,
+                "stage": job.stage,
+                "progress": job.progress,
+                "message": job.message,
+                **({"error": job.error} if job.error else {}),
+            }))
+    except RuntimeError:
+        pass  # No event loop (e.g., in tests)
 
 
 def _get_job(job_id: str) -> AudioImportJob:

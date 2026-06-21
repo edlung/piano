@@ -4,7 +4,16 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Piano Trainer</title>
-    <link rel="stylesheet" href="./styles.css?v=neothesia-skin-1">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#16213e">
+    <link rel="stylesheet" href="./styles.css">
+    <script>
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(function(e) {
+          console.warn("SW registration failed:", e);
+        });
+      }
+    </script>
   </head>
   <body class="neothesiaSkin">
     <main class="shell sidebarCollapsed">
@@ -115,6 +124,7 @@
           </div>
           <canvas id="rollCanvas" width="1100" height="680" aria-label="Piano roll"></canvas>
           <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+          <piano-keyboard id="pianoKeyboard" start-pitch="60" num-keys="24" show-labels hidden></piano-keyboard>
         </section>
       </section>
 
@@ -137,6 +147,7 @@
             <div><dt>Аккорд chunk</dt><dd id="chunkChordValue">-</dd></div>
           </dl>
           <p class="chordStrip" id="chordStrip">Аккорды появятся после загрузки MIDI.</p>
+          <chord-display id="chordDisplay" key-label="-" chords="[]" hidden></chord-display>
         </section>
 
         <section>
@@ -171,6 +182,7 @@
             <div><dt>Лишние</dt><dd id="extraCount">0</dd></div>
             <div><dt>Точность</dt><dd id="accuracyValue">0%</dd></div>
           </dl>
+          <practice-stats id="practiceStats" hits="0" misses="0" extras="0" accuracy="0" hidden></practice-stats>
           <p class="practiceSummary" id="practiceSummary">Сыграй chunk в Practice mode.</p>
         </section>
 
@@ -326,6 +338,14 @@
           <small>MP3, WAV, FLAC, M4A</small>
         </label>
         <p class="audioDisclaimer">Only upload or link audio you have the right to process. Generated MIDI is for personal practice.</p>
+        <div class="audioImportMode">
+          <span>Transcription mode</span>
+          <label class="toggle transportToggle" title="Piano only: faster, best for solo piano.  Full song: separates vocals/bass/drums — slower but better for band recordings.">
+            <input id="audioImportDemucsToggle" type="checkbox" role="switch" aria-label="Use Demucs source separation">
+            <span>Use Demucs (full song)</span>
+            <small>Piano only · Full song</small>
+          </label>
+        </div>
         <div class="audioImportProgress" id="audioImportProgress" hidden>
           <div class="progressTrack"><span id="audioImportProgressBar"></span></div>
           <p id="audioImportStatus">Waiting for input</p>
@@ -339,6 +359,9 @@
       </form>
     </dialog>
 
-    <script type="module" src="./src/main.js?v=neothesia-skin-1"></script>
+    <script type="module" src="./src/components/piano-keyboard.js"></script>
+    <script type="module" src="./src/components/practice-stats.js"></script>
+    <script type="module" src="./src/components/chord-display.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

@@ -1,0 +1,101 @@
+[project]
+name = "piano-trainer"
+version = "1.0.0"
+description = "Piano Beginner Arranger — превращение песни в тренировку на пианино"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "I",   # isort (import sorting)
+    "W",   # pycodestyle warnings
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+]
+ignore = ["E501"]  # line too long (handled by formatter)
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_return_any = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_no_return = true
+no_implicit_optional = true
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = true
+show_error_codes = true
+exclude = [
+    ".venv/",
+    "__pycache__/",
+    "storage/",
+    "node_modules/",
+    "tests/",
+]
+
+[[tool.mypy.overrides]]
+module = [
+    "librosa.*",
+    "soundfile.*",
+    "pretty_midi.*",
+    "yt_dlp.*",
+    "celery.*",
+    "redis.*",
+    "asyncpg.*",
+    "aiosqlite.*",
+    "uvicorn.*",
+    "pydantic.*",
+    "numpy.*",
+    "scipy.*",
+    "mido.*",
+    "resampy.*",
+    "torchaudio.*",
+    "tensorflow.*",
+    "onnxruntime.*",
+    "basic_pitch.*",
+    "piano_transcription_inference.*",
+    "demucs.*",
+    "jose.*",
+    "passlib.*",
+    "bcrypt.*",
+]
+ignore_missing_imports = true
+
+# Test files — relaxed checking
+[[tool.mypy.overrides]]
+module = "tests.*"
+disable_error_code = ["attr-defined", "index", "arg-type", "union-attr", "no-any-return"]
+check_untyped_defs = false
+
+# Audio analysis — experimental, relaxed checking
+[[tool.mypy.overrides]]
+module = "workers.audio_analysis.*"
+disable_error_code = ["attr-defined", "index", "arg-type", "union-attr", "no-any-return", "call-arg"]
+check_untyped_defs = false
+
+# Audio server (legacy)
+[[tool.mypy.overrides]]
+module = "workers.audio_analysis.audio_server"
+ignore_errors = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "-v -p no:warnings --tb=short"
+
+[tool.setuptools]
+py-modules = []

@@ -3,7 +3,7 @@ import {
   harmonyConfidence,
   lowConfidenceChords,
   lowConfidenceNotes,
-} from "./review.js?v=review-complete-1";
+} from "./review.js";
 
 export function createPracticeReport(song, arrangement, progress, harmony) {
   const chunks = arrangement?.practiceChunks ?? [];

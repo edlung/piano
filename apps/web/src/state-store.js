@@ -16,7 +16,7 @@
 
 /**
  * Create the initial application state.
- * @returns {import('./types.js').AppState}
+ * @returns {import('./types.ts').AppState}
  */
 export function createState() {
   return {
@@ -69,9 +69,9 @@ export function createState() {
  * through this function so that subscribers (UI, canvas, localStorage)
  * can react consistently.
  *
- * @param {import('./types.js').AppState} state — mutable state object
- * @param {Partial<import('./types.js').AppState>} partial — fields to update
- * @returns {import('./types.js').AppState} the same state object (for chaining)
+ * @param {import('./types.ts').AppState} state — mutable state object
+ * @param {Partial<import('./types.ts').AppState>} partial — fields to update
+ * @returns {import('./types.ts').AppState} the same state object (for chaining)
  */
 export function updateState(state, partial) {
   Object.assign(state, partial);
@@ -81,8 +81,8 @@ export function updateState(state, partial) {
 
 /**
  * Reset playback-related state (used by stopPlayback).
- * @param {import('./types.js').AppState} state
- * @returns {import('./types.js').AppState}
+ * @param {import('./types.ts').AppState} state
+ * @returns {import('./types.ts').AppState}
  */
 export function resetPlaybackState(state) {
   return updateState(state, {

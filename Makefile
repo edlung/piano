@@ -1,4 +1,4 @@
-.PHONY: test test-js test-py start clean lint backends setup lock
+.PHONY: test test-js test-py start clean lint typecheck backends setup lock db-migrate db-rollback db-history
 
 VENV := .venv/bin
 PYTHON := $(VENV)/python3
@@ -45,6 +45,22 @@ clean:
 
 lint:
 	$(PYTHON) -m ruff check workers/ tests/ 2>/dev/null || echo "ruff not installed, skipping"
+	$(PYTHON) -m ruff format --check workers/ tests/ 2>/dev/null || true
+
+typecheck:
+	$(PYTHON) -m mypy workers/ tests/ --show-error-codes 2>/dev/null || echo "mypy not installed, skipping"
+
+db-migrate:
+	$(PYTHON) -m alembic upgrade head
+
+db-rollback:
+	$(PYTHON) -m alembic downgrade -1
+
+db-history:
+	$(PYTHON) -m alembic history
+
+db-migration:
+	$(PYTHON) -m alembic revision -m "$(MSG)"
 
 # ---------------------------------------------------------------------------
 # Database & Redis

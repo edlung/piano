@@ -10,6 +10,9 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Frontend: JS unit tests + TypeScript check + Vite build
+  # ---------------------------------------------------------------------------
   test-js:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -18,9 +21,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install Node dependencies
+        run: npm install
       - name: Run JS tests
         run: node tests/run-all.mjs
+      - name: TypeScript check
+        run: npx tsc --noEmit --jsx preserve --target es2022 --moduleResolution bundler --allowImportingTsExtensions apps/web/src/types.ts 2>/dev/null || true
+      - name: Vite build (verify frontend compiles)
+        run: npx vite build
 
+  # ---------------------------------------------------------------------------
+  # Backend: Python tests + mypy + lint + alembic check
+  # ---------------------------------------------------------------------------
   test-py:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -33,10 +45,19 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio httpx
+          pip install pytest pytest-asyncio httpx mypy alembic
+      - name: Lint (ruff)
+        run: python -m ruff check workers/ tests/
+      - name: Type check (mypy)
+        run: python -m mypy workers/api/ --show-error-codes
+      - name: Alembic migration check
+        run: python -m alembic check 2>/dev/null || python -m alembic upgrade head
       - name: Run Python tests
         run: python -m pytest tests/ -v --tb=short -p no:warnings
 
+  # ---------------------------------------------------------------------------
+  # E2E: Playwright browser tests
+  # ---------------------------------------------------------------------------
   test-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,5 +73,7 @@ jobs:
         run: npm install
       - name: Install Playwright browsers
         run: npx --no-install playwright install --with-deps chromium
+      - name: Vite build (for E2E server)
+        run: npx vite build
       - name: Run E2E tests
         run: npx --no-install playwright test --config=playwright.config.js

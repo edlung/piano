@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "strict": false,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "baseUrl": ".",
+    "paths": {
+      "/*": ["*"]
+    },
+    "typeRoots": ["./node_modules/@types"]
+  },
+  "include": [
+    "apps/web/src/**/*.js",
+    "tests/**/*.js",
+    "tests/**/*.mjs"
+  ],
+  "exclude": [
+    "node_modules",
+    ".venv",
+    "storage",
+    "workers"
+  ]
+}

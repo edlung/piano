@@ -1,4 +1,4 @@
-import { createFaithfulArrangement } from "./arrangement.js?v=hand-split-4";
+import { createFaithfulArrangement } from "./arrangement.js";
 import {
   cloneArrangement,
   deleteArrangementNote,
@@ -8,7 +8,7 @@ import {
   transposeArrangementNote,
   updateArrangementNote,
 } from "./editor.js";
-import { parseMidi } from "./midi.js?v=hand-split-4";
+import { parseMidi } from "./midi.js";
 import { writeArrangementMidi } from "./midi-writer.js";
 import { summarizePractice } from "./practice-engine.js";
 import {
@@ -32,17 +32,17 @@ import {
   nextLowConfidenceChord,
   nextLowConfidenceNote,
   reviewStatus,
-} from "./review.js?v=review-complete-1";
+} from "./review.js";
 import { recommendTranspose, transposeArrangement, transposeHarmony } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
-import { createPracticeReport } from "./report.js?v=review-complete-1";
+import { createPracticeReport } from "./report.js";
 import { nextTutorChunk, tutorExercises, tutorMessage } from "./tutor.js";
 import { keyboardKeyToPitch } from "./keyboard-input.js";
 import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "./loop-practice.js";
 import { handModeLabel, notesForHandMode } from "./hand-mode.js";
 import { allExpectedAtBeatJudged, expectedNotesAtBeat, nextExpectedBeat } from "./wait-mode.js";
 import { createDemoMidi } from "./demo-song.js";
-import { createMockAudioJob } from "./mock-audio-job.js?v=edit-chord-1";
+import { createMockAudioJob } from "./mock-audio-job.js";
 import { createAudioPipelineCommand } from "./audio-command.js";
 import { createEvaluationSession, evaluationStats, judgeMisses, judgeNoteOn } from "./live-evaluator.js";
 import {
@@ -127,6 +127,7 @@ const elements = {
   audioImportStatus: document.querySelector("#audioImportStatus"),
   audioImportError: document.querySelector("#audioImportError"),
   audioImportSuccess: document.querySelector("#audioImportSuccess"),
+  audioImportDemucsToggle: document.querySelector("#audioImportDemucsToggle"),
   mockAudioJob: document.querySelector("#mockAudioJobButton"),
   arrangementFile: document.querySelector("#arrangementFile"),
   demoSong: document.querySelector("#demoSongButton"),

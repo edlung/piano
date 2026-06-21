@@ -25,8 +25,11 @@ from workers.audio_analysis.song_transcriber import (
 MAX_AUDIO_DURATION_SECONDS = 600
 MAX_AUDIO_SIZE_MB = 100
 TEMP_FILE_TTL_HOURS = 24
-USE_DEMUCS = False
+# Default backends — overridable per job via run_demucs flag.
+#   run_demucs=True  → basic_pitch (stems separated, each processed individually)
+#   run_demucs=False → piano_transcription (full-range piano model, best for solo piano)
 PRIMARY_AUDIO_IMPORT_BACKEND = "piano_transcription"
+DEMUCS_AUDIO_IMPORT_BACKEND = "basic_pitch"
 FALLBACK_AUDIO_IMPORT_BACKEND = "basic_pitch"
 QUANTIZE_GRID = "1/64"
 MIN_NOTE_DURATION_MS = 30
@@ -259,16 +262,20 @@ class AudioToMidiService:
     ) -> None:
         self.transcriber = transcriber
 
-    def transcribe_to_midi(self, input_wav_path: str, job_id: str, output_dir: Path | None = None) -> AudioToMidiResult:
+    def transcribe_to_midi(
+        self, input_wav_path: str, job_id: str,
+        output_dir: Path | None = None, run_demucs: bool = False,
+    ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
+        primary = DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND
         try:
-            result = self._transcribe(input_wav_path, output, PRIMARY_AUDIO_IMPORT_BACKEND)
+            result = self._transcribe(input_wav_path, output, primary, run_demucs)
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
             if not track.notes:
                 raise AudioImportError("No usable notes were detected.")
         except Exception:
-            result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND)
+            result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND, run_demucs)
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
             if not track.notes:
@@ -289,13 +296,13 @@ class AudioToMidiService:
             },
         )
 
-    def _transcribe(self, input_wav_path: str, output: Path, backend: str) -> TranscriptionResult:
+    def _transcribe(self, input_wav_path: str, output: Path, backend: str, run_demucs: bool) -> TranscriptionResult:
         return self.transcriber(
             input_wav_path,
             TranscriptionConfig(
                 work_dir=output / "work",
                 output_dir=output,
-                run_demucs=USE_DEMUCS,
+                run_demucs=run_demucs,
                 backend=backend,
                 quantize_grid=parse_quantize_grid(QUANTIZE_GRID),
                 min_note_seconds=MIN_NOTE_DURATION_MS / 1000,

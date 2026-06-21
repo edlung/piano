@@ -53,25 +53,26 @@ export function isSupportedAudioFile(name) {
   return /\.(mp3|wav|flac|m4a)$/i.test(name || "");
 }
 
-export async function createAudioImportJob({ url, file }) {
+export async function createAudioImportJob({ url, file, runDemucs = false }) {
   const error = validateAudioImportInput({ url, file });
   if (error) {
     throw new Error(error);
   }
   const response = file
-    ? await createFileImportJob(file)
+    ? await createFileImportJob(file, runDemucs)
     : await fetch("/api/audio-import/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType: "youtube", url }),
+        body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
       });
   return readApiJson(response);
 }
 
-export async function createFileImportJob(file) {
+export async function createFileImportJob(file, runDemucs = false) {
   const body = new FormData();
   body.append("sourceType", "file");
   body.append("file", file);
+  body.append("runDemucs", String(runDemucs));
   return fetch("/api/audio-import/jobs", {
     method: "POST",
     body,
@@ -80,6 +81,99 @@ export async function createFileImportJob(file) {
 
 export async function getAudioImportStatus(jobId) {
   return readApiJson(await fetch(`/api/audio-import/jobs/${encodeURIComponent(jobId)}`));
+}
+
+/**
+ * Subscribe to real-time job progress via WebSocket.
+ * Falls back to polling if WebSocket is unavailable.
+ *
+ * @param {string} jobId
+ * @param {(status: object) => void} onUpdate  — called with status payload
+ * @param {(error: string) => void} onError    — called on connection failure
+ * @param {() => void} onComplete             — called on completed/failed/cancelled
+ * @returns {() => void} unsubscribe function
+ */
+export function watchAudioImportJob(jobId, onUpdate, onError, onComplete) {
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const wsUrl = `${protocol}//${location.host}/api/ws/jobs/${encodeURIComponent(jobId)}`;
+  let ws = null;
+  let pollTimer = null;
+  let stopped = false;
+
+  function cleanup() {
+    stopped = true;
+    if (ws) {
+      ws.close();
+      ws = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function startPolling() {
+    pollTimer = setInterval(async () => {
+      if (stopped) return;
+      try {
+        const status = await getAudioImportStatus(jobId);
+        if (stopped) return;
+        onUpdate(status);
+        if (status.status === "completed" || status.status === "failed" || status.status === "cancelled") {
+          cleanup();
+          onComplete();
+        }
+      } catch (err) {
+        if (!stopped) onError(err.message || "Polling failed.");
+        cleanup();
+      }
+    }, 1200);
+  }
+
+  try {
+    ws = new WebSocket(wsUrl);
+    ws.onopen = () => {
+      // WebSocket connected — polling not needed
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+    ws.onmessage = (event) => {
+      if (stopped) return;
+      try {
+        const status = JSON.parse(event.data);
+        onUpdate(status);
+        if (status.status === "completed" || status.status === "failed" || status.status === "cancelled") {
+          cleanup();
+          onComplete();
+        }
+      } catch {
+        // Ignore malformed messages
+      }
+    };
+    ws.onerror = () => {
+      // WebSocket failed — fall back to polling
+      if (!stopped && !pollTimer) {
+        startPolling();
+      }
+    };
+    ws.onclose = () => {
+      ws = null;
+    };
+  } catch {
+    // WebSocket constructor failed — polling
+    if (!stopped) startPolling();
+  }
+
+  // Safety: if WS doesn't connect within 2s, start polling
+  setTimeout(() => {
+    if (!stopped && ws && ws.readyState !== WebSocket.OPEN && !pollTimer) {
+      startPolling();
+    }
+  }, 2000);
+
+  return cleanup;
 }
 
 export async function getAudioImportResult(jobId) {
