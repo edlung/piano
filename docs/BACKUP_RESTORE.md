@@ -10,37 +10,45 @@ On the production server (`vardahei-mac-mini`).
 
 ## Nightly PostgreSQL backup
 
+### Automated (cron)
+
+Installed on `vardahei-mac-mini` via crontab:
+
+```
+# Piano Trainer — nightly PostgreSQL backup (02:00 CEST)
+0 2 * * * /Users/vardahei/piano-trainer/tools/backup-postgres.sh >> /Users/vardahei/piano-backups/backup.log 2>&1
+```
+
+Output goes to `/Users/vardahei/piano-backups/backup.log`.
+
 ### Manual run
 
 ```sh
-ssh vardahei-mac-mini "docker exec piano-postgres pg_dump -U piano piano > /Users/vardahei/piano-backups/backup-$(date +%Y%m%d).sql"
+ssh vardahei-mac-mini '/Users/vardahei/piano-trainer/tools/backup-postgres.sh'
 ```
 
-### Automated via cron
+### Script behavior (`tools/backup-postgres.sh`)
 
-Add to crontab on `vardahei-mac-mini`:
+- Runs `pg_dump -U piano piano` inside the `piano-postgres` container
+- Outputs gzipped file: `piano-YYYYMMDD-HHMMSS.sql.gz`
+- Verifies gzip integrity after write
+- Deletes backups older than `RETENTION_DAYS` (default: 30 days)
+- Logs one-line success/failure with timestamp
+- Exits non-zero on failure
 
-```sh
-crontab -e
-```
+### Retention policy
 
-```
-# Piano Trainer — nightly PostgreSQL backup (runs at 02:00 daily)
-0 2 * * * docker exec piano-postgres pg_dump -U piano piano > /Users/vardahei/piano-backups/backup-$(date +\%Y\%m\%d).sql
-```
-
-### Retention policy (suggested)
-
-- Keep 7 daily backups
-- Keep 4 weekly backups (Sunday)
-- Delete older than 30 days
-
-```sh
-# Cleanup script (add to cron after backup)
-find /Users/vardahei/piano-backups/ -name "backup-*.sql" -mtime +30 -delete
-```
+- Backups kept for **30 days** (configurable via `RETENTION_DAYS` env var)
+- Old backups auto-deleted by the script on each run
+- Backup filename includes timestamp for easy identification
 
 ## Restore
+
+> ⚠️ **DESTRUCTIVE** — this replaces the entire database with the backup content.
+> Always take a fresh backup before restoring:
+> ```sh
+> /Users/vardahei/piano-trainer/tools/backup-postgres.sh
+> ```
 
 ```sh
 # 1. Stop web and celery (keep DB online)
@@ -48,10 +56,13 @@ ssh vardahei-mac-mini
 cd /Users/vardahei/piano-trainer
 docker compose -f docker-compose.prod.yml --env-file .env.prod stop web celery-worker
 
-# 2. Restore from backup file
-docker exec -T piano-postgres psql -U piano piano < /Users/vardahei/piano-backups/backup-YYYYMMDD.sql
+# 2. If backup is gzipped, decompress first
+gunzip -k /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql.gz
 
-# 3. Restart services
+# 3. Restore from backup file
+docker exec -T piano-postgres psql -U piano piano < /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql
+
+# 4. Restart services
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
@@ -87,10 +98,13 @@ After backup, verify the dump is valid:
 
 ```sh
 # Check file size > 0
-ls -lh /Users/vardahei/piano-backups/backup-*.sql
+ls -lh /Users/vardahei/piano-backups/piano-*.sql.gz
 
-# Verify it's a valid SQL dump (has PostgreSQL header)
-head -5 /Users/vardahei/piano-backups/backup-YYYYMMDD.sql
+# Verify gzip integrity
+gzip -t /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql.gz
+
+# Inspect pg_dump header (without decompressing to disk)
+gunzip -c /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql.gz | head -5
 # Expected: -- PostgreSQL database dump ...
 ```
 
@@ -100,12 +114,18 @@ head -5 /Users/vardahei/piano-backups/backup-YYYYMMDD.sql
 ssh vardahei-mac-mini
 cd /Users/vardahei/piano-trainer
 
+# Take a safety backup first
+./tools/backup-postgres.sh
+
 # Stop everything
 docker compose -f docker-compose.prod.yml --env-file .env.prod down
 
-# Restore DB from backup
+# Start only postgres
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d postgres
-docker exec -T piano-postgres psql -U piano piano < /Users/vardahei/piano-backups/backup-YYYYMMDD.sql
+
+# Restore DB from backup
+gunzip -k /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql.gz
+docker exec -T piano-postgres psql -U piano piano < /Users/vardahei/piano-backups/piano-YYYYMMDD-HHMMSS.sql
 
 # Start full stack
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
