@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -10,22 +11,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile
 
+from workers.api.auth import get_current_user
+from workers.api.rate_limit import create_limit
 from workers.api.ws_manager import ws_manager
 from workers.audio_analysis.audio_import import (
-    AudioImportError,
-    AudioToMidiService,
     STAGE_MESSAGES,
     STAGE_PROGRESS,
+    AudioImportError,
+    AudioToMidiService,
     UploadedAudioService,
     YouTubeAudioService,
     new_job_id,
     timeline_track_to_dict,
 )
-from fastapi import WebSocket, WebSocketDisconnect
 
 router = APIRouter(prefix="/api")
 
@@ -56,8 +58,13 @@ audio_to_midi_service = AudioToMidiService()
 
 
 @router.post("/audio-import/jobs")
-async def create_audio_import_job(request: Request, background_tasks: BackgroundTasks):
-    """Create an audio import job from JSON YouTube URL or multipart upload."""
+async def create_audio_import_job(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    current_user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+    _rate: None = Depends(create_limit(3, 60)),  # noqa: B008
+):
+    """Create an audio import job from JSON YouTube URL or multipart upload. Requires authentication. Rate limited: 3/minute."""
 
     job_id = new_job_id()
     job_dir = STORAGE_DIR / job_id
@@ -140,14 +147,16 @@ async def ws_job_progress(websocket: WebSocket, job_id: str):
         # Send current status immediately on connect
         job = jobs.get(job_id)
         if job:
-            await websocket.send_json({
-                "jobId": job.job_id,
-                "status": job.status,
-                "stage": job.stage,
-                "progress": job.progress,
-                "message": job.message,
-                **({"error": job.error} if job.error else {}),
-            })
+            await websocket.send_json(
+                {
+                    "jobId": job.job_id,
+                    "status": job.status,
+                    "stage": job.stage,
+                    "progress": job.progress,
+                    "message": job.message,
+                    **({"error": job.error} if job.error else {}),
+                }
+            )
         while True:
             # Keep connection alive — client may send pings
             await websocket.receive_text()
@@ -195,7 +204,10 @@ def _run_transcription_job(job: AudioImportJob, wav_path: Path) -> None:
     _set_stage(job, "transcribing_melody")
     _set_stage(job, "detecting_chords")
     result = audio_to_midi_service.transcribe_to_midi(
-        str(wav_path), job.job_id, job.job_dir, run_demucs=job.run_demucs,
+        str(wav_path),
+        job.job_id,
+        job.job_dir,
+        run_demucs=job.run_demucs,
     )
     _set_stage(job, "cleaning_midi")
     output_midi = job.job_dir / "output.mid"
@@ -238,14 +250,19 @@ def _broadcast_job_update(job: AudioImportJob) -> None:
     try:
         loop = asyncio.get_event_loop()
         if loop.is_running():
-            asyncio.create_task(ws_manager.broadcast(job.job_id, {
-                "jobId": job.job_id,
-                "status": job.status,
-                "stage": job.stage,
-                "progress": job.progress,
-                "message": job.message,
-                **({"error": job.error} if job.error else {}),
-            }))
+            asyncio.create_task(
+                ws_manager.broadcast(
+                    job.job_id,
+                    {
+                        "jobId": job.job_id,
+                        "status": job.status,
+                        "stage": job.stage,
+                        "progress": job.progress,
+                        "message": job.message,
+                        **({"error": job.error} if job.error else {}),
+                    },
+                )
+            )
     except RuntimeError:
         pass  # No event loop (e.g., in tests)
 
@@ -258,7 +275,5 @@ def _get_job(job_id: str) -> AudioImportJob:
 
 
 def _cleanup_empty_dir(path: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         path.rmdir()
-    except OSError:
-        pass

@@ -25,7 +25,22 @@ class TruthyTests(unittest.TestCase):
                 self.assertTrue(truthy(value), f"'{value}' should be truthy")
 
     def test_false_strings(self):
-        for value in ("0", "false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF", "", "maybe", "2", "disabled"):
+        for value in (
+            "0",
+            "false",
+            "False",
+            "FALSE",
+            "no",
+            "No",
+            "NO",
+            "off",
+            "Off",
+            "OFF",
+            "",
+            "maybe",
+            "2",
+            "disabled",
+        ):
             with self.subTest(value=value):
                 self.assertFalse(truthy(value), f"'{value}' should be falsy")
 
@@ -125,15 +140,22 @@ class HandlerClassTests(unittest.TestCase):
 
     def test_class_is_subclass_of_handler(self):
         from http.server import SimpleHTTPRequestHandler
+
         self.assertTrue(issubclass(AudioAnalysisHandler, SimpleHTTPRequestHandler))
 
     def test_has_expected_methods(self):
         methods = [
-            "do_POST", "do_GET", "do_DELETE", "do_OPTIONS",
+            "do_POST",
+            "do_GET",
+            "do_DELETE",
+            "do_OPTIONS",
             "handle_audio_job_upload",
-            "handle_project_list", "handle_project_save",
-            "handle_project_load", "handle_project_delete",
-            "write_json", "_wrap",
+            "handle_project_list",
+            "handle_project_save",
+            "handle_project_load",
+            "handle_project_delete",
+            "write_json",
+            "_wrap",
         ]
         for method_name in methods:
             self.assertTrue(

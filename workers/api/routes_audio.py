@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from workers.audio_analysis.audio_pipeline import (
-    SUPPORTED_SUFFIXES,
-    create_audio_job,
-    write_job,
-)
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from workers.api.auth import get_current_user
 from workers.api.db import (
     db_get_audio_job,
     db_save_audio_job,
     db_update_audio_job,
 )
 from workers.api.models import AudioJobResponse, ErrorResponse
+from workers.api.rate_limit import create_limit
+from workers.audio_analysis.audio_pipeline import (
+    SUPPORTED_SUFFIXES,
+    create_audio_job,
+    write_job,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -38,6 +43,7 @@ def _celery_available() -> bool:
         return False
     try:
         from workers.celery_app import app
+
         # Ping the broker
         conn = app.connection()
         conn.ensure_connection(max_retries=1, timeout=2)
@@ -54,11 +60,13 @@ def _celery_available() -> bool:
 
 @router.post("/audio-jobs", response_model=AudioJobResponse | ErrorResponse)
 async def create_audio_job_endpoint(
-    audio: UploadFile = File(...),
-    mockTranscription: str = Form("0"),
-    realTranscription: str = Form("0"),
-    runDemucs: str = Form("0"),
-    backend: str = Form("auto"),
+    audio: UploadFile = File(...),  # noqa: B008
+    mockTranscription: str = Form("0"),  # noqa: B008
+    realTranscription: str = Form("0"),  # noqa: B008
+    runDemucs: str = Form("0"),  # noqa: B008
+    backend: str = Form("auto"),  # noqa: B008
+    current_user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+    _rate: None = Depends(create_limit(3, 60)),  # noqa: B008
 ):
     filename = audio.filename or "audio.mp3"
     if Path(filename).suffix.lower() not in SUPPORTED_SUFFIXES:
@@ -103,7 +111,7 @@ async def create_audio_job_endpoint(
             backend=backend,
         )
         write_job(job, output_path)
-        try:
+        with contextlib.suppress(Exception):
             await db_save_audio_job(
                 job_id=base_name,
                 file_name=filename,
@@ -112,8 +120,6 @@ async def create_audio_job_endpoint(
                 backend=job.environment.get("transcriptionBackend", "unknown"),
                 status=job.status,
             )
-        except Exception:
-            pass
         return AudioJobResponse(
             ok=True,
             job=asdict(job),
@@ -134,7 +140,7 @@ async def create_audio_job_endpoint(
         run_demucs=do_demucs,
     )
 
-    try:
+    with contextlib.suppress(Exception):
         await db_save_audio_job(
             job_id=base_name,
             file_name=filename,
@@ -144,8 +150,6 @@ async def create_audio_job_endpoint(
             status="pending",
             task_id=task.id,
         )
-    except Exception:
-        pass
 
     return AudioJobResponse(
         ok=True,
@@ -181,6 +185,7 @@ async def get_audio_job_status(job_id: str):
     if task_id and record["status"] in ("pending", "processing"):
         try:
             from celery.result import AsyncResult
+
             from workers.celery_app import app as celery_app
 
             result = AsyncResult(task_id, app=celery_app)

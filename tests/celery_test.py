@@ -17,6 +17,7 @@ class CeleryAppTests(unittest.TestCase):
     def test_broker_url_default(self):
         """Verify default broker URL is Redis."""
         from workers.celery_app import REDIS_URL
+
         self.assertIn("redis://", REDIS_URL)
 
     def test_task_serialization_config(self):
@@ -65,6 +66,7 @@ class CeleryTaskTests(unittest.TestCase):
     def test_task_name_in_module(self):
         """Verify task name consistency."""
         from workers.tasks import process_audio_job
+
         self.assertEqual(process_audio_job.name, "process_audio_job")
 
 
@@ -77,12 +79,14 @@ class RedisURLConfigurationTests(unittest.TestCase):
             # Re-import to pick up new env var — but module is already loaded.
             # Instead, test the pattern by checking the env reads.
             import os
+
             val = os.getenv("REDIS_URL", "redis://localhost:6379/0")
             self.assertEqual(val, "redis://custom-redis:6380/1")
 
     def test_redis_url_default(self):
         """Verify default REDIS_URL when env is not set."""
         import os
+
         # Remove env var
         with mock.patch.dict(os.environ, {}, clear=True):
             val = os.getenv("REDIS_URL", "redis://localhost:6379/0")

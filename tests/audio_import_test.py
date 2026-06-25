@@ -9,20 +9,20 @@ from starlette.datastructures import UploadFile
 
 from workers.api import routes_audio_import
 from workers.audio_analysis.audio_import import (
+    PRIMARY_AUDIO_IMPORT_BACKEND,
     AudioImportError,
     AudioToMidiService,
     TimelineMidiNote,
     UploadedAudioService,
     build_timeline_track,
     dedupe_timeline_notes,
-    PRIMARY_AUDIO_IMPORT_BACKEND,
     preserve_transcribed_piano_notes,
     select_piano_practice_notes,
     validate_youtube_url,
 )
 from workers.audio_analysis.song_transcriber import (
-    Chord,
     BassNote,
+    Chord,
     MelodyNote,
     Section,
     SongIR,
@@ -68,38 +68,44 @@ class AudioImportTest(unittest.TestCase):
         self.assertEqual(track.analysis["durationBeats"], 4)
 
     def test_timeline_dedupes_full_range_and_bass_pass_duplicates(self):
-        notes = dedupe_timeline_notes([
-            TimelineMidiNote("melody-low", 48, 0.0, 1.0, 82, "left"),
-            TimelineMidiNote("bass-low", 48, 0.0, 0.75, 76, "left"),
-            TimelineMidiNote("melody-high", 64, 0.5, 0.5, 80, "right"),
-        ])
+        notes = dedupe_timeline_notes(
+            [
+                TimelineMidiNote("melody-low", 48, 0.0, 1.0, 82, "left"),
+                TimelineMidiNote("bass-low", 48, 0.0, 0.75, 76, "left"),
+                TimelineMidiNote("melody-high", 64, 0.5, 0.5, 80, "right"),
+            ]
+        )
 
         self.assertEqual([(note.pitch, note.start) for note in notes], [(48, 0.0), (64, 0.5)])
         self.assertEqual(notes[0].duration, 1.0)
         self.assertEqual(notes[0].velocity, 82)
 
     def test_piano_practice_note_selection_limits_dense_clusters(self):
-        selected = select_piano_practice_notes([
-            MelodyNote(36, 0.0, 0.5, 0.8, 80),
-            MelodyNote(40, 0.01, 0.5, 0.7, 78),
-            MelodyNote(60, 0.0, 0.5, 0.72, 78),
-            MelodyNote(64, 0.0, 0.5, 0.75, 80),
-            MelodyNote(67, 0.0, 0.5, 0.82, 82),
-            MelodyNote(71, 0.0, 0.5, 0.84, 84),
-            MelodyNote(72, 1.0, 1.5, 0.9, 88),
-        ])
+        selected = select_piano_practice_notes(
+            [
+                MelodyNote(36, 0.0, 0.5, 0.8, 80),
+                MelodyNote(40, 0.01, 0.5, 0.7, 78),
+                MelodyNote(60, 0.0, 0.5, 0.72, 78),
+                MelodyNote(64, 0.0, 0.5, 0.75, 80),
+                MelodyNote(67, 0.0, 0.5, 0.82, 82),
+                MelodyNote(71, 0.0, 0.5, 0.84, 84),
+                MelodyNote(72, 1.0, 1.5, 0.9, 88),
+            ]
+        )
 
         self.assertEqual([note.pitch for note in selected[:3]], [36, 67, 71])
         self.assertEqual(len([note for note in selected if note.start < 0.1]), 3)
 
     def test_faithful_cleanup_preserves_polyphony_dynamics_and_lengths(self):
-        preserved = preserve_transcribed_piano_notes([
-            MelodyNote(36, 0.0, 0.5, 0.8, 50),
-            MelodyNote(40, 0.01, 0.7, 0.7, 62),
-            MelodyNote(60, 0.0, 0.25, 0.72, 91),
-            MelodyNote(64, 0.0, 1.4, 0.75, 84),
-            MelodyNote(67, 0.0, 0.08, 0.82, 100),
-        ])
+        preserved = preserve_transcribed_piano_notes(
+            [
+                MelodyNote(36, 0.0, 0.5, 0.8, 50),
+                MelodyNote(40, 0.01, 0.7, 0.7, 62),
+                MelodyNote(60, 0.0, 0.25, 0.72, 91),
+                MelodyNote(64, 0.0, 1.4, 0.75, 84),
+                MelodyNote(67, 0.0, 0.08, 0.82, 100),
+            ]
+        )
 
         self.assertEqual([note.pitch for note in preserved], [36, 60, 64, 67, 40])
         self.assertEqual([note.velocity for note in preserved[:4]], [50, 91, 84, 100])

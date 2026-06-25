@@ -7,6 +7,7 @@ available backend at runtime.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import os
@@ -40,9 +41,7 @@ class TranscriptionBackend:
     # Tempo
     # ------------------------------------------------------------------
 
-    def estimate_tempo(
-        self, samples: list[float], sample_rate: int
-    ) -> tuple[float, dict[str, Any]]:
+    def estimate_tempo(self, samples: list[float], sample_rate: int) -> tuple[float, dict[str, Any]]:
         """Return (bpm, metadata)."""
         raise NotImplementedError
 
@@ -228,14 +227,8 @@ def _merge_pitch_frames(
     return events[:max_events]
 
 
-def _notes_in_range(
-    notes: list[dict[str, Any]], start: float, end: float
-) -> list[dict[str, Any]]:
-    return [
-        n
-        for n in notes
-        if n["startBeat"] < end and n["startBeat"] + n["durationBeats"] > start
-    ]
+def _notes_in_range(notes: list[dict[str, Any]], start: float, end: float) -> list[dict[str, Any]]:
+    return [n for n in notes if n["startBeat"] < end and n["startBeat"] + n["durationBeats"] > start]
 
 
 # ---------------------------------------------------------------------------
@@ -262,18 +255,14 @@ class AutocorrelationBackend(TranscriptionBackend):
         if len(energies) < 8:
             return 120.0, {"source": "fallback", "confidence": 0.2}
 
-        onsets = [
-            max(0.0, energies[i] - energies[i - 1]) for i in range(1, len(energies))
-        ]
+        onsets = [max(0.0, energies[i] - energies[i - 1]) for i in range(1, len(energies))]
         best_bpm = 120.0
         best_score = 0.0
         for bpm in range(60, 171):
             lag = round((60 / bpm) * sample_rate / hop)
             if lag <= 0 or lag >= len(onsets):
                 continue
-            score = sum(
-                onsets[i] * onsets[i - lag] for i in range(lag, len(onsets))
-            )
+            score = sum(onsets[i] * onsets[i - lag] for i in range(lag, len(onsets)))
             if score > best_score:
                 best_score = score
                 best_bpm = float(bpm)
@@ -289,9 +278,7 @@ class AutocorrelationBackend(TranscriptionBackend):
         bpm: float,
         stems_dir: str | None = None,
     ) -> list[dict[str, Any]]:
-        return self._transcribe_monophonic(
-            samples, sample_rate, bpm, "melody", 180, 1040
-        )
+        return self._transcribe_monophonic(samples, sample_rate, bpm, "melody", 180, 1040)
 
     # Bass -----------------------------------------------------------------
 
@@ -302,9 +289,7 @@ class AutocorrelationBackend(TranscriptionBackend):
         bpm: float,
         stems_dir: str | None = None,
     ) -> list[dict[str, Any]]:
-        return self._transcribe_monophonic(
-            samples, sample_rate, bpm, "bass", 45, 190
-        )
+        return self._transcribe_monophonic(samples, sample_rate, bpm, "bass", 45, 190)
 
     # Chords ---------------------------------------------------------------
 
@@ -327,23 +312,13 @@ class AutocorrelationBackend(TranscriptionBackend):
         for start in range(0, int(math.ceil(end_beat / 4)) * 4, 4):
             local_bass = _notes_in_range(bass, start, start + 4)
             local_melody = _notes_in_range(melody, start, start + 4)
-            root_pc = (
-                _most_common_pitch_class(local_bass)
-                if local_bass
-                else _most_common_pitch_class(local_melody)
-            )
+            root_pc = _most_common_pitch_class(local_bass) if local_bass else _most_common_pitch_class(local_melody)
             if root_pc is None:
                 continue
             pcs = {n["pitch"] % 12 for n in local_melody + local_bass}
-            quality = (
-                "min"
-                if (root_pc + 3) % 12 in pcs and (root_pc + 4) % 12 not in pcs
-                else "maj"
-            )
+            quality = "min" if (root_pc + 3) % 12 in pcs and (root_pc + 4) % 12 not in pcs else "maj"
             conf = min(0.68, 0.35 + 0.08 * len(pcs))
-            chords.append(
-                _chord_event(_pitch_class_name(root_pc), quality, start, 4, conf)
-            )
+            chords.append(_chord_event(_pitch_class_name(root_pc), quality, start, 4, conf))
         return chords
 
     # Internals ------------------------------------------------------------
@@ -389,9 +364,7 @@ class AutocorrelationBackend(TranscriptionBackend):
         best_score = 0.0
         capped_max_lag = min(max_lag, len(centered) - 1)
         for lag in range(min_lag, capped_max_lag):
-            score = sum(
-                centered[i] * centered[i + lag] for i in range(len(centered) - lag)
-            )
+            score = sum(centered[i] * centered[i + lag] for i in range(len(centered) - lag))
             normalized = score / energy
             if normalized > best_score:
                 best_score = normalized
@@ -409,8 +382,8 @@ class AutocorrelationBackend(TranscriptionBackend):
 
 _LIBROSA_AVAILABLE = False
 try:
-    import numpy as np  # noqa: F811
     import librosa  # noqa: F401
+    import numpy as np  # noqa: F811
 
     _LIBROSA_AVAILABLE = True
 except ImportError:  # pragma: no cover
@@ -433,14 +406,10 @@ class LibrosaBackend(TranscriptionBackend):
     ) -> tuple[float, dict[str, Any]]:
         audio = np.array(samples, dtype=np.float32)
         onset_env = librosa.onset.onset_strength(y=audio, sr=sample_rate)
-        bpm = librosa.feature.tempo(
-            onset_envelope=onset_env, sr=sample_rate, start_bpm=bpm_hint or 120
-        )
+        bpm = librosa.feature.tempo(onset_envelope=onset_env, sr=sample_rate, start_bpm=bpm_hint or 120)
         bpm_val = float(bpm[0]) if hasattr(bpm, "__len__") else float(bpm)
         # Get beat frames for dynamic tempo map
-        beat_frames = librosa.beat.beat_track(
-            onset_envelope=onset_env, sr=sample_rate, bpm=bpm_val
-        )[1]
+        beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=sample_rate, bpm=bpm_val)[1]
         beat_times = librosa.frames_to_time(beat_frames, sr=sample_rate)
         return bpm_val, {
             "source": "librosa-beat",
@@ -495,9 +464,7 @@ class LibrosaBackend(TranscriptionBackend):
         chroma = librosa.feature.chroma_cqt(y=audio, sr=sample_rate)
         hop_length = 512
         chroma_t = chroma.T  # shape (frames, 12)
-        frame_times = librosa.frames_to_time(
-            np.arange(len(chroma_t)), sr=sample_rate, hop_length=hop_length
-        )
+        frame_times = librosa.frames_to_time(np.arange(len(chroma_t)), sr=sample_rate, hop_length=hop_length)
 
         # Segment into 4-beat windows
         beat_dur = 60 / max(40, bpm)
@@ -513,18 +480,14 @@ class LibrosaBackend(TranscriptionBackend):
 
             root_pc, quality, conf = self._match_chord_template(bar_chroma)
             start_beat = _quantize(start_sec * bpm / 60, 1.0)
-            chords.append(
-                _chord_event(
-                    _pitch_class_name(root_pc), quality, start_beat, 4.0, conf
-                )
-            )
+            chords.append(_chord_event(_pitch_class_name(root_pc), quality, start_beat, 4.0, conf))
         return chords
 
     # Internals ------------------------------------------------------------
 
     @staticmethod
     def _spectral_peaks_to_notes(
-        audio: "np.ndarray",
+        audio: np.ndarray,
         sample_rate: int,
         bpm: float,
         role: str,
@@ -534,9 +497,7 @@ class LibrosaBackend(TranscriptionBackend):
         """Extract monophonic notes from spectral peaks."""
         hop_length = 512
         # Compute STFT magnitude
-        D = np.abs(
-            librosa.stft(audio, hop_length=hop_length, n_fft=2048)
-        )
+        D = np.abs(librosa.stft(audio, hop_length=hop_length, n_fft=2048))
         freqs = librosa.fft_frequencies(sr=sample_rate, n_fft=2048)
 
         freq_mask = (freqs >= min_freq) & (freqs <= max_freq)
@@ -563,7 +524,7 @@ class LibrosaBackend(TranscriptionBackend):
 
     @staticmethod
     def _match_chord_template(
-        chroma_vector: "np.ndarray",
+        chroma_vector: np.ndarray,
     ) -> tuple[int, str, float]:
         """Match a 12-bin chroma vector against chord templates."""
         best_root = 0
@@ -571,13 +532,10 @@ class LibrosaBackend(TranscriptionBackend):
         best_score = -1e9
         for root in range(12):
             for quality, intervals in CHORD_TEMPLATES.items():
-                score = sum(
-                    chroma_vector[(root + iv) % 12] * 2 for iv in intervals
-                ) - sum(
-                    chroma_vector[i]
-                    for i in range(12)
-                    if i not in {(root + iv) % 12 for iv in intervals}
-                ) * 0.5
+                score = (
+                    sum(chroma_vector[(root + iv) % 12] * 2 for iv in intervals)
+                    - sum(chroma_vector[i] for i in range(12) if i not in {(root + iv) % 12 for iv in intervals}) * 0.5
+                )
                 if score > best_score:
                     best_score = score
                     best_root = root
@@ -602,6 +560,8 @@ _PIANO_TRANSCRIPTION_AVAILABLE = False
 try:
     from piano_transcription_inference import (  # noqa: F401
         PianoTranscription,
+    )
+    from piano_transcription_inference import (
         sample_rate as PIANO_TRANSCRIPTION_SAMPLE_RATE,
     )
 
@@ -657,9 +617,7 @@ class BasicPitchBackend(TranscriptionBackend):
         nyquist = sample_rate / 2
         sos = _signal.butter(8, 200 / nyquist, btype="low", output="sos")
         audio_filtered = _signal.sosfilt(sos, audio)
-        return _basic_pitch_transcribe(
-            audio_filtered.tolist(), sample_rate, bpm, "bass", 36, 64
-        )
+        return _basic_pitch_transcribe(audio_filtered.tolist(), sample_rate, bpm, "bass", 36, 64)
 
     def recognize_chords(
         self,
@@ -805,7 +763,7 @@ class DemucsStemsBackend(TranscriptionBackend):
         bpm: float,
     ) -> list[dict[str, Any]]:
         # Use "other" stem for cleaner harmony chroma
-        other_stem = self._load_stem(stems_dir="", stem_name="other.wav") if False else None
+        _ = self._load_stem(stems_dir="", stem_name="other.wav") if False else None
         # Look for stems_dir from the bass_stem load — we need a different approach
         # For now, delegate to inner which uses full mix
         return self._inner.recognize_chords(melody, bass, samples, sample_rate, bpm)
@@ -828,9 +786,7 @@ class DemucsStemsBackend(TranscriptionBackend):
         return []
 
     @staticmethod
-    def _load_stem(
-        stems_dir: str | None, stem_name: str
-    ) -> tuple[list[float], int] | None:
+    def _load_stem(stems_dir: str | None, stem_name: str) -> tuple[list[float], int] | None:
         if not stems_dir:
             return None
         from pathlib import Path
@@ -864,6 +820,7 @@ def _basic_pitch_transcribe(
     """
     import os
     import tempfile
+
     import soundfile as sf  # noqa: F811
 
     audio = np.array(samples, dtype=np.float32)
@@ -876,10 +833,8 @@ def _basic_pitch_transcribe(
         sf.write(tmp_path, audio, sample_rate)
         note_events = _predict_with_basic_pitch_file(tmp_path, bpm, min_pitch, max_pitch, role)
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
 
     # Fall back to librosa if Basic Pitch failed
     if note_events is None and _LIBROSA_AVAILABLE:
@@ -902,6 +857,7 @@ def _piano_transcription_transcribe(
 
     import contextlib
     import io
+
     import librosa as _librosa  # noqa: F811
     import soundfile as sf  # noqa: F811
 
@@ -1124,8 +1080,16 @@ def list_available_backends() -> list[dict[str, Any]]:
     """Return a list of backends with availability status."""
     backends = [
         {"name": "autocorr", "available": True, "description": "Autocorrelation pitch tracking (no dependencies)"},
-        {"name": "librosa", "available": _LIBROSA_AVAILABLE, "description": "Improved DSP with librosa (chroma, HPSS, beat tracking)"},
-        {"name": "basic_pitch", "available": _BASIC_PITCH_AVAILABLE, "description": "Spotify Basic Pitch neural model for melody"},
+        {
+            "name": "librosa",
+            "available": _LIBROSA_AVAILABLE,
+            "description": "Improved DSP with librosa (chroma, HPSS, beat tracking)",
+        },
+        {
+            "name": "basic_pitch",
+            "available": _BASIC_PITCH_AVAILABLE,
+            "description": "Spotify Basic Pitch neural model for melody",
+        },
         {
             "name": "piano_transcription",
             "available": _PIANO_TRANSCRIPTION_AVAILABLE,

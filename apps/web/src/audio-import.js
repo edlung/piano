@@ -1,16 +1,18 @@
+import { authFetch } from "./auth-client.js";
+
 export const AUDIO_IMPORT_STAGES = {
-  queued: "Waiting for input",
-  downloading_audio: "Downloading audio",
-  validating_audio: "Preparing audio",
-  converting_audio: "Preparing audio",
-  separating_stems: "Separating stems",
-  detecting_tempo: "Detecting tempo",
-  transcribing_melody: "Transcribing melody",
-  detecting_chords: "Recognizing chords",
-  cleaning_midi: "Cleaning MIDI",
-  building_timeline_track: "Adding MIDI to timeline",
-  completed: "Done",
-  failed: "Failed",
+  queued: "Ожидание ввода",
+  downloading_audio: "Загрузка аудио",
+  validating_audio: "Подготовка аудио",
+  converting_audio: "Подготовка аудио",
+  separating_stems: "Разделение дорожек",
+  detecting_tempo: "Определение темпа",
+  transcribing_melody: "Транскрипция мелодии",
+  detecting_chords: "Распознавание аккордов",
+  cleaning_midi: "Очистка MIDI",
+  building_timeline_track: "Сборка таймлайна",
+  completed: "Готово",
+  failed: "Ошибка",
 };
 
 export function isValidYouTubeUrl(value) {
@@ -35,16 +37,16 @@ export function isValidYouTubeUrl(value) {
 
 export function validateAudioImportInput({ url, file }) {
   if (url && file) {
-    return "Choose either a YouTube link or an audio file.";
+    return "Выберите что-то одно: ссылку YouTube или аудиофайл.";
   }
   if (!url && !file) {
-    return "Paste a YouTube link or upload an audio file.";
+    return "Вставьте ссылку YouTube или загрузите аудиофайл.";
   }
   if (url && !isValidYouTubeUrl(url)) {
-    return "Paste a valid YouTube link.";
+    return "Вставьте корректную ссылку YouTube.";
   }
   if (file && !isSupportedAudioFile(file.name)) {
-    return "This file format is not supported.";
+    return "Этот формат файла не поддерживается.";
   }
   return "";
 }
@@ -60,7 +62,7 @@ export async function createAudioImportJob({ url, file, runDemucs = false }) {
   }
   const response = file
     ? await createFileImportJob(file, runDemucs)
-    : await fetch("/api/audio-import/jobs", {
+    : await authFetch("/api/audio-import/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
@@ -73,7 +75,7 @@ export async function createFileImportJob(file, runDemucs = false) {
   body.append("sourceType", "file");
   body.append("file", file);
   body.append("runDemucs", String(runDemucs));
-  return fetch("/api/audio-import/jobs", {
+  return authFetch("/api/audio-import/jobs", {
     method: "POST",
     body,
   });
@@ -124,7 +126,7 @@ export function watchAudioImportJob(jobId, onUpdate, onError, onComplete) {
           onComplete();
         }
       } catch (err) {
-        if (!stopped) onError(err.message || "Polling failed.");
+        if (!stopped) onError(err.message || "Ошибка опроса.");
         cleanup();
       }
     }, 1200);
@@ -230,10 +232,13 @@ async function readApiJson(response) {
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`Audio import API returned HTTP ${response.status}`);
+    throw new Error(`API аудио-импорта: HTTP ${response.status}`);
   }
   if (!response.ok) {
-    throw new Error(payload?.detail ?? payload?.error ?? `Audio import API returned HTTP ${response.status}`);
+    if (response.status === 429) {
+      throw new Error("Слишком много запросов. Подождите и попробуйте снова.");
+    }
+    throw new Error(payload?.detail ?? payload?.error ?? `API аудио-импорта: HTTP ${response.status}`);
   }
   return payload;
 }

@@ -19,9 +19,10 @@ class VisualizerApiTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             app = Path(tmp) / "Neothesia.app"
             midi = Path(tmp) / "song.mid"
-            with patch("workers.api.routes_visualizers.platform.system", return_value="Darwin"), patch(
-                "workers.api.routes_visualizers.subprocess.Popen"
-            ) as popen:
+            with (
+                patch("workers.api.routes_visualizers.platform.system", return_value="Darwin"),
+                patch("workers.api.routes_visualizers.subprocess.Popen") as popen,
+            ):
                 self.assertTrue(routes_visualizers.launch_neothesia(app, midi))
                 popen.assert_called_once()
                 self.assertEqual(popen.call_args.args[0], ["open", "-a", str(app), str(midi)])
@@ -33,9 +34,11 @@ class VisualizerApiTest(unittest.TestCase):
             out_dir = Path(tmp) / "visualizer"
             request = _FakeRequest(b"MThd\x00\x00\x00\x06")
 
-            with patch("workers.api.routes_visualizers.OUTPUT_DIR", out_dir), patch(
-                "workers.api.routes_visualizers.resolve_neothesia_app", return_value=app
-            ), patch("workers.api.routes_visualizers.launch_neothesia", return_value=True) as launch:
+            with (
+                patch("workers.api.routes_visualizers.OUTPUT_DIR", out_dir),
+                patch("workers.api.routes_visualizers.resolve_neothesia_app", return_value=app),
+                patch("workers.api.routes_visualizers.launch_neothesia", return_value=True) as launch,
+            ):
                 response = _run_async(routes_visualizers.open_neothesia(request, "../My Song!.mid"))
 
             midi_path = out_dir / "My-Song.mid"

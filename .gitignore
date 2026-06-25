@@ -27,3 +27,7 @@ storage/piano.db
 
 # Environment
 .env
+.env.prod
+.env.prod.ci
+.env.prod.dryrun
+.env.prod.local

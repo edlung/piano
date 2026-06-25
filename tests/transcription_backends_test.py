@@ -1,15 +1,12 @@
 """Tests for pluggable transcription backends."""
 
 import math
-import random
-import unittest
 import tempfile
+import unittest
 from importlib.util import find_spec
-from pathlib import Path
 
 from workers.audio_analysis.transcription_backends import (
     AutocorrelationBackend,
-    BasicPitchBackend,
     DemucsStemsBackend,
     LibrosaBackend,
     PianoTranscriptionBackend,
@@ -201,10 +198,7 @@ class BasicPitchBackendTest(unittest.TestCase):
         self.assertEqual([event["pitch"] for event in events], [21, 108])
 
     def test_basic_pitch_events_keep_long_song_tail(self):
-        raw = [
-            (index * 0.2, index * 0.2 + 0.12, 60 + index % 12, 0.7, None)
-            for index in range(1500)
-        ]
+        raw = [(index * 0.2, index * 0.2 + 0.12, 60 + index % 12, 0.7, None) for index in range(1500)]
 
         events = _basic_pitch_events_to_notes(raw, bpm=120, role="melody", min_pitch=21, max_pitch=108)
 

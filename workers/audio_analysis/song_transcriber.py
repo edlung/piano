@@ -15,14 +15,14 @@ import shutil
 import struct
 import subprocess
 import wave
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from workers.audio_analysis.audio_pipeline import (
     SUPPORTED_SUFFIXES,
     analyze_environment,
-    normalize_audio as legacy_normalize_audio,
     read_wav_mono,
     run_demucs_separation,
     sha256_file,
@@ -446,11 +446,7 @@ def cleanup_notes(
 
     merged: list[Any] = []
     for note in deduped:
-        if (
-            merged
-            and merged[-1].pitch == note.pitch
-            and 0 <= note.start - merged[-1].end <= cfg.merge_gap_seconds
-        ):
+        if merged and merged[-1].pitch == note.pitch and 0 <= note.start - merged[-1].end <= cfg.merge_gap_seconds:
             merged[-1].end = max(merged[-1].end, note.end)
             merged[-1].confidence = max(merged[-1].confidence, note.confidence)
             continue
@@ -875,7 +871,9 @@ def _append_note_track(
     for note in notes:
         start = round(_seconds_to_beats(note.start, bpm) * ticks_per_beat)
         end = max(start + 1, round(_seconds_to_beats(note.end, bpm) * ticks_per_beat))
-        events.append((start, 1, mido.Message("note_on", note=note.pitch, velocity=note.velocity, channel=channel, time=0)))
+        events.append(
+            (start, 1, mido.Message("note_on", note=note.pitch, velocity=note.velocity, channel=channel, time=0))
+        )
         events.append((end, 0, mido.Message("note_off", note=note.pitch, velocity=0, channel=channel, time=0)))
     _write_delta_events(track, events)
 
@@ -994,7 +992,7 @@ def _varlen(value: int) -> bytes:
     value >>= 7
     while value:
         buffer <<= 8
-        buffer |= ((value & 0x7F) | 0x80)
+        buffer |= (value & 0x7F) | 0x80
         value >>= 7
     out = bytearray()
     while True:

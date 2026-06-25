@@ -88,6 +88,72 @@ function updateNoteErrorHistory(chunkProgress, noteErrors) {
   chunkProgress.problemNotes = problemNotes;
 }
 
+/**
+ * Return a semantic progress state for a single chunk.
+ * @param {object} progress - Normalised progress object.
+ * @param {string} chunkId
+ * @returns {'mastered'|'good'|'needs-practice'|'unseen'}
+ */
+export function chunkProgressState(progress, chunkId) {
+  const cp = (progress?.chunks ?? {})[chunkId];
+  if (!cp || cp.attempts === 0) return "unseen";
+  if (cp.mastered) return "mastered";
+  if (cp.bestAccuracy >= 65) return "good";
+  return "needs-practice";
+}
+
+/**
+ * Human-readable label and aria description for a chunk's progress state.
+ * @param {object} progress
+ * @param {string} chunkId
+ * @param {string} chunkName
+ * @returns {{ state: string, label: string, title: string }}
+ */
+export function chunkProgressMeta(progress, chunkId, chunkName) {
+  const state = chunkProgressState(progress, chunkId);
+  const cp = (progress?.chunks ?? {})[chunkId];
+  const best = cp?.bestAccuracy ?? 0;
+
+  switch (state) {
+  case "mastered":
+    return { state, label: "освоен", title: `Фрагмент «${chunkName}»: освоен (${best}%)` };
+  case "good":
+    return { state, label: "хорошо", title: `Фрагмент «${chunkName}»: хорошо (${best}%)` };
+  case "needs-practice":
+    return { state, label: "нужна практика", title: `Фрагмент «${chunkName}»: требует практики (${best}%)` };
+  default:
+    return { state, label: "не тренировался", title: `Фрагмент «${chunkName}»: ещё не тренировался` };
+  }
+}
+
+/**
+ * Session-level recommendation text based on practice summary.
+ * @param {{ accuracy: number, hits: number, misses: number, extras: number, tempoPercent?: number }} summary
+ * @param {string} chunkName
+ * @returns {{ level: 'repeat'|'faster'|'next', text: string }}
+ */
+export function sessionRecommendation(summary, chunkName) {
+  const acc = summary.accuracy ?? 0;
+  const extras = summary.extras ?? 0;
+
+  if (acc < 65) {
+    return {
+      level: "repeat",
+      text: `Повторите «${chunkName}» медленнее и чище.`,
+    };
+  }
+  if (acc < 85 || extras > 5) {
+    return {
+      level: "faster",
+      text: `Хорошо! Попробуйте «${chunkName}» быстрее или чище.`,
+    };
+  }
+  return {
+    level: "next",
+    text: `Отлично — переходите к следующему фрагменту.`,
+  };
+}
+
 export function summarizeProgress(progress, chunks) {
   const normalized = normalizeProgress(progress);
   const mastered = chunks.filter((chunk) => normalized.chunks[chunk.id]?.mastered).length;

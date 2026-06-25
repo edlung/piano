@@ -77,3 +77,112 @@ jobs:
         run: npx vite build
       - name: Run E2E tests
         run: npx --no-install playwright test --config=playwright.config.js
+
+  # ---------------------------------------------------------------------------
+  # Docker: build image + verify non-root user + basic health smoke
+  # ---------------------------------------------------------------------------
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t piano-trainer:ci .
+
+      - name: Verify non-root user (appuser)
+        run: |
+          USER_OUT=$(docker run --rm piano-trainer:ci whoami)
+          if [ "$USER_OUT" != "appuser" ]; then
+            echo "Expected appuser, got: $USER_OUT"
+            exit 1
+          fi
+          echo "OK: running as $USER_OUT"
+
+      - name: Smoke test — /api/health
+        run: |
+          CONTAINER_ID=$(docker run -d --rm \
+            -e APP_ENV=production \
+            -e SECRET_KEY=test-secret-for-ci \
+            -e CORS_ORIGINS=http://localhost:4173 \
+            -e DATABASE_URL=sqlite:///test.db \
+            -e CELERY_ENABLED=0 \
+            -p 14173:4173 \
+            piano-trainer:ci)
+          # Wait for the app to start (with timeout)
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:14173/api/health > /dev/null 2>&1; then
+              echo "Health check passed"
+              HEALTH=$(curl -s http://localhost:14173/api/health)
+              echo "Response: $HEALTH"
+              docker stop "$CONTAINER_ID" > /dev/null
+              exit 0
+            fi
+            sleep 1.5
+          done
+          echo "ERROR: Health check timed out after 30s"
+          docker logs "$CONTAINER_ID"
+          docker stop "$CONTAINER_ID" > /dev/null
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # Production smoke: full docker-compose stack + API validation
+  #
+  # Starts postgres, redis, web, and celery-worker via docker-compose.prod.yml,
+  # then runs the enhanced smoke script that validates:
+  #   - Health check
+  #   - Auth (register + login)
+  #   - Project CRUD (create, list, get, delete, verify deletion)
+  #   - Unauthorized access rejection
+  #   - Postgres health
+  #   - Celery worker ping
+  #
+  # Uses test-only secrets and disables rate limiting (RATE_LIMIT_ENABLED=0).
+  # No image is pushed to a registry.  Volumes are cleaned up after the test.
+  # ---------------------------------------------------------------------------
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create CI env file
+        run: |
+          cat > .env.prod.ci << 'ENVEOF'
+          APP_ENV=production
+          SECRET_KEY=test-secret-for-ci-only-do-not-use-in-prod
+          CORS_ORIGINS=http://localhost:4173
+          POSTGRES_USER=piano
+          POSTGRES_PASSWORD=test-password-ci-only
+          POSTGRES_DB=piano
+          RATE_LIMIT_ENABLED=0
+          MAX_UPLOAD_SIZE_MB=100
+          CELERY_ENABLED=1
+          ENVEOF
+
+      - name: Build and start production stack
+        run: |
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci up -d --build 2>&1
+
+      - name: Run production smoke tests
+        run: |
+          chmod +x tools/smoke-prod.sh
+          ./tools/smoke-prod.sh .env.prod.ci
+
+      - name: Show service logs (on failure)
+        if: failure()
+        run: |
+          echo "=== web logs ==="
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci logs --tail=50 web || true
+          echo "=== celery-worker logs ==="
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci logs --tail=50 celery-worker || true
+          echo "=== postgres logs ==="
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci logs --tail=30 postgres || true
+          echo "=== redis logs ==="
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci logs --tail=10 redis || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose -f docker-compose.prod.yml --env-file .env.prod.ci down --volumes 2>/dev/null || true
+          rm -f .env.prod.ci

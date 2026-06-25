@@ -25,7 +25,7 @@
 - chunks для тренировки;
 - простой Web Audio синтезатор;
 - заготовка оценки через Web MIDI API.
-- режимы `Demo` и `Practice`;
+- режимы `Просмотр` и `Практика`;
 - count-in и метроном;
 - adaptive tempo suggestion после попытки;
 - локальный прогресс по chunks в `localStorage`;

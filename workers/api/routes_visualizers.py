@@ -10,7 +10,6 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
-
 router = APIRouter(prefix="/api")
 
 DEFAULT_NEOTHESIA_APP = Path("/Applications/Neothesia.app")

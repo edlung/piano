@@ -10,9 +10,9 @@ assert.deepEqual(notesForHandMode(arrangement, "right").map((note) => note.id), 
 assert.deepEqual(notesForHandMode(arrangement, "left").map((note) => note.id), ["l1"]);
 assert.deepEqual(notesForHandMode(arrangement, "both").map((note) => note.id), ["r1", "r2", "l1"]);
 assert.deepEqual(notesForHandMode(null, "both"), []);
-assert.equal(handModeLabel("right"), "Right hand");
-assert.equal(handModeLabel("left"), "Left hand");
-assert.equal(handModeLabel("both"), "Both hands");
+assert.equal(handModeLabel("right"), "Правая рука");
+assert.equal(handModeLabel("left"), "Левая рука");
+assert.equal(handModeLabel("both"), "Обе руки");
 
 console.log("Hand mode tests passed.");
 

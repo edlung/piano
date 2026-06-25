@@ -1,4 +1,4 @@
-.PHONY: test test-js test-py start clean lint typecheck backends setup lock db-migrate db-rollback db-history
+.PHONY: test test-js test-py start clean lint typecheck backends setup setup-js dev-frontend build-frontend lock db-migrate db-rollback db-history
 
 VENV := .venv/bin
 PYTHON := $(VENV)/python3
@@ -10,6 +10,12 @@ PIP := $(VENV)/pip
 
 start:
 	$(PYTHON) -m workers.api.main
+
+dev-frontend:
+	npm run dev
+
+build-frontend:
+	npm run build
 
 # ---------------------------------------------------------------------------
 # Testing
@@ -44,11 +50,11 @@ clean:
 	rm -rf storage/generated/* storage/uploads/* 2>/dev/null || true
 
 lint:
-	$(PYTHON) -m ruff check workers/ tests/ 2>/dev/null || echo "ruff not installed, skipping"
-	$(PYTHON) -m ruff format --check workers/ tests/ 2>/dev/null || true
+	$(PYTHON) -m ruff check workers/ tests/
+	$(PYTHON) -m ruff format --check workers/ tests/
 
 typecheck:
-	$(PYTHON) -m mypy workers/ tests/ --show-error-codes 2>/dev/null || echo "mypy not installed, skipping"
+	$(PYTHON) -m mypy workers/api/ --show-error-codes
 
 db-migrate:
 	$(PYTHON) -m alembic upgrade head
@@ -69,7 +75,7 @@ db-migration:
 db-up:
 	docker compose up -d
 	@echo "PostgreSQL :5432  |  Redis :6379"
-	@echo "Use: DATABASE_URL=postgresql://piano:piano@localhost:5432/piano make start"
+	@echo "Use: DATABASE_URL=postgresql://piano:piano_dev@localhost:5432/piano make start"
 
 db-down:
 	docker compose down
@@ -108,7 +114,11 @@ setup:
 	$(PYTHON) -m pip install -r requirements.txt
 	$(PYTHON) -m pip install pytest pytest-asyncio ruff pre-commit
 	pre-commit install
-	@echo "Setup complete. Run 'make test' to verify."
+	@echo "Python setup complete. Run 'make setup-js' for frontend deps, 'make test' to verify."
+
+setup-js:
+	npm install
+	@echo "JS setup complete."
 
 lock:
 	$(PYTHON) -m pip freeze > requirements.lock.txt

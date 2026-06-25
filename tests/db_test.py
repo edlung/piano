@@ -3,7 +3,6 @@
 These tests use SQLite (the default when DATABASE_URL is not set to postgres).
 """
 
-import json
 import os
 import tempfile
 import unittest
@@ -23,7 +22,7 @@ _clear_db_url()
 # We need to reload or mock. Instead, we patch the module-level functions that
 # check _use_postgres.
 
-from workers.api import db as db_module
+from workers.api import db as db_module  # noqa: E402
 
 
 class DatabaseSQLiteTests(unittest.TestCase):
@@ -85,6 +84,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_init_and_health(self):
         import asyncio
+
         asyncio.run(self._async_test_init_and_health())
 
     # ------------------------------------------------------------------
@@ -151,6 +151,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_project_crud(self):
         import asyncio
+
         asyncio.run(self._async_test_project_crud())
 
     # ------------------------------------------------------------------
@@ -175,6 +176,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_multiple_projects(self):
         import asyncio
+
         asyncio.run(self._async_test_multiple_projects())
 
     # ------------------------------------------------------------------
@@ -233,6 +235,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_audio_job_crud(self):
         import asyncio
+
         asyncio.run(self._async_test_audio_job_crud())
 
     # ------------------------------------------------------------------
@@ -259,6 +262,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_audio_job_defaults(self):
         import asyncio
+
         asyncio.run(self._async_test_audio_job_defaults())
 
     # ------------------------------------------------------------------
@@ -268,8 +272,12 @@ class DatabaseSQLiteTests(unittest.TestCase):
     async def _async_test_update_no_fields(self):
         await db_module.init_db()
         await db_module.db_save_audio_job(
-            job_id="noup", file_name="x.wav", file_path="/x", job_path="/x.json",
-            backend="auto", status="pending",
+            job_id="noup",
+            file_name="x.wav",
+            file_path="/x",
+            job_path="/x.json",
+            backend="auto",
+            status="pending",
         )
         # Update with no fields set
         await db_module.db_update_audio_job("noup")
@@ -278,6 +286,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_update_no_fields(self):
         import asyncio
+
         asyncio.run(self._async_test_update_no_fields())
 
     # ------------------------------------------------------------------
@@ -291,6 +300,7 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
     def test_close_db(self):
         import asyncio
+
         asyncio.run(self._async_test_close_db())
 
 

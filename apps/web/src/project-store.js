@@ -1,44 +1,27 @@
 /** Client for the project persistence API (POST/GET/DELETE /api/projects). */
 
+import { authFetch, authFetchJson } from "./auth-client.js";
+
 export async function listProjects() {
-  const response = await fetch("/api/projects");
-  if (!response.ok) {
-    throw new Error(`Failed to list projects: HTTP ${response.status}`);
-  }
-  return response.json();
+  return authFetchJson("/api/projects");
 }
 
 export async function saveProject(project) {
-  const response = await fetch("/api/projects", {
+  return authFetchJson("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(project),
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || `HTTP ${response.status}`);
-  }
-  return response.json();
 }
 
 export async function loadProject(projectId) {
-  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || `HTTP ${response.status}`);
-  }
-  return response.json();
+  return authFetchJson(`/api/projects/${encodeURIComponent(projectId)}`);
 }
 
 export async function deleteProject(projectId) {
-  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+  return authFetchJson(`/api/projects/${encodeURIComponent(projectId)}`, {
     method: "DELETE",
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || `HTTP ${response.status}`);
-  }
-  return response.json();
 }
 
 /**

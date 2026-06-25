@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime, timezone
-from functools import partial
 from dataclasses import asdict
+from datetime import UTC, datetime
 from email.parser import BytesParser
 from email.policy import default
+from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,7 +21,6 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from workers.audio_analysis.audio_pipeline import SUPPORTED_SUFFIXES, create_audio_job, write_job
-
 
 DEFAULT_UPLOAD_DIR = Path("storage/uploads")
 DEFAULT_OUTPUT_DIR = Path("storage/generated")
@@ -49,7 +48,7 @@ class AudioAnalysisHandler(SimpleHTTPRequestHandler):
         if path == "/api/projects":
             return self._wrap(self.handle_project_list)
         if path.startswith("/api/projects/"):
-            project_id = path[len("/api/projects/"):].strip("/")
+            project_id = path[len("/api/projects/") :].strip("/")
             if project_id:
                 return self._wrap(lambda: self.handle_project_load(project_id))
         return super().do_GET()
@@ -57,7 +56,7 @@ class AudioAnalysisHandler(SimpleHTTPRequestHandler):
     def do_DELETE(self) -> None:
         path = urlparse(self.path).path
         if path.startswith("/api/projects/"):
-            project_id = path[len("/api/projects/"):].strip("/")
+            project_id = path[len("/api/projects/") :].strip("/")
             if project_id:
                 return self._wrap(lambda: self.handle_project_delete(project_id))
         self.send_error(HTTPStatus.NOT_FOUND, "Unknown endpoint")
@@ -145,12 +144,14 @@ class AudioAnalysisHandler(SimpleHTTPRequestHandler):
         for f in sorted(self.projects_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
-                projects.append({
-                    "id": f.stem,
-                    "title": data.get("song", {}).get("title", f.stem),
-                    "savedAt": data.get("savedAt", ""),
-                    "sourceType": data.get("song", {}).get("sourceType", "unknown"),
-                })
+                projects.append(
+                    {
+                        "id": f.stem,
+                        "title": data.get("song", {}).get("title", f.stem),
+                        "savedAt": data.get("savedAt", ""),
+                        "sourceType": data.get("song", {}).get("sourceType", "unknown"),
+                    }
+                )
             except Exception:
                 projects.append({"id": f.stem, "title": f.stem, "savedAt": "", "sourceType": "unknown"})
         return projects
@@ -165,7 +166,7 @@ class AudioAnalysisHandler(SimpleHTTPRequestHandler):
         # Generate a stable ID from song title + date suffix
         title = (project.get("song") or {}).get("title", "untitled")
         safe_title = "".join(c if c.isalnum() or c in "._-" else "-" for c in title).strip(".-") or "project"
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         suffix = now.strftime("%y%m%d-%H%M%S")
         project_id = f"{safe_title}-{suffix}"
 
@@ -213,7 +214,7 @@ def parse_multipart_request(content_type: str, body: bytes) -> tuple[dict[str, A
     if not content_type.startswith("multipart/form-data"):
         raise ValueError("Expected multipart/form-data request")
     message = BytesParser(policy=default).parsebytes(
-        f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
+        f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode() + body
     )
     fields: dict[str, Any] = {}
     files: dict[str, dict[str, Any]] = {}

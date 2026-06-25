@@ -12,10 +12,11 @@ import os
 import sqlite3
 import subprocess
 import sys
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 import aiosqlite
 
@@ -49,6 +50,7 @@ async def _pg_connection() -> AsyncIterator[Any]:
     global _pg_pool
     if _pg_pool is None:
         import asyncpg
+
         _pg_pool = await asyncpg.create_pool(
             DATABASE_URL,
             min_size=2,
@@ -63,7 +65,7 @@ def _run_alembic_migrations() -> bool:
     """Run Alembic migrations. Returns False if Alembic is unavailable."""
     repo_root = Path(__file__).resolve().parent.parent.parent
     try:
-        result = subprocess.run(
+        _ = subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=str(repo_root),
             check=True,
@@ -108,17 +110,18 @@ def _create_tables_direct_sync() -> None:
                 """)
 
         try:
-            loop = _asyncio.get_running_loop()
+            _ = _asyncio.get_running_loop()
         except RuntimeError:
             _asyncio.run(_pg_create())
         else:
             # Running inside an event loop — create a task (fire-and-forget)
             import asyncio as _aio
+
             _aio.ensure_future(_pg_create())
         return
 
     # SQLite — synchronous, no event loop needed
-    import sqlite3
+
     db_path = str(SQLITE_PATH)
     conn = sqlite3.connect(db_path)
     try:
@@ -184,12 +187,18 @@ async def close_db() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def db_list_projects() -> list[dict[str, Any]]:
+async def db_list_projects(user_id: str | None = None) -> list[dict[str, Any]]:
     if _use_postgres():
         async with _pg_connection() as conn:
-            rows = await conn.fetch(
-                "SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC"
-            )
+            if user_id:
+                rows = await conn.fetch(
+                    "SELECT id, title, source_type, updated_at FROM projects WHERE user_id = $1 ORDER BY updated_at DESC",
+                    user_id,
+                )
+            else:
+                rows = await conn.fetch(
+                    "SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC"
+                )
             return [
                 {
                     "id": row["id"],
@@ -202,9 +211,13 @@ async def db_list_projects() -> list[dict[str, Any]]:
     # SQLite
     db = await _sqlite_get_db()
     try:
-        rows = await db.execute(
-            "SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC"
-        )
+        if user_id:
+            rows = await db.execute(
+                "SELECT id, title, source_type, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC",
+                (user_id,),
+            )
+        else:
+            rows = await db.execute("SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC")
         return [
             {
                 "id": row["id"],
@@ -218,28 +231,36 @@ async def db_list_projects() -> list[dict[str, Any]]:
         await db.close()
 
 
-async def db_save_project(project_id: str, data: dict[str, Any]) -> None:
+async def db_save_project(project_id: str, data: dict[str, Any], user_id: str | None = None) -> None:
     title = (data.get("song") or {}).get("title", "Untitled")
     source_type = (data.get("song") or {}).get("sourceType", "midi")
     if _use_postgres():
         async with _pg_connection() as conn:
-            await conn.execute("""
-                INSERT INTO projects (id, title, source_type, data, created_at, updated_at)
-                VALUES ($1, $2, $3, $4::jsonb, NOW(), NOW())
+            await conn.execute(
+                """
+                INSERT INTO projects (id, title, source_type, data, user_id, created_at, updated_at)
+                VALUES ($1, $2, $3, $4::jsonb, $5, NOW(), NOW())
                 ON CONFLICT (id) DO UPDATE SET
                     title = EXCLUDED.title,
                     source_type = EXCLUDED.source_type,
                     data = EXCLUDED.data,
+                    user_id = COALESCE(EXCLUDED.user_id, projects.user_id),
                     updated_at = NOW()
-            """, project_id, title, source_type, json.dumps(data))
+            """,
+                project_id,
+                title,
+                source_type,
+                json.dumps(data),
+                user_id,
+            )
     else:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         db = await _sqlite_get_db()
         try:
             await db.execute(
-                """INSERT OR REPLACE INTO projects (id, title, source_type, data, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, COALESCE((SELECT created_at FROM projects WHERE id=?), ?), ?)""",
-                (project_id, title, source_type, json.dumps(data), project_id, now, now),
+                """INSERT OR REPLACE INTO projects (id, title, source_type, data, user_id, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM projects WHERE id=?), ?), ?)""",
+                (project_id, title, source_type, json.dumps(data), user_id, project_id, now, now),
             )
             await db.commit()
         finally:
@@ -249,9 +270,7 @@ async def db_save_project(project_id: str, data: dict[str, Any]) -> None:
 async def db_load_project(project_id: str) -> dict[str, Any] | None:
     if _use_postgres():
         async with _pg_connection() as conn:
-            row = await conn.fetchrow(
-                "SELECT data FROM projects WHERE id = $1", project_id
-            )
+            row = await conn.fetchrow("SELECT data FROM projects WHERE id = $1", project_id)
             if row is None:
                 return None
             project: dict[str, Any] = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
@@ -274,15 +293,76 @@ async def db_load_project(project_id: str) -> dict[str, Any] | None:
 async def db_delete_project(project_id: str) -> bool:
     if _use_postgres():
         async with _pg_connection() as conn:
-            result = await conn.execute(
-                "DELETE FROM projects WHERE id = $1", project_id
-            )
+            result = await conn.execute("DELETE FROM projects WHERE id = $1", project_id)
             # asyncpg returns the command tag as a string like "DELETE 1"
             return "DELETE 1" in result
     # SQLite
     db = await _sqlite_get_db()
     try:
         cursor = await db.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        await db.commit()
+        return cursor.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def db_get_project_for_user(project_id: str, user_id: str) -> dict[str, Any] | None:
+    """Load a project only if it belongs to *user_id*.
+
+    Returns ``None`` when the project does not exist **or** belongs to a
+    different user — callers should return 404 in both cases to avoid
+    leaking existence information.
+    """
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT data FROM projects WHERE id = $1 AND user_id = $2",
+                project_id,
+                user_id,
+            )
+            if row is None:
+                return None
+            project: dict[str, Any] = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
+            project["id"] = project_id
+            return project
+    # SQLite
+    db = await _sqlite_get_db()
+    try:
+        row = await db.execute(
+            "SELECT data FROM projects WHERE id = ? AND user_id = ?",
+            (project_id, user_id),
+        )
+        result = await row.fetchone()
+        if result is None:
+            return None
+        db_project: dict[str, Any] = json.loads(result["data"])
+        db_project["id"] = project_id
+        return db_project
+    finally:
+        await db.close()
+
+
+async def db_delete_project_for_user(project_id: str, user_id: str) -> bool:
+    """Delete a project only if it belongs to *user_id*.
+
+    Returns ``True`` when a matching row was deleted, ``False`` otherwise
+    (project not found or belongs to a different user).
+    """
+    if _use_postgres():
+        async with _pg_connection() as conn:
+            result = await conn.execute(
+                "DELETE FROM projects WHERE id = $1 AND user_id = $2",
+                project_id,
+                user_id,
+            )
+            return "DELETE 1" in result
+    # SQLite
+    db = await _sqlite_get_db()
+    try:
+        cursor = await db.execute(
+            "DELETE FROM projects WHERE id = ? AND user_id = ?",
+            (project_id, user_id),
+        )
         await db.commit()
         return cursor.rowcount > 0
     finally:
@@ -305,7 +385,8 @@ async def db_save_audio_job(
 ) -> None:
     if _use_postgres():
         async with _pg_connection() as conn:
-            await conn.execute("""
+            await conn.execute(
+                """
                 INSERT INTO audio_jobs (id, file_name, file_path, job_path, status, backend, task_id, created_at)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
                 ON CONFLICT (id) DO UPDATE SET
@@ -315,14 +396,31 @@ async def db_save_audio_job(
                     status = EXCLUDED.status,
                     backend = EXCLUDED.backend,
                     task_id = EXCLUDED.task_id
-            """, job_id, file_name, file_path, job_path, status, backend, task_id or None)
+            """,
+                job_id,
+                file_name,
+                file_path,
+                job_path,
+                status,
+                backend,
+                task_id or None,
+            )
     else:
         db = await _sqlite_get_db()
         try:
             await db.execute(
                 """INSERT OR REPLACE INTO audio_jobs (id, file_name, file_path, job_path, status, backend, task_id, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (job_id, file_name, file_path, job_path, status, backend, task_id or None, datetime.now(timezone.utc).isoformat()),
+                (
+                    job_id,
+                    file_name,
+                    file_path,
+                    job_path,
+                    status,
+                    backend,
+                    task_id or None,
+                    datetime.now(UTC).isoformat(),
+                ),
             )
             await db.commit()
         finally:
@@ -386,8 +484,11 @@ async def db_update_audio_job(
     error: str | None = None,
 ) -> None:
     """Update fields on an audio job record (only non-None fields are changed)."""
-    updates = [(k, v) for k, v in [("status", status), ("job_path", job_path),
-                                    ("task_id", task_id), ("error", error)] if v is not None]
+    updates = [
+        (k, v)
+        for k, v in [("status", status), ("job_path", job_path), ("task_id", task_id), ("error", error)]
+        if v is not None
+    ]
     if not updates:
         return
 
@@ -406,7 +507,7 @@ async def db_update_audio_job(
         try:
             sets = [f"{col} = ?" for col, _ in updates]
             args = [v for _, v in updates]
-            args.append(datetime.now(timezone.utc).isoformat())
+            args.append(datetime.now(UTC).isoformat())
             args.append(job_id)
             await db.execute(
                 f"UPDATE audio_jobs SET {', '.join(sets)}, created_at = ? WHERE id = ?",
@@ -425,6 +526,7 @@ async def db_update_audio_job(
 async def db_create_user(username: str, email: str, password_hash: str) -> str:
     """Create a user and return the user ID."""
     import uuid
+
     user_id = uuid.uuid4().hex
     if _use_postgres():
         async with _pg_connection() as conn:
@@ -432,7 +534,10 @@ async def db_create_user(username: str, email: str, password_hash: str) -> str:
                 """INSERT INTO users (id, username, email, password_hash)
                    VALUES ($1, $2, $3, $4)
                    ON CONFLICT (username) DO NOTHING""",
-                user_id, username, email, password_hash,
+                user_id,
+                username,
+                email,
+                password_hash,
             )
     else:
         db = await _sqlite_get_db()
@@ -457,14 +562,24 @@ async def db_get_user_by_username(username: str) -> dict[str, Any] | None:
             )
             if row is None:
                 return None
-            return {"id": row["id"], "username": row["username"], "email": row["email"], "password_hash": row["password_hash"]}
+            return {
+                "id": row["id"],
+                "username": row["username"],
+                "email": row["email"],
+                "password_hash": row["password_hash"],
+            }
     db = await _sqlite_get_db()
     try:
         row = await db.execute("SELECT id, username, email, password_hash FROM users WHERE username = ?", (username,))
         result = await row.fetchone()
         if result is None:
             return None
-        return {"id": result["id"], "username": result["username"], "email": result["email"], "password_hash": result["password_hash"]}
+        return {
+            "id": result["id"],
+            "username": result["username"],
+            "email": result["email"],
+            "password_hash": result["password_hash"],
+        }
     finally:
         await db.close()
 
@@ -473,9 +588,7 @@ async def db_get_user_by_id(user_id: str) -> dict[str, Any] | None:
     """Look up a user by ID."""
     if _use_postgres():
         async with _pg_connection() as conn:
-            row = await conn.fetchrow(
-                "SELECT id, username, email FROM users WHERE id = $1", user_id
-            )
+            row = await conn.fetchrow("SELECT id, username, email FROM users WHERE id = $1", user_id)
             if row is None:
                 return None
             return {"id": row["id"], "username": row["username"], "email": row["email"]}

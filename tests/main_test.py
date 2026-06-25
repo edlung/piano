@@ -1,7 +1,6 @@
 """Tests for the FastAPI application (workers.api.main)."""
 
 import unittest
-from unittest import mock
 
 
 class FastAPIAppTests(unittest.TestCase):
@@ -18,10 +17,7 @@ class FastAPIAppTests(unittest.TestCase):
         """Verify /api/health route exists."""
         from workers.api.main import app
 
-        routes = [
-            (r.path, r.methods) for r in app.routes
-            if hasattr(r, "path") and hasattr(r, "methods")
-        ]
+        routes = [(r.path, r.methods) for r in app.routes if hasattr(r, "path") and hasattr(r, "methods")]
         health_routes = [r for r in routes if r[0] == "/api/health"]
         self.assertEqual(len(health_routes), 1, "Health endpoint is registered")
         self.assertIn("GET", health_routes[0][1], "Health accepts GET")
@@ -55,10 +51,7 @@ class FastAPIAppTests(unittest.TestCase):
         """Verify CORS middleware is configured."""
         from workers.api.main import app
 
-        cors_middlewares = [
-            m for m in app.user_middleware
-            if m.cls.__name__ == "CORSMiddleware"
-        ]
+        cors_middlewares = [m for m in app.user_middleware if m.cls.__name__ == "CORSMiddleware"]
         self.assertEqual(len(cors_middlewares), 1, "CORS middleware is configured")
 
     def test_lifespan_registered(self):
@@ -73,6 +66,7 @@ class MainFunctionTests(unittest.TestCase):
 
     def test_main_function_importable(self):
         from workers.api.main import main
+
         self.assertTrue(callable(main))
 
 

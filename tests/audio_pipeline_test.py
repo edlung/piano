@@ -91,13 +91,17 @@ class AudioPipelineTest(unittest.TestCase):
     def test_parse_multipart_audio_upload(self):
         boundary = "----piano-test"
         body = (
-            f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="mockTranscription"\r\n\r\n'
-            "1\r\n"
-            f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="audio"; filename="My Song.mp3"\r\n'
-            "Content-Type: audio/mpeg\r\n\r\n"
-        ).encode() + b"fake audio" + f"\r\n--{boundary}--\r\n".encode()
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="mockTranscription"\r\n\r\n'
+                "1\r\n"
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="audio"; filename="My Song.mp3"\r\n'
+                "Content-Type: audio/mpeg\r\n\r\n"
+            ).encode()
+            + b"fake audio"
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
         fields, files = parse_multipart_request(f"multipart/form-data; boundary={boundary}", body)
 
         self.assertEqual(fields["mockTranscription"], "1")

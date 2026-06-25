@@ -46,14 +46,14 @@ export function createAudioImportUI(deps) {
     state.audioImportSource = "youtube";
     elements.youtubeUrlInput.value = "";
     elements.audioUploadInput.value = "";
-    elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
+    elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
     elements.audioImportProgress.hidden = true;
     elements.audioImportError.hidden = true;
     elements.audioImportSuccess.hidden = true;
     elements.audioImportProgressBar.style.width = "0%";
-    elements.audioImportStatus.textContent = "Waiting for input";
+    elements.audioImportStatus.textContent = "Ожидание ввода";
     elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = "Generate MIDI";
+    elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
     setAudioImportSource("youtube");
   }
 
@@ -67,7 +67,7 @@ export function createAudioImportUI(deps) {
     if (isYoutube) {
       state.audioImportFile = null;
       elements.audioUploadInput.value = "";
-      elements.audioDropzoneText.textContent = "Drop audio here or choose a file";
+      elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
     } else {
       elements.youtubeUrlInput.value = "";
     }
@@ -94,7 +94,7 @@ export function createAudioImportUI(deps) {
 
   function setAudioImportFile(file) {
     state.audioImportFile = file;
-    elements.audioDropzoneText.textContent = file ? file.name : "Drop audio here or choose a file";
+    elements.audioDropzoneText.textContent = file ? file.name : "Перетащите аудио сюда или выберите файл";
     updateAudioImportForm();
   }
 
@@ -117,8 +117,8 @@ export function createAudioImportUI(deps) {
     }
 
     elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = runDemucs ? "Generating (Demucs)..." : "Generating...";
-    setAudioImportProgress({ stage: "queued", progress: 0, message: "Waiting for input" });
+    elements.audioImportGenerate.textContent = runDemucs ? "Генерация (Demucs)..." : "Генерация...";
+    setAudioImportProgress({ stage: "queued", progress: 0, message: "Ожидание ввода" });
     elements.audioImportProgress.hidden = false;
     elements.audioImportSuccess.hidden = true;
     elements.audioImportError.hidden = true;
@@ -128,7 +128,7 @@ export function createAudioImportUI(deps) {
       watchJob(created.jobId);
     } catch (err) {
       showAudioImportError(err.message);
-      elements.audioImportGenerate.textContent = "Generate MIDI";
+      elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
       updateAudioImportForm();
     }
   }
@@ -144,7 +144,7 @@ export function createAudioImportUI(deps) {
       // onError
       (err) => {
         showAudioImportError(err);
-        elements.audioImportGenerate.textContent = "Generate MIDI";
+        elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
         updateAudioImportForm();
       },
       // onComplete — load result if successful
@@ -154,7 +154,7 @@ export function createAudioImportUI(deps) {
           if (status && status.jobId) {
             loadAudioImportResult(status);
             elements.audioImportSuccess.hidden = false;
-            elements.audioImportGenerate.textContent = "Generate MIDI";
+            elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
             elements.audioImportDialog.close();
           }
         } catch {
@@ -179,18 +179,18 @@ export function createAudioImportUI(deps) {
         const result = await getAudioImportResult(jobId);
         loadAudioImportResult(result);
         elements.audioImportSuccess.hidden = false;
-        elements.audioImportGenerate.textContent = "Generate MIDI";
+        elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
         elements.audioImportDialog.close();
       } else if (status.status === "failed" || status.status === "cancelled") {
         stopAudioImportPolling();
-        showAudioImportError(status.error || status.message || "Transcription failed.");
-        elements.audioImportGenerate.textContent = "Generate MIDI";
+        showAudioImportError(status.error || status.message || "Ошибка транскрипции.");
+        elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
         updateAudioImportForm();
       }
     } catch (err) {
       stopAudioImportPolling();
-      showAudioImportError(err.message || "Backend timeout.");
-      elements.audioImportGenerate.textContent = "Generate MIDI";
+      showAudioImportError(err.message || "Таймаут сервера.");
+      elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
       updateAudioImportForm();
     }
   }

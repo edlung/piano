@@ -1,0 +1,60 @@
+# Version control
+.git
+.gitignore
+.gitattributes
+
+# Python virtual environments
+.venv
+venv
+*.pyc
+**/__pycache__
+**/__pycache__/
+
+# Node
+node_modules
+
+# Test / lint / type caches and reports
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+test-results
+playwright-report
+
+# Environment files (keep .env.example / .env.prod.example for documentation)
+.env
+.env.*
+!.env.example
+!.env.prod.example
+
+# Runtime storage — built or downloaded at container start / via volumes
+storage/audio-import
+storage/uploads
+storage/generated
+storage/projects
+storage/models
+storage/piano.db
+
+# IDE / editor
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose*.yml
+docker-compose*.yaml
+
+# CI
+.github
+
+# Documentation (keep in repo, not needed in image)
+AUDIT_REPORT.md
+CLAUDE.md
+README.md

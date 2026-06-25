@@ -78,17 +78,14 @@ Or `--list-backends` to see what's available.
 
 ## Not done yet
 
-- User authentication and multi-user isolation.
-- Deployable web application (Docker for the app, cloud hosting).
 - Public song catalog with proper licensing.
+- First production deploy.
 
 ## Current stage
 
-**MVP stage 5d: Background audio processing.**
+**MVP stage 6: Release preparation.**
 
-Celery + Redis handle audio transcription in background tasks.
-The FastAPI endpoint enqueues jobs and the frontend polls for status.
-Redis and PostgreSQL are available via `docker compose up -d`.
-The app still works without them (SQLite + inline processing fallback).
-
-Next: user authentication and multi-user isolation.
+User authentication is implemented (JWT registration/login).
+Docker production image and compose stack are ready.
+CI pipeline runs JS/Python/E2E/Docker/production-smoke checks.
+Next: first production deploy.

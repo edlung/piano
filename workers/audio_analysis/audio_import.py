@@ -7,9 +7,10 @@ import shutil
 import subprocess
 import uuid
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from workers.audio_analysis.song_transcriber import (
@@ -263,8 +264,11 @@ class AudioToMidiService:
         self.transcriber = transcriber
 
     def transcribe_to_midi(
-        self, input_wav_path: str, job_id: str,
-        output_dir: Path | None = None, run_demucs: bool = False,
+        self,
+        input_wav_path: str,
+        job_id: str,
+        output_dir: Path | None = None,
+        run_demucs: bool = False,
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
         primary = DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND
@@ -279,7 +283,7 @@ class AudioToMidiService:
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
             if not track.notes:
-                raise AudioImportError("No usable notes were detected.")
+                raise AudioImportError("No usable notes were detected.") from None
 
         cleaned_midi = output / "output.mid"
         export_midi(cleaned, cleaned_midi)
@@ -378,8 +382,7 @@ def dedupe_song_notes(notes: list[MelodyNote], start_tolerance: float = 0.075) -
             (
                 existing
                 for existing in deduped
-                if abs(existing.pitch - note.pitch) <= 0
-                and abs(existing.start - note.start) <= start_tolerance
+                if abs(existing.pitch - note.pitch) <= 0 and abs(existing.start - note.start) <= start_tolerance
             ),
             None,
         )
@@ -395,11 +398,7 @@ def dedupe_song_notes(notes: list[MelodyNote], start_tolerance: float = 0.075) -
 def merge_adjacent_practice_notes(notes: list[MelodyNote]) -> list[MelodyNote]:
     merged: list[MelodyNote] = []
     for note in notes:
-        if (
-            merged
-            and merged[-1].pitch == note.pitch
-            and 0 <= note.start - merged[-1].end <= MERGE_GAP_MS / 1000
-        ):
+        if merged and merged[-1].pitch == note.pitch and 0 <= note.start - merged[-1].end <= MERGE_GAP_MS / 1000:
             merged[-1].end = max(merged[-1].end, note.end)
             merged[-1].confidence = max(merged[-1].confidence, note.confidence)
             continue

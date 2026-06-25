@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 class ProjectData(BaseModel):
     """Full project snapshot sent by the frontend."""
+
     version: int = 2
     savedAt: str | None = None
     song: dict[str, Any] | None = None
@@ -20,6 +21,7 @@ class ProjectData(BaseModel):
 
 class ProjectSummary(BaseModel):
     """Lightweight project listing entry."""
+
     id: str
     title: str
     savedAt: str = ""

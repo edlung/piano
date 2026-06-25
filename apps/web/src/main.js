@@ -13,10 +13,13 @@ import { writeArrangementMidi } from "./midi-writer.js";
 import { summarizePractice } from "./practice-engine.js";
 import {
   chunkLabel,
+  chunkProgressMeta,
+  chunkProgressState,
   loadProgress,
   makeProgressKey,
   recordAttempt,
   saveProgress,
+  sessionRecommendation,
   summarizeProgress,
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
@@ -44,6 +47,15 @@ import { allExpectedAtBeatJudged, expectedNotesAtBeat, nextExpectedBeat } from "
 import { createDemoMidi } from "./demo-song.js";
 import { createMockAudioJob } from "./mock-audio-job.js";
 import { createAudioPipelineCommand } from "./audio-command.js";
+import {
+  authFetch,
+  getStoredUser,
+  isAuthenticated,
+  login,
+  logout,
+  onAuthChange,
+  register,
+} from "./auth-client.js";
 import { createEvaluationSession, evaluationStats, judgeMisses, judgeNoteOn } from "./live-evaluator.js";
 import {
   applyLatencyCorrection,
@@ -99,11 +111,14 @@ import {
   timelineStep,
   velocityAlpha,
 } from "./piano-utils.js";
+import {
+  MAX_VISIBLE_BEATS,
+  visibleBeatsForSize,
+  playheadBottomOffset,
+} from "./piano-roll-view.js";
 
 const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
-const VISIBLE_BEATS = 16;
-const PLAYHEAD_BOTTOM_OFFSET = 1;
 
 const elements = {
   shell: document.querySelector(".shell"),
@@ -151,8 +166,10 @@ const elements = {
   canvas: document.querySelector("#rollCanvas"),
   timelineBar: document.querySelector(".timelineBar"),
   timelineTrack: document.querySelector("#timelineTrack"),
+  timelineChunks: document.querySelector("#timelineChunks"),
   timelineBars: document.querySelector("#timelineBars"),
   timelineSelection: document.querySelector("#timelineSelection"),
+  timelinePlayhead: document.querySelector("#timelinePlayhead"),
   timelineSlider: document.querySelector("#timelineSlider"),
   timelineValue: document.querySelector("#timelineValue"),
   keyboard: document.querySelector("#keyboard"),
@@ -223,6 +240,32 @@ const elements = {
   projectDialog: document.querySelector("#projectDialog"),
   projectList: document.querySelector("#projectList"),
   projectDialogClose: document.querySelector("#projectDialogClose"),
+  // Auth
+  authButton: document.querySelector("#authButton"),
+  authStatus: document.querySelector("#authStatus"),
+  authDialog: document.querySelector("#authDialog"),
+  authLoginTab: document.querySelector("#authLoginTab"),
+  authRegisterTab: document.querySelector("#authRegisterTab"),
+  authUsername: document.querySelector("#authUsername"),
+  authPassword: document.querySelector("#authPassword"),
+  authEmail: document.querySelector("#authEmail"),
+  authEmailLabel: document.querySelector("#authEmailLabel"),
+  authError: document.querySelector("#authError"),
+  authDialogClose: document.querySelector("#authDialogClose"),
+  authSubmit: document.querySelector("#authSubmit"),
+  modeHelp: document.querySelector("#modeHelp"),
+  // Confirm dialog
+  confirmDialog: document.querySelector("#confirmDialog"),
+  confirmDialogTitle: document.querySelector("#confirmDialogTitle"),
+  confirmDialogMessage: document.querySelector("#confirmDialogMessage"),
+  confirmDialogCancel: document.querySelector("#confirmDialogCancel"),
+  confirmDialogOk: document.querySelector("#confirmDialogOk"),
+  // Accessibility live region
+  practiceAnnouncement: document.querySelector("#practiceAnnouncement"),
+  // P14: progress-first UX elements
+  sessionSummaryBanner: document.querySelector("#sessionSummaryBanner"),
+  sessionSummaryText: document.querySelector("#sessionSummaryText"),
+  sessionSummaryDismiss: document.querySelector("#sessionSummaryDismiss"),
 };
 
 const ctx = elements.canvas.getContext("2d");
@@ -251,6 +294,7 @@ const state = {
   judgedNotes: new Set(),
   activePitches: new Set(),
   activeComputerKeys: new Set(),
+  flashTimers: new Set(),
   waitBeat: 0,
   selectedNoteId: null,
   selectedChordKey: null,
@@ -267,6 +311,8 @@ const state = {
   evaluation: createEvaluationSession(),
   latency: createLatencyProfile(),
   stats: { hits: 0, misses: 0, extras: 0 },
+  // P26: sidebar auto-expand removed; sidebar toggles only via manual button
+  _firstLoadHandled: false,
 };
 
 const audioImport = createAudioImportUI({
@@ -288,12 +334,150 @@ const {
   updateAudioImportForm,
 } = audioImport;
 
+// ---------------------------------------------------------------------------
+// Dialog keyboard & backdrop helpers
+// ---------------------------------------------------------------------------
+
+function closeDialogOnEscape(dialog) {
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
+}
+
+function closeDialogOnBackdrop(dialog) {
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+}
+
+// Wire Escape + backdrop close for all dialogs
+[elements.projectDialog, elements.authDialog, elements.audioImportDialog, elements.confirmDialog].forEach((dlg) => {
+  if (!dlg) return;
+  closeDialogOnEscape(dlg);
+  closeDialogOnBackdrop(dlg);
+});
+
+// ---------------------------------------------------------------------------
+// Accessibility: Announce helper for live regions
+// ---------------------------------------------------------------------------
+
+/**
+ * Announce a message to screen readers via the dedicated live region.
+ * Uses a double-write technique to ensure re-announcement of repeated messages.
+ */
+function announce(message) {
+  if (!elements.practiceAnnouncement) return;
+  // Clear then set to force re-announcement even for identical messages
+  elements.practiceAnnouncement.textContent = "";
+  requestAnimationFrame(() => {
+    elements.practiceAnnouncement.textContent = message;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Accessibility: Canvas keyboard shortcuts
+// ---------------------------------------------------------------------------
+
+elements.canvas.addEventListener("keydown", (event) => {
+  // Only handle when canvas is focused (not bubbling from children)
+  if (event.target !== elements.canvas) return;
+
+  if (event.key === " " || event.code === "Space") {
+    event.preventDefault();
+    event.stopPropagation(); // prevent window handler from double-firing
+    if (state.arrangement) {
+      togglePlayback();
+    }
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    stopPlayback();
+    // Return focus to a logical place after stopping
+    elements.canvas.focus();
+  } else if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    seekToBeat(state.beatAtStart - 1, { selectFullSong: true });
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    seekToBeat(state.beatAtStart + 1, { selectFullSong: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Confirm dialog helper — replaces window.confirm
+// ---------------------------------------------------------------------------
+
+function showConfirmDialog(title, message) {
+  return new Promise((resolve) => {
+    if (!elements.confirmDialog) {
+      // Fallback to native confirm if dialog element is missing
+      resolve(window.confirm(message));
+      return;
+    }
+    elements.confirmDialogTitle.textContent = title;
+    elements.confirmDialogMessage.textContent = message;
+    elements.confirmDialogOk.focus();
+
+    const cleanup = () => {
+      elements.confirmDialog.removeEventListener("close", onClose);
+      elements.confirmDialogCancel.removeEventListener("click", onCancel);
+      elements.confirmDialogOk.removeEventListener("click", onOk);
+    };
+
+    const onOk = () => {
+      cleanup();
+      elements.confirmDialog.close();
+      resolve(true);
+    };
+    const onCancel = () => {
+      cleanup();
+      elements.confirmDialog.close();
+      resolve(false);
+    };
+    const onClose = () => {
+      cleanup();
+      resolve(false);
+    };
+
+    elements.confirmDialogCancel.addEventListener("click", onCancel);
+    elements.confirmDialogOk.addEventListener("click", onOk);
+    elements.confirmDialog.addEventListener("close", onClose, { once: true });
+    elements.confirmDialog.showModal();
+  });
+}
+
 buildKeyboard();
 drawEmpty();
 elements.countInToggle.checked = false;
 elements.metronomeToggle.checked = false;
+// P9: initialize mode help text
+updateModeHelp();
 
 elements.toggleSidebar.addEventListener("click", toggleSidebar);
+// P13: Sidebar skip-link — expand sidebar when target is hidden
+document.querySelector('.skipLink[href="#sidePanel"]')?.addEventListener("click", (event) => {
+  event.preventDefault();
+  const collapsed = elements.shell.classList.contains("sidebarCollapsed");
+  if (collapsed) {
+    elements.shell.classList.remove("sidebarCollapsed");
+    elements.toggleSidebar.setAttribute("aria-expanded", "true");
+    const icon = elements.toggleSidebar.querySelector(".sidebarToggleIcon");
+    if (icon) {
+      icon.textContent = "✕";
+    }
+    elements.toggleSidebar.title = "Закрыть панель";
+    elements.toggleSidebar.setAttribute("aria-label", "Закрыть панель");
+    scheduleDraw();
+  }
+  // Focus the side panel after layout update
+  requestAnimationFrame(() => {
+    document.querySelector("#sidePanel")?.focus({ preventScroll: false });
+  });
+});
 elements.file.addEventListener("change", handleFile);
 elements.audioJobFile.addEventListener("change", handleAudioJobFile);
 elements.audioImportButton.addEventListener("click", openAudioImportDialog);
@@ -303,12 +487,20 @@ elements.audioImportGenerate.addEventListener("click", generateAudioImport);
 elements.audioImportYoutubeTab.addEventListener("click", () => setAudioImportSource("youtube"));
 elements.audioImportFileTab.addEventListener("click", () => setAudioImportSource("file"));
 elements.youtubeUrlInput.addEventListener("input", updateAudioImportForm);
+elements.youtubeUrlInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !elements.audioImportGenerate.disabled) {
+    event.preventDefault();
+    generateAudioImport();
+  }
+});
 elements.audioUploadInput.addEventListener("change", handleAudioImportFile);
 elements.audioDropzone.addEventListener("dragover", handleAudioDropOver);
 elements.audioDropzone.addEventListener("drop", handleAudioDrop);
 elements.mockAudioJob.addEventListener("click", loadMockAudioJob);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
-elements.demoSong.addEventListener("click", loadDemoSong);
+if (elements.demoSong) {
+  elements.demoSong.addEventListener("click", loadDemoSong);
+}
 elements.play.addEventListener("click", togglePlayback);
 elements.stop.addEventListener("click", stopPlayback);
 elements.loopSelect.addEventListener("click", toggleLoop);
@@ -363,6 +555,24 @@ elements.focusChunk.addEventListener("click", selectTutorFocus);
 elements.saveProject.addEventListener("click", handleSaveProject);
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
 elements.projectDialogClose.addEventListener("click", () => elements.projectDialog.close());
+elements.modeSelect.addEventListener("change", updateModeHelp);
+// P14: progress-first UX listeners
+elements.sessionSummaryDismiss.addEventListener("click", dismissSessionSummary);
+// Auth events
+elements.authButton.addEventListener("click", handleAuthButtonClick);
+elements.authDialogClose.addEventListener("click", () => elements.authDialog.close());
+elements.authLoginTab.addEventListener("click", () => setAuthMode("login"));
+elements.authRegisterTab.addEventListener("click", () => setAuthMode("register"));
+elements.authSubmit.addEventListener("click", handleAuthSubmit);
+elements.authDialog.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    handleAuthSubmit();
+  }
+});
+// Update auth UI on token changes
+onAuthChange(() => updateAuthUi());
+updateAuthUi();
 window.addEventListener("keydown", handleComputerKeyDown);
 window.addEventListener("keyup", handleComputerKeyUp);
 
@@ -382,11 +592,11 @@ async function handleFile(event) {
 
 function loadDemoSong() {
   try {
-    elements.songMeta.textContent = "Загружаю demo song...";
+    elements.songMeta.textContent = "Загружаю демо...";
     loadMidiBuffer(createDemoMidi().buffer, "beginner-demo.mid");
   } catch (error) {
     console.error(error);
-    elements.songMeta.textContent = `Demo Song error: ${error.message}`;
+    elements.songMeta.textContent = `Ошибка демо: ${error.message}`;
   }
 }
 
@@ -398,6 +608,8 @@ function loadMidiBuffer(buffer, fileName) {
   state.audioJob = null;
   updateAudioJobUi();
   rebuildArrangement();
+  // P31: Warm up audio samples after MIDI load so first Play is instant
+  audio.warmupSamples().catch(() => {});
 }
 
 async function handleAudioJobFile(event) {
@@ -424,8 +636,10 @@ function loadAudioImportResultImpl(result) {
   state.audioImportJobId = result.jobId;
   updateAudioJobUi();
   rebuildArrangement();
-  elements.songMeta.textContent = `${song.title} · MIDI track generated`;
-  elements.inputStatus.textContent = "MIDI track generated from audio import.";
+  elements.songMeta.textContent = `${song.title} · MIDI сгенерирован`;
+  elements.inputStatus.textContent = "MIDI-трек создан из аудио-импорта.";
+  // P31: Warm up audio samples after audio import so first Play is instant
+  audio.warmupSamples().catch(() => {});
 }
 
 async function runSelectedAudioFile() {
@@ -439,8 +653,8 @@ async function runSelectedAudioFile() {
   elements.audioCommandPanel.hidden = false;
   elements.audioCommandText.textContent = plan.command;
   elements.runAudioUpload.disabled = true;
-  elements.audioJobStatus.textContent = "Audio upload: запускаю local worker...";
-  elements.audioCommandStatus.textContent = `Uploading ${state.audioImportFile.name} to local audio API.`;
+  elements.audioJobStatus.textContent = "Аудио: запускаю локальную обработку...";
+  elements.audioCommandStatus.textContent = `Загружаю ${state.audioImportFile.name} в локальное API.`;
   try {
     const response = await uploadAudioJob(state.audioImportFile, {
       realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
@@ -452,11 +666,11 @@ async function runSelectedAudioFile() {
     } else if (response.job) {
       // Sync job — load immediately
       loadAudioJob(response.job);
-      elements.audioCommandStatus.textContent = `Audio job создан: ${response.jobPath}.`;
+      elements.audioCommandStatus.textContent = `Аудио обработано: ${response.jobPath}.`;
     }
   } catch (error) {
-    elements.audioJobStatus.textContent = "Local audio API недоступен. Используй команду ниже.";
-    elements.audioCommandStatus.textContent = `${error.message}. Run this from project root, then load ${plan.output} via Audio Job.`;
+    elements.audioJobStatus.textContent = "Локальное API недоступно. Используйте команду ниже.";
+    elements.audioCommandStatus.textContent = `${error.message}. Запустите из корня проекта, затем загрузите ${plan.output} через Аудио.`;
   } finally {
     elements.runAudioUpload.disabled = false;
   }
@@ -467,7 +681,7 @@ async function uploadAudioJob(file, options = {}) {
   body.append("audio", file);
   body.append("realTranscription", options.realTranscription ? "1" : "0");
   body.append("mockTranscription", options.mockTranscription ? "1" : "0");
-  const response = await fetch("/api/audio-jobs", {
+  const response = await authFetch("/api/audio-jobs", {
     method: "POST",
     body,
   });
@@ -475,10 +689,10 @@ async function uploadAudioJob(file, options = {}) {
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`Local audio API returned HTTP ${response.status}`);
+    throw new Error(`Локальное API: HTTP ${response.status}`);
   }
   if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error ?? `Local audio API returned HTTP ${response.status}`);
+    throw new Error(payload?.error ?? `Локальное API: HTTP ${response.status}`);
   }
   return payload;
 }
@@ -488,8 +702,8 @@ async function uploadAudioJob(file, options = {}) {
 // ---------------------------------------------------------------------------
 
 async function pollAudioJob(jobId) {
-  elements.audioJobStatus.textContent = `Audio job: ${jobId} — pending...`;
-  elements.audioCommandStatus.textContent = "Transcription running in background. Polling...";
+  elements.audioJobStatus.textContent = `Аудио: ${jobId} — обработка...`;
+  elements.audioCommandStatus.textContent = "Транскрипция выполняется. Ожидание...";
   state._pollTimer = setInterval(async () => {
     try {
       const res = await fetch(`/api/audio-jobs/${encodeURIComponent(jobId)}`);
@@ -500,17 +714,17 @@ async function pollAudioJob(jobId) {
         clearInterval(state._pollTimer);
         state._pollTimer = null;
         loadAudioJob(data.job);
-        elements.audioCommandStatus.textContent = `Transcription complete: ${data.jobPath || jobId}`;
-        elements.audioJobStatus.textContent = `Audio job: ${jobId} — complete ✓`;
+        elements.audioCommandStatus.textContent = `Транскрипция завершена: ${data.jobPath || jobId}`;
+        elements.audioJobStatus.textContent = `Аудио: ${jobId} — готово ✓`;
       } else if (data.status === "failed") {
         clearInterval(state._pollTimer);
         state._pollTimer = null;
-        elements.audioJobStatus.textContent = `Audio job failed: ${data.error || "unknown error"}`;
-        elements.audioCommandStatus.textContent = "Transcription failed. Check server logs.";
+        elements.audioJobStatus.textContent = `Ошибка: ${data.error || "неизвестная ошибка"}`;
+        elements.audioCommandStatus.textContent = "Транскрипция не удалась. Проверьте логи сервера.";
         elements.runAudioUpload.disabled = false;
       } else {
         // pending or processing
-        elements.audioJobStatus.textContent = `Audio job: ${jobId} — ${data.status}...`;
+        elements.audioJobStatus.textContent = `Аудио: ${jobId} — ${data.status}...`;
       }
     } catch {
       // Keep polling
@@ -525,19 +739,19 @@ async function copyAudioCommand() {
   }
   try {
     await navigator.clipboard.writeText(command);
-    elements.audioCommandStatus.textContent = "Command copied. Запусти ее в терминале проекта и загрузи созданный JSON через Audio Job.";
+    elements.audioCommandStatus.textContent = "Команда скопирована. Запустите её в терминале проекта и загрузите созданный JSON через Аудио.";
   } catch {
-    elements.audioCommandStatus.textContent = "Не удалось скопировать автоматически. Выдели команду вручную.";
+    elements.audioCommandStatus.textContent = "Не удалось скопировать автоматически. Выделите команду вручную.";
   }
 }
 
 function loadMockAudioJob() {
   try {
-    elements.songMeta.textContent = "Загружаю mock audio job...";
+    elements.songMeta.textContent = "Загружаю тестовый audio job...";
     loadAudioJob(createMockAudioJob());
   } catch (error) {
     console.error(error);
-    elements.songMeta.textContent = `Mock Audio error: ${error.message}`;
+    elements.songMeta.textContent = `Ошибка теста: ${error.message}`;
   }
 }
 
@@ -563,6 +777,8 @@ function loadAudioJobText(text) {
     return;
   }
   rebuildArrangement();
+  // P31: Warm up audio samples after audio job load so first Play is instant
+  audio.warmupSamples().catch(() => {});
 }
 
 async function handleArrangementFile(event) {
@@ -591,6 +807,8 @@ async function handleArrangementFile(event) {
     updateAudioJobUi();
     updateUi();
     draw();
+    // P31: Warm up audio samples after arrangement load so first Play is instant
+    audio.warmupSamples().catch(() => {});
   } catch (error) {
     elements.songMeta.textContent = error.message;
   }
@@ -648,7 +866,7 @@ function resetBarSelection() {
 
 function updateUi() {
   const { song, arrangement } = state;
-  elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} beats · ${song.tracks.length} tracks`;
+  elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} долей · ${song.tracks.length} дорожек`;
   elements.play.disabled = false;
   elements.stop.disabled = false;
   elements.chunkSelect.disabled = false;
@@ -663,7 +881,7 @@ function updateUi() {
   // "Full song" option
   const fullOption = document.createElement("option");
   fullOption.value = "__full__";
-  fullOption.textContent = `Full song · ${Math.round(state.song.durationBeats)} beats`;
+  fullOption.textContent = `Вся песня · ${Math.round(state.song.durationBeats)} тактов`;
   elements.chunkSelect.append(fullOption);
   if (state.barSelection) {
     const barOption = document.createElement("option");
@@ -698,6 +916,8 @@ function updateUi() {
   updateReviewUi();
   updateTutorUi();
   updateAudioPreview();
+  updateModeHelp();
+  handleFirstLoad();
 }
 
 function disableSongControls() {
@@ -712,8 +932,10 @@ function disableSongControls() {
   elements.timelineSlider.disabled = true;
   elements.timelineSlider.value = "0";
   elements.timelineSlider.max = "0";
-  elements.timelineValue.textContent = "0 / 0 beat";
+  elements.timelinePlayhead.style.display = "none";
+  elements.timelineValue.textContent = "0 / 0 долей";
   elements.timelineTrack.classList.add("disabled");
+  if (elements.timelineChunks) elements.timelineChunks.innerHTML = "";
   elements.timelineBars.innerHTML = "";
   elements.timelineSelection.classList.remove("active");
   elements.rightCount.textContent = "0";
@@ -811,7 +1033,7 @@ async function beginChunkAttempt() {
   });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
-  elements.practiceSummary.textContent = countInMs > 0 ? `${status} · ${hands} · Count-in...` : `${status} · ${hands} · Играем.`;
+  elements.practiceSummary.textContent = countInMs > 0 ? `${status} · ${hands} · Отсчёт...` : `${status} · ${hands} · Играем.`;
   updatePlaybackButtons();
   scheduleLoop();
 }
@@ -887,6 +1109,10 @@ function seekToBeat(beat, options = {}) {
 
 function stopPlayback() {
   cancelAnimationFrame(state.animation);
+  for (const timerId of state.flashTimers) {
+    clearTimeout(timerId);
+  }
+  state.flashTimers.clear();
   state.activePitches.clear();
   state.activeComputerKeys.clear();
   state.scheduledNotes.clear();
@@ -919,11 +1145,17 @@ function togglePause() {
   }
   state.paused = true;
   state.pausedBeat = currentBeat();
+  state.beatAtStart = state.pausedBeat;
   state.playing = false;
   cancelAnimationFrame(state.animation);
-  state.activePitches.clear();
+  // Cancel any pending flash-key timers so the highlighted key
+  // stays lit while the user inspects the paused position.
+  for (const timerId of state.flashTimers) {
+    clearTimeout(timerId);
+  }
+  state.flashTimers.clear();
   state.activeComputerKeys.clear();
-  elements.practiceSummary.textContent = "⏸ Пауза. Нажми Play, чтобы продолжить.";
+  elements.practiceSummary.textContent = "⏸ Пауза. Нажмите Воспроизвести, чтобы продолжить.";
   updatePlaybackButtons();
   updateKeyboard();
   draw();
@@ -931,6 +1163,12 @@ function togglePause() {
 
 function resumePlayback() {
   const startBeat = state.pausedBeat;
+  // Clear any highlights held over from the paused state
+  for (const timerId of state.flashTimers) {
+    clearTimeout(timerId);
+  }
+  state.flashTimers.clear();
+  state.activePitches.clear();
   updateState(state, {
     playing: true,
     startedAt: performance.now(),
@@ -952,8 +1190,8 @@ function updatePlaybackButtons() {
   const pausedOrStopped = !state.playing;
   const icon = elements.play.querySelector(".transportIcon");
   icon.className = `transportIcon ${pausedOrStopped ? "playIcon" : "pauseIcon"}`;
-  elements.play.setAttribute("aria-label", pausedOrStopped ? "Play" : "Pause");
-  elements.play.title = pausedOrStopped ? "Play" : "Pause";
+  elements.play.setAttribute("aria-label", pausedOrStopped ? "Воспроизвести" : "Пауза");
+  elements.play.title = pausedOrStopped ? "Воспроизвести" : "Пауза";
 }
 
 function scheduleLoop() {
@@ -962,7 +1200,6 @@ function scheduleLoop() {
     return;
   }
   const beat = currentBeat();
-  updateTimelineUi(beat);
   const chunk = selectedChunk();
   playMetronome(beat);
   playDueNotes(beat);
@@ -1041,7 +1278,7 @@ function selectedChunk() {
   return chunks.find((chunk) => chunk.id === elements.chunkSelect.value) ?? chunks[0];
 }
 
-function selectBarRange(startBar, endBar) {
+function selectBarRange(startBar, endBar, { seek = true } = {}) {
   if (!state.arrangement) {
     return;
   }
@@ -1062,12 +1299,15 @@ function selectBarRange(startBar, endBar) {
     startBar: firstBar,
     endBar: lastBar,
   };
-  state.beatAtStart = startBeat;
-  state.waitBeat = startBeat;
+  if (seek) {
+    // Timeline click/drag — navigate the view to the selection start.
+    state.beatAtStart = startBeat;
+    state.waitBeat = startBeat;
+  }
   state.selectedNoteId = null;
   ensureBarOption();
   elements.chunkSelect.value = "__bars__";
-  if (state.playing) {
+  if (state.playing && seek) {
     state.startedAt = performance.now();
     state.countInUntil = performance.now();
     state.scheduledNotes.clear();
@@ -1118,17 +1358,26 @@ function updateTimelineUi(beatOverride = null) {
     elements.timelineSlider.disabled = true;
     elements.timelineSlider.max = "0";
     elements.timelineSlider.value = "0";
-    elements.timelineValue.textContent = "0 / 0 beat";
+    elements.timelineSlider.removeAttribute("aria-valuetext");
+    elements.timelinePlayhead.style.display = "none";
+    elements.timelineValue.textContent = "0 / 0 долей";
     return;
   }
   const endBeat = songEndBeat();
   const beat = clampBeat(beatOverride ?? currentBeat(), endBeat);
+  const pct = endBeat > 0 ? (beat / endBeat) * 100 : 0;
   elements.timelineSlider.disabled = false;
   elements.timelineTrack.classList.remove("disabled");
   elements.timelineSlider.max = String(Math.max(0, endBeat));
   elements.timelineSlider.step = String(timelineStep(endBeat));
   elements.timelineSlider.value = String(beat);
-  elements.timelineValue.textContent = `${formatBeat(beat)} / ${formatBeat(endBeat)} beat`;
+  // P13: human-readable value for screen readers
+  elements.timelineSlider.setAttribute("aria-valuetext", `Позиция ${formatBeat(beat)} из ${formatBeat(endBeat)} долей`);
+  // Custom playhead — left percentage is relative to parent width
+  elements.timelinePlayhead.style.display = "";
+  elements.timelinePlayhead.style.left = `${pct}%`;
+  elements.timelineValue.textContent = `${formatBeat(beat)} / ${formatBeat(endBeat)} долей`;
+  renderTimelineChunks();
   renderTimelineBars();
   renderTimelineSelection();
 }
@@ -1143,11 +1392,61 @@ function renderTimelineBars() {
   elements.timelineBars.dataset.barCount = String(barCount);
   elements.timelineBars.dataset.endBeat = String(endBeat);
   elements.timelineBars.innerHTML = "";
+
+  // Collect chunk-boundary beat values for distinct styling
+  const chunkBoundaries = new Set();
+  for (const chunk of (state.arrangement?.practiceChunks || [])) {
+    chunkBoundaries.add(chunk.startBeat);
+  }
+  const lastChunk = state.arrangement?.practiceChunks?.at(-1);
+  if (lastChunk) {
+    chunkBoundaries.add(lastChunk.endBeat);
+  }
+
   for (let bar = 0; bar <= barCount; bar += 1) {
+    const beat = bar * beatsPerBar;
     const tick = document.createElement("span");
-    tick.className = `timelineBarTick ${bar % 4 === 0 ? "strong" : ""}`;
-    tick.style.left = `${(bar / barCount) * 100}%`;
+    const isStrong = bar % 4 === 0;
+    const isChunk = chunkBoundaries.has(beat) && bar > 0 && bar < barCount;
+    tick.className = `timelineBarTick ${isStrong ? "strong" : ""} ${isChunk ? "chunk" : ""}`;
+    // Use beat-based positioning so ticks align with selection & chunk bands
+    tick.style.left = `${Math.min(100, (beat / endBeat) * 100)}%`;
     elements.timelineBars.append(tick);
+  }
+}
+
+function renderTimelineChunks() {
+  if (!elements.timelineChunks) return;
+  const endBeat = songEndBeat();
+  const chunks = state.arrangement?.practiceChunks;
+  if (!chunks?.length || endBeat <= 0) {
+    elements.timelineChunks.innerHTML = "";
+    return;
+  }
+  // Re-render when chunks change *or* progress changes for any chunk
+  const progressFingerprint = chunks.map((c) => {
+    const meta = chunkProgressMeta(state.progress, c.id, c.name);
+    return `${c.id}:${meta.state}`;
+  }).join(",");
+  const key = `${chunks.length}-${chunks[chunks.length - 1]?.endBeat}-${progressFingerprint}`;
+  if (elements.timelineChunks.dataset.key === key) {
+    return;
+  }
+  elements.timelineChunks.dataset.key = key;
+  elements.timelineChunks.innerHTML = "";
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const left = (chunk.startBeat / endBeat) * 100;
+    const width = ((chunk.endBeat - chunk.startBeat) / endBeat) * 100;
+    const meta = chunkProgressMeta(state.progress, chunk.id, chunk.name);
+    const band = document.createElement("span");
+    band.className = `timelineChunkBand ${i % 2 === 0 ? "even" : "odd"} tl-chunk--${meta.state}`;
+    band.style.left = `${left}%`;
+    band.style.width = `${width}%`;
+    band.title = meta.title;
+    band.setAttribute("aria-label", meta.title);
+    elements.timelineChunks.append(band);
   }
 }
 
@@ -1174,12 +1473,16 @@ function visibleNotes() {
     .filter((note) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
 }
 
-function visibleRollNotes(nowBeat = currentBeat()) {
+function visibleRollNotes(nowBeat = currentBeat(), visibleBeats = MAX_VISIBLE_BEATS) {
   const fromBeat = Math.max(0, nowBeat - 1);
-  const toBeat = nowBeat + VISIBLE_BEATS + 1;
+  const toBeat = nowBeat + visibleBeats + 1;
   const chunk = selectedChunk();
-  const rangeStart = Math.max(fromBeat, chunk.startBeat);
-  const rangeEnd = Math.min(toBeat, chunk.endBeat);
+  // For bar selections ("__bars__") the chunk boundaries are the loop region —
+  // still show the full visible window for musical context.  Practice chunks
+  // intentionally clamp to keep the player focused on the current section.
+  const clampToChunk = chunk.id !== "__bars__";
+  const rangeStart = clampToChunk ? Math.max(fromBeat, chunk.startBeat) : fromBeat;
+  const rangeEnd = clampToChunk ? Math.min(toBeat, chunk.endBeat) : toBeat;
   if (rangeEnd <= rangeStart) {
     return [];
   }
@@ -1210,14 +1513,14 @@ async function openInNeothesia() {
   const fileName = `${safeFileName(state.song.title)}-beginner.mid`;
   const bytes = writeArrangementMidi(state.song, state.arrangement);
   elements.openNeothesia.disabled = true;
-  elements.songMeta.textContent = `Opening ${state.song.title} in Neothesia...`;
+  elements.songMeta.textContent = `Открываю ${state.song.title} в Neothesia...`;
   try {
     const result = await openMidiInNeothesia(bytes, fileName);
     elements.songMeta.textContent = result.opened
-      ? `${state.song.title} · Opened in Neothesia`
-      : `${state.song.title} · MIDI saved for Neothesia: ${result.midiPath}`;
+      ? `${state.song.title} · Открыто в Neothesia`
+      : `${state.song.title} · MIDI сохранён для Neothesia: ${result.midiPath}`;
   } catch (error) {
-    elements.songMeta.textContent = `Neothesia unavailable: ${error.message}. Use Export MIDI as fallback.`;
+    elements.songMeta.textContent = `Neothesia недоступен: ${error.message}. Экспортируйте MIDI как запасной вариант.`;
   } finally {
     elements.openNeothesia.disabled = false;
   }
@@ -1286,7 +1589,7 @@ function handleRollPointerDown(event) {
   const barIndex = barIndexFromRollY(point.y);
   state.barDrag = { source: "roll", anchorBar: barIndex };
   state.skipNextCanvasClick = true;
-  selectBarRange(barIndex, barIndex);
+  selectBarRange(barIndex, barIndex, { seek: false });
   elements.canvas.setPointerCapture?.(event.pointerId);
 }
 
@@ -1295,7 +1598,9 @@ function handleRollPointerMove(event) {
     return;
   }
   event.preventDefault();
-  selectBarRange(state.barDrag.anchorBar, barIndexFromRollY(canvasPoint(event).y));
+  const rect = elements.canvas.getBoundingClientRect();
+  const y = event.clientY - rect.top;
+  selectBarRange(state.barDrag.anchorBar, barIndexFromRollY(y), { seek: false });
 }
 
 function hitTestNote(x, y) {
@@ -1304,11 +1609,13 @@ function hitTestNote(x, y) {
   const nowBeat = currentBeat();
   updateTimelineUi();
   const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
-  const pxPerBeat = height / VISIBLE_BEATS;
-  const candidates = [...visibleRollNotes(nowBeat)].reverse();
+  const visibleBeats = visibleBeatsForSize(width, height);
+  const pxPerBeat = height / visibleBeats;
+  const candidates = [...visibleRollNotes(nowBeat, visibleBeats)].reverse();
 
   return candidates.find((note) => {
-    const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height);
+    const offset = playheadBottomOffset(elements.keyboard);
+    const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, offset);
     const noteHeight = noteVisualHeight(note, pxPerBeat);
     const noteX = (note.pitch - LOW_NOTE) * pxPerPitch;
     return x >= noteX && x <= noteX + pxPerPitch && y >= noteY - noteHeight && y <= noteY;
@@ -1316,10 +1623,13 @@ function hitTestNote(x, y) {
 }
 
 function barIndexFromRollY(y) {
+  const width = elements.canvas.clientWidth;
   const height = elements.canvas.clientHeight;
   const nowBeat = currentBeat();
-  const pxPerBeat = height / VISIBLE_BEATS;
-  const beat = nowBeat + (playheadY(height) - y) / pxPerBeat;
+  const visibleBeats = visibleBeatsForSize(width, height);
+  const pxPerBeat = height / visibleBeats;
+  const offset = playheadBottomOffset(elements.keyboard);
+  const beat = nowBeat + (playheadY(height, offset) - y) / pxPerBeat;
   const beatsPerBar = songBeatsPerBar();
   const maxBar = Math.max(0, Math.ceil(songEndBeat() / beatsPerBar) - 1);
   return Math.max(0, Math.min(maxBar, Math.floor(beat / beatsPerBar)));
@@ -1379,7 +1689,17 @@ function selectedTransposeSemitones() {
 function toggleSidebar() {
   const collapsed = elements.shell.classList.toggle("sidebarCollapsed");
   elements.toggleSidebar.setAttribute("aria-expanded", String(!collapsed));
-  elements.toggleSidebar.textContent = collapsed ? "Show Panel" : "Panel";
+  const icon = elements.toggleSidebar.querySelector(".sidebarToggleIcon");
+  if (icon) {
+    icon.textContent = collapsed ? "☰" : "✕";
+  }
+  if (collapsed) {
+    elements.toggleSidebar.title = "Открыть панель настроек и прогресса";
+    elements.toggleSidebar.setAttribute("aria-label", "Открыть панель настроек и прогресса");
+  } else {
+    elements.toggleSidebar.title = "Закрыть панель";
+    elements.toggleSidebar.setAttribute("aria-label", "Закрыть панель");
+  }
   scheduleDraw();
 }
 
@@ -1415,18 +1735,20 @@ function draw() {
   const nowBeat = currentBeat();
   updateTimelineUi(nowBeat);
   const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
-  const pxPerBeat = height / VISIBLE_BEATS;
+  const visibleBeats = visibleBeatsForSize(width, height);
+  const pxPerBeat = height / visibleBeats;
+  const playheadOffset = playheadBottomOffset(elements.keyboard);
 
   drawRollBackground(width, height);
   ctx.fillRect(0, 0, width, height);
-  drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat);
-  drawBarSelection(width, height, pxPerBeat, nowBeat);
+  drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat, visibleBeats, playheadOffset);
+  drawBarSelection(width, height, pxPerBeat, nowBeat, playheadOffset);
   drawCountIn(width, height);
 
-  for (const note of visibleRollNotes(nowBeat)) {
-    const y = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height);
+  for (const note of visibleRollNotes(nowBeat, visibleBeats)) {
+    const y = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
     const noteHeight = noteVisualHeight(note, pxPerBeat);
-    if (y + noteHeight < -40 || y > height + 80) {
+    if (y + noteHeight < -40 || y - noteHeight > height) {
       continue;
     }
     const x = (note.pitch - LOW_NOTE) * pxPerPitch;
@@ -1449,13 +1771,13 @@ function draw() {
   ctx.shadowBlur = 10;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(0, playheadY(height));
-  ctx.lineTo(width, playheadY(height));
+  ctx.moveTo(0, playheadY(height, playheadOffset));
+  ctx.lineTo(width, playheadY(height, playheadOffset));
   ctx.stroke();
   ctx.shadowBlur = 0;
 }
 
-function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
+function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat, visibleBeats = MAX_VISIBLE_BEATS, playheadOffset = 80) {
   ctx.strokeStyle = themeColor("--roll-grid", "#242a30");
   ctx.lineWidth = 1;
   for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
@@ -1469,12 +1791,21 @@ function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
     ctx.stroke();
+
+    // P15: Draw faint octave labels (C1, C2, ...) at the top edge
+    if (isOctaveC && pxPerPitch >= 15) {
+      ctx.fillStyle = colorWithAlpha(themeColor("--muted", "#a9b1ba"), 0.48);
+      ctx.font = "500 10px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(pitchName(pitch), x, 3);
+    }
   }
 
   ctx.strokeStyle = themeColor("--roll-line", "#343c44");
   const firstBeat = Math.floor(nowBeat);
-  for (let beat = firstBeat; beat < firstBeat + VISIBLE_BEATS + 2; beat += 1) {
-    const y = beatToRollY(beat, nowBeat, pxPerBeat, height);
+  for (let beat = firstBeat; beat < firstBeat + visibleBeats + 2; beat += 1) {
+    const y = beatToRollY(beat, nowBeat, pxPerBeat, height, playheadOffset);
     const isBar = beat % songBeatsPerBar() === 0;
     ctx.strokeStyle = isBar ? themeColor("--roll-bar", "#4a5661") : themeColor("--roll-line", "#343c44");
     ctx.lineWidth = isBar ? 2 : 1;
@@ -1482,16 +1813,25 @@ function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat) {
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
     ctx.stroke();
+
+    // P15: Draw faint beat/bar numbers at the left edge
+    if (isBar && pxPerBeat >= 28 && y > 10 && y < height - 10) {
+      ctx.fillStyle = colorWithAlpha(themeColor("--muted", "#a9b1ba"), 0.40);
+      ctx.font = "500 9px system-ui";
+      ctx.textAlign = "start";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(Math.round(beat)), 4, y - 1);
+    }
   }
 }
 
-function drawBarSelection(width, height, pxPerBeat, nowBeat) {
+function drawBarSelection(width, height, pxPerBeat, nowBeat, playheadOffset = 80) {
   const selection = state.barSelection;
   if (!selection) {
     return;
   }
-  const top = beatToRollY(selection.endBeat, nowBeat, pxPerBeat, height);
-  const bottom = beatToRollY(selection.startBeat, nowBeat, pxPerBeat, height);
+  const top = beatToRollY(selection.endBeat, nowBeat, pxPerBeat, height, playheadOffset);
+  const bottom = beatToRollY(selection.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
   const y = Math.max(0, Math.min(top, bottom));
   const h = Math.min(height, Math.max(top, bottom)) - y;
   if (h <= 0) {
@@ -1524,20 +1864,23 @@ function noteFillStyle(note) {
 }
 
 function drawNoteLabel(note, x, y, width, height) {
-  if (width < 8 || height < 20) {
+  // P15: Increased minimum width from 8→14 and height from 20→24
+  // to avoid drawing unreadably tiny labels.
+  if (width < 14 || height < 24) {
     return;
   }
   const label = pitchName(note.pitch);
-  const fontSize = Math.max(9, Math.min(12, width - 2));
+  // P15: Raised minimum from 9→10 for better readability on small screens.
+  const fontSize = Math.max(10, Math.min(13, width - 2));
   ctx.save();
   ctx.translate(x + width / 2, y + height - 4);
   ctx.font = `700 ${fontSize}px system-ui`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  ctx.fillStyle = "rgba(5, 7, 10, 0.52)";
+  ctx.fillStyle = "rgba(5, 7, 10, 0.58)";
   const labelWidth = Math.min(width - 4, ctx.measureText(label).width + 10);
   fillRoundedRect(-labelWidth / 2, -fontSize - 2, labelWidth, fontSize + 6, 5);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
   ctx.fillText(label, 0, -2);
   ctx.restore();
 }
@@ -1702,12 +2045,12 @@ function evaluatePitch(pitch) {
 function toggleLatencyCalibration() {
   if (state.latency.active) {
     state.latency = cancelLatencyCalibration(state.latency);
-    elements.inputStatus.textContent = `Latency calibration cancelled · ${formatLatencyMs(state.latency.latencyMs)}`;
+    elements.inputStatus.textContent = `Калибровка отменена · ${formatLatencyMs(state.latency.latencyMs)}`;
     updateLatencyUi();
     return;
   }
   state.latency = startLatencyCalibration(state.latency);
-  elements.inputStatus.textContent = "Latency: press Play and tap any key with the metronome 8 times.";
+  elements.inputStatus.textContent = "Задержка: нажмите Play и нажимайте клавиши под метроном 8 раз.";
   updateLatencyUi();
 }
 
@@ -1716,21 +2059,21 @@ function handleLatencyTap() {
     return false;
   }
   if (!state.playing || performance.now() < state.countInUntil) {
-    elements.inputStatus.textContent = "Latency: press Play first, then tap with the metronome.";
+    elements.inputStatus.textContent = "Задержка: сначала нажмите Play, затем нажимайте клавиши под метроном.";
     return true;
   }
   const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat());
   state.latency = result.profile;
   if (!result.accepted) {
-    elements.inputStatus.textContent = "Latency: tap closer to the metronome click.";
+    elements.inputStatus.textContent = "Задержка: нажимайте ближе к щелчку метронома.";
     updateLatencyUi();
     return true;
   }
   if (result.done) {
-    elements.inputStatus.textContent = `Latency calibrated: ${formatLatencyMs(state.latency.latencyMs)}`;
+    elements.inputStatus.textContent = `Задержка откалибрована: ${formatLatencyMs(state.latency.latencyMs)}`;
   } else {
     const progress = latencyProgress(state.latency);
-    elements.inputStatus.textContent = `Latency: ${progress.collected}/${progress.required} taps`;
+    elements.inputStatus.textContent = `Задержка: ${progress.collected}/${progress.required} нажатий`;
   }
   updateLatencyUi();
   return true;
@@ -1738,7 +2081,7 @@ function handleLatencyTap() {
 
 function updateLatencyUi() {
   elements.latencyValue.textContent = formatLatencyMs(state.latency.latencyMs);
-  elements.latencyButton.textContent = state.latency.active ? "Cancel calibration" : "Calibrate latency";
+  elements.latencyButton.textContent = state.latency.active ? "Отменить калибровку" : "Калибровать задержку";
 }
 
 function syncEvaluationState() {
@@ -1749,10 +2092,12 @@ function syncEvaluationState() {
 function flashKey(pitch) {
   state.activePitches.add(pitch);
   updateKeyboard();
-  setTimeout(() => {
+  const timerId = setTimeout(() => {
     state.activePitches.delete(pitch);
+    state.flashTimers.delete(timerId);
     updateKeyboard();
   }, 140);
+  state.flashTimers.add(timerId);
 }
 
 function updateKeyboard() {
@@ -1770,19 +2115,93 @@ function updateStats() {
   elements.accuracyValue.textContent = `${summary.accuracy}%`;
 }
 
+// ---------------------------------------------------------------------------
+// P14: Progress-First UX — session summary & next chunk recommendation
+// ---------------------------------------------------------------------------
+
+/**
+ * Show a session summary banner after finishing practice/wait attempt.
+ * Only called on the final repeat iteration, not on loop repeats.
+ */
+function showSessionSummary(summary, chunkName) {
+  if (!elements.sessionSummaryBanner) return;
+
+  const rec = sessionRecommendation(summary, chunkName);
+  const tempoPart = summary.nextTempoPercent !== undefined ? ` · Темп ${summary.nextTempoPercent}%` : "";
+
+  elements.sessionSummaryText.textContent =
+    `П:${summary.hits} М:${summary.misses} Л:${summary.extras} · ${summary.accuracy}%${tempoPart} — ${rec.text}`;
+  elements.sessionSummaryBanner.hidden = false;
+  elements.sessionSummaryBanner.classList.add("sessionSummaryBanner--visible");
+
+  // Auto-hide after 12 seconds (long enough to read, not annoying)
+  if (state._sessionSummaryTimer) clearTimeout(state._sessionSummaryTimer);
+  state._sessionSummaryTimer = setTimeout(() => {
+    dismissSessionSummary();
+  }, 12000);
+}
+
+function dismissSessionSummary() {
+  if (state._sessionSummaryTimer) {
+    clearTimeout(state._sessionSummaryTimer);
+    state._sessionSummaryTimer = null;
+  }
+  if (elements.sessionSummaryBanner) {
+    elements.sessionSummaryBanner.classList.remove("sessionSummaryBanner--visible");
+    elements.sessionSummaryBanner.hidden = true;
+  }
+}
+
+function updateModeHelp() {
+  const mode = elements.modeSelect.value;
+  const texts = {
+    demo: "Просмотр без оценки.",
+    practice: "Играйте вместе, ошибки считаются.",
+    wait: "Песня ждёт правильные ноты.",
+  };
+  elements.modeHelp.textContent = texts[mode] || "";
+  // Announce mode change to screen readers
+  const modeLabels = { demo: "Режим Просмотр", practice: "Режим Практика", wait: "Режим Ожидание" };
+  if (modeLabels[mode]) {
+    announce(modeLabels[mode]);
+  }
+}
+
+function handleFirstLoad() {
+  if (state._firstLoadHandled || !state.arrangement) {
+    return;
+  }
+  state._firstLoadHandled = true;
+
+  // Announce song loaded
+  if (state.song) {
+    announce(`Загружена песня: ${state.song.title}. ${state.arrangement.practiceChunks.length} фрагментов для практики.`);
+  }
+}
+
 function finishPractice() {
   if (elements.modeSelect.value === "demo") {
     updateStats();
-    elements.practiceSummary.textContent = shouldContinueLoop(state.currentRepeat, state.repeatCount)
-      ? `${loopStatus(state.currentRepeat, state.repeatCount)} · Demo pass завершен.`
-      : "Demo завершен. Переключись в Practice, когда будешь готов сыграть.";
+    const msg = shouldContinueLoop(state.currentRepeat, state.repeatCount)
+      ? `${loopStatus(state.currentRepeat, state.repeatCount)} · Просмотр завершён.`
+      : "Просмотр завершён. Переключитесь в Практику, когда будете готовы сыграть.";
+    elements.practiceSummary.textContent = msg;
+    announce("Просмотр завершён.");
     return shouldContinueLoop(state.currentRepeat, state.repeatCount);
   }
   const expected = visibleNotes().length;
   const summary = summarizePractice(state.stats, expected, Number(elements.tempoSlider.value));
   updateStats();
-  const modeLabel = elements.modeSelect.value === "wait" ? "Wait" : loopStatus(state.currentRepeat, state.repeatCount);
+  const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
   elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
+  // Announce practice result (only final, not every repeat iteration)
+  if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
+    announce(`Практика завершена. Точность ${summary.accuracy}%. ${summary.message}`);
+    // P14: Show session summary banner on final repeat
+    const chunk = selectedChunk();
+    const chunkName = chunk.id === "__full__" ? "Вся песня" : (chunk.name || chunk.id);
+    showSessionSummary(summary, chunkName);
+  }
   const evalStats = evaluationStats(state.evaluation);
   const noteErrors = {
     missedNoteIds: evalStats.missedNoteIds,
@@ -1819,11 +2238,14 @@ function advanceWaitMode() {
 }
 
 function playMetronome(beat) {
-  if (!elements.metronomeToggle.checked) {
+  const now = performance.now();
+  const countingIn = now < state.countInUntil;
+  // During count-in, always click — count-in IS a metronome.
+  // Otherwise respect the metronome toggle.
+  if (!countingIn && !elements.metronomeToggle.checked) {
     return;
   }
-  const now = performance.now();
-  const metronomeBeat = now < state.countInUntil
+  const metronomeBeat = countingIn
     ? -Math.ceil((state.countInUntil - now) / (secondsPerBeat() * 1000))
     : Math.floor(beat);
   if (metronomeBeat === state.lastMetronomeBeat) {
@@ -1862,8 +2284,8 @@ function updateEditor() {
   }
   elements.undo.disabled = state.undoStack.length === 0;
   elements.editorStatus.textContent = note
-    ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · beat ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} beats · conf ${confidenceLabel(note.confidence)}`
-    : "Выбери ноту на piano roll.";
+    ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · доля ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} долей · увер. ${confidenceLabel(note.confidence)}`
+    : "Выберите ноту на piano roll.";
   updateReviewUi();
 }
 
@@ -1904,7 +2326,7 @@ function updateAudioJobUi() {
     elements.audioJobStages.innerHTML = "";
     return;
   }
-  elements.audioJobStatus.textContent = `Status: ${state.audioJob.status ?? "unknown"}`;
+  elements.audioJobStatus.textContent = `Статус: ${state.audioJob.status ?? "неизвестно"}`;
   elements.audioJobStages.innerHTML = "";
   for (const stage of audioJobStageSummary(state.audioJob)) {
     const item = document.createElement("li");
@@ -1965,6 +2387,8 @@ function updateExercisesUi() {
     const icon = document.createElement("span");
     icon.className = "exerciseIcon";
     icon.textContent = exerciseIcon(ex.type);
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("role", "img");
 
     const info = document.createElement("div");
     info.className = "exerciseInfo";
@@ -1977,11 +2401,14 @@ function updateExercisesUi() {
     info.append(label, desc);
 
     const startBtn = document.createElement("button");
-    startBtn.textContent = "Start";
+    startBtn.textContent = "Старт";
     startBtn.type = "button";
     startBtn.className = "exerciseStartBtn";
+    startBtn.title = `Начать упражнение: ${ex.label}`;
+    startBtn.setAttribute("aria-label", `Начать упражнение: ${ex.label}`);
     startBtn.addEventListener("click", () => startExercise(ex));
 
+    item.setAttribute("aria-label", `${ex.label}: ${ex.description}`);
     item.append(icon, info, startBtn);
     elements.exerciseItems.append(item);
   }
@@ -2217,6 +2644,63 @@ function roundedRectPath(x, y, width, height, radius) {
 const audio = new AudioEngine();
 
 // -----------------------------------------------------------------------
+// P32: Page-load sample preload
+// -----------------------------------------------------------------------
+// Start decoding piano samples as soon as possible after the module
+// initialises, without blocking the UI and without ever producing sound.
+// Uses requestIdleCallback so the browser can defer work until it's idle;
+// falls back to setTimeout when the callback is unavailable (Safari < 15).
+function schedulePreload() {
+  const run = () => {
+    audio.preloadSamples().catch(() => {
+      // Silently ignore — preload is best-effort.
+      // warmupSamples() on song load or Play will retry.
+    });
+  };
+
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(run, { timeout: 2000 });
+  } else {
+    setTimeout(run, 250);
+  }
+}
+
+// -----------------------------------------------------------------------
+// P32: User-gesture resume fallback
+// -----------------------------------------------------------------------
+// Some browsers (notably Safari / iOS) require a user gesture before
+// AudioContext.resume() succeeds.  Register a one-shot handler on the
+// first pointer or key event so that by the time the user clicks Play
+// or presses a key, the context is already running and samples are ready.
+function installGestureResume() {
+  if (audio._gestureResumeInstalled) return;
+  audio._gestureResumeInstalled = true;
+
+  const ATTEMPT_RESUME = (event) => {
+    // Don't interfere with form controls or dialogs
+    if (event.target && isFormControl(event.target)) return;
+    // Don't process events inside open dialogs
+    if (event.target && event.target.closest("dialog[open]")) return;
+
+    audio.resume().then(() => {
+      // Also trigger warmup to load samples if preload didn't succeed yet
+      audio.warmupSamples().catch(() => {});
+    }).catch(() => {});
+
+    document.removeEventListener("pointerdown", ATTEMPT_RESUME);
+    document.removeEventListener("keydown", ATTEMPT_RESUME);
+    document.removeEventListener("touchstart", ATTEMPT_RESUME);
+  };
+
+  document.addEventListener("pointerdown", ATTEMPT_RESUME, { once: false, passive: true });
+  document.addEventListener("keydown", ATTEMPT_RESUME, { once: false, passive: true });
+  document.addEventListener("touchstart", ATTEMPT_RESUME, { once: false, passive: true });
+}
+
+schedulePreload();
+installGestureResume();
+
+// -----------------------------------------------------------------------
 // Audio preview
 // -----------------------------------------------------------------------
 
@@ -2235,10 +2719,10 @@ function updateAudioPreview() {
 
   // Original audio
   if (artifacts.normalizedAudio) {
-    sources.push({ label: "Normalized", path: artifacts.normalizedAudio });
+    sources.push({ label: "Нормализовано", path: artifacts.normalizedAudio });
   }
   if (state.audioJob.source?.path) {
-    sources.push({ label: "Original", path: state.audioJob.source.path });
+    sources.push({ label: "Оригинал", path: state.audioJob.source.path });
   }
 
   // Stems
@@ -2246,7 +2730,7 @@ function updateAudioPreview() {
   if (stems && typeof stems === "object") {
     for (const [name, path] of Object.entries(stems)) {
       if (path) {
-        sources.push({ label: `Stem: ${name}`, path: String(path) });
+        sources.push({ label: `Дорожка: ${name}`, path: String(path) });
       }
     }
   }
@@ -2285,31 +2769,43 @@ async function handleSaveProject() {
   if (!state.song || !state.arrangement) {
     return;
   }
+  if (!isAuthenticated()) {
+    elements.songMeta.textContent = "Войдите, чтобы сохранять проекты.";
+    return;
+  }
   try {
     const snapshot = buildProjectSnapshot(state);
     const result = await saveProject(snapshot);
-    elements.songMeta.textContent = `${state.song.title} · Saved: ${result.id}`;
+    elements.songMeta.textContent = `${state.song.title} · Сохранено: ${result.id}`;
   } catch (error) {
-    elements.songMeta.textContent = `Save failed: ${error.message}`;
+    elements.songMeta.textContent = `Ошибка сохранения: ${error.message}`;
     // Fallback to JSON export
     exportJson();
   }
 }
 
 async function handleOpenProjectDialog() {
+  if (!isAuthenticated()) {
+    elements.projectDialog.showModal();
+    elements.projectList.innerHTML = '<p class="projectAuthRequired">Войдите в аккаунт, чтобы сохранять и открывать проекты.</p>';
+    // Focus close button for keyboard navigation
+    requestAnimationFrame(() => elements.projectDialogClose.focus());
+    return;
+  }
   elements.projectDialog.showModal();
-  elements.projectList.textContent = "Loading...";
+  elements.projectList.innerHTML = '<p class="projectLoading">Загрузка проектов...</p>';
+  requestAnimationFrame(() => elements.projectDialogClose.focus());
   try {
     const projects = await listProjects();
     renderProjectList(projects);
   } catch (error) {
-    elements.projectList.textContent = `Failed: ${error.message}. Server may not support /api/projects.`;
+    elements.projectList.innerHTML = `<p class="projectError">Не удалось загрузить проекты: ${error.message}</p>`;
   }
 }
 
 function renderProjectList(projects) {
   if (!projects || projects.length === 0) {
-    elements.projectList.innerHTML = "<p>No saved projects. Save one first with 'Save Project'.</p>";
+    elements.projectList.innerHTML = '<p class="projectEmpty">Нет сохранённых проектов.<br>Загрузите MIDI и нажмите «Сохранить проект».</p>';
     return;
   }
   const list = document.createElement("div");
@@ -2329,23 +2825,31 @@ function renderProjectList(projects) {
     meta.className = "projectMeta";
 
     const loadBtn = document.createElement("button");
-    loadBtn.textContent = "Load";
+    loadBtn.textContent = "Загрузить";
     loadBtn.type = "button";
+    loadBtn.title = `Загрузить проект «${entry.title || entry.id}»`;
     loadBtn.addEventListener("click", async () => {
       elements.projectDialog.close();
       await handleLoadProject(entry.id);
     });
 
     const deleteBtn = document.createElement("button");
-    deleteBtn.textContent = "Delete";
+    deleteBtn.textContent = "Удалить";
     deleteBtn.type = "button";
+    deleteBtn.title = `Удалить проект "${entry.title || entry.id}"`;
     deleteBtn.addEventListener("click", async () => {
+      const name = entry.title || entry.id;
+      const confirmed = await showConfirmDialog(
+        "Удалить проект?",
+        `Проект «${name}» будет удалён безвозвратно. Это действие нельзя отменить.`
+      );
+      if (!confirmed) return;
       try {
         await deleteProject(entry.id);
         const updated = await listProjects();
         renderProjectList(updated);
       } catch (err) {
-        elements.projectList.textContent = `Delete failed: ${err.message}`;
+        elements.projectList.innerHTML = `<p class="projectError">Ошибка удаления: ${err.message}</p>`;
       }
     });
 
@@ -2358,7 +2862,7 @@ function renderProjectList(projects) {
 
 async function handleLoadProject(projectId) {
   try {
-    elements.songMeta.textContent = "Loading project...";
+    elements.songMeta.textContent = "Загружаю проект...";
     const project = await loadProject(projectId);
     const restored = restoreProjectState(project);
 
@@ -2380,10 +2884,106 @@ async function handleLoadProject(projectId) {
     updateAudioJobUi();
     updateUi();
     draw();
-    elements.songMeta.textContent = `${state.song.title} · Loaded from project`;
+    elements.songMeta.textContent = `${state.song.title} · Загружено из проекта`;
+    // P31: Warm up audio samples after project load so first Play is instant
+    audio.warmupSamples().catch(() => {});
   } catch (error) {
-    elements.songMeta.textContent = `Load failed: ${error.message}`;
+    elements.songMeta.textContent = `Ошибка загрузки: ${error.message}`;
   }
 }
 
+// -----------------------------------------------------------------------
+// Auth UI handlers
+// -----------------------------------------------------------------------
+
+let _authMode = "login";
+
+function setAuthMode(mode) {
+  _authMode = mode;
+  const isLogin = mode === "login";
+  elements.authLoginTab.classList.toggle("active", isLogin);
+  elements.authRegisterTab.classList.toggle("active", !isLogin);
+  elements.authLoginTab.setAttribute("aria-selected", String(isLogin));
+  elements.authRegisterTab.setAttribute("aria-selected", String(!isLogin));
+  elements.authEmailLabel.hidden = isLogin;
+  elements.authSubmit.textContent = isLogin ? "Войти" : "Зарегистрироваться";
+  elements.authError.hidden = true;
+}
+
+function handleAuthButtonClick() {
+  if (isAuthenticated()) {
+    logout();
+    return;
+  }
+  // Reset form
+  elements.authUsername.value = "";
+  elements.authPassword.value = "";
+  elements.authEmail.value = "";
+  elements.authError.hidden = true;
+  setAuthMode("login");
+  elements.authDialog.showModal();
+  // Focus username field after dialog opens
+  requestAnimationFrame(() => elements.authUsername.focus());
+}
+
+async function handleAuthSubmit() {
+  const username = elements.authUsername.value.trim();
+  const password = elements.authPassword.value;
+  if (!username || !password) {
+    elements.authError.textContent = "Имя пользователя и пароль обязательны.";
+    elements.authError.hidden = false;
+    elements.authError.focus();
+    return;
+  }
+
+  elements.authSubmit.disabled = true;
+  elements.authError.hidden = true;
+
+  try {
+    if (_authMode === "register") {
+      const email = elements.authEmail.value.trim();
+      await register(username, password, email);
+      // Auto-login after successful registration
+      await login(username, password);
+    } else {
+      await login(username, password);
+    }
+    elements.authDialog.close();
+  } catch (error) {
+    elements.authError.textContent = error.message || "Ошибка входа. Проверьте данные.";
+    elements.authError.hidden = false;
+    elements.authError.focus();
+  } finally {
+    elements.authSubmit.disabled = false;
+  }
+}
+
+function updateAuthUi() {
+  const authenticated = isAuthenticated();
+  const user = getStoredUser();
+  elements.authButton.textContent = authenticated ? "Выйти" : "Войти";
+  elements.authButton.classList.toggle("loggedIn", authenticated);
+  elements.authStatus.textContent = user ? user.username : "";
+  elements.authStatus.title = user ? `Вошли как ${user.username}` : "";
+}
+
+// -----------------------------------------------------------------------
+// Lifecycle
+// -----------------------------------------------------------------------
+
 window.addEventListener("resize", draw);
+
+// Auto-resume AudioContext when the page becomes visible again
+// after system sleep / tab switch.  If the context was closed by the
+// browser during sleep, the next user interaction (Play, key press)
+// will recreate it via audio.resume().
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    audio.resume();
+  }
+});
+
+// -----------------------------------------------------------------------
+// Test-only hook — not user-visible, used by E2E tests to load demo song
+// -----------------------------------------------------------------------
+window.__PIANO_TRAINER_TEST__ = { loadDemoSong };

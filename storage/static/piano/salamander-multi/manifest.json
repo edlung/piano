@@ -1,0 +1,319 @@
+{
+  "description": "Salamander Grand Piano V3 \u2014 multi-velocity (4 layers)",
+  "source": "https://archive.org/details/SalamanderGrandPianoV3",
+  "author": "Alexander Holm",
+  "license": "Creative Commons Attribution 3.0 Unported",
+  "velocityLayers": [
+    3,
+    7,
+    11,
+    15
+  ],
+  "velocityRanges": [
+    32,
+    64,
+    95
+  ],
+  "notes": [
+    {
+      "pitch": 21,
+      "name": "A0",
+      "files": {
+        "3": "A0v3.ogg",
+        "7": "A0v7.ogg",
+        "11": "A0v11.ogg",
+        "15": "A0v15.ogg"
+      }
+    },
+    {
+      "pitch": 24,
+      "name": "C1",
+      "files": {
+        "3": "C1v3.ogg",
+        "7": "C1v7.ogg",
+        "11": "C1v11.ogg",
+        "15": "C1v15.ogg"
+      }
+    },
+    {
+      "pitch": 27,
+      "name": "Ds1",
+      "files": {
+        "3": "Ds1v3.ogg",
+        "7": "Ds1v7.ogg",
+        "11": "Ds1v11.ogg",
+        "15": "Ds1v15.ogg"
+      }
+    },
+    {
+      "pitch": 30,
+      "name": "Fs1",
+      "files": {
+        "3": "Fs1v3.ogg",
+        "7": "Fs1v7.ogg",
+        "11": "Fs1v11.ogg",
+        "15": "Fs1v15.ogg"
+      }
+    },
+    {
+      "pitch": 33,
+      "name": "A1",
+      "files": {
+        "3": "A1v3.ogg",
+        "7": "A1v7.ogg",
+        "11": "A1v11.ogg",
+        "15": "A1v15.ogg"
+      }
+    },
+    {
+      "pitch": 36,
+      "name": "C2",
+      "files": {
+        "3": "C2v3.ogg",
+        "7": "C2v7.ogg",
+        "11": "C2v11.ogg",
+        "15": "C2v15.ogg"
+      }
+    },
+    {
+      "pitch": 39,
+      "name": "Ds2",
+      "files": {
+        "3": "Ds2v3.ogg",
+        "7": "Ds2v7.ogg",
+        "11": "Ds2v11.ogg",
+        "15": "Ds2v15.ogg"
+      }
+    },
+    {
+      "pitch": 42,
+      "name": "Fs2",
+      "files": {
+        "3": "Fs2v3.ogg",
+        "7": "Fs2v7.ogg",
+        "11": "Fs2v11.ogg",
+        "15": "Fs2v15.ogg"
+      }
+    },
+    {
+      "pitch": 45,
+      "name": "A2",
+      "files": {
+        "3": "A2v3.ogg",
+        "7": "A2v7.ogg",
+        "11": "A2v11.ogg",
+        "15": "A2v15.ogg"
+      }
+    },
+    {
+      "pitch": 48,
+      "name": "C3",
+      "files": {
+        "3": "C3v3.ogg",
+        "7": "C3v7.ogg",
+        "11": "C3v11.ogg",
+        "15": "C3v15.ogg"
+      }
+    },
+    {
+      "pitch": 51,
+      "name": "Ds3",
+      "files": {
+        "3": "Ds3v3.ogg",
+        "7": "Ds3v7.ogg",
+        "11": "Ds3v11.ogg",
+        "15": "Ds3v15.ogg"
+      }
+    },
+    {
+      "pitch": 54,
+      "name": "Fs3",
+      "files": {
+        "3": "Fs3v3.ogg",
+        "7": "Fs3v7.ogg",
+        "11": "Fs3v11.ogg",
+        "15": "Fs3v15.ogg"
+      }
+    },
+    {
+      "pitch": 57,
+      "name": "A3",
+      "files": {
+        "3": "A3v3.ogg",
+        "7": "A3v7.ogg",
+        "11": "A3v11.ogg",
+        "15": "A3v15.ogg"
+      }
+    },
+    {
+      "pitch": 60,
+      "name": "C4",
+      "files": {
+        "3": "C4v3.ogg",
+        "7": "C4v7.ogg",
+        "11": "C4v11.ogg",
+        "15": "C4v15.ogg"
+      }
+    },
+    {
+      "pitch": 63,
+      "name": "Ds4",
+      "files": {
+        "3": "Ds4v3.ogg",
+        "7": "Ds4v7.ogg",
+        "11": "Ds4v11.ogg",
+        "15": "Ds4v15.ogg"
+      }
+    },
+    {
+      "pitch": 66,
+      "name": "Fs4",
+      "files": {
+        "3": "Fs4v3.ogg",
+        "7": "Fs4v7.ogg",
+        "11": "Fs4v11.ogg",
+        "15": "Fs4v15.ogg"
+      }
+    },
+    {
+      "pitch": 69,
+      "name": "A4",
+      "files": {
+        "3": "A4v3.ogg",
+        "7": "A4v7.ogg",
+        "11": "A4v11.ogg",
+        "15": "A4v15.ogg"
+      }
+    },
+    {
+      "pitch": 72,
+      "name": "C5",
+      "files": {
+        "3": "C5v3.ogg",
+        "7": "C5v7.ogg",
+        "11": "C5v11.ogg",
+        "15": "C5v15.ogg"
+      }
+    },
+    {
+      "pitch": 75,
+      "name": "Ds5",
+      "files": {
+        "3": "Ds5v3.ogg",
+        "7": "Ds5v7.ogg",
+        "11": "Ds5v11.ogg",
+        "15": "Ds5v15.ogg"
+      }
+    },
+    {
+      "pitch": 78,
+      "name": "Fs5",
+      "files": {
+        "3": "Fs5v3.ogg",
+        "7": "Fs5v7.ogg",
+        "11": "Fs5v11.ogg",
+        "15": "Fs5v15.ogg"
+      }
+    },
+    {
+      "pitch": 81,
+      "name": "A5",
+      "files": {
+        "3": "A5v3.ogg",
+        "7": "A5v7.ogg",
+        "11": "A5v11.ogg",
+        "15": "A5v15.ogg"
+      }
+    },
+    {
+      "pitch": 84,
+      "name": "C6",
+      "files": {
+        "3": "C6v3.ogg",
+        "7": "C6v7.ogg",
+        "11": "C6v11.ogg",
+        "15": "C6v15.ogg"
+      }
+    },
+    {
+      "pitch": 87,
+      "name": "Ds6",
+      "files": {
+        "3": "Ds6v3.ogg",
+        "7": "Ds6v7.ogg",
+        "11": "Ds6v11.ogg",
+        "15": "Ds6v15.ogg"
+      }
+    },
+    {
+      "pitch": 90,
+      "name": "Fs6",
+      "files": {
+        "3": "Fs6v3.ogg",
+        "7": "Fs6v7.ogg",
+        "11": "Fs6v11.ogg",
+        "15": "Fs6v15.ogg"
+      }
+    },
+    {
+      "pitch": 93,
+      "name": "A6",
+      "files": {
+        "3": "A6v3.ogg",
+        "7": "A6v7.ogg",
+        "11": "A6v11.ogg",
+        "15": "A6v15.ogg"
+      }
+    },
+    {
+      "pitch": 96,
+      "name": "C7",
+      "files": {
+        "3": "C7v3.ogg",
+        "7": "C7v7.ogg",
+        "11": "C7v11.ogg",
+        "15": "C7v15.ogg"
+      }
+    },
+    {
+      "pitch": 99,
+      "name": "Ds7",
+      "files": {
+        "3": "Ds7v3.ogg",
+        "7": "Ds7v7.ogg",
+        "11": "Ds7v11.ogg",
+        "15": "Ds7v15.ogg"
+      }
+    },
+    {
+      "pitch": 102,
+      "name": "Fs7",
+      "files": {
+        "3": "Fs7v3.ogg",
+        "7": "Fs7v7.ogg",
+        "11": "Fs7v11.ogg",
+        "15": "Fs7v15.ogg"
+      }
+    },
+    {
+      "pitch": 105,
+      "name": "A7",
+      "files": {
+        "3": "A7v3.ogg",
+        "7": "A7v7.ogg",
+        "11": "A7v11.ogg",
+        "15": "A7v15.ogg"
+      }
+    },
+    {
+      "pitch": 108,
+      "name": "C8",
+      "files": {
+        "3": "C8v3.ogg",
+        "7": "C8v7.ogg",
+        "11": "C8v11.ogg",
+        "15": "C8v15.ogg"
+      }
+    }
+  ]
+}

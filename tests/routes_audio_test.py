@@ -23,8 +23,10 @@ class TruthyTests(unittest.TestCase):
 
 class SuffixValidationTests(unittest.TestCase):
     """Verify SUPPORTED_SUFFIXES is importable and contains expected formats."""
+
     def test_supported_suffixes_importable(self):
         from workers.audio_analysis.audio_pipeline import SUPPORTED_SUFFIXES
+
         self.assertIsInstance(SUPPORTED_SUFFIXES, set)
         self.assertIn(".wav", SUPPORTED_SUFFIXES)
         self.assertIn(".mp3", SUPPORTED_SUFFIXES)

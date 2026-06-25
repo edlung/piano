@@ -16,16 +16,16 @@ assert.equal(isSupportedAudioFile("song.mp3"), true);
 assert.equal(isSupportedAudioFile("song.wav"), true);
 assert.equal(isSupportedAudioFile("movie.mp4"), false);
 
-assert.equal(validateAudioImportInput({ url: "", file: null }), "Paste a YouTube link or upload an audio file.");
+assert.equal(validateAudioImportInput({ url: "", file: null }), "Вставьте ссылку YouTube или загрузите аудиофайл.");
 assert.equal(
   validateAudioImportInput({ url: "https://www.youtube.com/watch?v=abc123", file: { name: "song.mp3" } }),
-  "Choose either a YouTube link or an audio file.",
+  "Выберите что-то одно: ссылку YouTube или аудиофайл.",
 );
 assert.equal(validateAudioImportInput({ url: "https://www.youtube.com/watch?v=abc123", file: null }), "");
 assert.equal(validateAudioImportInput({ url: "", file: { name: "song.flac" } }), "");
 
-assert.equal(audioImportStageLabel("transcribing_melody"), "Transcribing melody");
-assert.equal(audioImportStageLabel("building_timeline_track"), "Adding MIDI to timeline");
+assert.equal(audioImportStageLabel("transcribing_melody"), "Транскрипция мелодии");
+assert.equal(audioImportStageLabel("building_timeline_track"), "Сборка таймлайна");
 
 const song = timelineTrackToSong({
   id: "track_job",

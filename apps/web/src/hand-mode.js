@@ -13,11 +13,11 @@ export function notesForHandMode(arrangement, handMode) {
 
 export function handModeLabel(handMode) {
   if (handMode === "right") {
-    return "Right hand";
+    return "Правая рука";
   }
   if (handMode === "left") {
-    return "Left hand";
+    return "Левая рука";
   }
-  return "Both hands";
+  return "Обе руки";
 }
 

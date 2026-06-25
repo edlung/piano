@@ -22,8 +22,8 @@ from fastapi.staticfiles import StaticFiles
 
 from workers.api.db import close_db, db_health, init_db
 from workers.api.logging_config import setup_logging
-from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_audio import router as audio_router
+from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_auth import router as auth_router
 from workers.api.routes_projects import router as projects_router
 from workers.api.routes_visualizers import router as visualizers_router
@@ -68,6 +68,7 @@ async def health():
     # Check Celery/Redis availability
     try:
         from workers.celery_app import app as celery_app
+
         conn = celery_app.connection()
         conn.ensure_connection(max_retries=1, timeout=1)
         conn.release()
@@ -76,10 +77,11 @@ async def health():
         result["celery"] = {"status": "unavailable", "reason": str(exc)}
     return result
 
+
 # Serve the frontend — prefer Vite production build, fall back to raw sources
 _root = Path(__file__).resolve().parent.parent.parent
-_prod_dir = _root / "storage" / "static"   # Vite build output
-_src_dir = _root / "apps" / "web"           # raw source (dev)
+_prod_dir = _root / "storage" / "static"  # Vite build output
+_src_dir = _root / "apps" / "web"  # raw source (dev)
 
 if _prod_dir.exists() and any(_prod_dir.iterdir()):
     app.mount("/", StaticFiles(directory=str(_prod_dir), html=True), name="static")
@@ -92,6 +94,7 @@ elif _src_dir.exists():
 
 def main() -> None:
     import uvicorn
+
     uvicorn.run("workers.api.main:app", host="0.0.0.0", port=4173, reload=True)
 
 

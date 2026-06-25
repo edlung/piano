@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
@@ -15,7 +15,22 @@ from passlib.context import CryptContext
 # Configuration
 # ---------------------------------------------------------------------------
 
-SECRET_KEY = os.getenv("SECRET_KEY", "piano-dev-secret-change-in-production")
+APP_ENV = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development"))
+
+_DEV_SECRET_KEY = "piano-dev-key--not-for-production-use-only"
+
+_secret = os.getenv("SECRET_KEY")
+if _secret:
+    SECRET_KEY = _secret
+elif APP_ENV == "production":
+    raise RuntimeError(
+        "SECRET_KEY environment variable is required in production. "
+        "Generate a strong random secret (e.g. `openssl rand -hex 32`) "
+        "and set it via SECRET_KEY in your deployment environment."
+    )
+else:
+    SECRET_KEY = _DEV_SECRET_KEY
+
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h
 
@@ -43,7 +58,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
+    expire = datetime.now(UTC) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode["exp"] = expire
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)  # type: ignore[no-any-return]
 

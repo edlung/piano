@@ -1,0 +1,124 @@
+# Piano Trainer — production Docker Compose
+#
+# Usage:
+#   cp .env.prod.example .env.prod
+#   # Edit .env.prod — set SECRET_KEY, CORS_ORIGINS, POSTGRES_PASSWORD
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Behind a reverse proxy (recommended for public deployment):
+#   - Point your reverse proxy (nginx, Caddy, Traefik) to port 4173
+#   - Add TLS termination at the proxy layer
+#   - Set CORS_ORIGINS to your public https:// domain
+
+services:
+  web:
+    build: .
+    container_name: piano-web
+    ports:
+      - "4173:4173"
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required for production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-piano}:${POSTGRES_PASSWORD:-piano_prod}@postgres:5432/${POSTGRES_DB:-piano}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://your-domain.example}
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
+      # Optional overrides (uncomment to set):
+      # ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      # JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      # TEMP_FILE_TTL_HOURS: ${TEMP_FILE_TTL_HOURS:-24}
+      # PIANO_TRANSCRIPTION_MODEL_DIR: ${PIANO_TRANSCRIPTION_MODEL_DIR:-storage/models/piano_transcription}
+      # PIANO_TRANSCRIPTION_CHECKPOINT_PATH: ${PIANO_TRANSCRIPTION_CHECKPOINT_PATH}
+      # NEOTHESIA_APP_PATH: ${NEOTHESIA_APP_PATH}
+      # CELERY_ENABLED: ${CELERY_ENABLED:-1}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-1}
+    volumes:
+      - piano_uploads:/app/storage/uploads
+      - piano_generated:/app/storage/generated
+      - piano_projects:/app/storage/projects
+      - piano_audio_import:/app/storage/audio-import
+      - piano_models:/app/storage/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:4173/api/health')\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  celery-worker:
+    build: .
+    image: piano-trainer:latest
+    container_name: piano-celery-worker
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=1
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required for production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-piano}:${POSTGRES_PASSWORD:-piano_prod}@postgres:5432/${POSTGRES_DB:-piano}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://your-domain.example}
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-100}
+      PIANO_TRANSCRIPTION_MODEL_DIR: ${PIANO_TRANSCRIPTION_MODEL_DIR:-storage/models/piano_transcription}
+      PIANO_TRANSCRIPTION_CHECKPOINT_PATH: ${PIANO_TRANSCRIPTION_CHECKPOINT_PATH:-}
+    volumes:
+      - piano_uploads:/app/storage/uploads
+      - piano_generated:/app/storage/generated
+      - piano_projects:/app/storage/projects
+      - piano_audio_import:/app/storage/audio-import
+      - piano_models:/app/storage/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: piano-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-piano}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-piano_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-piano}
+    volumes:
+      - piano_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-piano} -d ${POSTGRES_DB:-piano}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # Security: postgres port not exposed to host by default.
+    # Uncomment the next two lines only if you need direct DB access:
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    container_name: piano-redis
+    volumes:
+      - piano_redisdata:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # Security: redis port not exposed to host by default.
+    # Uncomment the next two lines only if you need direct access:
+    # ports:
+    #   - "127.0.0.1:6379:6379"
+
+volumes:
+  piano_uploads:
+  piano_generated:
+  piano_projects:
+  piano_audio_import:
+  piano_models:
+  piano_pgdata:
+  piano_redisdata:

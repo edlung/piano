@@ -38,14 +38,14 @@ export function reviewStatus(arrangement, harmony) {
   const notes = lowConfidenceNotes(arrangement);
   const chords = lowConfidenceChords(harmony);
   if (!arrangement) {
-    return { state: "empty", message: "No arrangement loaded" };
+    return { state: "empty", message: "Нет аранжировки" };
   }
   if (notes.length === 0 && chords.length === 0) {
-    return { state: "complete", message: "Review complete" };
+    return { state: "complete", message: "Проверка завершена" };
   }
   return {
     state: "needs_review",
-    message: `${notes.length} notes · ${chords.length} chords need review`,
+    message: `${notes.length} нот · ${chords.length} аккордов — требуется проверка`,
   };
 }
 
