@@ -1351,21 +1351,12 @@ body.neothesiaSkin .stage {
    Dialogs
    ========================================================================== */
 
-#projectDialog,
 #audioImportDialog {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   color: var(--text);
   padding: var(--space-5) var(--space-6);
-}
-
-#projectDialog {
-  width: min(480px, calc(100vw - 32px));
-}
-
-#authDialog {
-  width: min(380px, calc(100vw - 32px));
 }
 
 #audioImportDialog {
@@ -1376,14 +1367,12 @@ body.neothesiaSkin .stage {
   box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
 }
 
-#projectDialog::backdrop,
 #confirmDialog::backdrop,
 #audioImportDialog::backdrop {
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(4px);
 }
 
-#projectDialog h2,
 #audioImportDialog h2 {
   margin-top: 0;
   font-size: var(--text-lg);
@@ -1966,11 +1955,6 @@ dialog {
   }
 
   /* ---- Dialogs: ensure they fit ---- */
-  #projectDialog {
-    width: min(420px, calc(100vw - 24px));
-    padding: var(--space-4);
-  }
-
   #audioImportDialog {
     width: min(540px, calc(100vw - 20px));
     padding: var(--space-4);
@@ -2136,11 +2120,6 @@ dialog {
     height: 12px;
   }
 
-  /* Hide secondary transport toggles (count-in, metronome) on very narrow */
-  .headerTransport .transportToggle {
-    display: none;
-  }
-
   .sessionSummaryBanner {
     bottom: 60px;
     left: 2px;
@@ -2189,10 +2168,6 @@ dialog {
   }
 
   /* ---- Dialog ---- */
-  #projectDialog {
-    padding: var(--space-3);
-  }
-
   #audioImportDialog {
     padding: var(--space-3);
   }
@@ -2373,10 +2348,6 @@ dialog {
   }
 
   /* ---- Transport controls: minimal ---- */
-  .headerTransport .transportToggle {
-    display: none;
-  }
-
   .headerTransport .toggle,
   .headerTransport #loopSelect {
     min-height: 24px;
@@ -2668,6 +2639,7 @@ dialog button:focus-visible {
 
 .keyboardBar {
   position: absolute;
+  flex-wrap: wrap;
   left: 0;
   right: 0;
   bottom: calc(var(--keyboard-height, 80px) + env(safe-area-inset-bottom, 0px));
@@ -2697,8 +2669,19 @@ dialog button:focus-visible {
 .practiceControls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
   min-width: 0;
+}
+
+/* Each control keeps its own width: shrinking them made the labels and the
+   selects overlap before the row ever wrapped. */
+.practiceControl,
+.practiceToggle,
+.midiStatusButton,
+.zoomButton {
+  flex: 0 0 auto;
 }
 
 .practiceControl {
@@ -2721,6 +2704,40 @@ dialog button:focus-visible {
   color: var(--text, #eef1f3);
   font: 500 12px/1 system-ui;
   padding: 2px 4px;
+}
+
+/* D7: count-in and the metronome live above the keys, so they are reachable
+   at phone width too — the header had no room for them below 480 px. */
+.practiceToggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a3038);
+  background: var(--panel, #1b1f24);
+  color: var(--muted, #a9b1ba);
+  font: 500 11px/1 system-ui;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.practiceToggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--right, #58c7f3);
+}
+
+.practiceToggle:has(input:checked) {
+  color: var(--text, #eef1f3);
+  border-color: color-mix(in srgb, var(--right, #58c7f3) 55%, transparent);
+}
+
+.practiceToggle:focus-within {
+  outline: 2px solid var(--right, #58c7f3);
+  outline-offset: 2px;
 }
 
 .midiStatusButton {
@@ -2750,9 +2767,25 @@ dialog button:focus-visible {
     display: none;
   }
 
+  /* The toggle's own word is the only thing naming it, so it stays; the
+     range readout does not — the keys show the range themselves. */
+  .practiceToggle {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+
+  .zoomValue {
+    display: none;
+  }
+
   .keyboardBar {
     gap: 4px;
     padding: 2px 4px;
+    justify-content: center;
+  }
+
+  .practiceControls {
+    gap: 4px;
   }
 }
 

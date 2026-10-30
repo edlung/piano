@@ -60,10 +60,19 @@ class PreparedExpiryDecisionTest(unittest.TestCase):
         with TempDatabase() as tmp:
 
             async def scenario():
-                expires = db_module.utcnow() + timedelta(seconds=expires_in)
                 await db_module.db_create_job(
-                    "reservation", status="prepared", stage="prepared", prepared_expires_at=expires
+                    "reservation",
+                    status="prepared",
+                    stage="prepared",
+                    prepared_expires_at=db_module.utcnow() + timedelta(seconds=expires_in),
                 )
+                # The window has to start when the call does, not when the
+                # fixture was written: creating the row can itself take longer
+                # than SHORT on a loaded machine, and then the call begins
+                # after the expiry it was meant to beat and the test fails for
+                # a reason that has nothing to do with the decision clock.
+                expires = db_module.utcnow() + timedelta(seconds=expires_in)
+                await db_module.db_update_job("reservation", prepared_expires_at=expires)
                 began, released, outcome = await blocked_call(
                     tmp.path,
                     lambda: db_module.db_start_prepared("reservation", max_active=8),

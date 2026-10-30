@@ -27,7 +27,6 @@ const AUTH_BUTTON = "#authButton";
 const AUTH_DIALOG = "#authDialog";
 const PROJECT_OPEN_BTN = "#loadProjectButton";
 const PROJECT_DIALOG = "#projectDialog";
-const PROJECT_DIALOG_CLOSE = "#projectDialogClose";
 const AUDIO_IMPORT_BTN = "#audioImportButton";
 const AUDIO_IMPORT_DIALOG = "#audioImportDialog";
 const AUDIO_IMPORT_CLOSE = "#audioImportCloseButton";
@@ -229,8 +228,8 @@ test.describe("Open and save a project as a file (D5)", () => {
     const chooser = await chooserPromise;
 
     expect(chooser.isMultiple()).toBe(false);
-    // The legacy cloud dialog stays closed: it is not part of the flow.
-    await expect(page.locator(PROJECT_DIALOG)).toBeHidden();
+    // The legacy cloud dialog is gone from the markup, not merely closed.
+    await expect(page.locator(PROJECT_DIALOG)).toHaveCount(0);
   });
 
   test("a saved project opens again from the file it wrote", async ({ page }, testInfo) => {

@@ -1,6 +1,6 @@
 {
   "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
-  "updated": "2026-10-30 (phases 1-4 implemented; independent review dropped by the user's decision)",
+  "updated": "2026-10-30 (D1 behaviour owners extracted after phases 1-4: renderer, document controller, practice session; state-store deleted; no independent review)",
   "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
   "status_vocabulary": {
     "pending": "not started",
@@ -13,7 +13,8 @@
     "whole_plan": "All four phases implemented and self-verified; nothing independently reviewed, and the device-dependent acceptance numbers (first sound, renderer p95 on the agreed device, mobile working set, MIDI-to-speaker latency, cold TTI, backend RSS/RTF baselines) are still unmeasured.",
     "phase_2": "Implemented by the executor and self-verified: 42 JS unit test files pass (musical-time, note-input, transport, audio-voices, midi-meter are new) and a headless-browser run of the real app showed the transport working with no console exceptions. Not independently reviewed — the user dropped that step on 2026-10-29. Two acceptance criteria are covered by tests (beat<->seconds round-trip under 1e-6 beat; pause/stop/seek cancel pending events and release voices within 50 ms, UI jitter inside the lookahead window does not change the schedule). The device-dependent ones (first sound <=150 ms, renderer p95 <=8 ms, real MIDI-to-speaker latency) still need measurement on chosen hardware.",
     "phase_3": "Implemented by the executor and self-verified: 46 JS test files and 295 Python tests pass (2 Python failures are the pre-existing piano_transcription baseline). Measured, not claimed: the renderer's own p95 on the acceptance fixture (25 000 notes, 292 in the window) fell from 27.1 ms to 6.1 ms in the quietest run — inside the 8 ms budget — and reads 13-20 ms while another process pegs a core on this 2-CPU box; reading 60 s of 22 kHz audio went from 2.58 s and ~42 MB to 0.008 s and 5.3 MB with identical samples; a 390 px viewport now shows 17 white keys at 23 px instead of 52 at ~7 px. Not independently reviewed. The mobile-device numbers (first sound <=150 ms, p95 on the agreed device, 128 MiB working set, real MIDI-to-speaker latency) still need a run on that hardware.",
-    "phase_4": "Implemented by the executor and self-verified. Offline is verified rather than asserted: four browser tests show the worker precaching exactly the build's list, the shell opening with the network off, a MIDI still loading and playing offline, /api/* failing instead of being served from cache, a foreign cache surviving activation, and a new worker waiting for the user. The production path is verified end to end: prepare -> start -> status -> result over HTTP against FastAPI with a temp database and AUDIO_TRANSCRIPTION_BACKEND=fake_heavy. Every gate blocks and passes locally: 46 JS test files, 150 Playwright tests, 295 Python tests passing with 2 pre-existing baseline failures, tsc --checkJs over apps/web/src, ruff check and format, mypy over workers/api, and a migration gate that applies, reverses and re-applies the head. Not independently reviewed. The device measurements from phase 3 remain open, and the macOS canvas baselines are stale."
+    "phase_4": "Implemented by the executor and self-verified. Offline is verified rather than asserted: four browser tests show the worker precaching exactly the build's list, the shell opening with the network off, a MIDI still loading and playing offline, /api/* failing instead of being served from cache, a foreign cache surviving activation, and a new worker waiting for the user. The production path is verified end to end: prepare -> start -> status -> result over HTTP against FastAPI with a temp database and AUDIO_TRANSCRIPTION_BACKEND=fake_heavy. Every gate blocks and passes locally: 46 JS test files, 150 Playwright tests, 295 Python tests passing with 2 pre-existing baseline failures, tsc --checkJs over apps/web/src, ruff check and format, mypy over workers/api, and a migration gate that applies, reverses and re-applies the head. Not independently reviewed. The device measurements from phase 3 remain open, and the macOS canvas baselines are stale.",
+    "d1_followup": "Implemented and self-verified. The three owners are unit-tested without the DOM (tests/renderer.test.js drives a fake 2D context, tests/document-controller.test.js and tests/practice-session.test.js the document and the attempt): 49 JS test files pass. The renderer was measured against the version it replaced on the same fixture back to back (see evidence_d1). Gates: 150 passed (3.3m), including the 4 @visual canvas tests against regenerated Linux baselines; 295 passed, 2 failed — the documented pre-existing piano_transcription baseline failures, unchanged by this step; tsc --checkJs, ruff check/format and mypy clean."
   },
   "phases": [
     {
@@ -78,18 +79,16 @@
   "requirements": {
     "D1": {
       "title": "Stack and behaviour owners",
-      "status": "in_progress",
+      "status": "implemented",
       "done_phase_1": [
         "Stack unchanged (Vanilla JS, Canvas, FastAPI). Import dialog controller owns watch generation; job lifecycle owned by db/job_runner/reconciliation modules."
       ],
-      "pending": [
-        "Extract PracticeSession, DocumentController and Renderer owners",
-        "decide state-store.js: enforce single mutation path or delete (createState is still unused by main.js, though the two no longer disagree about the evaluation session)"
-      ],
+      "pending": [],
       "phase": [
         1,
         2,
-        3
+        3,
+        "d1-followup"
       ],
       "done_phase_2": [
         "Transport extracted as its own module (apps/web/src/transport.js): clock, lookahead scheduling, generation token, auto-pause/reanchor; main.js only drives it",
@@ -99,6 +98,18 @@
       ],
       "done_phase_3": [
         "The high-frequency clock no longer drives DOM writes: the timeline readout follows the transport at ~10 Hz, and element geometry is measured on layout changes instead of once per frame"
+      ],
+      "done_d1_followup": [
+        "Renderer extracted as apps/web/src/renderer.js: it owns the roll's 2D context, the theme-colour cache, the offscreen pitch-grid layer, the batched note fills, the layout measurements and its own render profile. A frame is drawn from an explicit scene, so main.js hands over the clock, the notes, the selection and the bar lines instead of the renderer reading application state",
+        "DocumentController extracted as apps/web/src/document-controller.js: song, time map, validation report, editable base arrangement, played (transposed) arrangement, harmony, the per-hand interval indexes, the memoised note selection, the undo history and the document identity. The played view is always re-derived from the base, and the indexes are rebuilt with the notes",
+        "PracticeSession extracted as apps/web/src/practice-session.js: the live evaluation, the judged notes, the running hit/miss/extra counts and the progress key with its record, keyed on the document identity (D2)",
+        "state-store.js deleted: updateState() was Object.assign with two unused exports, and createState() duplicated main.js's literal. The three call sites assign directly inside the commands they already belonged to (beginChunkAttempt, stopPlayback, resumePlayback)",
+        "types.ts AppState now describes what is actually left in main.js's state (playback, selection, pointer gestures, input, latency) and is applied to the literal, which surfaced four fields the app assigned without ever declaring (_seekInProgress, _stopLegacyPoll, skipNextCanvasClick, _sessionSummaryTimer)",
+        "main.js 3923 -> 3385 lines; 1095 lines moved into the three owners; `state.*` references 589 -> 311"
+      ],
+      "not_done": [
+        "main.js is still the orchestrator: the DOM wiring, the UI update functions, the pointer gestures, the review/tutor/exercise panels and the import/project glue live there",
+        "The owners are not independently reviewed (the reviewer step was dropped on 2026-10-29)"
       ]
     },
     "D2": {
@@ -1019,10 +1030,34 @@
     "The type gate covers apps/web/src only; the test tree still has about 315 errors, mostly missing @types/node and mock objects that do not match the DOM types they stand in for",
     "mypy covers workers/api (and what it imports), not tests/",
     "Offline practice has no piano samples: the pack is not precached, so the synth is what plays",
-    "Count-in and the metronome have no home below 480 px: styles.css hides those two toggles and nothing else offers them, so a phone user cannot turn them on (found while repairing the E2E drift; the test now states the behaviour instead of asserting the opposite)",
-    "The legacy #projectDialog markup and ws_manager.py are still unused",
+    "Count-in and the metronome had no home below 480 px; the D1 follow-up moved them into the practice row above the keys",
+    "The legacy #projectDialog markup and ws_manager.py are removed in the D1 follow-up",
     "The E2E suite runs serially (one worker); app.spec.js alone is 102 tests",
-    "Device measurements from phase 3 are still open: first sound, renderer p95 on the agreed device, the 128 MiB working set, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
-    "Nothing is committed: phases 1-4 are all in the working tree"
+    "Device measurements from phase 3 are still open: first sound, renderer p95 on the agreed device, the 128 MiB working set, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines"
+  ],
+  "evidence_d1": [
+    "node tests/run-all.mjs: 49 passed, 0 failed (46 before this step; renderer, document-controller and practice-session tests are new)",
+    "npx tsc -p tsconfig.check.json: clean, with AppState applied to main.js's state literal",
+    "Playwright: 150 passed (3.3m), including the 4 @visual canvas tests against regenerated Linux baselines",
+    "pytest: 295 passed, 2 failed — the documented pre-existing piano_transcription baseline failures, unchanged by this step",
+    ".venv/bin/python -m ruff check workers/ tests/: all checks passed; ruff format --check: 59 files already formatted; mypy workers/api: no issues in 19 source files",
+    "Renderer A/B on the acceptance fixture (25 000 notes, 292 visible, 1280x800, seek-driven so the sample decode stays out of the measurement), three rounds alternating old and new build on the same machine: old p50 3.2/3.3/3.7 ms and p95 9.9/12.4/9.9 ms; new p50 2.5/2.9/4.3 ms and p95 8.6/9.4/15.1 ms. No regression beyond this 2-CPU box's noise; the third round's spike (max 290 ms) is the machine, not the roll",
+    "Browser run of the built app after each extraction: demo loads, play advances the playhead (0 -> 4.28 beats in 2.5 s at 120 bpm with a one-bar count-in), stop works, no page errors",
+    "Decoded-sample working set measured in the browser on the same fixture: 125.6 MiB held under the 128 MiB limit, 51 evictions, 0 rejections (D6)",
+    "Count-in and the metronome moved out of the header into the practice row above the keys. Measured at 390x844: both toggles visible, 32 px tall, inside the viewport, no overlap with the other controls, and both switch on when tapped; the row wraps to two lines (74 px) and the keys stay at 17 white keys of 23 px",
+    "The practice row wraps instead of crushing its controls. Measured at 1280, 768, 600, 480, 430, 390 and 360 px: no overlapping boxes, nothing outside the viewport, every control at least 24 px tall; the bar is 38 px on desktop and 74-78 px where it wraps. The first attempt did overlap at 480 px (the regenerated visual baseline showed it), which is why the controls no longer shrink",
+    "Linux canvas baselines regenerated for the moved toggles (tests/e2e/canvas-visual.spec.js-snapshots/*-linux.png); the darwin baselines stay stale",
+    "tests/decision_clock_test.py: the prepared-expiry window is now set immediately before the blocked call instead of before the fixture write. A slow create on this 2-CPU box made the call begin 9 ms after the expiry it was supposed to beat and failed the test for a reason unrelated to the decision clock; 7 tests pass in three consecutive runs after the change",
+    "Legacy markup and dead code removed: the #projectDialog cloud list (markup, element lookups, listeners, CSS, and the #authDialog CSS left from the removed login), and workers/api/ws_manager.py (nothing imported it)"
+  ],
+  "known_gaps_after_d1": [
+    "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
+    "main.js still holds the DOM wiring and the UI update functions; the panels (review, tutor, exercises, import, project) have no owners of their own",
+    "note-input clamps pitch into the MIDI range (0-127), while the instrument, the pitch window and the sample set are 21-108: a note at 127 is kept, counted as repaired, and then never visible on the keys",
+    "The renderer A/B was measured on this 2-CPU Linux box, not on the agreed mobile device; the acceptance p95 is still unmeasured there",
+    "The macOS canvas baselines predate phases 2-4 and the moved toggles; only the Linux ones are regenerated, and CI excludes @visual",
+    "The type gate still covers apps/web/src only; the test tree is not type-checked",
+    "Device measurements from phase 3 remain open: first sound, renderer p95 on the agreed device, the 128 MiB working set on that device, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
+    "Offline practice still has no piano samples: the pack is not precached, so the synth is what plays"
   ]
 }

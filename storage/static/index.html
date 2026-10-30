@@ -50,8 +50,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-DFV2X0dJ.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CYiC2ZyR.css">
+    <script type="module" crossorigin src="/assets/index-VVXMdrwi.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DBTI4iWm.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#mainStage">Перейти к piano roll</a>
@@ -75,14 +75,6 @@
                 <span class="transportIcon loopIcon" aria-hidden="true"></span>
                 <span class="transportLabel srOnly">Зациклить</span>
               </button>
-              <label class="toggle transportToggle" for="countInToggle" title="Отсчитывать 4 удара перед началом">
-                <input id="countInToggle" type="checkbox">
-                <span>Отсчёт</span>
-              </label>
-              <label class="toggle transportToggle" for="metronomeToggle" title="Включить метроном">
-                <input id="metronomeToggle" type="checkbox">
-                <span>Метроном</span>
-              </label>
             </div>
             <div class="headerGroup headerPractice">
               <span id="modeHelp" class="modeHelp srOnly" aria-live="polite"></span>
@@ -151,6 +143,14 @@
                   <option value="right">Правая</option>
                   <option value="left">Левая</option>
                 </select>
+              </label>
+              <label class="practiceToggle" for="countInToggle" title="Отсчитывать такт перед началом">
+                <input id="countInToggle" type="checkbox">
+                <span>Отсчёт</span>
+              </label>
+              <label class="practiceToggle" for="metronomeToggle" title="Включить метроном">
+                <input id="metronomeToggle" type="checkbox">
+                <span>Метроном</span>
               </label>
               <button id="midiStatusButton" class="midiStatusButton" type="button" title="Подключить MIDI-клавиатуру">
                 <span id="midiStatusText">MIDI</span>
@@ -417,14 +417,6 @@
         </details>
       </aside>
     </main>
-
-    <dialog id="projectDialog" aria-labelledby="projectDialogTitle">
-      <h2 id="projectDialogTitle">Сохранённые проекты</h2>
-      <div id="projectList" role="status" aria-live="polite">Загрузка...</div>
-      <div class="dialogActions">
-        <button id="projectDialogClose" type="button" aria-label="Закрыть диалог проектов">Закрыть</button>
-      </div>
-    </dialog>
 
     <dialog id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
       <h2 id="confirmDialogTitle">Подтверждение</h2>

@@ -965,12 +965,25 @@ test.describe("P30 narrow header layout", () => {
       await expect(page.locator(STOP_BUTTON)).toBeVisible();
       await expect(page.locator(LOOP_BUTTON)).toBeVisible();
 
-      // Count-in and the metronome are deliberately dropped below 480 px
-      // (styles.css: "Hide secondary transport toggles").  They have no other
-      // home at this width, which the progress ledger records as a gap — this
-      // test states what the product does rather than what it should do.
-      await expect(page.locator("#countInToggle")).toBeHidden();
-      await expect(page.locator("#metronomeToggle")).toBeHidden();
+      // Count-in and the metronome used to be dropped below 480 px with no
+      // other home, so a phone user could not turn them on.  They now live in
+      // the practice row above the keys, at every width (D7).
+      const countIn = page.locator('label[for="countInToggle"]');
+      const metronome = page.locator('label[for="metronomeToggle"]');
+      await expect(countIn).toBeVisible();
+      await expect(metronome).toBeVisible();
+      for (const toggle of [countIn, metronome]) {
+        const box = await toggle.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box.height).toBeGreaterThanOrEqual(24);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+      }
+
+      // And they are usable, not merely on screen.
+      await countIn.click();
+      expect(await page.locator("#countInToggle").isChecked()).toBe(true);
+      await metronome.click();
+      expect(await page.locator("#metronomeToggle").isChecked()).toBe(true);
     });
 
     test("headerRight functional at narrow screens after demo", async ({ page }) => {

@@ -10,6 +10,10 @@ which also records what is measured and what is not.  Independent review was
 dropped by the project owner on 2026-10-29, so "implemented" means the
 executor's own tests and checks pass, not that a reviewer accepted it.
 
+After the four phases, D1's remaining work was done: the behaviour owners the
+decision asks for are extracted, and the state-store that was "either used or
+deleted" is deleted.
+
 Before that, the project was at **MVP stage 5d: Background audio processing**.
 
 This means the app can already be used end-to-end for MIDI and for local
@@ -24,6 +28,27 @@ audio-analysis job creation with a proper async web framework:
 7. export MIDI, arrangement JSON, and practice report JSON;
 8. preview original audio and Demucs stems in the browser;
 9. save and load projects persistently via `/api/projects`.
+
+## Who owns what (D1)
+
+The frontend is still Vanilla JS and Canvas; what changed is that the behaviour
+has owners instead of one module holding all of it.  `main.js` wires the DOM and
+orchestrates; it no longer owns the document, the attempt or the canvas.
+
+| Owner | Module | Holds |
+|---|---|---|
+| Document | `document-controller.js` | song, time map, validation report, editable base and played arrangement, harmony, interval indexes, undo, document identity |
+| Practice attempt | `practice-session.js` | live evaluation, judged notes, hit/miss/extra counts, progress key and record |
+| Renderer | `renderer.js` | the roll's canvas, theme and layer caches, batched note fills, layout measurements, render profile |
+| Transport | `transport.js` | the audio clock, lookahead scheduling, voice generations |
+| Audio | `audio-engine.js` | sample loading, the bounded decoded cache, voices |
+| Import | `audio-import.js`, `audio-import-ui.js` | the import lifecycle and its dialog |
+
+Each owner is changed through named commands and is unit-tested without the
+DOM: `tests/document-controller.test.js`, `tests/practice-session.test.js`,
+`tests/renderer.test.js` (a fake 2D context), `tests/transport.test.js`.
+`state.*` in `main.js` is now only the session the application itself keeps —
+playback flags, selection, pointer gestures, input and latency.
 
 ## Transcription backends
 
@@ -113,6 +138,10 @@ with a throwaway database and the stand-in transcription backend.
 
 JWT registration and login exist on the server, but no login UI is offered yet;
 account-only flows are replaced by local file flows (D5).
+
+Count-in and the metronome moved from the header into the practice row above
+the keys, so they are reachable at phone width (measured at 390 px: both
+toggles visible, 32 px tall, inside the viewport, and switchable).
 
 Next: first production deploy, and the device measurements the acceptance
 criteria ask for (first sound, renderer p95, working set, MIDI-to-speaker
