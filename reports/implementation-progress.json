@@ -121,12 +121,7 @@
         "Legacy restore: arrangement un-transposed by summary.transposeSemitones into the base, notes/tracks reconstructed from it, sourceUnavailable + provenance.reconstructedFrom persisted through later save/load",
         "Projects: random UUID on create, owner-guarded PUT update, same 404 for missing/foreign"
       ],
-      "pending": [
-        "TempoMap/MeterMap implementation (bar length numerator*4/denominator)",
-        "validation + sorting of all input formats",
-        "confidence/velocity/review status as separate values",
-        "progress keyed by document/revision/chunk/hands/transpose/mode"
-      ],
+      "pending": [],
       "known_issues": [
         "Un-transposing a legacy arrangement is best-effort where the original transposition clamped pitches to the hand range",
         "Progress keyed by revision means an edit starts a new record by design; old records stay in localStorage and are neither migrated nor pruned",
@@ -147,7 +142,8 @@
         "Progress is keyed by document, revision, chunk, hands, transposition and evaluation mode; tempo stays attempt metadata; the record stores its own identity and is re-keyed when any dimension changes",
         "Practice chunks are cut on real bars from the meter map, and the piano roll draws bar lines from it",
         "Wait mode plays a rest out at tempo instead of teleporting the playhead across it"
-      ]
+      ],
+      "pending_cleared": "The four items listed here until 2026-10-30 (TempoMap/MeterMap, validation and sorting of every input format, confidence/velocity/verified as separate values, progress keyed by document/revision/chunk/hands/transpose/mode) are each covered by done_phase_2 and were left behind when phase 2 landed."
     },
     "D3": {
       "title": "Audio transport",
