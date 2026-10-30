@@ -14,6 +14,8 @@
  * @module state-store
  */
 
+import { createEvaluationSession } from "./live-evaluator.js";
+
 /**
  * Create the initial application state.
  * @returns {import('./types.ts').AppState}
@@ -33,8 +35,11 @@ export function createState() {
     tempoPercent: 100,
     currentRepeat: 1,
     repeatCount: 1,
-    startedAt: 0,
-    countInUntil: 0,
+    timeMap: null,
+    inputReport: null,
+    waitRest: null,
+    audioGeneration: 0,
+    countingIn: false,
     barSelection: null,
     barDrag: null,
     previousChunkSelection: null,
@@ -43,14 +48,13 @@ export function createState() {
     undoStack: [],
     progressKey: null,
     progress: { version: 1, chunks: {} },
-    evaluation: { judgedNoteIds: new Set(), noteEvents: [], extraEvents: [], missedNoteIds: [], timingErrorsByNote: {} },
+    evaluation: createEvaluationSession(),
     latency: { latencyMs: 0, active: false, samples: [] },
     stats: { hits: 0, misses: 0, extras: 0 },
     animation: null,
+    ticker: null,
     pendingDraw: null,
     canvasSize: { width: 0, height: 0, ratio: 0 },
-    scheduledNotes: new Set(),
-    lastPlaybackBeat: null,
     judgedNotes: new Set(),
     activePitches: new Set(),
     activeComputerKeys: new Set(),
@@ -94,10 +98,8 @@ export function resetPlaybackState(state) {
     animation: null,
     activePitches: new Set(),
     activeComputerKeys: new Set(),
-    scheduledNotes: new Set(),
-    lastPlaybackBeat: null,
     judgedNotes: new Set(),
-    evaluation: { judgedNoteIds: new Set(), noteEvents: [], extraEvents: [], missedNoteIds: [], timingErrorsByNote: {} },
+    evaluation: createEvaluationSession(),
     lastMetronomeBeat: null,
     currentRepeat: 1,
     repeatCount: 1,

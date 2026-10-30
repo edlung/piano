@@ -31,3 +31,6 @@ storage/piano.db
 .env.prod.ci
 .env.prod.dryrun
 .env.prod.local
+
+# Vite build metadata
+storage/static/.vite/

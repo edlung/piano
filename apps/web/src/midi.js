@@ -21,7 +21,9 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
 
   const tracks = [];
   const tempoEvents = [{ tick: 0, bpm: 120, microsecondsPerBeat: 500000 }];
-  let timeSignature = { numerator: 4, denominator: 4 };
+  // D2: every meter change is kept with its tick.  Collapsing a file to one
+  // global time signature silently rewrites the music into 4/4.
+  const meterEvents = [];
 
   for (let trackIndex = 0; trackIndex < trackCount; trackIndex += 1) {
     const id = reader.string(4);
@@ -30,13 +32,15 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
     }
     const length = reader.uint32();
     const trackEnd = reader.offset + length;
-    const track = parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents);
-    if (track.timeSignature) {
-      timeSignature = track.timeSignature;
-    }
+    const track = parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents);
     tracks.push(track);
     reader.offset = trackEnd;
   }
+
+  const normalizedMeterEvents = dedupeMeterEvents(meterEvents);
+  const timeSignature = normalizedMeterEvents.find((event) => event.tick === 0)
+    ?? normalizedMeterEvents[0]
+    ?? { numerator: 4, denominator: 4 };
 
   const normalizedTempoEvents = dedupeTempoEvents(tempoEvents);
   const trackModels = tracks.map((track) => ({ track, role: inferTrackRole(track) }));
@@ -56,10 +60,15 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
     title: stripExtension(fileName),
     format,
     ticksPerBeat,
-    timeSignature,
+    timeSignature: { numerator: timeSignature.numerator, denominator: timeSignature.denominator },
     tempoEvents: normalizedTempoEvents.map((event) => ({
       beat: event.tick / ticksPerBeat,
       bpm: event.bpm,
+    })),
+    meterEvents: normalizedMeterEvents.map((event) => ({
+      beat: event.tick / ticksPerBeat,
+      numerator: event.numerator,
+      denominator: event.denominator,
     })),
     tracks: trackModels.map(({ track, role }) => ({
       id: `track-${track.index}`,
@@ -89,7 +98,15 @@ function dedupeTempoEvents(tempoEvents) {
   return [...byTick.values()].sort((a, b) => a.tick - b.tick);
 }
 
-function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents) {
+function dedupeMeterEvents(meterEvents) {
+  const byTick = new Map();
+  for (const event of meterEvents) {
+    byTick.set(event.tick, event);
+  }
+  return [...byTick.values()].sort((a, b) => a.tick - b.tick);
+}
+
+function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents = []) {
   let tick = 0;
   let runningStatus = null;
   let name = "";
@@ -128,6 +145,7 @@ function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents) {
         const numerator = reader.uint8();
         const denominatorPower = reader.uint8();
         timeSignature = { numerator, denominator: 2 ** denominatorPower };
+        meterEvents.push({ tick, ...timeSignature });
       }
       reader.offset = start + length;
       continue;

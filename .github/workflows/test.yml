@@ -25,8 +25,10 @@ jobs:
         run: npm install
       - name: Run JS tests
         run: node tests/run-all.mjs
-      - name: TypeScript check
-        run: npx tsc --noEmit --jsx preserve --target es2022 --moduleResolution bundler --allowImportingTsExtensions apps/web/src/types.ts 2>/dev/null || true
+      # D8: a real, blocking type check over the app source.  "|| true" is
+      # not a check, and the previous step silenced its own output.
+      - name: Type check (tsc, checkJs over apps/web/src)
+        run: npm run typecheck
       - name: Vite build (verify frontend compiles)
         run: npx vite build
 
@@ -45,13 +47,29 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio httpx mypy alembic
+          pip install pytest pytest-asyncio httpx mypy ruff alembic
+      # ruff was already blocking but was not installed, so the job failed
+      # here for the wrong reason.
       - name: Lint (ruff)
         run: python -m ruff check workers/ tests/
+
+      - name: Format check (ruff)
+        run: python -m ruff format --check workers/ tests/
       - name: Type check (mypy)
         run: python -m mypy workers/api/ --show-error-codes
-      - name: Alembic migration check
-        run: python -m alembic check 2>/dev/null || python -m alembic upgrade head
+      # The migration gate: the head applies to an empty database, every
+      # revision reverses, and the head applies again.  `alembic check` cannot
+      # be used here — this project's env.py has no target_metadata because the
+      # schema is raw SQL, so autogenerate has nothing to compare against; the
+      # old step hid that behind "|| true".
+      - name: Alembic migration gate (apply, reverse, re-apply)
+        env:
+          DATABASE_URL: sqlite:///ci-migration-check.db
+        run: |
+          python -m alembic upgrade head
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+          rm -f ci-migration-check.db
       - name: Run Python tests
         run: python -m pytest tests/ -v --tb=short -p no:warnings
 
@@ -71,12 +89,22 @@ jobs:
           python-version: "3.12"
       - name: Install Node dependencies
         run: npm install
+      # The suite runs against FastAPI now (production paths, temp database,
+      # stand-in transcription backend), so the server's own dependencies have
+      # to be here too.
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
       - name: Install Playwright browsers
         run: npx --no-install playwright install --with-deps chromium
-      - name: Vite build (for E2E server)
+      - name: Vite build (the suite tests the build, not the source tree)
         run: npx vite build
+      # Canvas snapshots are platform-specific (fonts and rasterisation differ
+      # between a developer's machine and this runner), so they are excluded
+      # here rather than made non-blocking.  Everything else gates.
       - name: Run E2E tests
-        run: npx --no-install playwright test --config=playwright.config.js
+        env:
+          E2E_PYTHON: python3
+        run: npx --no-install playwright test --config=playwright.config.js --grep-invert "@visual"
 
   # ---------------------------------------------------------------------------
   # Docker: build image + verify non-root user + basic health smoke

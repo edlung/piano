@@ -8,14 +8,17 @@
     "preview": "vite preview",
     "start": ".venv/bin/python3 -m workers.api.main",
     "test": "node tests/run-all.mjs && .venv/bin/python3 -m pytest tests/ -v -p no:warnings",
-    "test:e2e": "npx playwright test --config=playwright.config.js",
-    "test:e2e:nonvisual": "npx playwright test --config=playwright.config.js --grep-invert \"@visual\"",
-    "test:visual": "npx playwright test --config=playwright.config.js tests/e2e/canvas-visual.spec.js",
-    "test:all": "npm test && npm run test:e2e"
+    "test:e2e": "npx --no-install playwright test --config=playwright.config.js",
+    "test:e2e:nonvisual": "npx --no-install playwright test --config=playwright.config.js --grep-invert \"@visual\"",
+    "test:visual": "npx --no-install playwright test --config=playwright.config.js tests/e2e/canvas-visual.spec.js",
+    "test:all": "npm test && npm run test:e2e",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "lint": ".venv/bin/python3 -m ruff check workers/ tests/ && .venv/bin/python3 -m ruff format --check workers/ tests/",
+    "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
+    "typescript": "^5.9.3",
     "vite": "^8.0.16"
-  },
-  "dependencies": {}
+  }
 }

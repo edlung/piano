@@ -98,13 +98,22 @@ class DatabaseSQLiteTests(unittest.TestCase):
         projects = await db_module.db_list_projects()
         self.assertEqual(len(projects), 0)
 
-        # --- Save ---
+        # --- Create ---
         project_data = {
             "version": 2,
             "song": {"title": "My Song", "sourceType": "midi"},
             "arrangement": {"rightHand": [{"pitch": 60}]},
         }
-        await db_module.db_save_project("my-song-001", project_data)
+        self.assertTrue(await db_module.db_create_project("my-song-001", project_data, "user-a"))
+
+        # --- Create with an existing id fails (no upsert/hijack) ---
+        self.assertFalse(
+            await db_module.db_create_project(
+                "my-song-001",
+                {"song": {"title": "Hijacked", "sourceType": "midi"}},
+                "user-b",
+            )
+        )
 
         # --- List ---
         projects = await db_module.db_list_projects()
@@ -125,17 +134,27 @@ class DatabaseSQLiteTests(unittest.TestCase):
         loaded = await db_module.db_load_project("nonexistent")
         self.assertIsNone(loaded)
 
-        # --- Update existing ---
+        # --- Owner-guarded update ---
         updated_data = {
             "version": 2,
             "song": {"title": "My Updated Song", "sourceType": "audio"},
             "arrangement": {},
         }
-        await db_module.db_save_project("my-song-001", updated_data)
+        self.assertEqual(await db_module.db_update_project("my-song-001", updated_data, "user-a"), "updated")
+        loaded = await db_module.db_get_project_for_user("my-song-001", "user-a")
+        self.assertEqual(loaded["song"]["title"], "My Updated Song")
 
+        # --- Non-owner update is rejected ---
+        self.assertEqual(
+            await db_module.db_update_project(
+                "my-song-001",
+                {"song": {"title": "Stolen", "sourceType": "midi"}},
+                "user-b",
+            ),
+            "missing",
+        )
         loaded = await db_module.db_load_project("my-song-001")
         self.assertEqual(loaded["song"]["title"], "My Updated Song")
-        self.assertEqual(loaded["song"]["sourceType"], "audio")
 
         # --- Delete ---
         deleted = await db_module.db_delete_project("my-song-001")
@@ -161,9 +180,15 @@ class DatabaseSQLiteTests(unittest.TestCase):
     async def _async_test_multiple_projects(self):
         await db_module.init_db()
 
-        await db_module.db_save_project("proj-1", {"version": 2, "song": {"title": "A", "sourceType": "midi"}})
-        await db_module.db_save_project("proj-2", {"version": 2, "song": {"title": "B", "sourceType": "audio"}})
-        await db_module.db_save_project("proj-3", {"version": 2, "song": {"title": "C", "sourceType": "midi"}})
+        await db_module.db_create_project(
+            "proj-1", {"version": 2, "song": {"title": "A", "sourceType": "midi"}}, "user-a"
+        )
+        await db_module.db_create_project(
+            "proj-2", {"version": 2, "song": {"title": "B", "sourceType": "audio"}}, "user-a"
+        )
+        await db_module.db_create_project(
+            "proj-3", {"version": 2, "song": {"title": "C", "sourceType": "midi"}}, "user-b"
+        )
 
         projects = await db_module.db_list_projects()
         self.assertEqual(len(projects), 3)
@@ -186,52 +211,45 @@ class DatabaseSQLiteTests(unittest.TestCase):
     async def _async_test_audio_job_crud(self):
         await db_module.init_db()
 
-        # --- Save ---
-        await db_module.db_save_audio_job(
-            job_id="audio-job-1",
+        # --- Create (legacy contract) ---
+        outcome = await db_module.db_create_job(
+            "audio-job-1",
+            kind="audio_job",
+            owner_user_id="user-a",
             file_name="test.wav",
             file_path="/tmp/test.wav",
-            job_path="/tmp/test.job.json",
             backend="librosa",
-            status="pending",
-            task_id="celery-task-1",
         )
+        self.assertEqual(outcome, "created")
+        self.assertEqual(await db_module.db_create_job("audio-job-1", kind="audio_job"), "duplicate")
 
-        # --- Get ---
+        # --- Legacy read adapter keeps the original vocabulary ---
         job = await db_module.db_get_audio_job("audio-job-1")
-        self.assertIsNotNone(job)
-        self.assertEqual(job["id"], "audio-job-1")
         self.assertEqual(job["fileName"], "test.wav")
         self.assertEqual(job["filePath"], "/tmp/test.wav")
         self.assertEqual(job["status"], "pending")
         self.assertEqual(job["backend"], "librosa")
-        self.assertEqual(job["taskId"], "celery-task-1")
+        self.assertIsNone(await db_module.db_get_audio_job("nonexistent"))
 
-        # --- Get non-existent ---
-        job = await db_module.db_get_audio_job("nonexistent")
-        self.assertIsNone(job)
-
-        # --- Update status ---
-        await db_module.db_update_audio_job("audio-job-1", status="processing")
-        job = await db_module.db_get_audio_job("audio-job-1")
-        self.assertEqual(job["status"], "processing")
-
-        # --- Update multiple fields ---
-        await db_module.db_update_audio_job(
-            "audio-job-1",
-            status="complete",
-            job_path="/tmp/test.job-done.json",
-            error=None,
+        # --- Claim, then fenced completion ---
+        outcome, attempt = await db_module.db_claim_job("audio-job-1", "worker-1", 60)
+        self.assertEqual((outcome, attempt), ("claimed", 1))
+        self.assertEqual((await db_module.db_get_audio_job("audio-job-1"))["status"], "processing")
+        self.assertTrue(
+            await db_module.db_fenced_finish("audio-job-1", 1, "worker-1", "completed", job_path="/tmp/done.json")
         )
         job = await db_module.db_get_audio_job("audio-job-1")
         self.assertEqual(job["status"], "complete")
-        self.assertEqual(job["jobPath"], "/tmp/test.job-done.json")
+        self.assertEqual(job["jobPath"], "/tmp/done.json")
 
-        # --- Update error ---
-        await db_module.db_update_audio_job("audio-job-1", status="failed", error="Something broke")
-        job = await db_module.db_get_audio_job("audio-job-1")
-        self.assertEqual(job["status"], "failed")
-        self.assertEqual(job["error"], "Something broke")
+        # --- A terminal job can no longer change ---
+        self.assertFalse(await db_module.db_fenced_finish("audio-job-1", 1, "worker-1", "failed", error="late"))
+        self.assertFalse(await db_module.db_transition_job("audio-job-1", {"completed", "queued"}, "failed"))
+        self.assertEqual((await db_module.db_get_audio_job("audio-job-1"))["status"], "complete")
+
+        # --- Legacy adapter never exposes audio-import jobs ---
+        await db_module.db_create_job("modern", kind="audio_import")
+        self.assertIsNone(await db_module.db_get_audio_job("modern"))
 
     def test_audio_job_crud(self):
         import asyncio
@@ -239,55 +257,24 @@ class DatabaseSQLiteTests(unittest.TestCase):
         asyncio.run(self._async_test_audio_job_crud())
 
     # ------------------------------------------------------------------
-    # Audio job: missing fields / defaults
+    # Lifecycle columns may not be written through the generic update
     # ------------------------------------------------------------------
 
-    async def _async_test_audio_job_defaults(self):
+    async def _async_test_generic_update_cannot_touch_lifecycle(self):
         await db_module.init_db()
+        await db_module.db_create_job("noup", kind="audio_job")
+        for column in ("status", "attempts", "lease_owner", "lease_expires_at"):
+            with self.assertRaises(ValueError):
+                await db_module.db_update_job("noup", **{column: "x"})
+        self.assertTrue(await db_module.db_update_job("noup", task_id="t-1"))
+        job = await db_module.db_get_job("noup")
+        self.assertEqual(job["status"], "queued")
+        self.assertEqual(job["taskId"], "t-1")
 
-        await db_module.db_save_audio_job(
-            job_id="minimal",
-            file_name="min.wav",
-            file_path="/tmp/min.wav",
-            job_path="/tmp/min.json",
-            backend="auto",
-            status="pending",
-            task_id="",
-        )
-
-        job = await db_module.db_get_audio_job("minimal")
-        self.assertEqual(job["taskId"], "")
-        self.assertEqual(job["error"], "")
-        self.assertEqual(job["backend"], "auto")
-
-    def test_audio_job_defaults(self):
+    def test_generic_update_cannot_touch_lifecycle(self):
         import asyncio
 
-        asyncio.run(self._async_test_audio_job_defaults())
-
-    # ------------------------------------------------------------------
-    # No-update edge case
-    # ------------------------------------------------------------------
-
-    async def _async_test_update_no_fields(self):
-        await db_module.init_db()
-        await db_module.db_save_audio_job(
-            job_id="noup",
-            file_name="x.wav",
-            file_path="/x",
-            job_path="/x.json",
-            backend="auto",
-            status="pending",
-        )
-        # Update with no fields set
-        await db_module.db_update_audio_job("noup")
-        job = await db_module.db_get_audio_job("noup")
-        self.assertEqual(job["status"], "pending")  # unchanged
-
-    def test_update_no_fields(self):
-        import asyncio
-
-        asyncio.run(self._async_test_update_no_fields())
+        asyncio.run(self._async_test_generic_update_cannot_touch_lifecycle())
 
     # ------------------------------------------------------------------
     # Disconnection / close

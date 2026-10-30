@@ -1,4 +1,27 @@
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Production end-to-end configuration (D8).
+ *
+ * The suite runs against what ships: the Vite build served by FastAPI, with a
+ * temporary database and a controlled stand-in for heavy transcription.  The
+ * previous configuration served the raw source tree with `python -m
+ * http.server` on port 4173 — the port the dev server already uses, with no
+ * API, no service worker scope and no production asset paths, so a passing run
+ * said very little about the product.
+ *
+ * Run `npx vite build` first: the server mounts storage/static when it exists.
+ */
+
+const PORT = Number(process.env.E2E_PORT || 4188);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const PYTHON = process.env.E2E_PYTHON
+  || (existsSync(".venv/bin/python3") ? ".venv/bin/python3" : "python3");
+const DB_PATH = join(mkdtempSync(join(tmpdir(), "piano-e2e-")), "e2e.db");
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -9,7 +32,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: BASE_URL,
     headless: true,
     screenshot: "off",
     video: "off",
@@ -22,9 +45,22 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "python3 -m http.server 4173 --directory apps/web",
-    url: "http://localhost:4173/",
+    command: `${PYTHON} -m uvicorn workers.api.main:app --host 127.0.0.1 --port ${PORT} --log-level warning`,
+    url: `${BASE_URL}/api/health`,
     reuseExistingServer: false,
-    timeout: 10000,
+    timeout: 90000,
+    env: {
+      APP_ENV: "test",
+      SECRET_KEY: "e2e-secret-not-for-production",
+      // A throwaway database per run: the suite must never touch a real one.
+      DATABASE_URL: `sqlite:///${DB_PATH}`,
+      // No broker in the suite: the bounded local executor runs jobs.
+      CELERY_ENABLED: "0",
+      JOB_EXECUTOR: "local",
+      // Heavy transcription is replaced by a deterministic stand-in.
+      AUDIO_TRANSCRIPTION_BACKEND: "fake_heavy",
+      RATE_LIMIT_ENABLED: "0",
+      JOB_RECOVERY_INTERVAL_SECONDS: "5",
+    },
   },
 });

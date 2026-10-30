@@ -137,11 +137,19 @@ export interface ProgressData {
 }
 
 export interface EvaluationSession {
+  hits: number;
+  misses: number;
+  extras: number;
+  timingErrors: number[];
   judgedNoteIds: Set<string>;
-  noteEvents: unknown[];
-  extraEvents: unknown[];
-  missedNoteIds: string[];
-  timingErrorsByNote: Record<string, number>;
+  missedNoteIds: Set<string>;
+  timingErrorsByNote: Map<string, number>;
+  toleranceBeats: number;
+  missAfterBeats: number;
+  /** Miss cursor over the onset-sorted list it was last used with (D3). */
+  missCursor: number;
+  missNotes: unknown;
+  missBeat: number;
 }
 
 export interface LatencyProfile {
@@ -168,8 +176,15 @@ export interface AppState {
   tempoPercent: number;
   currentRepeat: number;
   repeatCount: number;
-  startedAt: number;
-  countInUntil: number;
+  /** D2: tempo/meter map of the current document (musical-time.js). */
+  timeMap: unknown;
+  /** D2: validation report of the input the document came from. */
+  inputReport: Record<string, unknown> | null;
+  /** D2: the rest wait mode is currently playing out, if any. */
+  waitRest: { fromBeat: number; toBeat: number; restBeats: number } | null;
+  /** D3: generation token the audio engine is playing. */
+  audioGeneration: number;
+  countingIn: boolean;
   barSelection: PracticeChunk | null;
   barDrag: Record<string, unknown> | null;
   previousChunkSelection: string | null;
@@ -182,10 +197,10 @@ export interface AppState {
   latency: LatencyProfile;
   stats: { hits: number; misses: number; extras: number };
   animation: number | null;
+  /** D3: scheduler interval id — audio runs off rAF. */
+  ticker: number | null;
   pendingDraw: number | null;
   canvasSize: { width: number; height: number; ratio: number };
-  scheduledNotes: Set<number>;
-  lastPlaybackBeat: number | null;
   judgedNotes: Set<string>;
   activePitches: Set<number>;
   activeComputerKeys: Set<string>;

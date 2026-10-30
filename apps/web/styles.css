@@ -112,6 +112,7 @@ body.neothesiaSkin {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -217,11 +218,15 @@ input[type="checkbox"] {
   margin-inline-start: var(--space-2);
 }
 
-/* P24: Sidebar toggle — always visible, consistent icon-button size */
+/* P24: Sidebar toggle — matches MIDI/Import button sizing */
 #toggleSidebarButton {
   flex: 0 0 auto;
-  inline-size: 32px;
-  block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 44px;
+  padding: 0 var(--space-3);
 }
 
 .sidebarToggleIcon {
@@ -312,6 +317,7 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   height: 100vh;
+  height: 100dvh;
   min-height: 0;
   overflow: hidden;
   transition: grid-template-columns 200ms var(--ease-in-out);
@@ -327,6 +333,8 @@ button:disabled {
   min-width: 0;
   flex-direction: column;
   border-right: 1px solid var(--line);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 /* ---- App Header (compact, replaces topbar + toolbar) ---- */
@@ -334,6 +342,7 @@ button:disabled {
 .appHeader {
   border-bottom: 2px solid var(--line);
   background: var(--surface-3);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .appHeaderMain {
@@ -522,38 +531,23 @@ button:disabled {
   padding-right: var(--space-3);
 }
 
-/* P29: Import controls inside headerRight — match text-button sizing */
+/* P29: Import & MIDI — identical sizing */
+.headerRight .fileButton {
+  display: inline-flex;
+  align-items: center;
+}
+
 .headerRight .fileButton span,
-.headerRight #audioImportButton {
+.headerRight #audioImportButton,
+.headerRight #toggleSidebarButton {
+  min-width: 44px;
   min-height: 32px;
-  padding: 0 var(--space-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.headerRight #audioImportButton {
-  flex: 0 0 auto;
-}
-
-.headerRight #authButton {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* P29: Auth status truncation — compact muted label */
-.authStatus {
-  font-size: var(--text-xs);
-  color: var(--muted);
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Auth button removed */
 
 /* ---- Topbar (legacy — kept for backwards compat, now unused) ---- */
 
@@ -664,6 +658,7 @@ p, dt, li, label {
   min-height: 0;
   overflow: hidden;
   background: var(--roll-bg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* ---- Mode Help ---- */
@@ -806,16 +801,18 @@ body.neothesiaSkin .stage {
   inline-size: 100%;
   block-size: auto;
   min-height: 0;
+  touch-action: none;
 }
 
 /* ---- Keyboard ---- */
 
 .keyboard {
+  --keyboard-height: 80px;
   position: absolute;
-  bottom: 0;
+  bottom: env(safe-area-inset-bottom, 0px);
   left: 0;
   right: 0;
-  height: 80px;
+  height: var(--keyboard-height);
   z-index: 2;
   border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--roll-bg) 84%, black);
@@ -839,6 +836,8 @@ body.neothesiaSkin .stage {
   border: 1px solid color-mix(in srgb, var(--line) 70%, black);
   border-top: 0;
 }
+
+/* Keyboard toggle removed — keyboard is always visible */
 
 .key.active {
   background: linear-gradient(180deg, var(--good) 0%, color-mix(in srgb, var(--good) 40%, #061008) 100%);
@@ -878,19 +877,19 @@ body.neothesiaSkin .stage {
 .panel {
   min-height: 0;
   height: 100vh;
+  height: 100dvh;
   padding: var(--space-5);
   background: var(--surface);
   overflow: auto;
   font-size: var(--text-sm);
 }
 
+/* Sidebar is always visible but can be collapsed via toggle */
+
 .shell.sidebarCollapsed .panel {
   padding: 0;
   overflow: hidden;
   border: 0;
-}
-
-.shell.sidebarCollapsed .panel > * {
   display: none;
 }
 
@@ -1353,7 +1352,6 @@ body.neothesiaSkin .stage {
    ========================================================================== */
 
 #projectDialog,
-#authDialog,
 #audioImportDialog {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -1379,7 +1377,6 @@ body.neothesiaSkin .stage {
 }
 
 #projectDialog::backdrop,
-#authDialog::backdrop,
 #confirmDialog::backdrop,
 #audioImportDialog::backdrop {
   background: rgba(0, 0, 0, 0.7);
@@ -1777,27 +1774,6 @@ dialog {
   line-height: var(--leading-snug);
 }
 
-/* ---- Auth Dialog Improvements ---- */
-
-#authDialog {
-  width: min(380px, calc(100vw - 32px));
-  padding: var(--space-5) var(--space-6);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-}
-
-#authDialog .authTabs button[role="tab"] {
-  border-bottom: 2px solid transparent;
-  transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out);
-}
-
-#authDialog .authTabs button[role="tab"][aria-selected="true"] {
-  color: var(--text);
-  border-bottom-color: var(--right);
-}
-
 /* ==========================================================================
    Responsive
    ========================================================================== */
@@ -1806,6 +1782,7 @@ dialog {
   .shell {
     grid-template-columns: 1fr;
     height: 100vh;
+    height: 100dvh;
   }
 
   .shell.sidebarCollapsed {
@@ -1824,8 +1801,9 @@ dialog {
   }
 
   .headerSong {
-    flex: 1 1 100%;
+    flex: 0 1 auto;
     min-width: 0;
+    max-width: 30%;
   }
 
   .headerSong #songMeta {
@@ -1833,7 +1811,7 @@ dialog {
   }
 
   .headerRight {
-    margin-left: 0;
+    margin-left: auto;
   }
 
   .workspace {
@@ -1848,6 +1826,7 @@ dialog {
   .shell.sidebarCollapsed .panel {
     height: 0;
     border-top: 0;
+    display: none;
   }
 
   /* ---- P15: Overlay collision prevention on narrow desktop ---- */
@@ -1861,6 +1840,24 @@ dialog {
     font-size: var(--text-xs);
   }
 
+  /* ---- Keyboard for tablet / narrow desktop ---- */
+  .keyboard {
+    --keyboard-height: 70px;
+  }
+
+  .key.white {
+    height: 70px;
+  }
+
+  .key.black {
+    height: 42px;
+  }
+
+  .keyLabel {
+    bottom: 6px;
+    font-size: 9px;
+  }
+
 }
 
 /* ---------------------------------------------------------------------------
@@ -1871,68 +1868,106 @@ dialog {
   /* ---- App Header ---- */
   .appHeaderMain {
     padding: var(--space-1) var(--space-2);
-    gap: var(--space-1);
+    gap: 2px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
 
   .headerTitle {
-    font-size: var(--text-xs);
+    font-size: 10px;
+  }
+
+  .headerSong {
+    flex: 0 1 auto;
+    max-width: 25%;
+    min-width: 70px;
+  }
+
+  .headerSong #songMeta {
+    display: none;
   }
 
   .headerGroup {
-    gap: var(--space-1);
+    gap: 2px;
     padding: 0;
   }
 
-  .headerRight button,
-  .headerRight .fileButton span {
-    font-size: var(--text-xs);
-    padding: 0 var(--space-2);
-    min-height: 32px;
+  .headerPractice {
+    overflow: hidden;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .headerRight {
+    margin-left: auto;
+    z-index: 3;
+  }
+
+  .headerRight .fileButton,
+  .headerRight button {
+    font-size: 10px;
+  }
+
+  .headerRight .fileButton span,
+  .headerRight #audioImportButton,
+  .headerRight #toggleSidebarButton {
+    padding: 0 6px;
+    min-width: 40px;
+    min-height: 28px;
   }
 
   .headerPractice select {
-    font-size: 10px;
-    min-height: 30px;
-    padding: 0 var(--space-1);
+    font-size: 9px;
+    min-height: 26px;
+    padding: 0 4px;
+    min-width: 44px;
+    max-width: 80px;
   }
 
   .headerPractice input[type="range"] {
-    width: 64px;
+    width: 90px;
+  }
+
+  .headerPractice #tempoValue {
+    font-size: 9px;
+  }
+
+  .headerPractice .modeHelp {
+    display: none;
   }
 
   /* ---- Transport controls: compact on narrow screens ---- */
+  .headerTransport {
+    gap: 1px;
+  }
+
   .headerTransport .toggle {
-    min-height: 30px;
-    padding: 0 3px;
-    gap: 2px;
+    min-height: 26px;
+    padding: 0 2px;
+    gap: 1px;
   }
 
   /* P24: Loop button stays icon-only square on narrow screens */
   .headerTransport #loopSelect {
-    inline-size: 32px;
-    block-size: 32px;
-    min-height: 32px;
+    inline-size: 28px;
+    block-size: 28px;
+    min-height: 28px;
     padding: 0;
   }
 
   .headerTransport .transportLabel,
   .headerTransport .toggle span {
-    font-size: 10px;
+    font-size: 9px;
   }
 
   .headerTransport .toggle input[type="checkbox"] {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
   }
 
   /* ---- Dialogs: ensure they fit ---- */
   #projectDialog {
     width: min(420px, calc(100vw - 24px));
-    padding: var(--space-4);
-  }
-
-  #authDialog {
-    width: min(340px, calc(100vw - 24px));
     padding: var(--space-4);
   }
 
@@ -1966,17 +2001,34 @@ dialog {
 
 
 
-  /* ---- Timeline ---- */
+  /* ---- Timeline: overlay on canvas (mobile) ---- */
   .timelineBar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
     gap: var(--space-2);
     padding: var(--space-1) 10px;
     min-height: 38px;
     font-size: 11px;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-bottom: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    pointer-events: auto;
   }
+
+  .timelineTrack input {
+    pointer-events: auto;
+  }
+
+  /* Keyboard toggle removed — keyboard always visible */
 
   /* ---- Keyboard ---- */
   .keyboard {
-    height: 60px;
+    --keyboard-height: 60px;
   }
 
   .key.white {
@@ -2015,12 +2067,17 @@ dialog {
     max-width: 180px;
   }
 
-  .headerRight button,
-  .headerRight .fileButton span {
+  .headerRight .fileButton,
+  .headerRight button {
     font-size: 9px;
-    padding: 0 var(--space-1);
+  }
+
+  .headerRight .fileButton span,
+  .headerRight #audioImportButton,
+  .headerRight #toggleSidebarButton {
+    padding: 0 6px;
+    min-width: 40px;
     min-height: 28px;
-    min-width: 28px;
   }
 
   .headerPractice select {
@@ -2035,11 +2092,12 @@ dialog {
   }
 
   #chunkSelect {
-    max-width: 72px;
+    min-width: 60px;
+    max-width: 100px;
   }
 
   .headerPractice input[type="range"] {
-    width: 52px;
+    width: 100px;
   }
 
   .headerPractice #tempoValue {
@@ -2051,19 +2109,7 @@ dialog {
     gap: 2px;
   }
 
-  /* P30: Collapse authStatus on narrow screens — save header row */
-  #authStatus {
-    max-width: 0;
-    padding: 0;
-    margin: 0;
-    font-size: 0;
-    opacity: 0;
-  }
-
-  /* P30: Compact auth button */
-  #authButton {
-    min-height: 28px;
-  }
+  /* Auth button removed */
 
   /* ---- Transport controls: icon-only where possible ---- */
   .headerTransport .toggle {
@@ -2088,6 +2134,11 @@ dialog {
   .headerTransport .toggle input[type="checkbox"] {
     width: 12px;
     height: 12px;
+  }
+
+  /* Hide secondary transport toggles (count-in, metronome) on very narrow */
+  .headerTransport .transportToggle {
+    display: none;
   }
 
   .sessionSummaryBanner {
@@ -2142,10 +2193,6 @@ dialog {
     padding: var(--space-3);
   }
 
-  #authDialog {
-    padding: var(--space-3);
-  }
-
   #audioImportDialog {
     padding: var(--space-3);
   }
@@ -2184,7 +2231,7 @@ dialog {
 
   /* ---- Keyboard ---- */
   .keyboard {
-    height: 50px;
+    --keyboard-height: 50px;
   }
 
   .key.white {
@@ -2202,10 +2249,10 @@ dialog {
 }
 
 /* ---------------------------------------------------------------------------
- * P30: Responsive — Ultra-narrow <=400px
+ * P30: Responsive — Ultra-narrow <=440px (covers iPhone 15/16/17 Pro Max portrait)
  * ------------------------------------------------------------------------- */
 
-@media (max-width: 400px) {
+@media (max-width: 440px) {
   .appHeaderMain {
     padding: 2px 2px;
     gap: 1px;
@@ -2216,39 +2263,31 @@ dialog {
     display: none;
   }
 
-  /* P30: Ultra-compact file/import/auth buttons */
+  /* P30: Ultra-compact MIDI and Import — same size */
+  .headerRight .fileButton,
+  .headerRight button {
+    font-size: 8px;
+  }
+
   .headerRight .fileButton span,
-  .headerRight #audioImportButton {
-    padding: 0 3px;
-    font-size: 8px;
-    min-width: 28px;
-  }
-
-  /* P31: Ensure MIDI label and Import button each have independent hit areas */
-  .headerRight .fileButton {
-    min-width: 28px;
-  }
-
-  .headerRight #audioImportButton {
-    min-width: 32px;
-  }
-
-  #authButton {
-    font-size: 8px;
-    padding: 0 3px;
+  .headerRight #audioImportButton,
+  .headerRight #toggleSidebarButton {
+    padding: 0 4px;
+    min-width: 36px;
     min-height: 28px;
-    min-width: 28px;
   }
 
   /* P30: Narrower selects */
   .headerPractice select {
-    max-width: 52px;
     font-size: 8px;
     padding: 0 2px;
+    min-width: 44px;
+    max-width: 80px;
   }
 
   #chunkSelect {
-    max-width: 60px;
+    min-width: 52px;
+    max-width: 88px;
   }
 
   /* P30: Smaller transport toggle labels */
@@ -2262,117 +2301,141 @@ dialog {
 
   /* P30: Even smaller tempo slider */
   .headerPractice input[type="range"] {
-    width: 44px;
+    width: 88px;
   }
 }
 
 /* ---------------------------------------------------------------------------
- * Auth
+ * P15: Responsive — Landscape mobile (phone rotated)
+ * Keyboard starts collapsed, header ultra-compact
  * ------------------------------------------------------------------------- */
 
-.authArea {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+@media (orientation: landscape) and (max-height: 520px) {
+
+  /* ---- Header: single row, ultra-compact ---- */
+  .appHeaderMain {
+    padding: 1px var(--space-1);
+    gap: 1px;
+    min-height: 30px;
+  }
+
+  /* Hide song meta (artist/BPM) — title only */
+  .headerSong #songMeta {
+    display: none;
+  }
+
+  .headerTitle {
+    font-size: 9px;
+  }
+
+  .headerRight .fileButton,
+  .headerRight button {
+    font-size: 8px;
+  }
+
+  .headerRight .fileButton span,
+  .headerRight #audioImportButton,
+  .headerRight #toggleSidebarButton {
+    padding: 0 4px;
+    min-width: 34px;
+    min-height: 24px;
+  }
+
+  /* ---- Practice controls: tiny ---- */
+  .headerPractice select {
+    font-size: 8px;
+    min-height: 22px;
+    padding: 0 1px;
+    min-width: 36px;
+    max-width: 80px;
+  }
+
+  #modeSelect {
+    max-width: 40px;
+  }
+
+  #chunkSelect {
+    min-width: 44px;
+    max-width: 80px;
+  }
+
+  .headerPractice input[type="range"] {
+    width: 90px;
+  }
+
+  .headerPractice #tempoValue {
+    font-size: 8px;
+    min-inline-size: 2.5ch;
+  }
+
+  .headerPractice .modeHelp {
+    display: none;
+  }
+
+  /* ---- Transport controls: minimal ---- */
+  .headerTransport .transportToggle {
+    display: none;
+  }
+
+  .headerTransport .toggle,
+  .headerTransport #loopSelect {
+    min-height: 24px;
+  }
+
+  .headerTransport .toggleIconButton {
+    inline-size: 24px;
+    block-size: 24px;
+    min-height: 24px;
+  }
+
+  .headerTransport .transportLabel {
+    font-size: 8px;
+  }
+
+  .headerTransport .toggle span {
+    font-size: 8px;
+  }
+
+  .headerTransport .toggle input[type="checkbox"] {
+    width: 11px;
+    height: 11px;
+  }
+
+  /* ---- Sidebar: smaller ---- */
+  .panel {
+    height: min(30vh, 220px);
+    padding: var(--space-2);
+    font-size: 10px;
+  }
+
+  .panel button,
+  .panel select,
+  .panel .fileButton span {
+    min-height: 28px;
+  }
+
+  /* ---- Timeline: thinner ---- */
+  .timelineBar {
+    min-height: 28px;
+    font-size: 10px;
+    padding: 2px 8px;
+  }
+
+  /* ---- Session summary ---- */
+  .sessionSummaryBanner {
+    bottom: 28px;
+    padding: var(--space-1) var(--space-2);
+    font-size: 10px;
+  }
+
+  /* ---- Transport play/stop icons: smaller ---- */
+  .playIcon {
+    border-block-width: 6px;
+    border-inline-start-width: 10px;
+  }
 }
 
-.authButton {
-  background: var(--accent, #58c7f3);
-  color: var(--bg, #111315);
-  border: none;
-  border-radius: 6px;
-  padding: 6px 14px;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.authButton:hover {
-  opacity: 0.88;
-}
-
-.authButton.loggedIn {
-  background: var(--line, #343c44);
-  color: var(--text, #eef1f3);
-}
-
-/* ---- Auth Dialog ---- */
-
-#authDialog {
-  width: min(380px, calc(100vw - 32px));
-  padding: var(--space-5) var(--space-6);
-}
-
-#authDialog::backdrop {
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-}
-
-.authTabs {
-  display: flex;
-  gap: 0;
-  border-bottom: 1px solid var(--line, #343c44);
-  margin-bottom: 12px;
-}
-
-.authTabs button {
-  flex: 1;
-  background: none;
-  border: none;
-  color: var(--muted, #a9b1ba);
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-}
-
-.authTabs button.active {
-  color: var(--text, #eef1f3);
-  border-bottom-color: var(--accent, #58c7f3);
-}
-
-.authForm {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.authForm label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.authForm label span {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted, #a9b1ba);
-}
-
-.authForm input {
-  background: var(--bg, #111315);
-  color: var(--text, #eef1f3);
-  border: 1px solid var(--line, #343c44);
-  border-radius: 6px;
-  padding: 8px 12px;
-  font-size: 14px;
-}
-
-.authForm input:focus {
-  border-color: var(--accent, #58c7f3);
-  outline: none;
-}
-
-.authError {
-  background: rgba(255, 77, 77, 0.12);
-  color: #ff4d4d;
-  font-size: 13px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  margin: 0;
-}
+/* Auth section removed */
 
 /* ==========================================================================
    Accessibility: Skip Link
@@ -2597,4 +2660,204 @@ dialog button:focus-visible {
   .sessionSummaryBanner {
     transition: none !important;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 3 (D7): shared pitch window — zoom controls and playable keys
+   --------------------------------------------------------------------------- */
+
+.keyboardBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--keyboard-height, 80px) + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--roll-bg, #15181b) 72%, transparent);
+  pointer-events: auto;
+}
+
+.zoomControls {
+  display: flex;
+  gap: 4px;
+}
+
+.sidebarHint {
+  margin: 0;
+  color: var(--muted, #a9b1ba);
+  font: 500 12px/1.4 system-ui;
+}
+
+/* D7: mode, hands and MIDI stay visible at every width — the acceptance
+   criterion is that they can be found on a 390 px screen. */
+.practiceControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.practiceControl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.practiceControlLabel {
+  color: var(--muted, #a9b1ba);
+  font: 500 11px/1 system-ui;
+}
+
+.practiceControls select {
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a3038);
+  background: var(--panel, #1b1f24);
+  color: var(--text, #eef1f3);
+  font: 500 12px/1 system-ui;
+  padding: 2px 4px;
+}
+
+.midiStatusButton {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a3038);
+  background: var(--panel, #1b1f24);
+  color: var(--muted, #a9b1ba);
+  font: 500 11px/1 system-ui;
+  cursor: pointer;
+}
+
+.midiStatusButton.connected {
+  color: var(--roll-playhead, #70d47b);
+  border-color: color-mix(in srgb, var(--roll-playhead, #70d47b) 55%, transparent);
+}
+
+.midiStatusButton:focus-visible,
+.practiceControls select:focus-visible {
+  outline: 2px solid var(--right, #58c7f3);
+  outline-offset: 2px;
+}
+
+@media (max-width: 430px) {
+  .practiceControlLabel {
+    display: none;
+  }
+
+  .keyboardBar {
+    gap: 4px;
+    padding: 2px 4px;
+  }
+}
+
+.zoomButton {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a3038);
+  background: var(--panel, #1b1f24);
+  color: var(--text, #eef1f3);
+  font: 600 15px/1 system-ui;
+  cursor: pointer;
+}
+
+.zoomButton:hover {
+  background: var(--panel-hover, #232830);
+}
+
+.zoomButton:focus-visible {
+  outline: 2px solid var(--right, #58c7f3);
+  outline-offset: 2px;
+}
+
+.zoomValue {
+  color: var(--muted, #a9b1ba);
+  font: 500 12px/1 system-ui;
+  white-space: nowrap;
+}
+
+/* The keys are real buttons now (semantic input with managed focus), so the
+   button chrome has to go while the key look stays. */
+.keyboard .key {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.keyboard .key:focus-visible {
+  outline: 2px solid var(--right, #58c7f3);
+  outline-offset: -2px;
+  z-index: 3;
+}
+
+/* Keys too small to play reliably: say so instead of pretending. */
+.keyboard.tooNarrow::after {
+  content: "Сузьте диапазон, чтобы играть по клавишам";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 2px;
+  text-align: center;
+  color: var(--muted, #a9b1ba);
+  font: 500 11px/1.2 system-ui;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 4 (D8): controlled service-worker update
+   --------------------------------------------------------------------------- */
+
+.updateBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--right, #58c7f3) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel, #1b1f24) 92%, var(--right, #58c7f3));
+  color: var(--text, #eef1f3);
+  font: 500 12px/1.3 system-ui;
+}
+
+.updateBanner[hidden] {
+  display: none;
+}
+
+.updateBannerActions {
+  display: flex;
+  gap: 6px;
+}
+
+.updateApply,
+.updateDismiss {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a3038);
+  background: var(--panel, #1b1f24);
+  color: var(--text, #eef1f3);
+  font: 600 12px/1 system-ui;
+  cursor: pointer;
+}
+
+.updateApply {
+  border-color: color-mix(in srgb, var(--roll-playhead, #70d47b) 60%, transparent);
+  color: var(--roll-playhead, #70d47b);
+}
+
+.updateApply:focus-visible,
+.updateDismiss:focus-visible {
+  outline: 2px solid var(--right, #58c7f3);
+  outline-offset: 2px;
 }

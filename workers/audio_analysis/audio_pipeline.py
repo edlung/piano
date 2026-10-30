@@ -23,13 +23,22 @@ import hashlib  # noqa: E402
 import json  # noqa: E402
 import mimetypes  # noqa: E402
 import shutil  # noqa: E402
-import subprocess  # noqa: E402
 import wave  # noqa: E402
 from dataclasses import asdict, dataclass  # noqa: E402
 from datetime import UTC, datetime  # noqa: E402
 from pathlib import Path  # noqa: E402
 from typing import Any  # noqa: E402
 
+import numpy as np  # noqa: E402
+
+from workers.audio_analysis.audio_io import read_wav_mono_float32  # noqa: E402
+from workers.audio_analysis.managed_process import (  # noqa: E402
+    CancelCheck,
+    cancellation_scope,
+    checkpoint,
+    run_managed,
+)
+from workers.audio_analysis.resource_metrics import measure  # noqa: E402
 from workers.audio_analysis.transcription_backends import (  # noqa: E402
     DemucsStemsBackend,
     list_available_backends,
@@ -37,6 +46,10 @@ from workers.audio_analysis.transcription_backends import (  # noqa: E402
 )
 
 SUPPORTED_SUFFIXES = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg"}
+DEMUCS_CLI_TIMEOUT_SECONDS = float(os.getenv("DEMUCS_CLI_TIMEOUT_SECONDS", "1200"))
+FFMPEG_TIMEOUT_SECONDS = float(os.getenv("FFMPEG_TIMEOUT_SECONDS", "300"))
+# Frames between cancellation checkpoints in pure-Python sample loops.
+CHECKPOINT_FRAMES = 1 << 16
 
 
 @dataclass
@@ -68,7 +81,25 @@ def create_audio_job(
     real_transcription: bool = False,
     bpm: float | None = None,
     backend: str = "auto",
+    cancel_check: CancelCheck | None = None,
 ) -> AudioJob:
+    """Build an analysis job; *cancel_check* enables cooperative cancellation."""
+    if cancel_check is None:
+        return _create_audio_job(input_path, mock_transcription, run_demucs, work_dir, real_transcription, bpm, backend)
+    with cancellation_scope(cancel_check):
+        return _create_audio_job(input_path, mock_transcription, run_demucs, work_dir, real_transcription, bpm, backend)
+
+
+def _create_audio_job(
+    input_path: Path,
+    mock_transcription: bool,
+    run_demucs: bool,
+    work_dir: Path | None,
+    real_transcription: bool,
+    bpm: float | None,
+    backend: str,
+) -> AudioJob:
+    checkpoint()
     if not input_path.exists():
         raise FileNotFoundError(f"Audio file not found: {input_path}")
     if input_path.suffix.lower() not in SUPPORTED_SUFFIXES:
@@ -143,7 +174,9 @@ def create_audio_job(
     ]
 
     if run_demucs and environment["tools"]["demucs"]["available"]:
+        checkpoint()
         stem_paths = run_demucs_separation(input_path, workspace)
+        checkpoint()
         for stage in stages:
             if stage.id == "source_separation":
                 stage.status = "complete"
@@ -163,6 +196,7 @@ def create_audio_job(
         symbolicDraft=symbolic_draft(input_path.stem, file_hash),
     )
     if real_transcription:
+        checkpoint()
         apply_real_transcription(job, input_path, workspace, bpm, backend)
     if mock_transcription:
         apply_mock_transcription(job)
@@ -244,11 +278,14 @@ def run_demucs_separation(input_path: Path, workspace: Path) -> dict[str, Path]:
     Returns a mapping of stem name → file path.
     """
     workspace.mkdir(parents=True, exist_ok=True)
+    checkpoint()
+    # The in-process model call cannot be interrupted; cancellation is
+    # observed at the boundaries around it.
     stem_paths = _run_demucs_python_api(input_path, workspace)
     if stem_paths:
         return stem_paths
-    # Fallback: subprocess CLI
-    subprocess.run(build_demucs_command(input_path, workspace), check=True)
+    # Fallback: managed CLI subprocess (terminated on cancellation/timeout).
+    run_managed(build_demucs_command(input_path, workspace), timeout=DEMUCS_CLI_TIMEOUT_SECONDS)
     return _find_demucs_stems(workspace, input_path.stem)
 
 
@@ -330,7 +367,7 @@ def apply_real_transcription(
     normalized_path = Path(job.artifacts["normalizedAudio"])
     source_wav = normalize_audio(input_path, normalized_path, job.environment)
     samples, sample_rate = read_wav_mono(source_wav)
-    if not samples:
+    if samples.size == 0:
         mark_real_transcription_failed(job, "No readable PCM samples were found.")
         return
 
@@ -343,22 +380,47 @@ def apply_real_transcription(
     job.environment["transcriptionBackend"] = backend.name
     job.environment["availableBackends"] = available_backends
 
+    # D6: every heavy stage is measured per backend — duration, RSS and RTF.
+    # The numbers are recorded on the job, which is what a resource limit has
+    # to be based on instead of a guess.
+    audio_seconds = len(samples) / sample_rate if sample_rate else None
+    device = backend_device(backend)
+    stage_metrics: dict[str, dict[str, Any]] = {}
+
+    def measured(label: str):
+        return measure(label, backend=backend.name, device=device, audio_seconds=audio_seconds)
+
     # Tempo estimation
-    estimated_bpm, tempo_meta = backend.estimate_tempo(samples, sample_rate, bpm)
+    checkpoint()
+    with measured("tempo_estimation") as tempo_cost:
+        estimated_bpm, tempo_meta = backend.estimate_tempo(samples, sample_rate, bpm)
+    stage_metrics["tempo_estimation"] = tempo_cost.as_dict()
     if bpm is not None:
         estimated_bpm = float(bpm)
         tempo_meta = {"source": "user-provided", "confidence": 0.9}
 
     # Transcription
-    melody = backend.transcribe_melody(samples, sample_rate, estimated_bpm, stems_dir)
-    bass = backend.transcribe_bass(samples, sample_rate, estimated_bpm, stems_dir)
-    # Use stem-aware chord recognition when Demucs ran
-    if isinstance(backend, DemucsStemsBackend) and stems_dir:
-        chords = backend.recognize_chords_from_stems(samples, sample_rate, estimated_bpm, stems_dir)
-        if not chords:
+    checkpoint()
+    with measured("melody_extraction") as melody_cost:
+        melody = backend.transcribe_melody(samples, sample_rate, estimated_bpm, stems_dir)
+    stage_metrics["melody_extraction"] = melody_cost.as_dict()
+    checkpoint()
+    with measured("bass_extraction") as bass_cost:
+        bass = backend.transcribe_bass(samples, sample_rate, estimated_bpm, stems_dir)
+    stage_metrics["bass_extraction"] = bass_cost.as_dict()
+    checkpoint()
+    with measured("chord_recognition") as chord_cost:
+        # Use stem-aware chord recognition when Demucs ran
+        if isinstance(backend, DemucsStemsBackend) and stems_dir:
+            chords = backend.recognize_chords_from_stems(samples, sample_rate, estimated_bpm, stems_dir)
+            if not chords:
+                chords = backend.recognize_chords(melody, bass, samples, sample_rate, estimated_bpm)
+        else:
             chords = backend.recognize_chords(melody, bass, samples, sample_rate, estimated_bpm)
-    else:
-        chords = backend.recognize_chords(melody, bass, samples, sample_rate, estimated_bpm)
+    stage_metrics["chord_recognition"] = chord_cost.as_dict()
+
+    job.environment["stageCost"] = stage_metrics
+    job.environment["transcriptionDevice"] = device
 
     job.status = "ready_for_review" if melody or bass or chords else "no_events_detected"
     job.symbolicDraft["tempoMap"] = [
@@ -387,20 +449,59 @@ def apply_real_transcription(
             ]
         elif stage.id == "melody_extraction":
             stage.status = "complete" if melody else "no_events_detected"
-            stage.output = {"trackRole": "melody", "events": melody, "backend": f"{backend.name}-v2"}
-            stage.notes = [f"Melody transcribed with {backend.name} backend. Review and correct before exporting."]
+            stage.output = {
+                "trackRole": "melody",
+                "events": melody,
+                "backend": f"{backend.name}-v2",
+                "cost": stage_metrics["melody_extraction"],
+            }
+            stage.notes = [
+                f"Melody transcribed with {backend.name} backend. Review and correct before exporting.",
+                melody_cost.summary(),
+            ]
         elif stage.id == "bass_extraction":
             stage.status = "complete" if bass else "no_events_detected"
-            stage.output = {"trackRole": "bass", "events": bass, "backend": f"{backend.name}-v2"}
-            stage.notes = [f"Bass transcribed with {backend.name} backend. Review and correct before exporting."]
+            stage.output = {
+                "trackRole": "bass",
+                "events": bass,
+                "backend": f"{backend.name}-v2",
+                "cost": stage_metrics["bass_extraction"],
+            }
+            stage.notes = [
+                f"Bass transcribed with {backend.name} backend. Review and correct before exporting.",
+                bass_cost.summary(),
+            ]
         elif stage.id == "chord_recognition":
             stage.status = "complete" if chords else "no_events_detected"
-            stage.output = {"chords": chords, "backend": f"{backend.name}-chroma-v2"}
-            stage.notes = [f"Chords recognized with {backend.name} backend."]
+            stage.output = {
+                "chords": chords,
+                "backend": f"{backend.name}-chroma-v2",
+                "cost": stage_metrics["chord_recognition"],
+            }
+            stage.notes = [f"Chords recognized with {backend.name} backend.", chord_cost.summary()]
         elif stage.id == "symbolic_draft":
             stage.status = "ready_for_review" if job.status == "ready_for_review" else "no_events_detected"
             stage.output = {"song": job.symbolicDraft, "backend": f"{backend.name}-v2"}
             stage.notes = [f"Generated by the {backend.name} transcription backend. Manual review is required."]
+
+
+def backend_device(backend: Any) -> str:
+    """Report the device a backend ran on (D6: measured per backend and device).
+
+    Backends may expose their own ``device``; otherwise a torch build with a
+    live CUDA device is the only way this project reaches a GPU today.
+    """
+    declared = getattr(backend, "device", None)
+    if isinstance(declared, str) and declared:
+        return declared
+    try:  # pragma: no cover - depends on the local install
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda"
+    except Exception:
+        pass
+    return "cpu"
 
 
 def _find_stems_dir(job: AudioJob) -> str | None:
@@ -434,38 +535,21 @@ def normalize_audio(input_path: Path, output_path: Path, environment: dict[str, 
     if not environment["tools"]["ffmpeg"]["available"]:
         raise RuntimeError("ffmpeg is required to normalize non-WAV audio for real transcription.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
+    run_managed(
         ["ffmpeg", "-y", "-i", str(input_path), "-ac", "1", "-ar", "22050", str(output_path)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        timeout=FFMPEG_TIMEOUT_SECONDS,
     )
     return output_path
 
 
-def read_wav_mono(path: Path) -> tuple[list[float], int]:
-    with wave.open(str(path), "rb") as wav:
-        channels = wav.getnchannels()
-        sample_width = wav.getsampwidth()
-        sample_rate = wav.getframerate()
-        frames = wav.readframes(wav.getnframes())
-    if sample_width not in {1, 2, 4}:
-        raise ValueError(f"Unsupported WAV sample width: {sample_width}")
-    max_value = float(2 ** (sample_width * 8 - 1))
-    samples = []
-    step = sample_width * channels
-    for offset in range(0, len(frames), step):
-        channel_values = []
-        for channel in range(channels):
-            start = offset + channel * sample_width
-            raw = frames[start : start + sample_width]
-            if len(raw) != sample_width:
-                continue
-            value = raw[0] - 128 if sample_width == 1 else int.from_bytes(raw, "little", signed=True)
-            channel_values.append(value / max_value)
-        if channel_values:
-            samples.append(sum(channel_values) / len(channel_values))
-    return samples, sample_rate
+def read_wav_mono(path: Path) -> tuple[np.ndarray, int]:
+    """Read a WAV file as mono float32, in blocks (D6).
+
+    Returns a numpy array rather than a ``list[float]``: the same numbers at a
+    quarter of the memory, without a Python object per sample.  A cancellation
+    checkpoint runs per block, so a long read stays interruptible.
+    """
+    return read_wav_mono_float32(path, block_frames=CHECKPOINT_FRAMES, checkpoint=checkpoint)
 
 
 def _avg_conf(events: list[dict[str, Any]]) -> float:

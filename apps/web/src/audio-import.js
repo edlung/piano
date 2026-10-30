@@ -1,4 +1,4 @@
-import { authFetch } from "./auth-client.js";
+import { getToken } from "./auth-client.js";
 
 export const AUDIO_IMPORT_STAGES = {
   queued: "Ожидание ввода",
@@ -14,6 +14,104 @@ export const AUDIO_IMPORT_STAGES = {
   completed: "Готово",
   failed: "Ошибка",
 };
+
+// Recovery handles of imports this browser prepared/started:
+// { jobId, capability?, expiresAt?, state: "prepared"|"started"|"cancel_pending", aliveAt }.
+// The handle is persisted *before* a job is started, so a lost start
+// response, a closed dialog or a reload can still cancel the job.
+const HANDLE_KEY_PREFIX = "piano_audio_import_handle:";
+const LEGACY_CAPABILITY_KEY_PREFIX = "piano_audio_import_capability:";
+// A handle whose page has not refreshed it for this long is orphaned.
+export const HANDLE_STALE_MS = 20000;
+
+function storage() {
+  return globalThis.localStorage;
+}
+
+export function readImportHandle(jobId) {
+  try {
+    const raw = storage().getItem(HANDLE_KEY_PREFIX + jobId);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist (or update) a recovery handle and verify it was written.
+ * Throws when the browser refuses to store it — the caller must then not
+ * start the job.
+ */
+export function persistImportHandle(handle) {
+  const now = Date.now();
+  const createdAt = handle.createdAt ?? readImportHandle(handle.jobId)?.createdAt ?? now;
+  const value = JSON.stringify({ ...handle, createdAt, aliveAt: now });
+  storage().setItem(HANDLE_KEY_PREFIX + handle.jobId, value);
+  if (storage().getItem(HANDLE_KEY_PREFIX + handle.jobId) !== value) {
+    throw new Error("handle not persisted");
+  }
+}
+
+export function forgetImportHandle(jobId) {
+  try {
+    storage().removeItem(HANDLE_KEY_PREFIX + jobId);
+    storage().removeItem(LEGACY_CAPABILITY_KEY_PREFIX + jobId);
+  } catch {
+    // nothing to clean up
+  }
+}
+
+function listImportHandles() {
+  const handles = [];
+  try {
+    for (let index = 0; index < storage().length; index += 1) {
+      const key = storage().key(index);
+      if (key?.startsWith(HANDLE_KEY_PREFIX)) {
+        const handle = readImportHandle(key.slice(HANDLE_KEY_PREFIX.length));
+        if (handle?.jobId) {
+          handles.push(handle);
+        }
+      }
+    }
+  } catch {
+    // storage unavailable: nothing to recover
+  }
+  return handles;
+}
+
+function getJobCapability(jobId) {
+  const handle = readImportHandle(jobId);
+  if (handle?.capability) {
+    return handle.capability;
+  }
+  try {
+    return storage().getItem(LEGACY_CAPABILITY_KEY_PREFIX + jobId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Headers that prove access to one job: the guest capability for this job
+ * and/or the account token (D5).
+ *
+ * @param {string} jobId
+ * @param {string|null} [capability]
+ * @returns {Record<string, string>}
+ */
+function jobAuthHeaders(jobId, capability = null) {
+  /** @type {Record<string, string>} */
+  const headers = {};
+  const cap = capability ?? getJobCapability(jobId);
+  if (cap) {
+    headers["X-Job-Capability"] = cap;
+  }
+  const token = getToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 export function isValidYouTubeUrl(value) {
   try {
@@ -55,135 +153,496 @@ export function isSupportedAudioFile(name) {
   return /\.(mp3|wav|flac|m4a)$/i.test(name || "");
 }
 
-export async function createAudioImportJob({ url, file, runDemucs = false }) {
+// Deadlines for individual requests.  Status polls are short so a hung
+// request cannot stall recovery; create uploads may take long, cancellation
+// requests must finish even after the dialog is gone.
+export const STATUS_REQUEST_TIMEOUT_MS = 4000;
+export const RESULT_REQUEST_TIMEOUT_MS = 30000;
+export const CANCEL_REQUEST_TIMEOUT_MS = 10000;
+export const START_REQUEST_TIMEOUT_MS = 15000;
+// Prepare: fixed allowance plus upload time at a conservative minimum rate.
+export const PREPARE_BASE_TIMEOUT_MS = 20000;
+export const PREPARE_MIN_UPLOAD_BYTES_PER_SECOND = 256 * 1024;
+
+/** Finite deadline for a prepare request carrying *bytes* of upload. */
+export function prepareTimeoutMs(bytes = 0) {
+  return PREPARE_BASE_TIMEOUT_MS + Math.ceil((bytes / PREPARE_MIN_UPLOAD_BYTES_PER_SECOND) * 1000);
+}
+
+/**
+ * fetch + JSON with an optional caller signal and a deadline.
+ *
+ * The deadline covers headers *and* body.  Errors carry ``status``: the HTTP
+ * status, ``"timeout"`` for a missed deadline (transient) or ``"aborted"``
+ * when the caller aborted.
+ */
+/**
+ * @param {string} url
+ * @param {RequestInit} [init]
+ * @param {{signal?: AbortSignal|null, timeoutMs?: number}} [options]
+ */
+async function requestJson(url, init = {}, { signal, timeoutMs } = {}) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  }
+  const timer = timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
+    : null;
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    return await readApiJson(response);
+  } catch (err) {
+    if (timedOut) {
+      throw apiError("Сервер не ответил вовремя.", "timeout");
+    }
+    if (controller.signal.aborted) {
+      throw apiError("Запрос отменён.", "aborted");
+    }
+    throw err;
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+    signal?.removeEventListener?.("abort", onAbort);
+  }
+}
+
+/**
+ * Prepare an import: the server stages the source and returns an expiring,
+ * non-executing reservation ``{jobId, capability?, expiresAt, status:
+ * "prepared"}``.  Owned by *signal* and bounded by a size-dependent deadline
+ * covering upload, headers and body.  Nothing runs until
+ * :func:`startAudioImport`; an abandoned or lost prepare costs only a
+ * reservation that the server expires.
+ */
+/**
+ * @param {{url?: string, file?: File|null, runDemucs?: boolean}} input
+ * @param {{signal?: AbortSignal|null}} [options]
+ */
+export async function prepareAudioImport({ url, file, runDemucs = false }, { signal } = {}) {
   const error = validateAudioImportInput({ url, file });
   if (error) {
     throw new Error(error);
   }
-  const response = file
-    ? await createFileImportJob(file, runDemucs)
-    : await authFetch("/api/audio-import/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
-      });
-  return readApiJson(response);
+  try {
+    return file
+      ? await requestJson(
+          "/api/audio-import/jobs",
+          { method: "POST", body: fileImportBody(file, runDemucs) },
+          { signal, timeoutMs: prepareTimeoutMs(file.size ?? 0) },
+        )
+      : await requestJson(
+          "/api/audio-import/jobs",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
+          },
+          { signal, timeoutMs: prepareTimeoutMs(0) },
+        );
+  } catch (err) {
+    if (err instanceof TypeError && err.message === "Failed to fetch") {
+      throw new Error("Сервер недоступен. Убедитесь, что бэкенд запущен на порту 4173.");
+    }
+    throw err;
+  }
 }
 
-export async function createFileImportJob(file, runDemucs = false) {
+/**
+ * Explicitly start a prepared import (idempotent for the same job).
+ *
+ * @param {string} jobId
+ * @param {{signal?: AbortSignal|null, timeoutMs?: number, capability?: string|null}} [options]
+ */
+export async function startAudioImport(jobId, { signal, timeoutMs = START_REQUEST_TIMEOUT_MS, capability = null } = {}) {
+  return requestJson(
+    `/api/audio-import/jobs/${encodeURIComponent(jobId)}/start`,
+    { method: "POST", headers: jobAuthHeaders(jobId, capability) },
+    { signal, timeoutMs },
+  );
+}
+
+function fileImportBody(file, runDemucs) {
   const body = new FormData();
   body.append("sourceType", "file");
   body.append("file", file);
   body.append("runDemucs", String(runDemucs));
-  return authFetch("/api/audio-import/jobs", {
-    method: "POST",
-    body,
-  });
-}
-
-export async function getAudioImportStatus(jobId) {
-  return readApiJson(await fetch(`/api/audio-import/jobs/${encodeURIComponent(jobId)}`));
+  return body;
 }
 
 /**
- * Subscribe to real-time job progress via WebSocket.
- * Falls back to polling if WebSocket is unavailable.
+ * @param {string} jobId
+ * @param {{signal?: AbortSignal|null, timeoutMs?: number, capability?: string|null}} [options]
+ */
+export async function getAudioImportStatus(
+  jobId,
+  { signal, timeoutMs = STATUS_REQUEST_TIMEOUT_MS, capability = null } = {},
+) {
+  return requestJson(
+    `/api/audio-import/jobs/${encodeURIComponent(jobId)}`,
+    { headers: jobAuthHeaders(jobId, capability) },
+    { signal, timeoutMs },
+  );
+}
+
+export const WATCH_POLL_INTERVAL_MS = 2000;
+// Consecutive transient failures (network, 5xx, timeouts) tolerated before
+// the watch gives up with a retryable error.
+export const WATCH_MAX_TRANSIENT_FAILURES = 30;
+const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "interrupted"]);
+const PERMANENT_HTTP_STATUSES = new Set([401, 403, 404, 410]);
+
+/**
+ * Watch job progress: reliable polling plus optional WebSocket notifications.
+ *
+ * Polling is the source of correctness: one status request at a time, a new
+ * one starting 2 s after the previous one started (immediately after a
+ * request that took longer).  Each request has a 4 s deadline, so a hung
+ * request is aborted and retried — when the server becomes reachable again
+ * the watch recovers within one deadline plus one round trip.  The
+ * WebSocket only delivers updates sooner; it authenticates with its first
+ * message (no secrets in URLs) and its close never stops polling.
+ *
+ * Disposal (the returned function), a terminal status and a permanent error
+ * abort the in-flight request, clear the timer and close the socket; results
+ * that arrive afterwards are ignored.
  *
  * @param {string} jobId
- * @param {(status: object) => void} onUpdate  — called with status payload
- * @param {(error: string) => void} onError    — called on connection failure
- * @param {() => void} onComplete             — called on completed/failed/cancelled
+ * @param {(status: object) => void} onUpdate
+ * @param {(error: string) => void} onError
+ * @param {(status: object) => void} onComplete
+ * @param {{capability?: string|null}} [options] job capability held by the
+ *   caller (defaults to the persisted handle's)
  * @returns {() => void} unsubscribe function
  */
-export function watchAudioImportJob(jobId, onUpdate, onError, onComplete) {
-  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${protocol}//${location.host}/api/ws/jobs/${encodeURIComponent(jobId)}`;
+export function watchAudioImportJob(jobId, onUpdate, onError, onComplete, { capability = null } = {}) {
   let ws = null;
-  let pollTimer = null;
+  let timer = null;
+  let inflight = null;
   let stopped = false;
+  let transientFailures = 0;
 
   function cleanup() {
     stopped = true;
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (inflight) {
+      inflight.abort();
+      inflight = null;
+    }
     if (ws) {
-      ws.close();
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        // ignore close errors during teardown
+      }
       ws = null;
     }
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
+  }
+
+  function handleStatus(status) {
+    if (stopped || !status || !status.status) {
+      return;
+    }
+    onUpdate(status);
+    if (TERMINAL_STATUSES.has(status.status)) {
+      cleanup();
+      onComplete(status);
     }
   }
 
-  function startPolling() {
-    pollTimer = setInterval(async () => {
-      if (stopped) return;
-      try {
-        const status = await getAudioImportStatus(jobId);
-        if (stopped) return;
-        onUpdate(status);
-        if (status.status === "completed" || status.status === "failed" || status.status === "cancelled") {
-          cleanup();
-          onComplete();
-        }
-      } catch (err) {
-        if (!stopped) onError(err.message || "Ошибка опроса.");
-        cleanup();
-      }
-    }, 1200);
+  function fail(message) {
+    if (stopped) {
+      return;
+    }
+    cleanup();
+    onError(message);
   }
 
-  try {
-    ws = new WebSocket(wsUrl);
-    ws.onopen = () => {
-      // WebSocket connected — polling not needed
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
+  function schedule(delayMs) {
+    if (!stopped) {
+      timer = setTimeout(pollOnce, delayMs);
+    }
+  }
+
+  async function pollOnce() {
+    timer = null;
+    if (stopped || inflight) {
+      return;
+    }
+    const controller = new AbortController();
+    inflight = controller;
+    const startedAt = Date.now();
+    try {
+      const status = await getAudioImportStatus(jobId, { signal: controller.signal, capability });
+      if (stopped || inflight !== controller) {
+        return;
       }
+      transientFailures = 0;
+      handleStatus(status);
+    } catch (err) {
+      if (stopped || inflight !== controller) {
+        return;
+      }
+      if (PERMANENT_HTTP_STATUSES.has(err?.status)) {
+        fail("Задание не найдено или доступ к нему запрещён. Запустите импорт заново.");
+        return;
+      }
+      transientFailures += 1;
+      if (transientFailures >= WATCH_MAX_TRANSIENT_FAILURES) {
+        fail("Сервер не отвечает. Проверьте соединение и попробуйте снова.");
+        return;
+      }
+    } finally {
+      if (inflight === controller) {
+        inflight = null;
+      }
+    }
+    schedule(Math.max(0, WATCH_POLL_INTERVAL_MS - (Date.now() - startedAt)));
+  }
+
+  function connectWs() {
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${protocol}//${location.host}/api/ws/jobs/${encodeURIComponent(jobId)}`);
+    ws.onopen = () => {
+      if (stopped || !ws) {
+        return;
+      }
+      const auth = {};
+      const cap = capability ?? getJobCapability(jobId);
+      if (cap) {
+        auth.capability = cap;
+      }
+      const token = getToken();
+      if (token) {
+        auth.token = token;
+      }
+      ws.send(JSON.stringify(auth));
     };
     ws.onmessage = (event) => {
-      if (stopped) return;
+      if (stopped) {
+        return;
+      }
       try {
-        const status = JSON.parse(event.data);
-        onUpdate(status);
-        if (status.status === "completed" || status.status === "failed" || status.status === "cancelled") {
-          cleanup();
-          onComplete();
-        }
+        handleStatus(JSON.parse(event.data));
       } catch {
-        // Ignore malformed messages
+        // Ignore malformed messages; polling remains authoritative.
       }
     };
-    ws.onerror = () => {
-      // WebSocket failed — fall back to polling
-      if (!stopped && !pollTimer) {
-        startPolling();
-      }
-    };
+    // Polling keeps running; a failed or closed socket only loses the
+    // faster notification path.
+    ws.onerror = () => {};
     ws.onclose = () => {
       ws = null;
     };
-  } catch {
-    // WebSocket constructor failed — polling
-    if (!stopped) startPolling();
   }
 
-  // Safety: if WS doesn't connect within 2s, start polling
-  setTimeout(() => {
-    if (!stopped && ws && ws.readyState !== WebSocket.OPEN && !pollTimer) {
-      startPolling();
-    }
-  }, 2000);
+  pollOnce();
+  try {
+    connectWs();
+  } catch {
+    ws = null; // WebSocket unavailable — polling continues.
+  }
 
   return cleanup;
 }
 
-export async function getAudioImportResult(jobId) {
-  return readApiJson(await fetch(`/api/audio-import/jobs/${encodeURIComponent(jobId)}/result`));
+/**
+ * @param {string} jobId
+ * @param {{signal?: AbortSignal|null, timeoutMs?: number, capability?: string|null}} [options]
+ */
+export async function getAudioImportResult(
+  jobId,
+  { signal, timeoutMs = RESULT_REQUEST_TIMEOUT_MS, capability = null } = {},
+) {
+  return requestJson(
+    `/api/audio-import/jobs/${encodeURIComponent(jobId)}/result`,
+    { headers: jobAuthHeaders(jobId, capability) },
+    { signal, timeoutMs },
+  );
 }
 
-export async function cancelAudioImportJob(jobId) {
-  return readApiJson(await fetch(`/api/audio-import/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" }));
+/**
+ * Request cancellation on the server.  Uses the persisted handle's
+ * capability, or *capability* for a reservation whose handle could not be
+ * stored.  Independent of any aborted prepare/start transport.
+ */
+export async function cancelAudioImportJob(jobId, { timeoutMs = CANCEL_REQUEST_TIMEOUT_MS, capability = null } = {}) {
+  return requestJson(
+    `/api/audio-import/jobs/${encodeURIComponent(jobId)}`,
+    { method: "DELETE", headers: jobAuthHeaders(jobId, capability) },
+    { timeoutMs },
+  );
+}
+
+export const CANCEL_ATTEMPTS = 3;
+export const CANCEL_RETRY_DELAYS_MS = [1000, 3000];
+
+/**
+ * Durable, bounded cancellation intent: the handle is marked
+ * ``cancel_pending`` first, then up to CANCEL_ATTEMPTS requests are made.
+ * A definitive answer (any 2xx, or 404/409: job gone/finished) forgets the
+ * handle; otherwise it stays pending and is retried by the recovery passes
+ * (this page's and any later page's).
+ * Resolves to true when the server confirmed.
+ */
+/**
+ * @param {string} jobId
+ * @param {{capability?: string|null, cancel?: Function, sleep?: (ms: number) => Promise<void>}} [options]
+ */
+export async function cancelImportDurably(jobId, { capability = null, cancel = cancelAudioImportJob, sleep } = {}) {
+  const wait = sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const handle = readImportHandle(jobId);
+  if (handle) {
+    try {
+      persistImportHandle({ ...handle, state: "cancel_pending" });
+    } catch {
+      // keep going: the request itself is still attempted
+    }
+  }
+  for (let attempt = 0; attempt < CANCEL_ATTEMPTS; attempt += 1) {
+    try {
+      await cancel(jobId, { capability });
+      forgetImportHandle(jobId);
+      return true;
+    } catch (err) {
+      if ([401, 403, 404, 409, 410].includes(err?.status)) {
+        forgetImportHandle(jobId);
+        return true;
+      }
+      if (attempt < CANCEL_ATTEMPTS - 1) {
+        await wait(CANCEL_RETRY_DELAYS_MS[attempt] ?? 3000);
+      }
+    }
+  }
+  return false;
+}
+
+// A page owns its active import through a Web Lock (released by the browser
+// when the page closes or crashes); other pages can see that it is alive.
+const IMPORT_LOCK_PREFIX = "piano-audio-import:";
+// Recovery cadence while any page of the app is open.
+export const RECOVERY_INTERVAL_MS = 15000;
+// Handles older than the guest capability lifetime cannot be acted on.
+export const HANDLE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function webLocks() {
+  return globalThis.navigator?.locks ?? null;
+}
+
+/**
+ * Hold the import's liveness lock until the returned release function is
+ * called (no-op where Web Locks are unavailable).
+ */
+export function holdImportLock(jobId) {
+  const locks = webLocks();
+  if (!locks) {
+    return () => {};
+  }
+  let release = null;
+  const released = new Promise((resolve) => {
+    release = resolve;
+  });
+  locks.request(IMPORT_LOCK_PREFIX + jobId, () => released).catch(() => {});
+  return () => release();
+}
+
+/** Job ids whose owning page is alive, or null when this cannot be known. */
+export async function heldImportLocks() {
+  const locks = webLocks();
+  if (!locks?.query) {
+    return null;
+  }
+  try {
+    const { held = [], pending = [] } = await locks.query();
+    return new Set(
+      [...held, ...pending]
+        .map((lock) => lock.name ?? "")
+        .filter((name) => name.startsWith(IMPORT_LOCK_PREFIX))
+        .map((name) => name.slice(IMPORT_LOCK_PREFIX.length)),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Recovery policy (documented in docs/AUDIO_IMPORT_API.md), applied at page
+ * load and periodically while a page is open:
+ *
+ * * an explicit ``cancel_pending`` intent is always retried — it never
+ *   counts as a live import;
+ * * an import whose owning page is gone (no page holds its Web Lock; without
+ *   Web Locks: not refreshed for HANDLE_STALE_MS) is cancelled — an
+ *   unstarted reservation before it can run, a started job cooperatively;
+ * * an import owned by a live page (this or another tab) is left alone;
+ * * handles older than HANDLE_MAX_AGE_MS are dropped.
+ *
+ * Unload-time delivery is not relied upon.  Returns the job ids acted on.
+ */
+export async function recoverPersistedImports({
+  now = Date.now(),
+  cancel = cancelImportDurably,
+  liveImports = heldImportLocks,
+} = {}) {
+  const live = await liveImports();
+  const due = [];
+  for (const handle of listImportHandles()) {
+    if (now - (handle.createdAt ?? handle.aliveAt ?? 0) > HANDLE_MAX_AGE_MS) {
+      forgetImportHandle(handle.jobId);
+      continue;
+    }
+    const pageAlive = live ? live.has(handle.jobId) : now - (handle.aliveAt ?? 0) <= HANDLE_STALE_MS;
+    if (handle.state === "cancel_pending" || !pageAlive) {
+      due.push(handle);
+    }
+  }
+  await Promise.all(due.map((handle) => cancel(handle.jobId).catch(() => false)));
+  return due.map((handle) => handle.jobId);
+}
+
+/**
+ * Run :func:`recoverPersistedImports` now and every RECOVERY_INTERVAL_MS
+ * (one pass at a time).  Returns a stop function.
+ */
+export function startImportRecovery({ intervalMs = RECOVERY_INTERVAL_MS, recover = recoverPersistedImports } = {}) {
+  let running = false;
+  let stopped = false;
+  const pass = async () => {
+    if (running || stopped) {
+      return;
+    }
+    running = true;
+    try {
+      await recover();
+    } catch {
+      // next pass retries
+    } finally {
+      running = false;
+    }
+  };
+  pass();
+  const timer = setInterval(pass, intervalMs);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 export function audioImportStageLabel(stage) {
@@ -198,7 +657,9 @@ export function timelineTrackToSong(track) {
     startBeat: Number(note.start) || 0,
     durationBeats: Math.max(0.03125, Number(note.duration) || 0.125),
     velocity: clampMidiVelocity(note.velocity ?? 76),
-    confidence: note.confidence ?? confidenceFromVelocity(note.velocity),
+    // D2: velocity and confidence are separate values — unknown confidence
+    // stays unknown instead of being invented from how loud the note is.
+    confidence: Number.isFinite(Number(note.confidence)) ? Number(note.confidence) : null,
     hand: note.hand,
     source: "audio_import",
   })).filter((note) => Number.isFinite(note.pitch));
@@ -222,7 +683,6 @@ export function timelineTrackToSong(track) {
         notes,
       },
     ],
-    notes,
     analysis: track.analysis ?? {},
   };
 }
@@ -232,15 +692,33 @@ async function readApiJson(response) {
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`API аудио-импорта: HTTP ${response.status}`);
+    throw apiError(`API аудио-импорта: HTTP ${response.status}`, response.status);
   }
   if (!response.ok) {
+    let message = payload?.detail ?? payload?.error ?? `API аудио-импорта: HTTP ${response.status}`;
     if (response.status === 429) {
-      throw new Error("Слишком много запросов. Подождите и попробуйте снова.");
+      message = "Слишком много запросов. Подождите и попробуйте снова.";
+    } else if (response.status === 401) {
+      message = "Доступ запрещён. Обновите страницу и попробуйте снова.";
+    } else if (response.status === 503) {
+      message = "Сервер занят другими заданиями. Попробуйте через минуту.";
     }
-    throw new Error(payload?.detail ?? payload?.error ?? `API аудио-импорта: HTTP ${response.status}`);
+    throw apiError(message, response.status);
   }
   return payload;
+}
+
+/**
+ * An Error carrying the HTTP status (or "timeout"/"aborted") it came from.
+ *
+ * @param {string} message
+ * @param {number|string} status
+ * @returns {Error & {status: number|string}}
+ */
+function apiError(message, status) {
+  const error = /** @type {Error & {status: number|string}} */ (new Error(message));
+  error.status = status;
+  return error;
 }
 
 function titleCase(value) {
@@ -261,9 +739,4 @@ function durationFromAnalysis(analysis, tempo) {
 
 function clampMidiVelocity(value) {
   return Math.max(1, Math.min(127, Math.round(Number(value) || 76)));
-}
-
-function confidenceFromVelocity(value) {
-  const velocity = clampMidiVelocity(value);
-  return Math.max(0.35, Math.min(0.9, velocity / 127));
 }

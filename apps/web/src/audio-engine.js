@@ -1,3 +1,10 @@
+import {
+  DEFAULT_LIMIT_BYTES,
+  bufferBytes,
+  createSampleCache,
+  sampleKey,
+} from "./sample-cache.js";
+
 const PIANO_SAMPLE_MANIFEST = new URL("/piano/salamander-multi/manifest.json", import.meta.url).href;
 
 // P33: Starter set bounds — C3–C6 covers the most common practice range.
@@ -21,6 +28,98 @@ export class AudioEngine {
     this._gestureResumeInstalled = false;
     // P33: background full-load promise for idempotency
     this._fullLoadPromise = null;
+    // Phase 2 (D3): voice registry — every scheduled voice is kept here with
+    // the generation token it was scheduled under, so pause/stop/seek can
+    // cancel pending events and release sounding ones.
+    this.voices = new Map();
+    this._nextVoiceId = 1;
+    // Phase 3 (D6): the decoded set is bounded and evicted LRU, with sounding
+    // and pinned buffers protected.  `samples` stays the pitch index; the
+    // cache owns admission, accounting and eviction.
+    this.cache = createSampleCache({ limitBytes: DEFAULT_LIMIT_BYTES });
+    this.neededRange = null;
+  }
+
+  /** Current decoded-cache accounting, for diagnostics and tests. */
+  cacheStats() {
+    return this.cache.stats();
+  }
+
+  /** Raise or lower the decoded-sample budget; lowering evicts immediately. */
+  setCacheLimitBytes(bytes) {
+    this._dropEvicted(this.cache.setLimitBytes(bytes));
+    return this.cache.limitBytes;
+  }
+
+  /**
+   * D6: load the pitch range the document actually needs instead of the whole
+   * instrument.  A range wider than what is loaded restarts the background
+   * load for the new range; a narrower one changes nothing already decoded.
+   *
+   * @param {{minPitch: number, maxPitch: number}|null} range
+   */
+  setNeededRange(range) {
+    const next = range && Number.isFinite(range.minPitch) && Number.isFinite(range.maxPitch)
+      ? { minPitch: Math.min(range.minPitch, range.maxPitch), maxPitch: Math.max(range.minPitch, range.maxPitch) }
+      : null;
+    const previous = this.neededRange;
+    this.neededRange = next;
+    if (!next) {
+      return;
+    }
+    const covered = previous
+      && previous.minPitch <= next.minPitch
+      && previous.maxPitch >= next.maxPitch;
+    if (covered || !this.samples) {
+      return;
+    }
+    // A new range is a new background load; the starter set stays pinned.
+    this._fullLoadPromise = null;
+    if (this.preloadStatus === "ready") {
+      this.preloadStatus = "partial";
+    }
+    this._scheduleBackgroundLoad();
+  }
+
+  /** Remove index entries whose buffer the cache has dropped. */
+  _dropEvicted(evicted) {
+    if (!this.samples || !evicted?.length) {
+      return;
+    }
+    for (const entry of evicted) {
+      const layers = this.samples.get(entry.pitch);
+      if (!layers) {
+        continue;
+      }
+      const live = layers.filter((layer) => layer.key !== entry.key);
+      if (live.length === 0) {
+        this.samples.delete(entry.pitch);
+      } else {
+        this.samples.set(entry.pitch, live);
+      }
+    }
+  }
+
+  /** Drop index entries the cache no longer holds (after eviction). */
+  _pruneIndex(index) {
+    if (!index) {
+      return index;
+    }
+    for (const [pitch, layers] of [...index]) {
+      const live = layers.filter((layer) => !layer.key || this.cache.has(layer.key));
+      if (live.length === 0) {
+        index.delete(pitch);
+      } else if (live.length !== layers.length) {
+        index.set(pitch, live);
+      }
+    }
+    return index;
+  }
+
+  /** Audio clock time, or 0 when no context exists yet. */
+  now() {
+    const context = this._ensureContext();
+    return context ? context.currentTime : 0;
   }
 
   /**
@@ -34,7 +133,7 @@ export class AudioEngine {
     if (this.context && this.context.state !== "closed") {
       return this.context;
     }
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const AudioContextClass = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     try {
       this.context = new AudioContextClass();
       return this.context;
@@ -44,7 +143,7 @@ export class AudioEngine {
   }
 
   resume() {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const AudioContextClass = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     if (!this.context) {
       this.context = new AudioContextClass();
     }
@@ -62,15 +161,174 @@ export class AudioEngine {
     return Promise.resolve();
   }
 
-  async playNote(pitch, durationSec, velocity = 72) {
-    await this.resume();
-    if (!this.context) return;
-    const sample = await this.pickSample(pitch, velocity);
+  /**
+   * Play a note now.
+   *
+   * D3: note-on never waits for the network.  A decoded sample is used when
+   * one is already available, otherwise the synth sounds immediately and the
+   * sample set keeps loading in the background.
+   *
+   * @returns {Promise<object|null>} the voice handle, for callers that await
+   */
+  playNote(pitch, durationSec, velocity = 72) {
+    const voice = this.scheduleNoteAt(pitch, { durationSec, velocity });
+    // Resume after the note has already been scheduled: a suspended context
+    // holds the event and plays it as soon as the gesture unlocks audio.
+    try {
+      const resumed = this.resume();
+      resumed?.catch?.(() => {});
+    } catch {
+      // An unavailable AudioContext is reported by scheduleNoteAt returning null.
+    }
+    return Promise.resolve(voice);
+  }
+
+  /**
+   * Schedule one note on the audio clock (D3).
+   *
+   * @param {number} pitch
+   * @param {{startTime?: number, durationSec?: number, velocity?: number,
+   *          generation?: number}} options
+   * @returns {object|null} voice handle, or null when no AudioContext exists
+   */
+  scheduleNoteAt(pitch, { startTime = null, durationSec = 0.5, velocity = 72, generation = 0 } = {}) {
+    const context = this._ensureContext();
+    if (!context) {
+      return null;
+    }
+    const clockNow = context.currentTime;
+    this._pruneVoices(clockNow);
+    const start = Number.isFinite(startTime) ? Math.max(startTime, clockNow) : clockNow;
+    const options = { startTime: start, generation };
+    const sample = this.cachedSample(pitch, velocity);
     if (sample) {
-      this.playSampleNote(sample, pitch, durationSec, velocity);
+      return this.playSampleNote(sample, pitch, durationSec, velocity, options);
+    }
+    // Nothing decoded for this pitch yet — sound the synth and keep loading.
+    this._requestSamplesInBackground();
+    return this.playSynthNote(pitch, durationSec, velocity, options);
+  }
+
+  /**
+   * Release scheduled and sounding voices (D3).
+   *
+   * A voice that has not started yet is cancelled outright and never sounds;
+   * a sounding voice gets a short release ramp so pause, stop and seek do not
+   * click.  With no filter every voice is released.
+   *
+   * `pendingOnly` keeps sounding voices ringing and only drops what has not
+   * started yet — what a loop repeat or a finished chunk wants.
+   *
+   * @param {{generation?: number|null, exceptGeneration?: number|null,
+   *          releaseSec?: number, pendingOnly?: boolean}} options
+   * @returns {{released: number, cancelled: number}}
+   */
+  releaseVoices({ generation = null, exceptGeneration = null, releaseSec = 0.05, pendingOnly = false } = {}) {
+    if (!this.context) {
+      this.voices.clear();
+      return { released: 0, cancelled: 0 };
+    }
+    const now = this.context.currentTime;
+    let released = 0;
+    let cancelled = 0;
+
+    for (const [id, voice] of [...this.voices]) {
+      if (generation !== null && voice.generation !== generation) {
+        continue;
+      }
+      if (exceptGeneration !== null && voice.generation === exceptGeneration) {
+        continue;
+      }
+      const pending = voice.startTime > now + 1e-4;
+      if (pendingOnly && !pending) {
+        continue;
+      }
+      try {
+        if (pending) {
+          for (const source of voice.sources) {
+            source.stop?.(now);
+          }
+          cancelled += 1;
+        } else {
+          const gain = voice.gain?.gain;
+          if (gain) {
+            const current = Number.isFinite(gain.value) ? Math.max(0.0001, gain.value) : 0.0001;
+            gain.cancelScheduledValues?.(now);
+            gain.setValueAtTime?.(current, now);
+            gain.exponentialRampToValueAtTime?.(0.0001, now + releaseSec);
+          }
+          for (const source of voice.sources) {
+            source.stop?.(now + releaseSec + 0.01);
+          }
+          released += 1;
+        }
+      } catch {
+        // A node that already stopped throws; there is nothing left to release.
+      }
+      this._forgetVoice(id, voice);
+    }
+
+    return { released, cancelled };
+  }
+
+  /** Voices still scheduled or sounding, optionally for one generation. */
+  activeVoiceCount({ generation = null } = {}) {
+    this._pruneVoices(this.context ? this.context.currentTime : 0);
+    if (generation === null) {
+      return this.voices.size;
+    }
+    let count = 0;
+    for (const voice of this.voices.values()) {
+      if (voice.generation === generation) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  _registerVoice(voice) {
+    const id = this._nextVoiceId;
+    this._nextVoiceId += 1;
+    const entry = { id, cacheKey: null, ...voice };
+    this.voices.set(id, entry);
+    return entry;
+  }
+
+  _forgetVoice(id, voice) {
+    this.voices.delete(id);
+    if (voice.cacheKey) {
+      this.cache.release(voice.cacheKey);
+    }
+  }
+
+  _pruneVoices(now) {
+    for (const [id, voice] of this.voices) {
+      if (voice.stopTime <= now) {
+        this._forgetVoice(id, voice);
+      }
+    }
+  }
+
+  /** Subset filter for the pitch range the current document needs (D6). */
+  _rangeSubset() {
+    const range = this.neededRange;
+    if (!range) {
+      return null;
+    }
+    return (entry) =>
+      this._isStarterSample(entry) ||
+      (entry.pitch >= range.minPitch && entry.pitch <= range.maxPitch);
+  }
+
+  _requestSamplesInBackground() {
+    if (this.samples) {
       return;
     }
-    this.playSynthNote(pitch, durationSec, velocity);
+    try {
+      this.loadSamples()?.catch?.(() => {});
+    } catch {
+      // Loading is best effort; the synth already covered this note.
+    }
   }
 
   /**
@@ -84,6 +342,21 @@ export class AudioEngine {
    */
   async pickSample(pitch, velocity = 72) {
     const byPitch = await this.loadSamples();
+    return this._selectSample(byPitch, pitch, velocity);
+  }
+
+  /**
+   * D3: the synchronous half of pickSample — returns a sample only if one is
+   * already decoded.  Note-on never waits for the network: a caller that gets
+   * null here plays the synth immediately instead.
+   *
+   * @returns {object|null}
+   */
+  cachedSample(pitch, velocity = 72) {
+    return this._selectSample(this.samples, pitch, velocity);
+  }
+
+  _selectSample(byPitch, pitch, velocity = 72) {
     if (!byPitch?.size) {
       return null;
     }
@@ -105,7 +378,7 @@ export class AudioEngine {
     // Pick the velocity layer that best matches the requested velocity
     const ranges = this.velocityRanges;
     if (!ranges?.length || candidates.length === 1) {
-      return candidates[0];
+      return this._useSample(candidates[0]);
     }
 
     let layerIndex = 0;
@@ -117,7 +390,15 @@ export class AudioEngine {
       layerIndex = i + 1;
     }
 
-    return candidates[layerIndex] ?? candidates[candidates.length - 1];
+    return this._useSample(candidates[layerIndex] ?? candidates[candidates.length - 1]);
+  }
+
+  /** Mark a selected sample as used so the cache's LRU order is real. */
+  _useSample(sample) {
+    if (sample?.key) {
+      this.cache.get(sample.key);
+    }
+    return sample ?? null;
   }
 
   /**
@@ -228,15 +509,21 @@ export class AudioEngine {
     this._fullLoadPromise = new Promise((resolve) => {
       setTimeout(async () => {
         try {
-          // Fetch full set with concurrency limit to avoid fetch storm
-          const fullResult = await this.fetchSamples({ concurrency: BACKGROUND_FETCH_CONCURRENCY });
+          // Fetch the full set for the range the document needs (the whole
+          // instrument while no range is known), with a concurrency limit to
+          // avoid a fetch storm.
+          const fullResult = await this.fetchSamples({
+            concurrency: BACKGROUND_FETCH_CONCURRENCY,
+            subset: this._rangeSubset(),
+          });
           if (fullResult) {
             // P33: Atomically upgrade samples to full set.
             // pickSample() reads this.samples by reference — the old
             // starter Map is garbage-collected naturally.
             this.samples = fullResult.samples;
             this.velocityRanges = fullResult.velocityRanges;
-            this.preloadStatus = "ready";
+            // D6: a set the budget cut short is "partial", not "ready".
+            this.preloadStatus = fullResult.truncated ? "partial" : "ready";
           }
           // If full load returned null, keep starter samples usable.
           // preloadStatus stays "partial".
@@ -376,9 +663,9 @@ export class AudioEngine {
    * P33: Accepts optional subset filter and concurrency limit.
    *
    * @param {Object} [options]
-   * @param {Function} [options.subset] — filter function (entry) => boolean
-   * @param {number} [options.concurrency] — max parallel fetches (default: unlimited)
-   * @returns {Promise<{samples: Map, velocityRanges: number[]}|null>}
+   * @param {Function} [options.subset] - filter function (entry) => boolean
+   * @param {number} [options.concurrency] - max parallel fetches (default: unlimited)
+   * @returns {Promise<{samples: Map, velocityRanges: number[], truncated: boolean}|null>}
    */
   async fetchSamples({ subset = null, concurrency = null } = {}) {
     const manifestResponse = await fetch(this.sampleManifestUrl);
@@ -438,13 +725,50 @@ export class AudioEngine {
     // Decode sequentially — parallel decodeAudioData calls can overwhelm
     // the browser's decoder thread, causing EncodingError with large sets.
     const loaded = [];
+    // True when the decoded-sample budget stopped this set short, so callers
+    // do not report a partial set as "ready".
+    let truncated = false;
     for (const entry of fetched) {
       try {
+        // D6: the encoded size is a lower bound on the decoded one, so it is
+        // what the decode reserves against the budget before it starts.
+        const reservation = Math.max(0, entry.buffer?.byteLength ?? 0);
+        const room = this.cache.reserveDecode(reservation);
+        this._dropEvicted(room.evicted);
+        if (!room.fits) {
+          // The budget is full of sounding and pinned buffers: stop decoding
+          // instead of overshooting it.  Missing pitches fall back to synth.
+          this.cache.finishDecode(reservation);
+          truncated = true;
+          break;
+        }
+        let decoded;
+        try {
+          decoded = await this.context.decodeAudioData(entry.buffer);
+        } finally {
+          this.cache.finishDecode(reservation);
+        }
+        const key = sampleKey(entry.pitch, entry.velocityLayer);
+        const pinned = this._isStarterSample(entry);
+        const admission = this.cache.put({
+          key,
+          pitch: entry.pitch,
+          velocityLayer: entry.velocityLayer,
+          buffer: decoded,
+          bytes: bufferBytes(decoded),
+          pinned,
+        });
+        this._dropEvicted(admission.evicted);
+        if (!admission.admitted) {
+          truncated = true;
+          continue;
+        }
         loaded.push({
+          key,
           pitch: entry.pitch,
           name: entry.name,
           velocityLayer: entry.velocityLayer,
-          buffer: await this.context.decodeAudioData(entry.buffer),
+          buffer: decoded,
         });
       } catch (err) {
         // Skip individual decode failures — some files may be corrupted.
@@ -466,14 +790,20 @@ export class AudioEngine {
       entries.sort((a, b) => a.velocityLayer - b.velocityLayer);
     }
 
+    // Anything the cache dropped while this set was decoding must not stay in
+    // the index, and the previous index is pruned for the same reason.
+    this._pruneIndex(byPitch);
+    this._pruneIndex(this.samples);
+
     return {
       samples: byPitch,
       velocityRanges: manifest.velocityRanges || [],
+      truncated,
     };
   }
 
-  playSampleNote(sample, pitch, durationSec, velocity) {
-    const now = this.context.currentTime;
+  playSampleNote(sample, pitch, durationSec, velocity, { startTime = null, generation = 0 } = {}) {
+    const now = Number.isFinite(startTime) ? startTime : this.context.currentTime;
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     const noteLength = Math.max(0.12, durationSec);
@@ -490,10 +820,25 @@ export class AudioEngine {
     source.connect(gain).connect(this.context.destination);
     source.start(now);
     source.stop(stopAt + 0.05);
+
+    // D6: while this voice sounds, its buffer may not be evicted.
+    if (sample.key) {
+      this.cache.acquire(sample.key);
+    }
+
+    return this._registerVoice({
+      pitch,
+      generation,
+      startTime: now,
+      stopTime: stopAt + 0.05,
+      gain,
+      sources: [source],
+      cacheKey: sample.key ?? null,
+    });
   }
 
-  playSynthNote(pitch, durationSec, velocity = 72) {
-    const now = this.context.currentTime;
+  playSynthNote(pitch, durationSec, velocity = 72, { startTime = null, generation = 0 } = {}) {
+    const now = Number.isFinite(startTime) ? startTime : this.context.currentTime;
     const frequency = 440 * 2 ** ((pitch - 69) / 12);
     const noteLength = Math.max(0.12, durationSec);
     const releaseLength = Math.min(1.8, Math.max(0.55, noteLength * 0.9));
@@ -510,7 +855,8 @@ export class AudioEngine {
     output.connect(this.context.destination);
     toneFilter.connect(output);
 
-    this.playHammerNoise(now, velocityGain, output);
+    const sources = [this.playHammerNoise(now, velocityGain, output)].filter(Boolean);
+    let stopTime = now;
 
     const partials = [
       { ratio: 1, type: "triangle", gain: 1, decay: 1 },
@@ -536,7 +882,18 @@ export class AudioEngine {
       oscillator.connect(gain).connect(toneFilter);
       oscillator.start(now);
       oscillator.stop(endTime + 0.05);
+      sources.push(oscillator);
+      stopTime = Math.max(stopTime, endTime + 0.05);
     }
+
+    return this._registerVoice({
+      pitch,
+      generation,
+      startTime: now,
+      stopTime,
+      gain: output,
+      sources,
+    });
   }
 
   playHammerNoise(startTime, velocityGain, destination) {
@@ -558,6 +915,7 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.03);
     source.connect(filter).connect(gain).connect(destination);
     source.start(startTime);
+    return source;
   }
 
   normalizedVelocity(velocity = 72) {

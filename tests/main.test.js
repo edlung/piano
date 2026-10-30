@@ -80,7 +80,7 @@ import {
 import {
   audioImportStageLabel,
   cancelAudioImportJob,
-  createAudioImportJob,
+  prepareAudioImport,
   getAudioImportResult,
   getAudioImportStatus,
   timelineTrackToSong,
@@ -94,7 +94,7 @@ import {
   restoreProjectState,
   saveProject,
 } from "../apps/web/src/project-store.js";
-import { notesDueSince } from "../apps/web/src/playback-scheduler.js";
+import { createTransport } from "../apps/web/src/transport.js";
 import { openMidiInNeothesia } from "../apps/web/src/neothesia.js";
 
 // All imports resolved successfully

@@ -1,25 +1,32 @@
+import os
+import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
 import wave
-from io import BytesIO
 from pathlib import Path
+from unittest import mock
 
-from fastapi import BackgroundTasks
-from starlette.datastructures import UploadFile
-
-from workers.api import routes_audio_import
+from workers.audio_analysis import song_transcriber
 from workers.audio_analysis.audio_import import (
     PRIMARY_AUDIO_IMPORT_BACKEND,
+    AudioImportCancelled,
     AudioImportError,
     AudioToMidiService,
     TimelineMidiNote,
     UploadedAudioService,
+    YouTubeAudioService,
     build_timeline_track,
+    convert_to_wav,
     dedupe_timeline_notes,
     preserve_transcribed_piano_notes,
+    run_cancellable,
     select_piano_practice_notes,
     validate_youtube_url,
 )
+from workers.audio_analysis.managed_process import JobCancelled, run_managed
 from workers.audio_analysis.song_transcriber import (
     BassNote,
     Chord,
@@ -31,14 +38,6 @@ from workers.audio_analysis.song_transcriber import (
 
 
 class AudioImportTest(unittest.TestCase):
-    def setUp(self):
-        routes_audio_import.jobs.clear()
-        self._original_service = routes_audio_import.audio_to_midi_service
-
-    def tearDown(self):
-        routes_audio_import.audio_to_midi_service = self._original_service
-        routes_audio_import.jobs.clear()
-
     def test_youtube_url_validation_rejects_non_youtube(self):
         self.assertEqual(
             validate_youtube_url("https://www.youtube.com/watch?v=abc123"),
@@ -126,64 +125,175 @@ class AudioImportTest(unittest.TestCase):
             self.assertEqual(result.timeline_track.source, "audio_import")
             self.assertGreater(len(result.timeline_track.notes), 0)
 
-    def test_create_youtube_job_endpoint_queues_background_task(self):
-        request = _FakeJsonRequest({"sourceType": "youtube", "url": "https://www.youtube.com/watch?v=abc123"})
-        background = BackgroundTasks()
-
-        response = _run_async(routes_audio_import.create_audio_import_job(request, background))
-
-        self.assertEqual(response["status"], "queued")
-        self.assertIn(response["jobId"], routes_audio_import.jobs)
-        self.assertEqual(len(background.tasks), 1)
-
-    def test_create_file_job_endpoint_queues_background_task(self):
-        upload = UploadFile(filename="song.wav", file=BytesIO(_wav_bytes()))
-        request = _FakeFormRequest({"sourceType": "file", "file": upload})
-        background = BackgroundTasks()
-
-        response = _run_async(routes_audio_import.create_audio_import_job(request, background))
-
-        self.assertEqual(response["status"], "queued")
-        self.assertIn(response["jobId"], routes_audio_import.jobs)
-        self.assertEqual(len(background.tasks), 1)
-
-    def test_process_upload_job_and_fetch_result(self):
-        routes_audio_import.audio_to_midi_service = AudioToMidiService(transcriber=_fake_transcriber)
+    def test_audio_to_midi_service_honours_cancellation_check(self):
         with tempfile.TemporaryDirectory() as tmp:
-            job_id = "job_route_success"
-            job = routes_audio_import.AudioImportJob(
-                job_id=job_id,
-                source_type="file",
-                job_dir=Path(tmp) / job_id,
+            wav = Path(tmp) / "input.wav"
+            _write_silent_wav(wav)
+            service = AudioToMidiService(transcriber=_fake_transcriber)
+
+            with self.assertRaises(AudioImportCancelled):
+                service.transcribe_to_midi(
+                    str(wav),
+                    "job_cancel",
+                    Path(tmp) / "out",
+                    cancel_check=lambda: True,
+                )
+
+    def test_run_cancellable_terminates_child_on_cancel(self):
+        with self.assertRaises(AudioImportCancelled):
+            run_cancellable(
+                ["sleep", "30"],
+                cancel_check=lambda: True,
             )
-            routes_audio_import.jobs[job_id] = job
 
-            routes_audio_import._process_upload_job(job_id, "song.wav", _wav_bytes())
 
-            self.assertEqual(job.status, "completed")
-            self.assertEqual(job.stage, "completed")
-            self.assertIsNotNone(job.result)
-            self.assertEqual(job.result["jobId"], job_id)
-            self.assertEqual(job.result["timelineTrack"]["source"], "audio_import")
-            self.assertTrue(job.result["midiUrl"].endswith("/output.mid"))
-            self.assertTrue((job.job_dir / "output.mid").read_bytes().startswith(b"MThd"))
+class ManagedProcessTest(unittest.TestCase):
+    """Sol B06: managed subprocesses must not deadlock and must honour timeouts."""
 
-    def test_failed_transcription_reports_clear_status(self):
-        routes_audio_import.audio_to_midi_service = AudioToMidiService(transcriber=_failing_transcriber)
+    CHATTY = [
+        sys.executable,
+        "-c",
+        "import sys; sys.stdout.buffer.write(b'x' * 4194304); sys.stderr.write('e' * 200000)",
+    ]
+
+    def test_chatty_child_completes_without_pipe_deadlock(self):
+        started = time.monotonic()
+        result = run_managed(self.CHATTY, cancel_check=lambda: False, timeout=20)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(result.returncode, 0)
+        self.assertLessEqual(len(result.stdout), 64 * 1024)  # bounded tail, not 4 MiB in memory
+
+    def test_timeout_is_honoured_with_a_cancel_callback(self):
+        started = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            run_managed([sys.executable, "-c", "import time; time.sleep(30)"], cancel_check=lambda: False, timeout=0.3)
+        self.assertLess(time.monotonic() - started, 3)
+
+    def test_cancel_kills_whole_process_group_and_reaps_it(self):
         with tempfile.TemporaryDirectory() as tmp:
-            job_id = "job_route_failed"
-            job = routes_audio_import.AudioImportJob(
-                job_id=job_id,
-                source_type="file",
-                job_dir=Path(tmp) / job_id,
+            pid_file = Path(tmp) / "grandchild.pid"
+            script = (
+                "import subprocess, sys, time; "
+                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+                f"open({str(pid_file)!r}, 'w').write(str(p.pid)); time.sleep(60)"
             )
-            routes_audio_import.jobs[job_id] = job
+            cancel = threading.Event()
+            errors = []
 
-            routes_audio_import._process_upload_job(job_id, "song.wav", _wav_bytes())
+            def run():
+                try:
+                    run_managed([sys.executable, "-c", script], cancel_check=cancel.is_set, timeout=30)
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
 
-            self.assertEqual(job.status, "failed")
-            self.assertEqual(job.stage, "failed")
-            self.assertIn("No usable notes", job.message)
+            worker = threading.Thread(target=run)
+            worker.start()
+            deadline = time.monotonic() + 10
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            time.sleep(0.1)
+            cancel.set()
+            worker.join(10)
+            self.assertFalse(worker.is_alive())
+            self.assertIsInstance(errors[0], JobCancelled)
+            grandchild = int(pid_file.read_text())
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(grandchild, 0)
+
+    def test_nonzero_exit_reports_stderr_tail(self):
+        with self.assertRaises(subprocess.CalledProcessError) as ctx:
+            run_managed([sys.executable, "-c", "import sys; sys.stderr.write('boom'); sys.exit(3)"])
+        self.assertEqual(ctx.exception.returncode, 3)
+        self.assertIn("boom", ctx.exception.stderr)
+
+
+class YouTubeServiceTest(unittest.TestCase):
+    """Sol B05: one cancellation-aware convert_to_wav with the real call signature."""
+
+    def test_convert_to_wav_accepts_cancel_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "youtube-source.wav"
+            _write_silent_wav(source)
+            target = YouTubeAudioService().convert_to_wav(source, Path(tmp) / "input.wav", cancel_check=lambda: False)
+            self.assertTrue(target.exists())
+
+    def test_extract_audio_end_to_end_with_injected_downloader(self):
+        def fake_runner(command, **kwargs):
+            output_template = Path(command[command.index("-o") + 1])
+            _write_silent_wav(output_template.parent / "youtube-source.wav")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = YouTubeAudioService(runner=fake_runner).extract_audio(
+                "https://www.youtube.com/watch?v=abc123", Path(tmp), cancel_check=lambda: False
+            )
+            self.assertEqual(wav.name, "input.wav")
+            self.assertTrue(wav.exists())
+
+    def test_extract_audio_observes_cancellation_before_download(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(JobCancelled):
+            YouTubeAudioService(runner=lambda *a, **k: calls.append(a)).extract_audio(
+                "https://youtu.be/abc", Path(tmp), cancel_check=lambda: True
+            )
+        self.assertEqual(calls, [])
+
+
+class TranscriberCheckpointTest(unittest.TestCase):
+    """Sol B07: later transcriber stages never start after cancellation."""
+
+    def test_stages_after_cancellation_do_not_run(self):
+        cancel = threading.Event()
+        stages = []
+
+        def fake_import(path, work_dir):
+            stages.append("import_audio")
+            return song_transcriber.AudioMetadata(str(path), str(path), 1.0, 44100, None, 1, "audio/wav", "x")
+
+        def fake_separate(path, work_dir, run_demucs=True):
+            stages.append("separate_audio")
+            cancel.set()  # cancellation arrives while this stage runs
+            return song_transcriber.Stems(str(path), str(path), str(path), str(path), {"fallback_to_mix": True})
+
+        def later(name):
+            def stage(*args, **kwargs):
+                stages.append(name)
+                raise AssertionError(f"{name} must not run after cancellation")
+
+            return stage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "input.wav"
+            _write_silent_wav(wav)
+            with (
+                mock.patch.object(song_transcriber, "import_audio", fake_import),
+                mock.patch.object(song_transcriber, "separate_audio", fake_separate),
+                mock.patch.object(song_transcriber, "analyze_song", later("analyze_song")),
+                mock.patch.object(song_transcriber, "extract_melody", later("extract_melody")),
+                mock.patch.object(song_transcriber, "detect_harmony", later("detect_harmony")),
+                self.assertRaises(JobCancelled),
+            ):
+                AudioToMidiService().transcribe_to_midi(str(wav), "job_x", Path(tmp) / "out", False, cancel.is_set)
+        self.assertEqual(stages, ["import_audio", "separate_audio"])
+
+    def test_legacy_pipeline_honours_cancellation(self):
+        from workers.audio_analysis.audio_pipeline import create_audio_job
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "input.wav"
+            _write_silent_wav(wav)
+            with self.assertRaises(JobCancelled):
+                create_audio_job(wav, real_transcription=True, work_dir=Path(tmp) / "w", cancel_check=lambda: True)
+
+    def test_convert_to_wav_copies_valid_wav(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.wav"
+            target = Path(tmp) / "target.wav"
+            _write_silent_wav(source)
+            result = convert_to_wav(source, target)
+            self.assertTrue(result.exists())
+            self.assertEqual(result.name, "target.wav")
 
 
 def _fake_transcriber(input_file, config):
@@ -204,10 +314,6 @@ def _fake_transcriber(input_file, config):
     )
 
 
-def _failing_transcriber(input_file, config):
-    raise AudioImportError("No usable notes were detected.")
-
-
 def _demo_song_ir():
     return SongIR(
         title="demo",
@@ -225,45 +331,12 @@ def _demo_song_ir():
     )
 
 
-def _wav_bytes():
-    with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
-        path = Path(handle.name)
-        _write_silent_wav(path)
-        return path.read_bytes()
-
-
 def _write_silent_wav(path: Path):
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(44100)
         wav.writeframes(b"\x00\x00" * 44100)
-
-
-def _run_async(coro):
-    import asyncio
-
-    return asyncio.run(coro)
-
-
-class _FakeJsonRequest:
-    headers = {"content-type": "application/json"}
-
-    def __init__(self, payload):
-        self.payload = payload
-
-    async def json(self):
-        return self.payload
-
-
-class _FakeFormRequest:
-    headers = {"content-type": "multipart/form-data; boundary=test"}
-
-    def __init__(self, form):
-        self._form = form
-
-    async def form(self):
-        return self._form
 
 
 if __name__ == "__main__":

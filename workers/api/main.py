@@ -12,6 +12,7 @@ Usage:
 
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,7 +22,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from workers.api.db import close_db, db_health, init_db
+from workers.api.job_dispatch import local_target, probe_broker, recovery_enqueue, uses_local_executor
+from workers.api.job_runner import default_worker_id, run_job
+from workers.api.local_executor import local_executor
 from workers.api.logging_config import setup_logging
+from workers.api.reconciliation import recovery_loop
 from workers.api.routes_audio import router as audio_router
 from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_auth import router as auth_router
@@ -37,8 +42,26 @@ CORS_ORIGINS = [o.strip() for o in _cors_raw.split(",") if o.strip()] if _cors_r
 async def lifespan(app: FastAPI):
     setup_logging()
     await init_db()
-    yield
-    await close_db()
+    # JOB_EXECUTOR policy (job_dispatch): production runs jobs only on Celery
+    # workers; development may use the bounded in-process executor.  The
+    # recovery loop runs in every API process for both executors.
+    if uses_local_executor():
+        local_executor.configure(run_job, worker_id=default_worker_id())
+        await local_executor.start()
+    stop_recovery = asyncio.Event()
+    recovery = asyncio.create_task(
+        recovery_loop(recovery_enqueue, stop_recovery, local_target=local_target),
+        name="job-recovery",
+    )
+    try:
+        yield
+    finally:
+        stop_recovery.set()
+        await asyncio.gather(recovery, return_exceptions=True)
+        # Running jobs are signalled and handed back to "queued" only after
+        # their worker threads really return.
+        await local_executor.stop()
+        await close_db()
 
 
 app = FastAPI(
@@ -65,16 +88,16 @@ app.include_router(visualizers_router)
 async def health():
     """Database and server health check."""
     result = await db_health()
-    # Check Celery/Redis availability
-    try:
-        from workers.celery_app import app as celery_app
+    # Check Celery/Redis availability (bounded: a stalled broker never blocks).
+    from kombu.utils.url import maybe_sanitize_url  # type: ignore[import-untyped]
 
-        conn = celery_app.connection()
-        conn.ensure_connection(max_retries=1, timeout=1)
-        conn.release()
-        result["celery"] = {"status": "ok", "broker": celery_app.conf.broker_url}
-    except Exception as exc:
-        result["celery"] = {"status": "unavailable", "reason": str(exc)}
+    from workers.celery_app import app as celery_app
+
+    broker = maybe_sanitize_url(celery_app.conf.broker_url)
+    if await probe_broker():
+        result["celery"] = {"status": "ok", "broker": broker}
+    else:
+        result["celery"] = {"status": "unavailable", "broker": broker}
     return result
 
 
@@ -95,7 +118,25 @@ elif _src_dir.exists():
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("workers.api.main:app", host="0.0.0.0", port=4173, reload=True)
+    # The reloader watched the whole working directory, which here contains
+    # .venv, node_modules, storage/models and storage/static — tens of
+    # thousands of files restatted on every cycle, which kept a CPU core busy
+    # for as long as the dev server ran.  Watch the Python package only.
+    uvicorn.run(
+        "workers.api.main:app",
+        host="0.0.0.0",
+        port=4173,
+        reload=True,
+        reload_dirs=["workers"],
+        reload_excludes=[
+            ".venv/*",
+            "node_modules/*",
+            "storage/*",
+            "test-results/*",
+            ".git/*",
+            "apps/web/dist/*",
+        ],
+    )
 
 
 if __name__ == "__main__":

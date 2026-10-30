@@ -68,4 +68,61 @@ const bassTrackArrangement = createFaithfulArrangement({
 assert.deepEqual(bassTrackArrangement.leftHand.map((event) => event.id), ["b1", "b2", "b3", "b4", "b5"]);
 assert.equal(bassTrackArrangement.rightHand.length, 0);
 
+
+// ---------------------------------------------------------------------------
+// Practice chunks are cut on real bars (D2)
+// ---------------------------------------------------------------------------
+
+const sixEight = createFaithfulArrangement(
+  {
+    title: "6/8 piece",
+    durationBeats: 12,
+    timeSignature: { numerator: 6, denominator: 8 },
+    meterEvents: [{ beat: 0, numerator: 6, denominator: 8 }],
+    tempoEvents: [{ beat: 0, bpm: 100 }],
+    notes: [{ id: "x1", pitch: 60, startBeat: 0, durationBeats: 1, velocity: 70 }],
+  },
+  { chunkBars: 2 },
+);
+
+// A 6/8 bar is 3 quarter beats, so two bars per chunk means 6 beats.
+assert.deepEqual(
+  sixEight.practiceChunks.map((chunk) => [chunk.startBeat, chunk.endBeat]),
+  [[0, 6], [6, 12]],
+);
+
+const fourFour = createFaithfulArrangement(
+  {
+    title: "4/4 piece",
+    durationBeats: 16,
+    timeSignature: { numerator: 4, denominator: 4 },
+    tempoEvents: [{ beat: 0, bpm: 100 }],
+    notes: [{ id: "y1", pitch: 60, startBeat: 0, durationBeats: 1, velocity: 70 }],
+  },
+  { chunkBars: 2 },
+);
+assert.deepEqual(
+  fourFour.practiceChunks.map((chunk) => [chunk.startBeat, chunk.endBeat]),
+  [[0, 8], [8, 16]],
+);
+
+// A meter change mid-piece moves the chunk boundary with it.
+const mixedMeter = createFaithfulArrangement(
+  {
+    title: "Mixed meter",
+    durationBeats: 14,
+    meterEvents: [
+      { beat: 0, numerator: 4, denominator: 4 },   // bars 0,1 → 0..8
+      { beat: 8, numerator: 3, denominator: 4 },   // bars 2,3 → 8..14
+    ],
+    tempoEvents: [{ beat: 0, bpm: 100 }],
+    notes: [{ id: "z1", pitch: 60, startBeat: 0, durationBeats: 1, velocity: 70 }],
+  },
+  { chunkBars: 2 },
+);
+assert.deepEqual(
+  mixedMeter.practiceChunks.map((chunk) => [chunk.startBeat, chunk.endBeat]),
+  [[0, 8], [8, 14]],
+);
+
 console.log("Faithful arrangement tests passed.");

@@ -1,10 +1,19 @@
-"""Audio job routes — upload, enqueue, and poll transcription jobs."""
+"""Legacy audio job routes — upload, enqueue, and poll transcription jobs.
+
+Backed by the same durable ``audio_jobs`` store (``kind='audio_job'``) and
+the same attempt-fenced runner as the main audio-import contract.  The
+original response shapes and status vocabulary (``pending``/``complete``) are
+preserved by an adapter.  Every request requires the owning account; jobs of
+the other contract, foreign jobs and ownerless jobs answer 404.
+"""
 
 from __future__ import annotations
 
-import contextlib
+import asyncio
 import json
 import os
+import shutil
+import uuid
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -13,10 +22,16 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from workers.api.auth import get_current_user
 from workers.api.db import (
-    db_get_audio_job,
-    db_save_audio_job,
-    db_update_audio_job,
+    JOB_KIND_LEGACY,
+    JOB_STATUS_COMPLETED,
+    JOB_STATUS_FAILED,
+    JOB_STATUS_QUEUED,
+    db_create_job,
+    db_get_job_for_principal,
+    db_transition_job,
+    legacy_status,
 )
+from workers.api.job_dispatch import enqueue_job
 from workers.api.models import AudioJobResponse, ErrorResponse
 from workers.api.rate_limit import create_limit
 from workers.audio_analysis.audio_pipeline import (
@@ -30,31 +45,16 @@ router = APIRouter(prefix="/api")
 UPLOAD_DIR = Path("storage/uploads")
 OUTPUT_DIR = Path("storage/generated")
 
-# Maximum upload size in bytes (default 100 MB)
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100")) * 1024 * 1024
-
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
-CELERY_ENABLED = os.getenv("CELERY_ENABLED", "1") not in ("0", "false", "no")
+MAX_ACTIVE_JOBS = int(os.getenv("MAX_ACTIVE_JOBS", "8"))
 
 
-def _celery_available() -> bool:
-    """Check if Celery/Redis is reachable."""
-    if not CELERY_ENABLED:
-        return False
-    try:
-        from workers.celery_app import app
-
-        # Ping the broker
-        conn = app.connection()
-        conn.ensure_connection(max_retries=1, timeout=2)
-        conn.release()
-        return True
-    except Exception:
-        return False
+def _safe_name(filename: str) -> str:
+    return "".join(c if c.isalnum() or c in "._-" else "-" for c in Path(filename).name).strip(".-") or "audio"
 
 
 # ---------------------------------------------------------------------------
-# POST /api/audio-jobs  — upload + enqueue (or process synchronously)
+# POST /api/audio-jobs  — upload + enqueue (or process synchronously for mock)
 # ---------------------------------------------------------------------------
 
 
@@ -73,89 +73,91 @@ async def create_audio_job_endpoint(
         supported = ", ".join(sorted(SUPPORTED_SUFFIXES))
         return ErrorResponse(error=f"Unsupported format. Supported: {supported}")
 
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Safe filename
-    safe = "".join(c if c.isalnum() or c in "._-" else "-" for c in Path(filename).name).strip(".-") or "audio"
-    input_path = UPLOAD_DIR / safe
-    counter = 1
-    while input_path.exists():
-        input_path = UPLOAD_DIR / f"{Path(safe).stem}-{counter}{Path(safe).suffix}"
-        counter += 1
+    is_mock = _truthy(mockTranscription)
+    is_real = _truthy(realTranscription) and not is_mock
+    do_demucs = _truthy(runDemucs)
+    if do_demucs and not is_real:
+        # The synchronous path never runs heavy work inside the API process;
+        # Demucs runs only in the durable, queued real-transcription job.
+        return ErrorResponse(error="Demucs separation is available only with realTranscription=1 (queued job).")
 
     content = await audio.read()
     if len(content) > MAX_UPLOAD_BYTES:
         max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
         return ErrorResponse(error=f"File too large. Maximum size is {max_mb} MB.")
 
-    with input_path.open("wb") as f:
-        f.write(content)
+    # A random id and a private directory are allocated before any write, so
+    # concurrent uploads of the same filename can never share a path.
+    job_id = f"audio_{uuid.uuid4().hex}"
+    upload_dir = UPLOAD_DIR / job_id
+    output_dir = OUTPUT_DIR / job_id
+    upload_dir.mkdir(parents=True, exist_ok=False)
+    input_path = upload_dir / _safe_name(filename)
+    input_path.write_bytes(content)
 
-    base_name = input_path.stem
-    work_dir = OUTPUT_DIR / f"{base_name}.audio-work"
-    output_path = OUTPUT_DIR / f"{base_name}.audio-job.json"
-
-    is_mock = _truthy(mockTranscription)
-    is_real = _truthy(realTranscription) and not is_mock
-    do_demucs = _truthy(runDemucs)
-
-    # --- Synchronous path (mock or Celery unavailable) ---
-    if is_mock or not is_real or not _celery_available():
-        job = create_audio_job(
+    # --- Synchronous path (mock draft or environment-only job; never Demucs) ---
+    if not is_real:
+        output_dir.mkdir(parents=True, exist_ok=False)
+        output_path = output_dir / "audio-job.json"
+        job = await asyncio.to_thread(
+            create_audio_job,
             input_path,
             mock_transcription=is_mock,
-            run_demucs=do_demucs,
-            work_dir=work_dir,
-            real_transcription=is_real,
+            run_demucs=False,
+            work_dir=output_dir / "work",
+            real_transcription=False,
             backend=backend,
         )
-        write_job(job, output_path)
-        with contextlib.suppress(Exception):
-            await db_save_audio_job(
-                job_id=base_name,
-                file_name=filename,
-                file_path=str(input_path),
-                job_path=str(output_path),
-                backend=job.environment.get("transcriptionBackend", "unknown"),
-                status=job.status,
-            )
+        await asyncio.to_thread(write_job, job, output_path)
+        backend_name = job.environment.get("transcriptionBackend", "unknown")
+        await db_create_job(
+            job_id,
+            kind=JOB_KIND_LEGACY,
+            owner_user_id=current_user["user_id"],
+            file_name=filename,
+            file_path=str(input_path),
+            job_path=str(output_path),
+            job_dir=str(output_dir),
+            backend=backend_name,
+            status=JOB_STATUS_COMPLETED,
+            stage="completed",
+            progress=100,
+        )
         return AudioJobResponse(
             ok=True,
             job=asdict(job),
             jobPath=str(output_path),
             inputPath=str(input_path),
-            backend=job.environment.get("transcriptionBackend", "unknown"),
+            backend=backend_name,
         )
 
-    # --- Async path: enqueue Celery task ---
-    from workers.tasks import process_audio_job
-
-    task = process_audio_job.delay(
-        job_id=base_name,
-        input_path=str(input_path),
-        output_path=str(output_path),
-        work_dir=str(work_dir),
+    # Durable row is written *before* enqueue so accepted jobs survive restart.
+    created = await db_create_job(
+        job_id,
+        kind=JOB_KIND_LEGACY,
+        owner_user_id=current_user["user_id"],
+        file_name=filename,
+        file_path=str(input_path),
+        job_dir=str(output_dir),
         backend=backend,
         run_demucs=do_demucs,
+        status=JOB_STATUS_QUEUED,
+        stage="queued",
+        max_active=MAX_ACTIVE_JOBS,
     )
+    if created != "created":
+        shutil.rmtree(upload_dir, ignore_errors=True)
+        return ErrorResponse(error="Server is busy. Please retry." if created == "busy" else "Could not create job.")
 
-    with contextlib.suppress(Exception):
-        await db_save_audio_job(
-            job_id=base_name,
-            file_name=filename,
-            file_path=str(input_path),
-            job_path="",  # not ready yet
-            backend=backend,
-            status="pending",
-            task_id=task.id,
-        )
+    if await enqueue_job(job_id, JOB_KIND_LEGACY) == "rejected":
+        await db_transition_job(job_id, {JOB_STATUS_QUEUED}, JOB_STATUS_FAILED, error="Server is busy. Please retry.")
+        return ErrorResponse(error="Server is busy. Please retry.")
 
     return AudioJobResponse(
         ok=True,
         job={
-            "jobId": base_name,
-            "taskId": task.id,
+            "jobId": job_id,
+            "taskId": "",
             "status": "pending",
             "fileName": filename,
             "inputPath": str(input_path),
@@ -173,48 +175,21 @@ async def create_audio_job_endpoint(
 
 
 @router.get("/audio-jobs/{job_id}")
-async def get_audio_job_status(job_id: str):
-    """Poll audio job status. Returns the job JSON when complete."""
-    record = await db_get_audio_job(job_id)
+async def get_audio_job_status(job_id: str, current_user: dict[str, Any] = Depends(get_current_user)):  # noqa: B008
+    """Poll audio job status (owner only). Returns the job JSON when complete."""
+    record = await db_get_job_for_principal(job_id, kind=JOB_KIND_LEGACY, user_id=current_user["user_id"])
     if record is None:
         raise HTTPException(status_code=404, detail=f"Audio job not found: {job_id}")
 
-    task_id = record.get("taskId", "")
-
-    # Check Celery task status if we have a task_id
-    if task_id and record["status"] in ("pending", "processing"):
-        try:
-            from celery.result import AsyncResult
-
-            from workers.celery_app import app as celery_app
-
-            result = AsyncResult(task_id, app=celery_app)
-            if result.ready():
-                if result.successful():
-                    task_result = result.get(timeout=5)
-                    await db_update_audio_job(
-                        job_id,
-                        status="complete",
-                        job_path=task_result.get("jobPath", ""),
-                    )
-                    record["status"] = "complete"
-                    record["jobPath"] = task_result.get("jobPath", "")
-                else:
-                    error_msg = str(result.info) if result.info else "Unknown error"
-                    await db_update_audio_job(job_id, status="failed", error=error_msg)
-                    record["status"] = "failed"
-                    record["error"] = error_msg
-            elif result.state == "STARTED":
-                record["status"] = "processing"
-        except Exception:
-            pass  # Redis might be temporarily down; return DB status
-
-    # If complete, try to load and return the full job JSON
-    if record["status"] == "complete" and record.get("jobPath"):
+    status = legacy_status(record["status"])
+    if status == "complete" and record.get("jobPath"):
         job_path = Path(record["jobPath"])
-        if job_path.exists():
+        if job_path.is_file():
             try:
                 job_data = json.loads(job_path.read_text())
+            except (OSError, json.JSONDecodeError):
+                job_data = None
+            if job_data is not None:
                 return {
                     "ok": True,
                     "jobId": job_id,
@@ -224,18 +199,16 @@ async def get_audio_job_status(job_id: str):
                     "inputPath": record.get("filePath", ""),
                     "backend": record.get("backend", "unknown"),
                 }
-            except Exception:
-                pass
 
     return {
         "ok": True,
         "jobId": job_id,
-        "status": record["status"],
-        "error": record.get("error", ""),
+        "status": status,
+        "error": record.get("error") or "",
         "jobPath": record.get("jobPath", ""),
         "inputPath": record.get("filePath", ""),
         "backend": record.get("backend", "unknown"),
-        "taskId": task_id,
+        "taskId": record.get("taskId", ""),
     }
 
 

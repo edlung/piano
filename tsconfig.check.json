@@ -1,0 +1,20 @@
+{
+  "//": "Blocking type gate for the app source (D8).  checkJs runs over the",
+  "//2": "JSDoc in apps/web/src, which is the code that ships.  The test tree",
+  "//3": "is not covered yet — its mocks need @types/node and real shapes; that",
+  "//4": "is the next step of making the gate wider, not a reason to weaken it.",
+  "compilerOptions": {
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["apps/web/src/**/*.js"]
+}

@@ -1,58 +1,57 @@
 """Celery tasks for background audio processing.
 
-Status is tracked via Celery's built-in AsyncResult (stored in Redis).
-The API layer reads task state from Redis and syncs to DB on fetch.
+The database is the source of truth.  Both tasks run the shared
+attempt-fenced runner: a delivery first *claims* the durable job, so replayed,
+duplicated or late messages for a job that is already running or finished do
+no work and publish nothing.  Celery's own result backend is auxiliary.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+import asyncio
+from collections.abc import Coroutine
+from typing import Any
 
 from workers.celery_app import app
 
 
-@app.task(bind=True, name="process_audio_job")
-def process_audio_job(
-    self,
-    job_id: str,
-    input_path: str,
-    output_path: str,
-    work_dir: str,
-    backend: str = "auto",
-    run_demucs: bool = False,
-) -> dict:
-    """Run the full audio transcription pipeline in the background.
+def _run(coro: Coroutine[Any, Any, str]) -> str:
+    """Run a coroutine on a fresh loop and close the loop's DB pool after."""
 
-    Returns a dict with status: complete | failed.
-    The Celery AsyncResult state tracks progress: PENDING → STARTED → SUCCESS/FAILURE.
+    async def runner() -> str:
+        from workers.api.db import close_db
+
+        try:
+            return await coro
+        finally:
+            await close_db()
+
+    return asyncio.run(runner())
+
+
+def _deliver(task: Any, job_id: str) -> dict:
+    from workers.api.job_runner import run_job
+
+    del task
+    outcome = _run(run_job(job_id))
+    # "busy" (global processing limit reached): the message is consumed and
+    # the job stays queued with its delivery recorded; the recovery sweep
+    # hands it off again.  No retry message is published here, so at most
+    # one message per job is outstanding.
+    return {"ok": outcome == "completed", "jobId": job_id, "outcome": outcome}
+
+
+@app.task(bind=True, name="process_audio_job", ignore_result=True)
+def process_audio_job(self, job_id: str, *_legacy_args: Any, **_legacy_kwargs: Any) -> dict:
+    """Legacy /api/audio-jobs pipeline.
+
+    Paths and options come from the durable record; extra arguments sent by
+    messages enqueued before the durable contract are accepted and ignored.
     """
-    from workers.audio_analysis.audio_pipeline import (
-        create_audio_job,
-        write_job,
-    )
+    return _deliver(self, job_id)
 
-    try:
-        job = create_audio_job(
-            Path(input_path),
-            real_transcription=True,
-            run_demucs=run_demucs,
-            work_dir=Path(work_dir),
-            backend=backend,
-            mock_transcription=False,
-        )
 
-        if job.status == "complete" and job.symbolicDraft:
-            write_job(job, Path(output_path))
-            return {
-                "ok": True,
-                "jobId": job_id,
-                "status": "complete",
-                "jobPath": output_path,
-                "backend": job.environment.get("transcriptionBackend", "unknown"),
-            }
-
-        raise RuntimeError("Pipeline produced no symbolic draft")
-
-    except Exception as exc:
-        # Re-raise so Celery marks the task as FAILURE
-        raise RuntimeError(f"{type(exc).__name__}: {exc}") from exc
+@app.task(bind=True, name="process_audio_import_job", ignore_result=True)
+def process_audio_import_job(self, job_id: str) -> dict:
+    """Main audio-import pipeline."""
+    return _deliver(self, job_id)

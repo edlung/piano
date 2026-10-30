@@ -1,0 +1,163 @@
+/**
+ * Offline verification (D8).
+ *
+ * The app may only claim offline support if the shell actually opens with no
+ * network, and the API must never be served from the cache: a cached API
+ * response is a stale answer pretending to be a fresh one.
+ *
+ * These tests run against the production build served by FastAPI (see
+ * playwright.config.js), which is the only place the service worker's scope,
+ * asset paths and precache manifest are real.
+ */
+
+import { expect, test } from "@playwright/test";
+
+const OWN_CACHE_PREFIX = "piano-trainer-";
+
+/** Wait until a service worker controls the page. */
+async function waitForController(page) {
+  await page.waitForFunction(
+    () => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller),
+    null,
+    { timeout: 20000 },
+  );
+}
+
+/** Paths the worker has precached. */
+async function cachedPaths(page) {
+  return page.evaluate(async (prefix) => {
+    const keys = await caches.keys();
+    const name = keys.find((key) => key.startsWith(prefix));
+    if (!name) {
+      return null;
+    }
+    const cache = await caches.open(name);
+    const requests = await cache.keys();
+    return requests.map((request) => new URL(request.url).pathname).sort();
+  }, OWN_CACHE_PREFIX);
+}
+
+test.describe("offline shell", () => {
+  test("precaches exactly what the build listed", async ({ page }) => {
+    await page.goto("/");
+    await waitForController(page);
+
+    const manifest = await page.evaluate(() =>
+      fetch("/precache-manifest.json", { cache: "no-store" }).then((response) => response.json()),
+    );
+    expect(Array.isArray(manifest.files)).toBe(true);
+    expect(manifest.files).toContain("/index.html");
+
+    const paths = await cachedPaths(page);
+    expect(paths).toBeTruthy();
+    for (const file of manifest.files) {
+      const path = new URL(file, "http://localhost").pathname;
+      expect(paths).toContain(path);
+    }
+
+    // The sample pack is deliberately not precached (D6: tens of megabytes).
+    expect(paths.some((path) => path.startsWith("/piano/"))).toBe(false);
+    // Nothing from the API is in the cache.
+    expect(paths.some((path) => path.startsWith("/api/"))).toBe(false);
+  });
+
+  test("opens with no network and keeps the API honest", async ({ page, context }) => {
+    await page.goto("/");
+    await waitForController(page);
+    // The precache finishes during install; wait for the shell to be in it.
+    await expect.poll(async () => (await cachedPaths(page))?.includes("/index.html"), {
+      timeout: 15000,
+    }).toBe(true);
+
+    await context.setOffline(true);
+    try {
+      await page.reload();
+
+      // The shell is there: canvas, controls and the empty-state message.
+      await expect(page.locator("#rollCanvas")).toBeVisible();
+      await expect(page.locator("#playButton")).toBeVisible();
+      await expect(page.locator("#songMeta")).toContainText("MIDI");
+      await expect(page.locator("#keyboard .key")).not.toHaveCount(0);
+
+      // A cached API response would be a stale answer dressed as a fresh one.
+      const apiResult = await page.evaluate(() =>
+        fetch("/api/health")
+          .then((response) => `status:${response.status}`)
+          .catch(() => "network-error"),
+      );
+      expect(apiResult).toBe("network-error");
+
+      // A MIDI file still loads and plays: local practice does not need the
+      // network at all.
+      await page.evaluate(() => window.__PIANO_TRAINER_TEST__.loadDemoSong());
+      await expect(page.locator("#playButton")).not.toBeDisabled();
+      await expect(page.locator("#songMeta")).toContainText("demo");
+    } finally {
+      await context.setOffline(false);
+    }
+  });
+
+  test("deletes only its own caches when it activates", async ({ page }) => {
+    await page.goto("/");
+    await waitForController(page);
+
+    // A cache belonging to something else on the same origin, plus an old
+    // cache of this app: the worker may remove the second and must keep the
+    // first (D8: a controlled migration, not a clean sweep).
+    await page.evaluate(async () => {
+      const foreign = await caches.open("some-other-app-v1");
+      await foreign.put("/foreign", new Response("keep me"));
+      const ours = await caches.open("piano-trainer-shell-v0-old");
+      await ours.put("/stale", new Response("drop me"));
+    });
+
+    // Re-register to run install and activate again.
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration?.unregister();
+    });
+    await page.reload();
+    await waitForController(page);
+
+    const caches_ = await page.evaluate(() => caches.keys());
+    expect(caches_).toContain("some-other-app-v1");
+    expect(caches_).not.toContain("piano-trainer-shell-v0-old");
+
+    const foreignIntact = await page.evaluate(async () => {
+      const cache = await caches.open("some-other-app-v1");
+      const response = await cache.match("/foreign");
+      return response ? await response.text() : null;
+    });
+    expect(foreignIntact).toBe("keep me");
+
+    await page.evaluate(() => caches.delete("some-other-app-v1"));
+  });
+
+  test("a new worker waits for the user before taking over", async ({ page }) => {
+    await page.goto("/");
+    await waitForController(page);
+
+    // The update banner is the only path to a switch, and it is not shown
+    // until a worker is actually waiting.
+    await expect(page.locator("#updateBanner")).toBeHidden();
+
+    const state = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return {
+        hasActive: Boolean(registration?.active),
+        hasWaiting: Boolean(registration?.waiting),
+        scope: registration?.scope ?? null,
+      };
+    });
+    expect(state.hasActive).toBe(true);
+    expect(state.hasWaiting).toBe(false);
+    expect(state.scope).toContain("/");
+
+    // Dismissing without an update does not reload or leave the banner up.
+    await page.evaluate(() => {
+      document.querySelector("#updateBanner").hidden = false;
+      document.querySelector("#updateDismissButton").click();
+    });
+    await expect(page.locator("#updateBanner")).toBeHidden();
+  });
+});

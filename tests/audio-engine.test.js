@@ -818,5 +818,99 @@ async function waitForFullLoad(engine) {
   console.log("PASS  P33-edge: background load idempotency across explicit calls");
 }
 
+// ===========================================================================
+// Phase 3 (D6): bounded decoded cache
+// ===========================================================================
+
+// D6-1: the background load fetches the needed pitch range, not the instrument
+{
+  const cleanup = installMocks();
+  const engine = new AudioEngine();
+
+  // Only middle C is needed, so the full load covers it plus the pinned
+  // starter layer of the other pitches.
+  engine.setNeededRange({ minPitch: 60, maxPitch: 60 });
+  await engine.preloadSamples();
+  assert.equal(fetchSampleCount, manifestNoteCount, "starter set first");
+
+  await waitForFullLoad(engine);
+  // 3 starter (v7 of 60/61/62) + 4 layers of 60 + v7 of 61/62 re-fetched.
+  assert.equal(fetchSampleCount, manifestNoteCount + 4 + 2);
+  assert.equal(engine.samples.get(60).length, 4, "the needed pitch has every layer");
+  assert.equal(engine.samples.get(61).length, 1, "the rest keep only the starter layer");
+
+  cleanup();
+  console.log("PASS  D6-1: background load follows the needed pitch range");
+}
+
+// D6-2: a wider range restarts the background load, a narrower one does not
+{
+  const cleanup = installMocks();
+  const engine = new AudioEngine();
+
+  engine.setNeededRange({ minPitch: 60, maxPitch: 60 });
+  await engine.preloadSamples();
+  await waitForFullLoad(engine);
+  const afterFirst = fetchSampleCount;
+
+  // Already covered — nothing new to fetch.
+  engine.setNeededRange({ minPitch: 60, maxPitch: 60 });
+  await waitForFullLoad(engine);
+  assert.equal(fetchSampleCount, afterFirst, "a covered range changes nothing");
+
+  // Wider — the load runs again for the new range.
+  engine.setNeededRange({ minPitch: 60, maxPitch: 62 });
+  assert.equal(engine.preloadStatus, "partial");
+  await waitForFullLoad(engine);
+  assert.ok(fetchSampleCount > afterFirst, "a wider range fetches more");
+  assert.equal(engine.preloadStatus, "ready");
+  for (const [pitch, layers] of engine.samples) {
+    assert.equal(layers.length, 4, `pitch ${pitch} has every layer in range`);
+  }
+
+  cleanup();
+  console.log("PASS  D6-2: a wider needed range reloads, a covered one does not");
+}
+
+// D6-3: the budget is accounted for, and eviction never cuts a sounding voice
+{
+  const cleanup = installMocks();
+  const engine = new AudioEngine();
+
+  await engine.preloadSamples();
+  await waitForFullLoad(engine);
+
+  const stats = engine.cacheStats();
+  assert.ok(stats.bytes > 0, "decoded bytes are accounted for");
+  assert.equal(stats.entries, engine.cache.size);
+  assert.ok(stats.pinnedBytes > 0, "the starter set is pinned");
+  assert.equal(stats.decodingBytes, 0, "no reservation is left behind");
+
+  // Sound one note, then squeeze the budget to almost nothing.
+  const voice = engine.scheduleNoteAt(60, { durationSec: 4, velocity: 70, generation: 1 });
+  assert.ok(voice, "a sample voice was scheduled");
+  const soundingKey = voice.cacheKey;
+  assert.ok(soundingKey, "the voice holds its cache key");
+  assert.equal(engine.cache.entry(soundingKey).voices, 1);
+
+  engine.setCacheLimitBytes(1);
+  assert.equal(engine.cache.has(soundingKey), true, "a sounding buffer survives");
+  assert.ok(engine.cacheStats().bytes <= engine.cacheStats().pinnedBytes + engine.cacheStats().activeBytes);
+
+  // Every index entry still resolves to a cached buffer.
+  for (const layers of engine.samples.values()) {
+    for (const layer of layers) {
+      assert.equal(engine.cache.has(layer.key), true, `${layer.key} is still cached`);
+    }
+  }
+
+  // Releasing the voice makes the buffer evictable again.
+  engine.releaseVoices();
+  assert.equal(engine.cache.entry(soundingKey)?.voices ?? 0, 0);
+
+  cleanup();
+  console.log("PASS  D6-3: the decoded budget is bounded and sounding voices are protected");
+}
+
 console.log("");
 console.log("All AudioEngine tests passed.");

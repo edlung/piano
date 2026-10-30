@@ -94,7 +94,8 @@ function normalizeNotes(notes, role) {
     startBeat: note.startBeat ?? 0,
     durationBeats: Math.max(0.125, note.durationBeats ?? 0.25),
     velocity: note.velocity ?? 70,
-    confidence: note.confidence ?? 0,
+    // D2: an absent transcription confidence is unknown, not zero.
+    confidence: Number.isFinite(Number(note.confidence)) ? Number(note.confidence) : null,
     source: note.source ?? "audio",
   })).filter((note) => Number.isFinite(note.pitch));
 }
