@@ -1,6 +1,6 @@
 {
   "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
-  "updated": "2026-10-31: D3 metronome lookahead scheduling, D6 measured-RSS admission control, D8 test-tree type gate.",
+  "updated": "2026-10-31: D3 metronome lookahead scheduling, D6 measured-RSS admission control, D8 test-tree type gate, and the out-of-range note (109-127) fix.",
   "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
   "status_vocabulary": {
     "pending": "not started",
@@ -1072,10 +1072,8 @@
   "known_gaps_after_d1": [
     "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
     "main.js still holds the DOM wiring and the UI update functions; the panels (review, tutor, exercises, import, project) have no owners of their own",
-    "note-input clamps pitch into the MIDI range (0-127), while the instrument, the pitch window and the sample set are 21-108: a note at 127 is kept, counted as repaired, and then never visible on the keys",
     "The renderer A/B was measured on this 2-CPU Linux box, not on the agreed mobile device; the acceptance p95 is still unmeasured there",
     "The macOS canvas baselines predate phases 2-4 and the moved toggles; only the Linux ones are regenerated, and CI excludes @visual",
-    "The type gate still covers apps/web/src only; the test tree is not type-checked",
     "Device measurements from phase 3 remain open: first sound, renderer p95 on the agreed device, the 128 MiB working set on that device, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
     "Offline practice still has no piano samples: the pack is not precached, so the synth is what plays"
   ],
@@ -1085,5 +1083,10 @@
     "npm run typecheck (tsc -p tsconfig.check.json && tsc -p tsconfig.check.tests.json): both clean",
     "ruff check + ruff format --check (workers/ tests/): clean; mypy workers/: clean, 33 files",
     "Playwright --grep-invert @visual: 146 passed (3.4m), including offline.spec.js and production-import.spec.js, the two e2e files whose test-gate fixes touched real assertions rather than only casts"
+  ],
+  "done_after_d1_followup_2": [
+    "document-controller.js now clamps any arrangement that arrives ready-made (adoptArrangement, restore) into the instrument's playable range (pitch-window.js's LOWEST_PITCH..HIGHEST_PITCH, 21-108) -- createFaithfulArrangement already did this for fresh MIDI imports, but an arrangement file (arrangement-import.js) or a restored project (project-store.js) skipped it entirely, since neither of those files' own note normalization clamps pitch. A note at e.g. 127 used to be adopted verbatim: counted, but never drawn, never on a key, never sampled.",
+    "The fix preserves adoptArrangement's \"used as given, not re-derived\" guarantee: an arrangement that needed no repair is still the same object reference, not a copy -- regression tests cover both the clamped and the untouched case, for both adoptArrangement and restore()",
+    "The type gate now covers tests/ too (done in the D8 followup above; this entry in known_gaps_after_d1 was stale)"
   ]
 }

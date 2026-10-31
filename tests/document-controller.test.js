@@ -231,6 +231,40 @@ function song(overrides = {}) {
   assert.equal(doc.canUndo, false);
 }
 
+// A note outside the instrument's playable range (21-108) must not reach the
+// document this way: createFaithfulArrangement (the MIDI-import path) already
+// clamps it, but an arrangement that arrives ready-made — an arrangement
+// file, a restored project — skipped that step, so a note at e.g. pitch 127
+// used to sit in the document forever: counted, but never drawn, never on a
+// key, never sampled.
+{
+  const doc = createDocumentController();
+  const outOfRange = {
+    rightHand: [
+      { id: "too-high", pitch: 127, startBeat: 0, durationBeats: 1, velocity: 80, hand: "right" },
+      { id: "fine", pitch: 60, startBeat: 1, durationBeats: 1, velocity: 80, hand: "right" },
+    ],
+    leftHand: [{ id: "too-low", pitch: 0, startBeat: 0, durationBeats: 1, velocity: 70, hand: "left" }],
+  };
+  doc.adoptArrangement(outOfRange);
+  assert.deepEqual(
+    doc.arrangement.rightHand.map((note) => note.pitch),
+    [108, 60],
+    "clamped to the instrument's highest key instead of staying off-screen",
+  );
+  assert.deepEqual(doc.arrangement.leftHand.map((note) => note.pitch), [21]);
+  assert.equal(doc.baseArrangement, doc.arrangement);
+
+  // An arrangement already within range is used as given, not copied —
+  // adoptArrangement's existing "used as given" guarantee still holds.
+  const inRange = {
+    rightHand: [{ id: "ok", pitch: 60, startBeat: 0, durationBeats: 1, velocity: 80, hand: "right" }],
+    leftHand: [],
+  };
+  doc.adoptArrangement(inRange);
+  assert.equal(doc.arrangement, inRange, "nothing needed clamping, so no copy was made");
+}
+
 // --- identity and snapshots (D5) ----------------------------------------
 
 {
@@ -285,6 +319,18 @@ function song(overrides = {}) {
     "the index follows the view that is played");
   assert.deepEqual(doc.baseHarmony, { chords: [], key: null },
     "a project without a saved base harmony falls back to the played one");
+}
+
+// restore() goes through the same instrument-range guard as adoptArrangement:
+// a legacy or hand-edited project file can carry a note outside 21-108 too.
+{
+  const doc = createDocumentController();
+  doc.adopt(song());
+  const base = { rightHand: [{ id: "b", pitch: 127, startBeat: 0, durationBeats: 1, velocity: 80 }], leftHand: [] };
+  doc.restore({ baseArrangement: base, arrangement: null, harmony: null, baseHarmony: null });
+  assert.deepEqual(doc.baseArrangement.rightHand.map((note) => note.pitch), [108]);
+  assert.deepEqual(doc.arrangement.rightHand.map((note) => note.pitch), [108],
+    "arrangement falls back to the (clamped) base when none was saved separately");
 }
 
 // --- harmony -------------------------------------------------------------

@@ -20,12 +20,55 @@ import { cloneArrangement } from "./editor.js";
 import { createTimeMap } from "./musical-time.js";
 import { createNoteIndex } from "./note-index.js";
 import { normalizeSong } from "./note-input.js";
+import { HIGHEST_PITCH, LOWEST_PITCH } from "./pitch-window.js";
 import { createProjectDocumentId } from "./project-store.js";
 import { transposeArrangement, transposeHarmony } from "./transpose.js";
 
 /**
  * @typedef {"midi"|"audio"|"audio_import"|"arrangement"|"project"} DocumentSource
  */
+
+/**
+ * An arrangement built fresh from a song (rebuild -> createFaithfulArrangement,
+ * arrangement.js) already has every note inside the instrument's playable
+ * range.  One that arrives ready-made — an arrangement file, a restored
+ * project — skips that step, so without this a note outside it would sit in
+ * the document forever: counted, but never drawn, never on a key, never
+ * sampled (the renderer, the keyboard and the sample cache all stop at
+ * LOWEST_PITCH..HIGHEST_PITCH).
+ *
+ * @param {import('./types.ts').Arrangement|null|undefined} arr
+ * @returns {import('./types.ts').Arrangement|null}
+ */
+function clampToInstrumentRange(arr) {
+  if (!arr) {
+    return arr ?? null;
+  }
+  // Returns the same array (or arrangement) reference when every note was
+  // already in range — the overwhelmingly common case — so adopting an
+  // arrangement that needed no repair is still "used as given", not a copy.
+  const clampHand = (notes) => {
+    if (!notes || notes.length === 0) {
+      return notes;
+    }
+    let changed = false;
+    const next = notes.map((note) => {
+      const pitch = Math.min(HIGHEST_PITCH, Math.max(LOWEST_PITCH, Math.round(note.pitch)));
+      if (pitch === note.pitch) {
+        return note;
+      }
+      changed = true;
+      return { ...note, pitch };
+    });
+    return changed ? next : notes;
+  };
+  const rightHand = clampHand(arr.rightHand);
+  const leftHand = clampHand(arr.leftHand);
+  if (rightHand === arr.rightHand && leftHand === arr.leftHand) {
+    return arr;
+  }
+  return { ...arr, rightHand, leftHand };
+}
 
 export function createDocumentController() {
   /** @type {import('./types.ts').Song|null} */
@@ -195,8 +238,9 @@ export function createDocumentController() {
     /** Take an arrangement that arrived ready-made (an arrangement file). */
     adoptArrangement(next, { transposeSemitones = 0 } = {}) {
       transpose = transposeSemitones;
-      baseArrangement = next ?? null;
-      arrangement = next ?? null;
+      const clamped = clampToInstrumentRange(next);
+      baseArrangement = clamped;
+      arrangement = clamped;
       undoStack = [];
       reindex();
     },
@@ -204,8 +248,9 @@ export function createDocumentController() {
     /** Restore both views of a saved project, keeping its transposition. */
     restore({ baseArrangement: base, arrangement: played, harmony: h, baseHarmony: baseH, transposeSemitones = 0 }) {
       transpose = transposeSemitones;
-      baseArrangement = base ?? null;
-      arrangement = played ?? base ?? null;
+      const clampedBase = clampToInstrumentRange(base);
+      baseArrangement = clampedBase;
+      arrangement = clampToInstrumentRange(played) ?? clampedBase;
       baseHarmony = baseH ?? h ?? null;
       harmony = h ?? null;
       undoStack = [];
