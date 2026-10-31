@@ -51,11 +51,6 @@ import {
   validateAudioImportInput,
 } from "./audio-import.js";
 import { createAudioImportUI } from "./audio-import-ui.js";
-import {
-  arrangementTransposeSemitones,
-  buildProjectSnapshot,
-  restoreProjectState,
-} from "./project-store.js";
 import { createDocumentController } from "./document-controller.js";
 import { neededPitchRange } from "./sample-cache.js";
 import { createRenderer } from "./renderer.js";
@@ -73,6 +68,7 @@ import { describeReport } from "./note-input.js";
 import { createPracticeSession } from "./practice-session.js";
 import { createReviewPanel } from "./review-panel.js";
 import { createTutorPanel } from "./tutor-panel.js";
+import { createProjectPanel } from "./project-panel.js";
 import { createTransport } from "./transport.js";
 import { AudioEngine } from "./audio-engine.js";
 import { openMidiInNeothesia } from "./neothesia.js";
@@ -482,6 +478,23 @@ const {
   selectFocus: selectTutorFocus,
 } = tutorPanel;
 
+const projectPanel = createProjectPanel({
+  state,
+  elements,
+  doc,
+  practice,
+  claimDocumentOwnership,
+  stopPlayback,
+  resetBarSelection,
+  adoptSong,
+  finishLoadingArrangement,
+  downloadBlob,
+});
+const {
+  save: handleSaveProject,
+  openDialog: handleOpenProjectDialog,
+} = projectPanel;
+
 // ---------------------------------------------------------------------------
 // Dialog keyboard & backdrop helpers
 // ---------------------------------------------------------------------------
@@ -838,18 +851,8 @@ async function handleArrangementFile(event) {
     doc.setHarmony(parsed.harmony);
     state.audioJob = null;
     doc.adoptArrangement(parsed.arrangement);
-    afterArrangementChanged();
     doc.beginDocument("arrangement");
-    state.beatAtStart = 0;
-    state.selectedNoteId = null;
-    state.selectedChordKey = null;
-    refreshProgressKey();
-    practice.beginAttempt();
-    updateAudioJobUi();
-    updateUi();
-    draw();
-    // P31: Warm up audio samples after arrangement load so first Play is instant
-    audio.warmupSamples().catch(() => {});
+    finishLoadingArrangement();
   } catch (error) {
     elements.songMeta.textContent = error.message;
   }
@@ -926,6 +929,38 @@ function refreshArrangement() {
   }
   doc.setTranspose(selectedTransposeSemitones());
   afterArrangementChanged();
+}
+
+/**
+ * Finish adopting an arrangement that arrived ready-made rather than being
+ * derived from the song (doc.adoptArrangement/doc.restore, not doc.rebuild)
+ * — an arrangement file or a restored project. rebuildArrangement() bundles
+ * the equivalent sequence for one derived fresh from the song (MIDI, audio
+ * import); this is its counterpart for one that is already built.
+ *
+ * Call after the arrangement is adopted, the document's identity is
+ * established (doc.beginDocument/doc.setIdentity) and any state.audioJob
+ * assignment — this does not touch either.
+ *
+ * @param {{progress?: object}} [options] a saved progress record to adopt
+ *   verbatim (a restored project) instead of reading the identity's own key
+ *   fresh (a brand-new document).
+ */
+function finishLoadingArrangement({ progress } = {}) {
+  afterArrangementChanged();
+  state.beatAtStart = 0;
+  state.selectedNoteId = null;
+  state.selectedChordKey = null;
+  practice.beginAttempt();
+  if (progress) {
+    practice.useDocument({ song: doc.song, arrangement: doc.arrangement, identity: progressIdentity(), progress });
+  } else {
+    refreshProgressKey();
+  }
+  updateAudioJobUi();
+  updateUi();
+  draw();
+  audio.warmupSamples().catch(() => {});
 }
 
 /**
@@ -2825,116 +2860,6 @@ function updateAudioPreview() {
     row.append(label, player);
     elements.audioPreviewList.append(row);
   }
-}
-
-// -----------------------------------------------------------------------
-// Project persistence
-// -----------------------------------------------------------------------
-
-async function handleSaveProject() {
-  if (!doc.song || !doc.arrangement) {
-    return;
-  }
-  try {
-    const snapshot = buildProjectSnapshot({
-      ...doc.snapshotFields(),
-      progress: practice.progress,
-      audioJob: state.audioJob,
-    });
-    doc.setIdentity({
-      documentId: snapshot.documentId,
-      revision: snapshot.revision,
-      provenance: doc.provenance,
-    });
-    const fileName = `${safeFileName(snapshot.song?.title ?? "project")}.piano.json`;
-    downloadBlob(JSON.stringify(snapshot, null, 2), fileName, "application/json");
-    elements.songMeta.textContent = `${doc.song.title} · Сохранено локально: ${fileName}`;
-  } catch (error) {
-    elements.songMeta.textContent = `Ошибка сохранения: ${error.message}`;
-  }
-}
-
-function handleOpenProjectDialog() {
-  // Local project file flow — the cloud Save/Open required a login UI that was
-  // removed, so projects are saved/opened as JSON files on disk instead.
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".json,application/json";
-  input.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-    try {
-      const project = JSON.parse(await file.text());
-      if (!project || typeof project !== "object" || !project.song) {
-        throw new Error("Файл не похож на проект Piano.");
-      }
-      await handleLoadProjectObject(project);
-    } catch (error) {
-      elements.songMeta.textContent = `Ошибка открытия: ${error.message}`;
-    }
-  });
-  input.click();
-}
-
-async function handleLoadProjectObject(project) {
-  const restored = restoreProjectState(project);
-  claimDocumentOwnership();
-
-  stopPlayback();
-  resetBarSelection();
-  adoptSong(restored.song);
-  const restoredArrangement = restored.arrangement ?? restored.baseArrangement;
-  doc.restore({
-    baseArrangement: restored.baseArrangement,
-    arrangement: restoredArrangement,
-    harmony: restored.harmony,
-    baseHarmony: restored.baseHarmony ?? restored.harmony,
-    transposeSemitones: arrangementTransposeSemitones(restoredArrangement) ?? 0,
-  });
-  afterArrangementChanged();
-  state.audioJob = restored.audioJob || null;
-  doc.setIdentity({
-    documentId: restored.documentId,
-    revision: restored.revision,
-    provenance: restored.provenance,
-  });
-  state.beatAtStart = 0;
-  state.selectedNoteId = null;
-  state.selectedChordKey = null;
-  practice.beginAttempt();
-  syncTransposeSelectToArrangement(doc.arrangement);
-  // The key can only be built once documentId, revision and the transpose
-  // selector carry the restored values; the saved record is adopted under it
-  // instead of being read back from storage.
-  practice.useDocument({
-    song: doc.song,
-    arrangement: doc.arrangement,
-    identity: progressIdentity(),
-    progress: restored.progress || { version: 1, chunks: {} },
-  });
-
-  updateAudioJobUi();
-  updateUi();
-  draw();
-  elements.songMeta.textContent = `${doc.song.title} · Загружено из проекта`;
-  // P31: Warm up audio samples after project load so first Play is instant
-  audio.warmupSamples().catch(() => {});
-}
-
-function syncTransposeSelectToArrangement(arrangement) {
-  // The restored view must be re-derivable from the base: select exactly the
-  // saved transposition (adding an option when it is outside the preset list).
-  const value = String(arrangementTransposeSemitones(arrangement));
-  const options = Array.from(elements.transposeSelect.options ?? []);
-  if (!options.some((option) => option.value === value)) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = Number(value) > 0 ? `+${value}` : value;
-    elements.transposeSelect.append(option);
-  }
-  elements.transposeSelect.value = value;
 }
 
 // Auth UI handlers removed — auth button is removed
