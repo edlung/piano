@@ -38,6 +38,7 @@ from workers.audio_analysis.managed_process import (  # noqa: E402
     checkpoint,
     run_managed,
 )
+from workers.audio_analysis.resource_budget import record_job_cost  # noqa: E402
 from workers.audio_analysis.resource_metrics import measure  # noqa: E402
 from workers.audio_analysis.transcription_backends import (  # noqa: E402
     DemucsStemsBackend,
@@ -421,6 +422,19 @@ def apply_real_transcription(
 
     job.environment["stageCost"] = stage_metrics
     job.environment["transcriptionDevice"] = device
+
+    # D6: feed this job's heaviest stage back into admission control, so the
+    # next job's cap is based on what backends actually cost on this box
+    # instead of the flat JOB_MAX_PROCESSING guess.
+    worst_peak = max(
+        (cost.get("peak_rss_bytes") or 0 for cost in stage_metrics.values()),
+        default=0,
+    )
+    worst_children_peak = max(
+        (cost.get("children_peak_rss_bytes") or 0 for cost in stage_metrics.values()),
+        default=0,
+    )
+    record_job_cost(backend.name, max(worst_peak, worst_children_peak))
 
     job.status = "ready_for_review" if melody or bass or chords else "no_events_detected"
     job.symbolicDraft["tempoMap"] = [

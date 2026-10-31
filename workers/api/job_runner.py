@@ -64,6 +64,7 @@ from workers.audio_analysis.audio_import import (
     timeline_track_to_dict,
 )
 from workers.audio_analysis.managed_process import JobCancelled, cancellation_scope
+from workers.audio_analysis.resource_budget import effective_max_processing
 
 logger = logging.getLogger("piano.job_runner")
 
@@ -195,8 +196,15 @@ async def run_job(
     await db_mark_delivered(job_id)
 
     worker = worker_id or default_worker_id()
+    # D6: never claim past the box's real memory — effective_max_processing
+    # only ever lowers JOB_MAX_PROCESSING, and only once a backend's actual
+    # cost has been measured; until then this is JOB_MAX_PROCESSING itself.
     outcome, number = await db_claim_job(
-        job_id, worker, JOB_LEASE_SECONDS, max_processing=JOB_MAX_PROCESSING, max_attempts=JOB_MAX_ATTEMPTS
+        job_id,
+        worker,
+        JOB_LEASE_SECONDS,
+        max_processing=effective_max_processing(JOB_MAX_PROCESSING),
+        max_attempts=JOB_MAX_ATTEMPTS,
     )
     if outcome == "exhausted":
         await db_transition_job(
