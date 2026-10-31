@@ -50,8 +50,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-VVXMdrwi.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DBTI4iWm.css">
+    <script type="module" crossorigin src="/assets/index-CI8Bxz8g.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-C7nuLYzq.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#mainStage">Перейти к piano roll</a>
@@ -200,20 +200,6 @@
         <section class="sidebarSection" data-group="audio">
           <h2>Аудио</h2>
           <p class="audioJobStatus" id="audioJobStatus">Загрузи job JSON из worker-а.</p>
-          <div class="audioCommand" id="audioCommandPanel" hidden>
-            <p id="audioCommandStatus"></p>
-            <label class="toggle">
-              <input id="realAudioUploadToggle" type="checkbox" checked>
-              <span>Транскрипция</span>
-            </label>
-            <label class="toggle">
-              <input id="mockAudioUploadToggle" type="checkbox">
-              <span>Тестовая</span>
-            </label>
-            <pre id="audioCommandText"></pre>
-            <button id="runAudioUploadButton" type="button">Запустить</button>
-            <button id="copyAudioCommandButton" type="button">Копировать</button>
-          </div>
           <div id="audioPreviewPanel" hidden>
             <h3>Превью</h3>
             <div id="audioPreviewList"></div>
@@ -308,7 +294,7 @@
           </div>
         </details>
 
-        <details class="sidebarSection sidebarCollapsible" data-group="review">
+        <details class="sidebarSection sidebarCollapsible" data-group="review" id="reviewSection" hidden>
           <summary><h2>Проверка</h2></summary>
           <dl class="stats">
             <div><dt>Сомнительных</dt><dd id="lowConfidenceCount">0</dd></div>
@@ -404,11 +390,6 @@
         <details class="sidebarSection sidebarCollapsible" data-group="import">
           <summary><h2>Импорт данных</h2></summary>
           <div class="sidebarControlList">
-            <label class="fileButton sidebarFileButton" for="audioJobFile" title="Загрузить результат audio-транскрипции (JSON)">
-              <input id="audioJobFile" type="file" accept=".json,application/json">
-              <span>Аудио JSON</span>
-            </label>
-            <button id="mockAudioJobButton" type="button" title="Загрузить тестовый audio job">Тестовый audio job</button>
             <label class="fileButton sidebarFileButton" for="arrangementFile" title="Загрузить аранжировку из JSON-файла">
               <input id="arrangementFile" type="file" accept=".json,application/json">
               <span>Аранжировка JSON</span>

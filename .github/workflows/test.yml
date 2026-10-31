@@ -133,7 +133,7 @@ jobs:
             -e APP_ENV=production \
             -e SECRET_KEY=test-secret-for-ci \
             -e CORS_ORIGINS=http://localhost:4173 \
-            -e DATABASE_URL=sqlite:///test.db \
+            -e DATABASE_URL=sqlite:///storage/test.db \
             -e CELERY_ENABLED=0 \
             -p 14173:4173 \
             piano-trainer:ci)

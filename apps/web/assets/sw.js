@@ -124,7 +124,11 @@ async function shellResponse(request) {
     }
     return response;
   } catch (error) {
-    const cached = (await cache.match(request)) ?? (await cache.match(SHELL_URL)) ?? (await cache.match("/"));
+    // Matched by URL, not by the Request object: a precached entry was added
+    // from inside the worker (mode "no-cors"), but a navigation's own request
+    // carries mode "navigate" — Cache.match() on the full Request treats that
+    // as a miss even though the URL is exactly the one that was stored.
+    const cached = (await cache.match(request.url)) ?? (await cache.match(SHELL_URL)) ?? (await cache.match("/"));
     if (cached) {
       return cached;
     }
@@ -135,7 +139,12 @@ async function shellResponse(request) {
 /** Precached assets are served from the cache; anything else just passes. */
 async function assetResponse(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request, { ignoreSearch: false });
+  // Matched by URL: the browser's own fetch for a module script or stylesheet
+  // carries mode "cors", but the entry was precached from inside the worker
+  // with mode "no-cors" — Cache.match() on the full Request object misses on
+  // that mode difference, so every asset would fall through to the network
+  // (and fail outright offline) despite being sitting right there in cache.
+  const cached = await cache.match(request.url, { ignoreSearch: false });
   if (cached) {
     return cached;
   }
