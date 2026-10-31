@@ -1,6 +1,6 @@
 {
   "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
-  "updated": "2026-10-31: D3/D6/D8 remaining items, the 109-127 note-range fix, D7's review panel, and D1's panel-ownership gap (review, tutor+exercises extracted; legacy audio-job import deleted; project panel still open).",
+  "updated": "2026-10-31: D3/D6/D8 remaining items, the 109-127 note-range fix, D7's review panel, and D1's panel-ownership gap fully closed (review, tutor+exercises, project all extracted; legacy audio-job import deleted).",
   "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
   "status_vocabulary": {
     "pending": "not started",
@@ -1073,7 +1073,7 @@
   ],
   "known_gaps_after_d1": [
     "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
-    "main.js still holds the DOM wiring for the project panel (save/open) -- review and tutor+exercises now have owners (see done_panel_ownership_followup); the modern audio-import dialog already had one (audio-import-ui.js) before this session, and the legacy manual audio-job upload path was deleted outright rather than given one, since the dialog fully superseded it",
+    "Panel ownership (D1) is done: review, tutor+exercises and project all have owners now (see done_panel_ownership_followup); the modern audio-import dialog already had one (audio-import-ui.js) before this session, and the legacy manual audio-job upload path was deleted outright rather than given one, since the dialog fully superseded it. main.js is 2896 lines, down from 3417 at the start of this followup.",
     "The renderer A/B was measured on this 2-CPU Linux box, not on the agreed mobile device; the acceptance p95 is still unmeasured there",
     "The macOS canvas baselines predate phases 2-4 and the moved toggles; only the Linux ones are regenerated, and CI excludes @visual",
     "Device measurements from phase 3 remain open: first sound, renderer p95 on the agreed device, the 128 MiB working set on that device, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
@@ -1095,9 +1095,12 @@
     "review-panel.js's createReviewPanel({state, elements, doc, ...callbacks}) owns the sidebar Review panel: update, selectNextLow{Confidence,Chord}, accept{SelectedNote,SelectedChord,AllNotes,AllChords}, muteSelectedChord, applySelectedChordEdit -- following the injected-dependencies shape audio-import-ui.js already used for the import dialog. Still shares the single note/chord selection with the editor panel and the main timeline's chunk selection, same as before.",
     "tutor-panel.js's createTutorPanel({state, elements, doc, practice, ...callbacks}) owns the Tutor and Exercises panels together (updateTutorUi already delegated to updateExercisesUi). startExercise still reaches into tempo/hand-mode/loop/transport on purpose.",
     "The legacy manual 'upload an audio-job JSON by hand, or run a generated curl command and poll' path (~1080 lines across main.js and three now-deleted modules: audio-command.js, legacy-audio-job-poll.js, mock-audio-job.js) was removed outright: the YouTube/file audio-import dialog fully superseded it, and the two had grown confusing to tell apart (both read state.audioImportFile, hit different backends).",
-    "tests/review-panel.test.js and tests/tutor-panel.test.js exercise both new owners against fake elements and a real document controller / exercise-generator fixture -- no browser needed for what used to require driving the real sidebar."
+    "tests/review-panel.test.js and tests/tutor-panel.test.js exercise both new owners against fake elements and a real document controller / exercise-generator fixture -- no browser needed for what used to require driving the real sidebar.",
+    "finishLoadingArrangement() (main.js): the sequence handleArrangementFile and the project panel's loadObject both finish adopting an arrangement that arrived ready-made with -- afterArrangementChanged, reset the selection, start a practice attempt, re-key or adopt saved progress, refresh the UI, warm up samples -- named once instead of hand-repeated. rebuildArrangement() already bundled the equivalent for an arrangement derived fresh from the song (MIDI, audio import); the two were left as genuinely separate sequences rather than forced into one, since adoptArrangement/restore and rebuild/createFaithfulArrangement are different operations.",
+    "project-panel.js's createProjectPanel({state, elements, doc, practice, ...callbacks}) owns Save/Open: save, openDialog, loadObject, and the transpose-select sync a restored project needs.",
+    "tests/project-panel.test.js drives a real save -> open round trip through a real document controller and practice session, including a transposition outside the preset <select> options gaining its own entry."
   ],
   "known_gaps_after_panel_ownership_followup": [
-    "The project panel (save/open) was not extracted: all five load paths (MIDI, the now-removed legacy audio-job upload, the audio-import dialog's result, an arrangement file, a saved project) independently repeat a 'claim ownership -> stop playback -> reset bar selection -> adopt song -> set harmony/restore -> update audio-job UI -> rebuild/updateUi -> draw' sequence, each slightly differently. Extracting project cleanly means first naming that shared sequence, which is bigger than project alone and was left as a separate, not-yet-started piece of work."
+    "The sequence shared by MIDI import and the audio-import dialog's result (claim ownership, adopt the song, set harmony, derive the arrangement via rebuildArrangement) was left as-is, not also named: both already funnel through rebuildArrangement()'s own bundling, and unifying that with finishLoadingArrangement's ready-made-arrangement case was judged lower value than the arrangement-file/project duplication this followup actually closed."
   ]
 }
