@@ -1,6 +1,6 @@
 {
   "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
-  "updated": "2026-10-31: D3 metronome lookahead scheduling, D6 measured-RSS admission control, D8 test-tree type gate, and the out-of-range note (109-127) fix.",
+  "updated": "2026-10-31: D3 metronome scheduling, D6 measured-RSS admission control, D8 test-tree type gate, the 109-127 note-range fix, and D7's review panel made genuinely optional.",
   "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
   "status_vocabulary": {
     "pending": "not started",
@@ -293,8 +293,10 @@
         "Mode, hands and MIDI are discoverable without opening the settings panel: they sit in a compact bar above the keys at every width, and the MIDI button is both the status and the way to connect",
         "Zoom controls are a labelled group; the wheel over the keys pans the window"
       ],
-      "pending": [
-        "Review flow as a separate optional scenario (D7's last sentence) is unchanged from before this phase"
+      "pending": [],
+      "done_d7_followup": [
+        "The Review sidebar section (apps/web/index.html's #reviewSection) is now hidden whenever the document has nothing confidence-bearing at all -- review.js's hasReviewableContent(arrangement, harmony) checks for any numeric note or chord confidence. A faithfully-imported MIDI/demo song has no note confidence (always null) and, if it also ships no chords (e.g. an arrangement file with none), nothing to show; the common case of a loaded song with harmonic analysis still shows the panel, since chord-match confidence is always computed and genuinely reviewable.",
+        "updateReviewUi() sets the hidden flag before anything else and returns early when hidden, so the disabled-buttons/n-a-placeholders state this used to show permanently is gone for documents with nothing to review; the two existing e2e assertions about #reviewStatusValue (empty before load, populated after the demo) still pass unchanged, confirming the panel's prior always-on behaviour for a loaded song was already the intended behaviour, not something this followup needed to change."
       ]
     },
     "D8": {

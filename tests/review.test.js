@@ -6,6 +6,7 @@ import {
   confidenceClass,
   confidenceLabel,
   harmonyConfidence,
+  hasReviewableContent,
   lowConfidenceChords,
   lowConfidenceNotes,
   nextLowConfidenceChord,
@@ -56,5 +57,25 @@ assert.equal(nextLowConfidenceChord(harmony, chordKey(harmony.chords[3])).root, 
 assert.equal(reviewStatus(arrangement, harmony).state, "needs_review");
 assert.equal(reviewStatus({ rightHand: [{ confidence: 1 }], leftHand: [] }, { chords: [{ confidence: 1 }] }).state, "complete");
 assert.equal(reviewStatus(null, harmony).state, "empty");
+
+// --- hasReviewableContent (D7: review is a separate, optional scenario) ---
+
+// A faithfully-imported MIDI/demo song: no note has ever been assigned a
+// confidence value, and this particular document has no chords either
+// (e.g. an arrangement file that shipped none) — truly nothing to review.
+const noConfidenceAtAll = {
+  rightHand: [{ id: "a", pitch: 60, confidence: null }],
+  leftHand: [{ id: "b", pitch: 48 }],
+};
+assert.equal(hasReviewableContent(noConfidenceAtAll, { chords: [] }), false);
+assert.equal(hasReviewableContent(noConfidenceAtAll, null), false);
+assert.equal(hasReviewableContent(null, null), false, "no document at all");
+assert.equal(hasReviewableContent(null, { chords: [] }), false);
+
+// Any numeric confidence anywhere — a transcribed note, or a harmonic-
+// analysis chord score — is something a person could accept or doubt.
+assert.equal(hasReviewableContent(noConfidenceAtAll, harmony), true, "chords carry real confidence");
+assert.equal(hasReviewableContent(arrangement, { chords: [] }), true, "notes carry real confidence");
+assert.equal(hasReviewableContent(arrangement, harmony), true);
 
 console.log("Review helper tests passed.");

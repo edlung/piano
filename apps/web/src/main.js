@@ -23,6 +23,7 @@ import {
   confidenceClass,
   confidenceLabel,
   harmonyConfidence,
+  hasReviewableContent,
   lowConfidenceChords,
   lowConfidenceNotes,
   nextLowConfidenceChord,
@@ -247,6 +248,7 @@ const elements = {
   longer: dom.button("#longerButton"),
   undo: dom.button("#undoButton"),
   deleteNote: dom.button("#deleteNoteButton"),
+  reviewSection: dom.el("#reviewSection"),
   lowConfidenceCount: dom.el("#lowConfidenceCount"),
   lowChordCount: dom.el("#lowChordCount"),
   noteConfidenceAvg: dom.el("#noteConfidenceAvg"),
@@ -2973,6 +2975,13 @@ function startExercise(exercise) {
 }
 
 function updateReviewUi() {
+  // D7: review is a separate, optional scenario — a faithfully-imported
+  // MIDI or demo song never carries a confidence value, so there is
+  // nothing to ever review, and the panel should not sit there empty.
+  elements.reviewSection.hidden = !hasReviewableContent(doc.arrangement, doc.harmony);
+  if (elements.reviewSection.hidden) {
+    return;
+  }
   const doubtful = lowConfidenceNotes(doc.arrangement);
   const doubtfulChords = lowConfidenceChords(doc.harmony);
   const noteAverage = arrangementConfidence(doc.arrangement);
