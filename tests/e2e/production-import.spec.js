@@ -1,0 +1,135 @@
+/**
+ * Production import path (D8).
+ *
+ * The suite runs against FastAPI with a throwaway database, the bounded local
+ * executor instead of a broker, and a deterministic stand-in for heavy
+ * transcription (AUDIO_TRANSCRIPTION_BACKEND=fake_heavy).  That is what makes
+ * it safe to run the real job lifecycle in a test: prepare, start, status,
+ * result — the whole contract from phase 1, over HTTP, in a browser.
+ */
+
+import { expect, test } from "@playwright/test";
+
+/** A one-second mono WAV, built in the page so no fixture file is needed. */
+const MAKE_WAV = `
+  (function makeWav(seconds, sampleRate) {
+    const frames = seconds * sampleRate;
+    const buffer = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(buffer);
+    const text = (offset, value) => {
+      for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+    text(0, "RIFF");
+    view.setUint32(4, 36 + frames * 2, true);
+    text(8, "WAVEfmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    text(36, "data");
+    view.setUint32(40, frames * 2, true);
+    for (let i = 0; i < frames; i += 1) {
+      view.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12000), true);
+    }
+    return buffer;
+  })(1, 22050)
+`;
+
+test.describe("production server", () => {
+  test("serves the built app and a healthy API", async ({ page }) => {
+    const response = await page.goto("/");
+    expect(response?.status()).toBe(200);
+    // The built bundle, not the raw source tree.
+    const scripts = await page.locator('script[type="module"][src]').evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("src")),
+    );
+    expect(scripts.some((src) => src?.includes("/assets/"))).toBe(true);
+
+    const health = await page.evaluate(() => fetch("/api/health").then((r) => r.json()));
+    expect(health.status ?? health.ok ?? health.detail).toBeTruthy();
+  });
+
+  test("runs the whole import lifecycle with the stand-in backend", async ({ page }) => {
+    // The job runs for real (upload, normalize, the stand-in backend, result),
+    // so this one test gets more than the suite's default budget.
+    test.setTimeout(120000);
+    await page.goto("/");
+
+    const result = await page.evaluate(async (makeWav) => {
+      // eslint-disable-next-line no-eval
+      const wav = eval(makeWav);
+      const body = new FormData();
+      body.append("file", new File([wav], "tone.wav", { type: "audio/wav" }));
+      body.append("runDemucs", "false");
+
+      const prepared = await fetch("/api/audio-import/jobs", { method: "POST", body });
+      const preparedPayload = await prepared.json();
+      if (!prepared.ok) {
+        return { stage: "prepare", status: prepared.status, payload: preparedPayload };
+      }
+
+      const jobId = preparedPayload.jobId;
+      const capability = preparedPayload.capability ?? null;
+      const headers = capability ? { "X-Job-Capability": capability } : {};
+
+      const started = await fetch(`/api/audio-import/jobs/${jobId}/start`, { method: "POST", headers });
+      const startedPayload = await started.json();
+      if (!started.ok) {
+        return { stage: "start", status: started.status, payload: startedPayload, prepared: preparedPayload };
+      }
+
+      // Poll the job to a terminal state, as the app does.
+      const deadline = Date.now() + 60000;
+      let status = startedPayload;
+      while (Date.now() < deadline) {
+        const response = await fetch(`/api/audio-import/jobs/${jobId}`, { headers });
+        status = await response.json();
+        if (["completed", "failed", "cancelled", "no_events_detected"].includes(status.status)) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+
+      let resultPayload = null;
+      if (status.status === "completed") {
+        const response = await fetch(`/api/audio-import/jobs/${jobId}/result`, { headers });
+        resultPayload = await response.json();
+      }
+      return { stage: "done", prepared: preparedPayload, status, result: resultPayload };
+    }, MAKE_WAV);
+
+    expect(result.stage, JSON.stringify(result).slice(0, 400)).toBe("done");
+    // Phase 1's contract: a reservation first, then an explicit start.
+    expect(result.prepared.status).toBe("prepared");
+    expect(result.prepared.jobId).toBeTruthy();
+    expect(result.status.status, JSON.stringify(result.status).slice(0, 400)).toBe("completed");
+
+    // The stand-in backend produced a usable draft, and the API says which
+    // backend it was.
+    const track = result.result?.timelineTrack ?? result.result?.track ?? null;
+    expect(track, JSON.stringify(result.result).slice(0, 400)).toBeTruthy();
+    expect(Array.isArray(track.notes)).toBe(true);
+    expect(track.notes.length).toBeGreaterThan(0);
+
+    // The result loads into the app as an arrangement.
+    await page.evaluate((payload) => {
+      /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadAudioImportResult(payload);
+    }, result.result);
+    await expect(page.locator("#playButton")).not.toBeDisabled();
+    await expect(page.locator("#chunkSelect")).not.toBeDisabled();
+  });
+
+  test("refuses a job to a caller without its capability", async ({ page }) => {
+    await page.goto("/");
+    const statuses = await page.evaluate(async () => {
+      // A job id that does not belong to this client must not be readable
+      // just because the id is known (D5).
+      const unknown = await fetch("/api/audio-import/jobs/00000000-0000-4000-8000-000000000000");
+      return { unknown: unknown.status };
+    });
+    expect([401, 403, 404]).toContain(statuses.unknown);
+  });
+});

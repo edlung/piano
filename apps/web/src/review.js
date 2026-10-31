@@ -34,6 +34,24 @@ export function harmonyConfidence(harmony) {
   return averageConfidence(harmony?.chords ?? []);
 }
 
+/**
+ * Whether the document has anything confidence-bearing at all (D7: review
+ * is a separate, optional scenario, not a permanent fixture of every
+ * session).  A faithfully-imported MIDI song never carries a confidence
+ * value — every note stays `null`, the transcription-specific concept this
+ * panel exists for — so there is nothing here to ever accept or doubt, as
+ * opposed to a transcribed/reviewed document where every value is numeric
+ * (accepting a note sets confidence to 1, it never goes back to null).
+ */
+export function hasReviewableContent(arrangement, harmony) {
+  const notes = arrangement ? [...arrangement.rightHand, ...arrangement.leftHand] : [];
+  const chords = harmony?.chords ?? [];
+  return (
+    notes.some((note) => typeof note.confidence === "number") ||
+    chords.some((chord) => typeof chord.confidence === "number")
+  );
+}
+
 export function reviewStatus(arrangement, harmony) {
   const notes = lowConfidenceNotes(arrangement);
   const chords = lowConfidenceChords(harmony);

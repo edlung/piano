@@ -2,15 +2,52 @@
 <html lang="ru">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Piano Trainer</title>
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#16213e">
     <link rel="stylesheet" href="./styles.css">
     <script>
+      // Service worker registration with a controlled update (D8): a new
+      // worker installs and waits; the page offers the switch and only then
+      // does it take over, so a reload cannot swap the app out mid-practice.
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register("/sw.js").catch(function(e) {
-          console.warn("SW registration failed:", e);
+        window.addEventListener("load", function () {
+          navigator.serviceWorker
+            .register("/sw.js", { updateViaCache: "none" })
+            .then(function (registration) {
+              function offerUpdate(worker) {
+                if (!worker) return;
+                window.dispatchEvent(
+                  new CustomEvent("piano:update-ready", { detail: { worker: worker } })
+                );
+              }
+              if (registration.waiting && navigator.serviceWorker.controller) {
+                offerUpdate(registration.waiting);
+              }
+              registration.addEventListener("updatefound", function () {
+                var installing = registration.installing;
+                if (!installing) return;
+                installing.addEventListener("statechange", function () {
+                  if (installing.state === "installed" && navigator.serviceWorker.controller) {
+                    offerUpdate(registration.waiting || installing);
+                  }
+                });
+              });
+              return registration.update();
+            })
+            .catch(function (e) {
+              console.warn("SW registration failed:", e);
+            });
+
+          var reloading = false;
+          navigator.serviceWorker.addEventListener("controllerchange", function () {
+            // Only reload for a switch the user asked for.
+            if (window.__pianoUpdateAccepted && !reloading) {
+              reloading = true;
+              window.location.reload();
+            }
+          });
         });
       }
     </script>
@@ -37,23 +74,8 @@
                 <span class="transportIcon loopIcon" aria-hidden="true"></span>
                 <span class="transportLabel srOnly">Зациклить</span>
               </button>
-              <label class="toggle transportToggle" for="countInToggle" title="Отсчитывать 4 удара перед началом">
-                <input id="countInToggle" type="checkbox">
-                <span>Отсчёт</span>
-              </label>
-              <label class="toggle transportToggle" for="metronomeToggle" title="Включить метроном">
-                <input id="metronomeToggle" type="checkbox">
-                <span>Метроном</span>
-              </label>
             </div>
             <div class="headerGroup headerPractice">
-              <label for="modeSelect" title="Режим воспроизведения" aria-label="Режим">
-                <select id="modeSelect">
-                  <option value="demo">Просмотр</option>
-                  <option value="practice">Практика</option>
-                  <option value="wait">Ожидание</option>
-                </select>
-              </label>
               <span id="modeHelp" class="modeHelp srOnly" aria-live="polite"></span>
               <label class="tempoControl" for="tempoSlider" title="Темп воспроизведения в процентах от оригинала">
                 <input id="tempoSlider" type="range" min="40" max="120" value="100">
@@ -68,9 +90,7 @@
                 <input id="midiFile" type="file" accept=".mid,.midi,audio/midi">
                 <span>MIDI</span>
               </label>
-              <button id="audioImportButton" type="button" title="Импортировать аудио с YouTube или файла" aria-label="Импортировать аудио">Импорт</button>
-              <button id="authButton" type="button" class="authButton" title="Войти или зарегистрироваться">Войти</button>
-              <span id="authStatus" class="authStatus" role="status" aria-live="polite"></span>
+              <button id="audioImportButton" type="button" title="Импортировать аудио с YouTube или файла" aria-label="Импортировать аудио">Import</button>
               <button id="toggleSidebarButton" class="iconButton sidebarToggleButton" type="button" aria-controls="sidePanel" aria-expanded="false" title="Открыть панель настроек и прогресса" aria-label="Открыть панель настроек и прогресса">
                 <span class="sidebarToggleIcon" aria-hidden="true">☰</span>
               </button>
@@ -80,6 +100,13 @@
 
         <section class="stage" id="mainStage">
           <div id="practiceAnnouncement" class="srOnly" role="status" aria-live="polite" aria-atomic="true"></div>
+          <div id="updateBanner" class="updateBanner" role="status" aria-live="polite" hidden>
+            <span id="updateBannerText">Доступна новая версия приложения.</span>
+            <span class="updateBannerActions">
+              <button id="updateApplyButton" type="button" class="updateApply">Обновить</button>
+              <button id="updateDismissButton" type="button" class="updateDismiss" aria-label="Отложить обновление">Позже</button>
+            </span>
+          </div>
           <div id="sessionSummaryBanner" class="sessionSummaryBanner" role="status" aria-live="polite" hidden>
             <span id="sessionSummaryText" class="sessionSummaryText"></span>
             <span class="sessionSummaryActions">
@@ -98,7 +125,44 @@
             <span id="timelineValue" aria-live="off">0 / 0 долей</span>
           </div>
           <canvas id="rollCanvas" width="1100" height="680" aria-label="Нотный стан" tabindex="0"></canvas>
-          <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+          <div class="keyboardBar">
+            <div class="practiceControls" role="group" aria-label="Режим практики">
+              <label for="modeSelect" class="practiceControl" title="Режим воспроизведения">
+                <span class="practiceControlLabel">Режим</span>
+                <select id="modeSelect">
+                  <option value="demo">Просмотр</option>
+                  <option value="practice">Практика</option>
+                  <option value="wait">Ожидание</option>
+                </select>
+              </label>
+              <label for="handModeSelect" class="practiceControl" title="Выбор руки для тренировки">
+                <span class="practiceControlLabel">Руки</span>
+                <select id="handModeSelect">
+                  <option value="both">Обе</option>
+                  <option value="right">Правая</option>
+                  <option value="left">Левая</option>
+                </select>
+              </label>
+              <label class="practiceToggle" for="countInToggle" title="Отсчитывать такт перед началом">
+                <input id="countInToggle" type="checkbox">
+                <span>Отсчёт</span>
+              </label>
+              <label class="practiceToggle" for="metronomeToggle" title="Включить метроном">
+                <input id="metronomeToggle" type="checkbox">
+                <span>Метроном</span>
+              </label>
+              <button id="midiStatusButton" class="midiStatusButton" type="button" title="Подключить MIDI-клавиатуру">
+                <span id="midiStatusText">MIDI</span>
+              </button>
+            </div>
+            <div class="zoomControls" role="group" aria-label="Диапазон клавиатуры">
+              <button id="zoomOutButton" class="zoomButton" type="button" aria-label="Расширить диапазон" title="Расширить диапазон (−)">−</button>
+              <button id="zoomFitButton" class="zoomButton" type="button" aria-label="Диапазон по пьесе" title="Диапазон по пьесе">⤢</button>
+              <button id="zoomInButton" class="zoomButton" type="button" aria-label="Сузить диапазон" title="Сузить диапазон (+)">+</button>
+            </div>
+            <span id="zoomValue" class="zoomValue" aria-live="off">A0–C8 · 7.3 окт.</span>
+          </div>
+          <div class="keyboard" id="keyboard" role="group" aria-label="Экранная клавиатура: стрелки — выбор клавиши, Enter — сыграть"></div>
 
         </section>
       </section>
@@ -135,20 +199,6 @@
         <section class="sidebarSection" data-group="audio">
           <h2>Аудио</h2>
           <p class="audioJobStatus" id="audioJobStatus">Загрузи job JSON из worker-а.</p>
-          <div class="audioCommand" id="audioCommandPanel" hidden>
-            <p id="audioCommandStatus"></p>
-            <label class="toggle">
-              <input id="realAudioUploadToggle" type="checkbox" checked>
-              <span>Транскрипция</span>
-            </label>
-            <label class="toggle">
-              <input id="mockAudioUploadToggle" type="checkbox">
-              <span>Тестовая</span>
-            </label>
-            <pre id="audioCommandText"></pre>
-            <button id="runAudioUploadButton" type="button">Запустить</button>
-            <button id="copyAudioCommandButton" type="button">Копировать</button>
-          </div>
           <div id="audioPreviewPanel" hidden>
             <h3>Превью</h3>
             <div id="audioPreviewList"></div>
@@ -193,16 +243,9 @@
         </section>
 
         <section class="sidebarSection sidebarSectionPrimary" data-group="practice">
-          <h2>Руки и транспозиция</h2>
+          <h2>Режим, руки, транспозиция</h2>
           <div class="sidebarControlList">
-            <label for="handModeSelect" title="Выбор руки для тренировки">
-              <span>Руки</span>
-              <select id="handModeSelect">
-                <option value="both">Обе</option>
-                <option value="right">Правая</option>
-                <option value="left">Левая</option>
-              </select>
-            </label>
+            <p class="sidebarHint">Режим и руки — на панели над клавиатурой.</p>
             <label for="transposeSelect" title="Транспонирование нот">
               <span>Трансп.</span>
               <select id="transposeSelect">
@@ -250,7 +293,7 @@
           </div>
         </details>
 
-        <details class="sidebarSection sidebarCollapsible" data-group="review">
+        <details class="sidebarSection sidebarCollapsible" data-group="review" id="reviewSection" hidden>
           <summary><h2>Проверка</h2></summary>
           <dl class="stats">
             <div><dt>Сомнительных</dt><dd id="lowConfidenceCount">0</dd></div>
@@ -335,8 +378,8 @@
             <button id="openNeothesiaButton" type="button" disabled title="Открыть аранжировку в Neothesia" aria-label="Открыть в Neothesia">Open Neothesia</button>
             <button id="exportJsonButton" type="button" disabled title="Скачать аранжировку как JSON" aria-label="Скачать JSON">Export JSON</button>
             <button id="exportReportButton" type="button" disabled title="Скачать отчёт о практике" aria-label="Скачать отчёт">Report</button>
-            <button id="saveProjectButton" type="button" disabled title="Сохранить проект на сервер" aria-label="Сохранить проект">Save Project</button>
-            <button id="loadProjectButton" type="button" title="Открыть сохранённый проект" aria-label="Открыть проект">Open Project</button>
+            <button id="saveProjectButton" type="button" disabled title="Скачать проект в файл .piano.json (вход не нужен)" aria-label="Сохранить проект в файл">Save Project</button>
+            <button id="loadProjectButton" type="button" title="Открыть проект из файла .piano.json" aria-label="Открыть проект из файла">Open Project</button>
           </div>
         </details>
 
@@ -346,11 +389,6 @@
         <details class="sidebarSection sidebarCollapsible" data-group="import">
           <summary><h2>Импорт данных</h2></summary>
           <div class="sidebarControlList">
-            <label class="fileButton sidebarFileButton" for="audioJobFile" title="Загрузить результат audio-транскрипции (JSON)">
-              <input id="audioJobFile" type="file" accept=".json,application/json">
-              <span>Аудио JSON</span>
-            </label>
-            <button id="mockAudioJobButton" type="button" title="Загрузить тестовый audio job">Тестовый audio job</button>
             <label class="fileButton sidebarFileButton" for="arrangementFile" title="Загрузить аранжировку из JSON-файла">
               <input id="arrangementFile" type="file" accept=".json,application/json">
               <span>Аранжировка JSON</span>
@@ -359,41 +397,6 @@
         </details>
       </aside>
     </main>
-
-    <dialog id="projectDialog" aria-labelledby="projectDialogTitle">
-      <h2 id="projectDialogTitle">Сохранённые проекты</h2>
-      <div id="projectList" role="status" aria-live="polite">Загрузка...</div>
-      <div class="dialogActions">
-        <button id="projectDialogClose" type="button" aria-label="Закрыть диалог проектов">Закрыть</button>
-      </div>
-    </dialog>
-
-    <dialog id="authDialog" aria-labelledby="authDialogTitle" aria-describedby="authError">
-      <h2 id="authDialogTitle" hidden>Вход / Регистрация</h2>
-      <div class="authTabs" role="tablist" aria-label="Вход или регистрация">
-        <button id="authLoginTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="authLoginPanel">Войти</button>
-        <button id="authRegisterTab" type="button" role="tab" aria-selected="false" aria-controls="authRegisterPanel">Регистрация</button>
-      </div>
-      <form class="authForm" onsubmit="return false">
-        <label>
-          <span>Имя пользователя</span>
-          <input id="authUsername" type="text" autocomplete="username" required minlength="2">
-        </label>
-        <label>
-          <span>Пароль</span>
-          <input id="authPassword" type="password" autocomplete="current-password" required minlength="4">
-        </label>
-        <label id="authEmailLabel" hidden>
-          <span>Email (необязательно)</span>
-          <input id="authEmail" type="email" autocomplete="email">
-        </label>
-        <p class="authError" id="authError" hidden role="alert" aria-live="assertive"></p>
-        <div class="dialogActions">
-          <button id="authDialogClose" type="button" aria-label="Отменить и закрыть">Отмена</button>
-          <button id="authSubmit" type="submit">Войти</button>
-        </div>
-      </form>
-    </dialog>
 
     <dialog id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
       <h2 id="confirmDialogTitle">Подтверждение</h2>

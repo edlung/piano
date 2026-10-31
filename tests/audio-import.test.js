@@ -53,6 +53,29 @@ const sparseTailSong = timelineTrackToSong({
 
 assert.equal(sparseTailSong.durationBeats, 20);
 assert.equal(sparseTailSong.notes[0].velocity, 20);
-assert.ok(sparseTailSong.notes[0].confidence < 0.5);
+// D2: a quiet note is not an uncertain note — confidence the transcription
+// did not report stays unknown instead of being derived from velocity.
+assert.equal(sparseTailSong.notes[0].confidence, null);
+
+// ---------------------------------------------------------------------------
+// D2: confidence and velocity are independent values
+// ---------------------------------------------------------------------------
+
+const confidenceSong = timelineTrackToSong({
+  id: "track_conf",
+  name: "Confidence",
+  notes: [
+    { id: "c1", pitch: 60, start: 0, duration: 1, velocity: 120 },                 // loud, unknown
+    { id: "c2", pitch: 62, start: 1, duration: 1, velocity: 20, confidence: 0.9 }, // quiet, confident
+    { id: "c3", pitch: 64, start: 2, duration: 1, velocity: 70, confidence: "x" }, // unusable
+  ],
+  analysis: { tempo: 100 },
+});
+
+assert.equal(confidenceSong.notes[0].confidence, null, "a loud note is not a confident note");
+assert.equal(confidenceSong.notes[0].velocity, 120);
+assert.equal(confidenceSong.notes[1].confidence, 0.9, "a quiet note keeps its high confidence");
+assert.equal(confidenceSong.notes[1].velocity, 20);
+assert.equal(confidenceSong.notes[2].confidence, null);
 
 console.log("Audio import frontend tests passed.");

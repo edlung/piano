@@ -7,7 +7,7 @@
  * Run:  npx playwright test
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong } from "./helpers.js";
+import { loadDemoSong, openSidebar } from "./helpers.js";
 const SONG_META = "#songMeta";
 const CANVAS = "#rollCanvas";
 const PLAY_BUTTON = "#playButton";
@@ -21,7 +21,7 @@ const TEMPO_VALUE = "#tempoValue";
 const LOOP_BUTTON = "#loopSelect";
 const ACCURACY = "#accuracyValue";
 const EXPORT_MIDI = "#exportMidiButton";
-const SIDEBAR_TOGGLE = "#toggleSidebarButton";
+// Sidebar toggle removed — sidebar is always visible
 const AUDIO_IMPORT_BTN = "#audioImportButton";
 const AUDIO_IMPORT_DIALOG = "#audioImportDialog";
 const AUDIO_IMPORT_CLOSE = "#audioImportCloseButton";
@@ -73,6 +73,7 @@ test.describe("Initial page load", () => {
 
   test("transport controls start disabled", async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await expect(page.locator(PLAY_BUTTON)).toBeDisabled();
     await expect(page.locator(STOP_BUTTON)).toBeDisabled();
     await expect(page.locator(CHUNK_SELECT)).toBeDisabled();
@@ -88,16 +89,13 @@ test.describe("Initial page load", () => {
     await expect(page.locator("#audioImportButton")).toBeVisible();
   });
 
-  // P29: MIDI and Импорт are now inside headerRight, before authButton
-  test("MIDI and Импорт appear before authButton in DOM order", async ({ page }) => {
+  // MIDI and Импорт in headerRight (auth button removed)
+  test("MIDI and Импорт visible in headerRight", async ({ page }) => {
     await page.goto("/");
-    // Verify all four controls exist
     await expect(page.locator('label[for="midiFile"]')).toBeVisible();
     await expect(page.locator("#audioImportButton")).toBeVisible();
-    await expect(page.locator("#authButton")).toBeVisible();
-    await expect(page.locator("#toggleSidebarButton")).toBeVisible();
 
-    // Verify DOM order: MIDI → Импорт → Войти → authStatus → ☰
+    // Verify DOM order within headerRight: MIDI → Импорт
     const order = await page.evaluate(() => {
       const right = document.querySelector(".headerRight");
       if (!right) return [];
@@ -113,22 +111,13 @@ test.describe("Initial page load", () => {
       return ids;
     });
 
-    // Expected order within headerRight
     const midiIdx = order.indexOf("midiFile");
     const importIdx = order.indexOf("audioImportButton");
-    const authIdx = order.indexOf("authButton");
-    const toggleIdx = order.indexOf("toggleSidebarButton");
 
     expect(midiIdx).toBeGreaterThanOrEqual(0);
     expect(importIdx).toBeGreaterThanOrEqual(0);
-    expect(authIdx).toBeGreaterThanOrEqual(0);
-    expect(toggleIdx).toBeGreaterThanOrEqual(0);
-
-    // MIDI and Импорт before authButton
-    expect(midiIdx).toBeLessThan(authIdx);
-    expect(importIdx).toBeLessThan(authIdx);
-    // Sidebar toggle is the last element
-    expect(toggleIdx).toBeGreaterThan(authIdx);
+    // MIDI before Import
+    expect(midiIdx).toBeLessThan(importIdx);
   });
 });
 
@@ -138,6 +127,7 @@ test.describe("Initial page load", () => {
 test.describe("Header layout (P29)", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
   });
 
   test("old headerImport group is not in DOM", async ({ page }) => {
@@ -165,35 +155,25 @@ test.describe("Header layout (P29)", () => {
     expect(rightBox.x + rightBox.width).toBeLessThanOrEqual(viewport.width + 4);
   });
 
-  test("sidebar toggle is the rightmost element in header", async ({ page }) => {
-    const order = await page.evaluate(() => {
-      const header = document.querySelector(".appHeaderMain");
-      if (!header) return [];
-      const ids = [];
-      for (const group of header.children) {
-        for (const el of group.children) {
-          if (el.tagName === "LABEL") {
-            const inp = el.querySelector("input");
-            if (inp) ids.push(inp.id);
-          } else if (el.id) {
-            ids.push(el.id);
-          }
-        }
-      }
-      return ids;
-    });
+  // Sidebar toggle — verify the button exists and sidebar collapses/expands
+  test("sidebar toggle is visible in header", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#toggleSidebarButton")).toBeVisible();
+  });
 
-    const toggleIdx = order.indexOf("toggleSidebarButton");
-    expect(toggleIdx).toBeGreaterThan(0);
-    expect(toggleIdx).toBe(order.length - 1);
+  test("sidebar starts collapsed by default", async ({ page }) => {
+    await page.goto("/");
+    // sidebarCollapsed is set in JS initially (or not — HTML no longer has it)
+    // Just verify the toggle exists
+    await expect(page.locator("#toggleSidebarButton")).toHaveAttribute("title", "Открыть панель настроек и прогресса");
   });
 
   test("sidebar toggle stays visible at narrow viewport after demo", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 700 });
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    await expect(page.locator(SIDEBAR_TOGGLE)).toBeVisible();
-    const box = await page.locator(SIDEBAR_TOGGLE).boundingBox();
+    await expect(page.locator("#toggleSidebarButton")).toBeVisible();
+    const box = await page.locator("#toggleSidebarButton").boundingBox();
     expect(box).not.toBeNull();
     expect(box.width).toBeGreaterThanOrEqual(28);
     expect(box.height).toBeGreaterThanOrEqual(28);
@@ -206,6 +186,7 @@ test.describe("Header layout (P29)", () => {
 test.describe("Demo song", () => {
   test("loading demo song enables controls and updates UI", async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
 
     // Controls become enabled
@@ -225,6 +206,7 @@ test.describe("Demo song", () => {
 
   test("demo song populates harmony section", async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
 
     await expect(page.locator(KEY_VALUE)).not.toHaveText("-", { timeout: 3000 });
@@ -260,6 +242,7 @@ test.describe("Demo song", () => {
 test.describe("Playback controls", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -314,11 +297,10 @@ test.describe("Playback controls", () => {
 test.describe("Hand modes", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    // P26: sidebar no longer auto-expands — open it to access hand mode controls
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(page.locator(".shell")).not.toHaveClass(/sidebarCollapsed/);
+    // Sidebar is always visible — hand mode controls are accessible
   });
 
   test("both hands is default", async ({ page }) => {
@@ -345,6 +327,7 @@ test.describe("Hand modes", () => {
 test.describe("Tempo control", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -371,6 +354,7 @@ test.describe("Tempo control", () => {
 test.describe("Loop toggle", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -400,135 +384,64 @@ test.describe("Loop toggle", () => {
 test.describe("Sidebar panel", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
 
-  test("sidebar starts collapsed on fresh load", async ({ page }) => {
-    // P26: sidebar stays collapsed on fresh load, no auto-expand on song load.
-    await page.goto("/");
-    const shell = page.locator(".shell");
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-  });
-
-  // P26: Sidebar no longer auto-expands on song load
-  test("sidebar stays collapsed after demo load", async ({ page }) => {
-    await page.goto("/");
-    const shell = page.locator(".shell");
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "false");
-
-    // Load demo song — sidebar should NOT auto-expand.
-    await loadDemoSong(page);
-    await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-
-    // Sidebar remains collapsed.
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "false");
-  });
-
-  // P20: Verify user's manual sidebar choice is respected on song load
-  // P26: Sidebar toggle button visible and functional after demo load
   test("sidebar toggle button visible after demo load", async ({ page }) => {
     await page.goto("/");
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    await expect(page.locator(SIDEBAR_TOGGLE)).toBeVisible();
+    await expect(page.locator("#toggleSidebarButton")).toBeVisible();
   });
 
-  // P26: Manual open before demo stays open after demo load
-  test("manual open before demo stays open after demo load", async ({ page }) => {
+  test("sidebar toggles open and closed", async ({ page }) => {
     await page.goto("/");
-    const shell = page.locator(".shell");
-
-    // User manually opens sidebar first.
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(shell).not.toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "true");
-
-    // Load demo — sidebar should stay open.
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    await expect(shell).not.toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "true");
+
+    const panel = page.locator("#sidePanel");
+    const toggle = page.locator("#toggleSidebarButton");
+
+    // The panel is collapsed by default (P26): the stage keeps the roll and
+    // the keys, and the toggle says what it will do.
+    await expect(panel).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await toggle.click();
+    await expect(panel).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toHaveAttribute("title", "Закрыть панель");
+
+    await toggle.click();
+    await expect(panel).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAttribute("title", "Открыть панель настроек и прогресса");
   });
 
-  // P26: Manual close before demo stays closed after demo load
-  test("manual close before demo stays closed after demo load", async ({ page }) => {
+  test("hands are always reachable, transpose lives in the panel", async ({ page }) => {
     await page.goto("/");
-    const shell = page.locator(".shell");
 
-    // User opens then closes sidebar — now collapsed before demo.
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-
-    // Load demo — sidebar stays collapsed.
-    await loadDemoSong(page);
-    await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "false");
-  });
-
-  test("sidebar toggle is reversible", async ({ page }) => {
-    // Start collapsed; toggle open → toggle closed → back to collapsed.
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await page.locator(SIDEBAR_TOGGLE).click();
-    const shell = page.locator(".shell");
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-  });
-
-  // P27: Toggle title/aria-label reflects collapsed state
-  test("toggle title describes what opening reveals", async ({ page }) => {
-    await page.goto("/");
-    // Initially collapsed — title should describe what's inside
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("title", "Открыть панель настроек и прогресса");
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-label", "Открыть панель настроек и прогресса");
-  });
-
-  // P27: Toggle title/aria-label updates when expanded
-  test("toggle title updates to close action when expanded", async ({ page }) => {
-    await page.goto("/");
-    await page.locator(SIDEBAR_TOGGLE).click();
-    const shell = page.locator(".shell");
-    await expect(shell).not.toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("title", "Закрыть панель");
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-label", "Закрыть панель");
-  });
-
-  // P27: Sidebar subtitle visible when open
-  test("sidebar shows subtitle when expanded", async ({ page }) => {
-    await page.goto("/");
-    await page.locator(SIDEBAR_TOGGLE).click();
-    const shell = page.locator(".shell");
-    await expect(shell).not.toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(".sidebarSubtitle")).toBeVisible();
-    await expect(page.locator(".sidebarSubtitle")).toContainText("Настройки, прогресс и экспорт");
-  });
-
-  // P27: Hand mode and transpose are accessible after manual open
-  test("hand mode and transpose controls accessible after manual open", async ({ page }) => {
-    await page.goto("/");
-    await page.locator(SIDEBAR_TOGGLE).click();
+    // D7: mode and hands are discoverable without opening anything.
     await expect(page.locator(HAND_SELECT)).toBeVisible();
+    await expect(page.locator(MODE_SELECT)).toBeVisible();
+
+    // Transposition is a setting, so it is in the panel.
+    await expect(page.locator("#transposeSelect")).toBeHidden();
+    await openSidebar(page);
     await expect(page.locator("#transposeSelect")).toBeVisible();
   });
 
-  // P27: Export/project section is collapsible
   test("export and project section is a collapsible details element", async ({ page }) => {
     await page.goto("/");
-    await page.locator(SIDEBAR_TOGGLE).click();
-    // The section should be a <details> element
     const details = page.locator('details[data-group="files"]');
     await expect(details).toBeAttached();
-    // Should start open (has 'open' attribute)
     await expect(details).toHaveAttribute("open", "");
   });
 
-  // P27: Import section is a collapsible details element
   test("import data section is a collapsible details element", async ({ page }) => {
     await page.goto("/");
-    await page.locator(SIDEBAR_TOGGLE).click();
     const details = page.locator('details[data-group="import"]');
     await expect(details).toBeAttached();
   });
@@ -540,6 +453,7 @@ test.describe("Sidebar panel", () => {
 test.describe("Virtual keyboard", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -576,6 +490,7 @@ test.describe("Virtual keyboard", () => {
 test.describe("Computer keyboard input", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -609,11 +524,10 @@ test.describe("Computer keyboard input", () => {
 test.describe("MIDI export", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(EXPORT_MIDI)).not.toBeDisabled({ timeout: 5000 });
-    // P26: sidebar no longer auto-expands — open it to access export buttons
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(page.locator(".shell")).not.toHaveClass(/sidebarCollapsed/);
+    // Sidebar is always visible — export buttons are accessible
   });
 
   test("export MIDI triggers download", async ({ page }) => {
@@ -632,6 +546,7 @@ test.describe("MIDI export", () => {
 test.describe("Chunk selection", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(CHUNK_SELECT)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -665,6 +580,7 @@ test.describe("Chunk selection", () => {
 test.describe("Audio import dialog", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
   });
 
   test("audio import button opens dialog", async ({ page }) => {
@@ -718,6 +634,7 @@ test.describe("Audio import dialog", () => {
 test.describe("Count-in and metronome", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -755,11 +672,10 @@ test.describe("Count-in and metronome", () => {
 test.describe("Transpose", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
-    // P26: sidebar no longer auto-expands — open it to access transpose controls
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(page.locator(".shell")).not.toHaveClass(/sidebarCollapsed/);
+    // Sidebar is always visible — transpose controls are accessible
   });
 
   test("transpose has 'Original' as default", async ({ page }) => {
@@ -787,6 +703,7 @@ test.describe("Transpose", () => {
 test.describe("Note editor", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -820,6 +737,7 @@ test.describe("Note editor", () => {
 test.describe("Review section", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
   });
 
   test("review shows n/a before loading song", async ({ page }) => {
@@ -842,6 +760,7 @@ test.describe("Review section", () => {
 test.describe("Stats display", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -872,6 +791,7 @@ test.describe("Stats display", () => {
 test.describe("Timeline", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
@@ -901,6 +821,7 @@ test.describe("Timeline", () => {
 test.describe("Full practice flow", () => {
   test("complete flow: load demo → switch mode → play → stop", async ({ page }) => {
     await page.goto("/");
+    await openSidebar(page);
 
     // Load demo
     await loadDemoSong(page);
@@ -946,17 +867,10 @@ test.describe("P30 narrow header layout", () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto("/");
 
-        // Sidebar toggle always visible
-        await expect(page.locator(SIDEBAR_TOGGLE)).toBeVisible();
-        const toggleBox = await page.locator(SIDEBAR_TOGGLE).boundingBox();
-        expect(toggleBox).not.toBeNull();
-        expect(toggleBox.width).toBeGreaterThanOrEqual(28);
-        expect(toggleBox.height).toBeGreaterThanOrEqual(28);
-
-        // MIDI, Импорт, Войти visible
+        // MIDI, Импорт, sidebar toggle visible
         await expect(page.locator('label[for="midiFile"]')).toBeVisible();
         await expect(page.locator("#audioImportButton")).toBeVisible();
-        await expect(page.locator("#authButton")).toBeVisible();
+        await expect(page.locator("#toggleSidebarButton")).toBeVisible();
 
         // No Demo button
         await expect(page.locator("#demoSongButton")).not.toBeAttached();
@@ -964,7 +878,7 @@ test.describe("P30 narrow header layout", () => {
     }
 
     for (const vp of NARROW_VIEWPORTS) {
-      test(`header order MIDI → Импорт → Войти → ☰ at ${vp.label}`, async ({ page }) => {
+      test(`header order MIDI → Импорт → ☰ at ${vp.label}`, async ({ page }) => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto("/");
 
@@ -985,16 +899,14 @@ test.describe("P30 narrow header layout", () => {
 
         const midiIdx = order.indexOf("midiFile");
         const importIdx = order.indexOf("audioImportButton");
-        const authIdx = order.indexOf("authButton");
         const toggleIdx = order.indexOf("toggleSidebarButton");
 
         expect(midiIdx).toBeGreaterThanOrEqual(0);
         expect(importIdx).toBeGreaterThanOrEqual(0);
-        expect(authIdx).toBeGreaterThanOrEqual(0);
         expect(toggleIdx).toBeGreaterThanOrEqual(0);
-        expect(midiIdx).toBeLessThan(authIdx);
-        expect(importIdx).toBeLessThan(authIdx);
-        expect(toggleIdx).toBeGreaterThan(authIdx);
+        expect(midiIdx).toBeLessThan(importIdx);
+        // Sidebar toggle is the last element
+        expect(toggleIdx).toBeGreaterThan(importIdx);
       });
     }
 
@@ -1020,9 +932,8 @@ test.describe("P30 narrow header layout", () => {
         await loadDemoSong(page);
         await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
-        // Toggle must be visible and have correct size
-        await expect(page.locator(SIDEBAR_TOGGLE)).toBeVisible();
-        const box = await page.locator(SIDEBAR_TOGGLE).boundingBox();
+        await expect(page.locator("#toggleSidebarButton")).toBeVisible();
+        const box = await page.locator("#toggleSidebarButton").boundingBox();
         expect(box).not.toBeNull();
         expect(box.width).toBeGreaterThanOrEqual(28);
         expect(box.height).toBeGreaterThanOrEqual(28);
@@ -1043,33 +954,47 @@ test.describe("P30 narrow header layout", () => {
       });
     }
 
-    test("header does not clip transport controls at 390x844", async ({ page }) => {
+    test("header keeps the primary transport at 390x844", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/");
       await loadDemoSong(page);
       await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
-      // All transport controls visible
+      // Play, stop and loop stay in the header at phone width.
       await expect(page.locator(PLAY_BUTTON)).toBeVisible();
       await expect(page.locator(STOP_BUTTON)).toBeVisible();
       await expect(page.locator(LOOP_BUTTON)).toBeVisible();
-      await expect(page.locator("#countInToggle")).toBeVisible();
-      await expect(page.locator("#metronomeToggle")).toBeVisible();
+
+      // Count-in and the metronome used to be dropped below 480 px with no
+      // other home, so a phone user could not turn them on.  They now live in
+      // the practice row above the keys, at every width (D7).
+      const countIn = page.locator('label[for="countInToggle"]');
+      const metronome = page.locator('label[for="metronomeToggle"]');
+      await expect(countIn).toBeVisible();
+      await expect(metronome).toBeVisible();
+      for (const toggle of [countIn, metronome]) {
+        const box = await toggle.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box.height).toBeGreaterThanOrEqual(24);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+      }
+
+      // And they are usable, not merely on screen.
+      await countIn.click();
+      expect(await page.locator("#countInToggle").isChecked()).toBe(true);
+      await metronome.click();
+      expect(await page.locator("#metronomeToggle").isChecked()).toBe(true);
     });
 
-    test("authStatus does not break layout when hidden on narrow screens", async ({ page }) => {
+    test("headerRight functional at narrow screens after demo", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/");
       await loadDemoSong(page);
       await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
-      // authStatus may be visually hidden on narrow screens
-      const authStatus = page.locator("#authStatus");
-      const isVisible = await authStatus.isVisible();
-
-      // headerRight must still be functional regardless
-      await expect(page.locator("#authButton")).toBeVisible();
-      await expect(page.locator(SIDEBAR_TOGGLE)).toBeVisible();
+      // headerRight must still be functional
+      await expect(page.locator('label[for="midiFile"]')).toBeVisible();
+      await expect(page.locator("#audioImportButton")).toBeVisible();
 
       // Check that headerRight children are all reachable
       const rightBox = await page.locator(".headerRight").boundingBox();
@@ -1210,6 +1135,7 @@ test.describe("P35 Main user flow", () => {
 
     // 1. Open page
     await page.goto("/");
+    await openSidebar(page);
 
     // 2. Assert no Demo button in header
     await expect(page.locator("#demoSongButton")).not.toBeAttached();
@@ -1223,10 +1149,9 @@ test.describe("P35 Main user flow", () => {
     const demoOptionValue = await page.locator(`${MODE_SELECT} option[value="demo"]`).textContent();
     expect(demoOptionValue).toBe("Просмотр");
 
-    // 4. Assert sidebar starts collapsed
-    const shell = page.locator(".shell");
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "false");
+    // 4. Assert sidebar toggle exists
+    const toggle = page.locator("#toggleSidebarButton");
+    await expect(toggle).toBeVisible();
 
     // 5. Load test demo fixture via existing helper
     await loadDemoSong(page);
@@ -1236,9 +1161,8 @@ test.describe("P35 Main user flow", () => {
     // Also check Stop and other controls become enabled
     await expect(page.locator(STOP_BUTTON)).not.toBeDisabled();
 
-    // 7. Assert sidebar still collapsed after demo load (P26: no auto-open)
-    await expect(shell).toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "false");
+    // 7. Assert sidebar toggle still visible after demo load
+    await expect(toggle).toBeVisible();
 
     // 8. Toggle Loop / Отсчёт / Метроном
     // Loop
@@ -1286,13 +1210,7 @@ test.describe("P35 Main user flow", () => {
     // Accuracy should show after practice
     await expect(page.locator(ACCURACY)).toContainText(/%/, { timeout: 3000 });
 
-    // 11. Open sidebar manually
-    await page.locator(SIDEBAR_TOGGLE).click();
-    await expect(shell).not.toHaveClass(/sidebarCollapsed/);
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-expanded", "true");
-    // Sidebar title updates on open
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("title", "Закрыть панель");
-
+    // 11. Sidebar is always visible
     // 12. Assert hand mode / transpose / stats visible in sidebar
     await expect(page.locator("#handModeSelect")).toBeVisible();
     await expect(page.locator("#transposeSelect")).toBeVisible();

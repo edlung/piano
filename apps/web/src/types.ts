@@ -137,11 +137,19 @@ export interface ProgressData {
 }
 
 export interface EvaluationSession {
+  hits: number;
+  misses: number;
+  extras: number;
+  timingErrors: number[];
   judgedNoteIds: Set<string>;
-  noteEvents: unknown[];
-  extraEvents: unknown[];
-  missedNoteIds: string[];
-  timingErrorsByNote: Record<string, number>;
+  missedNoteIds: Set<string>;
+  timingErrorsByNote: Map<string, number>;
+  toleranceBeats: number;
+  missAfterBeats: number;
+  /** Miss cursor over the onset-sorted list it was last used with (D3). */
+  missCursor: number;
+  missNotes: unknown;
+  missBeat: number;
 }
 
 export interface LatencyProfile {
@@ -154,44 +162,63 @@ export interface LatencyProfile {
 // Application state
 // ---------------------------------------------------------------------------
 
+/**
+ * The application's own session: playback, selection and input.
+ *
+ * The practice document — song, time map, arrangement, harmony, the interval
+ * indexes and the undo history — belongs to document-controller.js, the
+ * attempt and its progress record to practice-session.js, and the canvas with
+ * its caches to renderer.js (D1: one owner, explicit commands).
+ */
 export interface AppState {
-  song: Song | null;
-  arrangement: Arrangement | null;
-  harmony: HarmonyAnalysis | null;
-  baseHarmony: HarmonyAnalysis | null;
-  audioJob: Record<string, unknown> | null;
   playing: boolean;
   paused: boolean;
   pausedBeat: number;
-  beatAtStart: number;
-  waitBeat: number;
-  tempoPercent: number;
-  currentRepeat: number;
-  repeatCount: number;
-  startedAt: number;
-  countInUntil: number;
   barSelection: PracticeChunk | null;
   barDrag: Record<string, unknown> | null;
+  pointerStartX: number;
+  pointerStartY: number;
+  pointerStartTime: number;
+  pointerStartBeat: number;
+  pointerGesture: "note" | "scroll" | "bar-select" | null;
   previousChunkSelection: string | null;
-  selectedNoteId: string | null;
-  selectedChordKey: string | null;
-  undoStack: Arrangement[];
-  progressKey: string | null;
-  progress: ProgressData;
-  evaluation: EvaluationSession;
-  latency: LatencyProfile;
-  stats: { hits: number; misses: number; extras: number };
+  /** D7: one pitch window shared by the roll and the on-screen keys. */
+  pitchWindow: { low: number; high: number; span: number };
+  focusedKeyPitch: number;
+  /** D2: the rest wait mode is currently playing out, if any. */
+  waitRest: { fromBeat: number; toBeat: number; restBeats: number } | null;
+  /** D3: generation token the audio engine is playing. */
+  audioGeneration: number;
+  countingIn: boolean;
+  lastMetronomeBeat: number | null;
+  currentRepeat: number;
+  repeatCount: number;
+  beatAtStart: number;
+  tempoPercent: number;
   animation: number | null;
+  /** D3: scheduler interval id — audio runs off rAF. */
+  ticker: number | null;
   pendingDraw: number | null;
-  canvasSize: { width: number; height: number; ratio: number };
-  scheduledNotes: Set<number>;
-  lastPlaybackBeat: number | null;
-  judgedNotes: Set<string>;
   activePitches: Set<number>;
   activeComputerKeys: Set<string>;
-  lastMetronomeBeat: number | null;
+  /** Pending key-flash timers, cleared when playback stops. */
+  flashTimers: Set<number>;
+  waitBeat: number;
+  selectedNoteId: string | null;
+  selectedChordKey: string | null;
+  /** Parsed audio-job payload from the server; shape follows audio-job.js. */
+  audioJob: Record<string, any> | null;
+  audioImportFile: File | null;
+  audioImportSource: string;
   audioImportJobId: string | null;
   audioImportPollTimer: number | null;
-  audioImportSource: string;
-  audioImportFile: File | null;
+  latency: LatencyProfile;
+  /** Guards the timeline slider against re-entering its own seek. */
+  _seekInProgress?: boolean;
+  /** A tap that ended a drag must not also select a note. */
+  skipNextCanvasClick?: boolean;
+  /** Auto-dismiss timer for the session summary. */
+  _sessionSummaryTimer?: number | null;
+  _firstLoadHandled: boolean;
 }
+

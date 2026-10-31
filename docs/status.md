@@ -2,7 +2,19 @@
 
 ## Current stage
 
-The project is at **MVP stage 5d: Background audio processing**.
+The project is working through
+[reports/ARCHITECTURE_CONSENSUS_2026-10-11.md](../reports/ARCHITECTURE_CONSENSUS_2026-10-11.md)
+(decisions D1-D8, four phases).  All four phases are implemented; the progress
+ledger is [reports/implementation-progress.json](../reports/implementation-progress.json),
+which also records what is measured and what is not.  Independent review was
+dropped by the project owner on 2026-10-29, so "implemented" means the
+executor's own tests and checks pass, not that a reviewer accepted it.
+
+After the four phases, D1's remaining work was done: the behaviour owners the
+decision asks for are extracted, and the state-store that was "either used or
+deleted" is deleted.
+
+Before that, the project was at **MVP stage 5d: Background audio processing**.
 
 This means the app can already be used end-to-end for MIDI and for local
 audio-analysis job creation with a proper async web framework:
@@ -17,6 +29,27 @@ audio-analysis job creation with a proper async web framework:
 8. preview original audio and Demucs stems in the browser;
 9. save and load projects persistently via `/api/projects`.
 
+## Who owns what (D1)
+
+The frontend is still Vanilla JS and Canvas; what changed is that the behaviour
+has owners instead of one module holding all of it.  `main.js` wires the DOM and
+orchestrates; it no longer owns the document, the attempt or the canvas.
+
+| Owner | Module | Holds |
+|---|---|---|
+| Document | `document-controller.js` | song, time map, validation report, editable base and played arrangement, harmony, interval indexes, undo, document identity |
+| Practice attempt | `practice-session.js` | live evaluation, judged notes, hit/miss/extra counts, progress key and record |
+| Renderer | `renderer.js` | the roll's canvas, theme and layer caches, batched note fills, layout measurements, render profile |
+| Transport | `transport.js` | the audio clock, lookahead scheduling, voice generations |
+| Audio | `audio-engine.js` | sample loading, the bounded decoded cache, voices |
+| Import | `audio-import.js`, `audio-import-ui.js` | the import lifecycle and its dialog |
+
+Each owner is changed through named commands and is unit-tested without the
+DOM: `tests/document-controller.test.js`, `tests/practice-session.test.js`,
+`tests/renderer.test.js` (a fake 2D context), `tests/transport.test.js`.
+`state.*` in `main.js` is now only the session the application itself keeps —
+playback flags, selection, pointer gestures, input and latency.
+
 ## Transcription backends
 
 The audio pipeline supports pluggable backends (auto-detected at runtime):
@@ -25,7 +58,13 @@ The audio pipeline supports pluggable backends (auto-detected at runtime):
 |---|---|---|
 | `autocorr` | always available | Autocorrelation pitch tracking (no dependencies) |
 | `librosa` | available | Improved DSP: chroma chords, HPSS, beat tracking |
-| `basic_pitch` | not installed | Spotify neural model for melody transcription |
+| `basic_pitch` | optional | Spotify neural model for melody transcription |
+| `piano_transcription` | optional | Piano-specific neural model (torch); `auto` prefers it when installed |
+| `fake_heavy` | always available | Deterministic stand-in for a heavy model, for tests and E2E |
+
+`AUDIO_TRANSCRIPTION_BACKEND` pins what `auto` resolves to.  Model packages are
+detected without being imported, so a process that never transcribes does not
+pay torch's import cost.
 
 Use `--backend` to select: `python3 -m workers.audio_analysis.audio_pipeline song.mp3 --out job.json --real-transcription --backend librosa`
 
@@ -35,7 +74,8 @@ Or `--list-backends` to see what's available.
 
 - Browser piano trainer UI.
 - MIDI parser and faithful piano-roll mapping.
-- Falling-note piano roll (full 88 keys).
+- Falling-note piano roll with a zoomable pitch window shared with the keys
+  (the full 88 keys are one of its settings, not the only one).
 - Practice chunks, loops, count-in, metronome, wait mode.
 - Right/left/both hand practice modes.
 - Web MIDI and virtual keyboard input.
@@ -61,7 +101,9 @@ Or `--list-backends` to see what's available.
 - librosa-based improved beat tracking, HPSS-assisted melody/bass, chroma chord recognition.
 - Demucs stem mapping: stems directory is passed to backends for stem-aware transcription.
 - Audio/stem preview in web UI with HTML5 `<audio>` players.
-- Project persistence: save/load/delete projects via `POST/GET/DELETE /api/projects`.
+- Project persistence: local `.piano.json` files (save writes a file, open reads
+  one).  The cloud list at `POST/GET/DELETE /api/projects` still exists on the
+  server but has no UI, because the login flow it needed was removed (D5).
 - `requirements.txt` with all Python dependencies; `.venv/`-based isolation.
 - Per-note error tracking: missed notes and timing errors saved to localStorage.
 - Exercise generation: interval isolation, rhythm drills, hands-separate, tempo ramp.
@@ -81,11 +123,26 @@ Or `--list-backends` to see what's available.
 - Public song catalog with proper licensing.
 - First production deploy.
 
-## Current stage
+## Release state
 
-**MVP stage 6: Release preparation.**
+Docker production image and compose stack are ready, and CI runs JS, Python,
+E2E, Docker and production-smoke jobs.  As of phase 4 every check gates: no
+`|| true` anywhere in the pipeline, ruff and its formatter are installed and
+blocking, mypy covers `workers/api`, `tsc --checkJs` covers `apps/web/src`, and
+the migration gate applies, reverses and re-applies the head.
 
-User authentication is implemented (JWT registration/login).
-Docker production image and compose stack are ready.
-CI pipeline runs JS/Python/E2E/Docker/production-smoke checks.
-Next: first production deploy.
+The frontend has real offline support: one service worker precaches exactly
+what the build emits, never caches the API, and waits for the user before a new
+version takes over.  `tests/e2e` runs against the built app served by FastAPI
+with a throwaway database and the stand-in transcription backend.
+
+JWT registration and login exist on the server, but no login UI is offered yet;
+account-only flows are replaced by local file flows (D5).
+
+Count-in and the metronome moved from the header into the practice row above
+the keys, so they are reachable at phone width (measured at 390 px: both
+toggles visible, 32 px tall, inside the viewport, and switchable).
+
+Next: first production deploy, and the device measurements the acceptance
+criteria ask for (first sound, renderer p95, working set, MIDI-to-speaker
+latency).

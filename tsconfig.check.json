@@ -1,0 +1,23 @@
+{
+  "//": "Blocking type gate for the app source (D8).  checkJs runs over the",
+  "//2": "JSDoc in apps/web/src, which is the code that ships.  The test tree",
+  "//3": "has its own gate, tsconfig.check.tests.json — kept separate because",
+  "//4": "it needs Node's ambient globals, which must not leak into this one.",
+  "compilerOptions": {
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // Browser code: no ambient globals from an installed @types package
+    // (Node's setTimeout returns a Timeout, not a number) should leak in.
+    "types": []
+  },
+  "include": ["apps/web/src/**/*.js"]
+}

@@ -6,13 +6,13 @@
 // ---------------------------------------------------------------------------
 
 /** Minimum beats visible on the smallest screens. */
-export const MIN_VISIBLE_BEATS = 6;
+export const MIN_VISIBLE_BEATS = 4;
 
 /** Maximum beats visible on desktop / tall viewports. */
 export const MAX_VISIBLE_BEATS = 16;
 
 /** Preferred beat-window steps (keeps beat counts round). */
-const BEAT_STEPS = [6, 8, 10, 12, 14, 16];
+const BEAT_STEPS = [4, 6, 8, 10, 12, 14, 16];
 
 /**
  * Return the number of beats that should be visible on the piano roll
@@ -21,7 +21,7 @@ const BEAT_STEPS = [6, 8, 10, 12, 14, 16];
  * The goal is to keep pxPerBeat ≥ ~28 px so grid labels, bar numbers and
  * note rectangles stay readable at every viewport size.
  *
- * @param {number} width  — canvas client width (reserved for future use)
+ * @param {number} _width  - canvas client width (reserved for future use)
  * @param {number} height — canvas client height in CSS pixels
  * @returns {number} beat count snapped to the nearest preferred step
  */

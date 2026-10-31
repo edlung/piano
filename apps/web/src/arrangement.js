@@ -1,3 +1,5 @@
+import { createTimeMap } from "./musical-time.js";
+
 const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
 const DRUM_CHANNEL = 9;
@@ -7,7 +9,9 @@ const MIDDLE_C = 60;
 const ONSET_TOLERANCE = 1 / 16;
 
 export function createFaithfulArrangement(song, options = {}) {
-  const beatsPerBar = song.timeSignature?.numerator || 4;
+  // Practice chunks are cut on real bars, which need the meter map: a 6/8 bar
+  // is 3 quarter beats, not 6.
+  const timeMap = options.timeMap ?? createTimeMap(song);
   const notes = assignHands((song.notes ?? [])
     .filter((note) => Number.isFinite(note.pitch) && Number.isFinite(note.startBeat) && note.channel !== DRUM_CHANNEL)
     .map((note, index) => normalizeNote(note, index)));
@@ -20,7 +24,7 @@ export function createFaithfulArrangement(song, options = {}) {
     options: { mode: options.mode ?? "faithful" },
     rightHand,
     leftHand,
-    practiceChunks: createPracticeChunks(durationBeats, beatsPerBar, options.chunkBars ?? 8),
+    practiceChunks: createPracticeChunks(durationBeats, timeMap, options.chunkBars ?? 8),
     summary: {
       melodyTrack: song.tracks?.find((track) => track.role === "melody")?.name ?? song.tracks?.[0]?.name ?? null,
       bassTrack: song.tracks?.find((track) => track.role === "bass")?.name ?? null,
@@ -254,15 +258,20 @@ function voiceKey(note) {
   return null;
 }
 
-function createPracticeChunks(durationBeats, beatsPerBar, chunkBars) {
-  const chunkBeats = beatsPerBar * chunkBars;
+function createPracticeChunks(durationBeats, timeMap, chunkBars) {
   const chunks = [];
-  for (let startBeat = 0; startBeat < durationBeats; startBeat += chunkBeats) {
+  const barCount = timeMap.barCount(durationBeats);
+  for (let bar = 0; bar < barCount; bar += chunkBars) {
+    const startBeat = timeMap.beatAtBar(bar);
+    if (startBeat >= durationBeats) {
+      break;
+    }
+    const endBeat = Math.min(durationBeats, timeMap.beatAtBar(bar + chunkBars));
     chunks.push({
       id: `chunk-${chunks.length + 1}`,
-      name: `${chunks.length + 1}: ${formatBeat(startBeat)}-${formatBeat(Math.min(durationBeats, startBeat + chunkBeats))}`,
+      name: `${chunks.length + 1}: ${formatBeat(startBeat)}-${formatBeat(endBeat)}`,
       startBeat,
-      endBeat: Math.min(durationBeats, startBeat + chunkBeats),
+      endBeat,
       recommendedTempoPercent: 70,
     });
   }

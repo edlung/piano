@@ -61,6 +61,7 @@ module = [
     "scipy.*",
     "mido.*",
     "resampy.*",
+    "torch.*",
     "torchaudio.*",
     "tensorflow.*",
     "onnxruntime.*",

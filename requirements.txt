@@ -27,6 +27,7 @@ yt-dlp>=2025.1
 # Database migrations
 alembic>=1.18
 sqlalchemy>=2.0
+greenlet>=3.0  # sqlalchemy.ext.asyncio (alembic's env.py) requires it at import time
 
 # Auth
 python-jose[cryptography]>=3.3

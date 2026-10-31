@@ -2,10 +2,43 @@ const STORAGE_PREFIX = "piano-progress:";
 const MASTERED_ACCURACY = 90;
 const MASTERED_TEMPO = 70;
 
-export function makeProgressKey(song, arrangement) {
+/**
+ * Identity of a progress record (D2).
+ *
+ * Progress belongs to a document revision, the hands being practised, the
+ * transposition and the evaluation mode — an attempt at 70 % of the written
+ * tempo is the same practice as one at 100 %, so tempo stays attempt metadata
+ * and is not part of the key.
+ *
+ * Called without `identity` it returns the older title-based key, so stored
+ * progress from before this contract still loads.
+ *
+ * @param {{title?: string}} song
+ * @param {{level?: string, options?: object}} arrangement
+ * @param {{documentId?: string, revision?: number, handMode?: string,
+ *          transposeSemitones?: number, evaluationMode?: string}} [identity]
+ * @returns {string}
+ */
+export function makeProgressKey(song, arrangement, identity = null) {
   const level = arrangement.level ?? "unknown";
   const left = arrangement.options?.leftHandStyle ?? "unknown";
-  return `${safeKey(song.title)}:${level}:${left}`;
+  const legacy = `${safeKey(song.title)}:${level}:${left}`;
+  if (!identity) {
+    return legacy;
+  }
+  const revision = Number.isFinite(Number(identity.revision)) ? Number(identity.revision) : 0;
+  const transpose = Number.isFinite(Number(identity.transposeSemitones))
+    ? Number(identity.transposeSemitones)
+    : 0;
+  return [
+    `doc=${safeKey(identity.documentId ?? song.title)}`,
+    `rev=${revision}`,
+    level,
+    left,
+    `hands=${safeKey(identity.handMode ?? "both")}`,
+    `tr=${transpose}`,
+    `mode=${safeKey(identity.evaluationMode ?? "practice")}`,
+  ].join(":");
 }
 
 export function loadProgress(storage, key) {
@@ -21,8 +54,12 @@ export function saveProgress(storage, key, progress) {
   storage.setItem(STORAGE_PREFIX + key, JSON.stringify(normalizeProgress(progress)));
 }
 
-export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErrors) {
+export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErrors, identity = null) {
   const next = normalizeProgress(progress);
+  if (identity) {
+    // Keep the record self-describing: the key alone cannot be read back.
+    next.identity = { ...identity };
+  }
   const current = next.chunks[chunkId] ?? emptyChunkProgress();
   const attempt = {
     at: new Date().toISOString(),
@@ -128,7 +165,7 @@ export function chunkProgressMeta(progress, chunkId, chunkName) {
 
 /**
  * Session-level recommendation text based on practice summary.
- * @param {{ accuracy: number, hits: number, misses: number, extras: number, tempoPercent?: number }} summary
+ * @param {{ accuracy?: number, hits?: number, misses?: number, extras?: number, tempoPercent?: number }} summary
  * @param {string} chunkName
  * @returns {{ level: 'repeat'|'faster'|'next', text: string }}
  */
@@ -178,10 +215,14 @@ export function chunkLabel(chunk, progress) {
 }
 
 function normalizeProgress(progress) {
-  return {
+  const normalized = {
     version: 1,
     chunks: progress?.chunks && typeof progress.chunks === "object" ? progress.chunks : {},
   };
+  if (progress?.identity && typeof progress.identity === "object") {
+    normalized.identity = progress.identity;
+  }
+  return normalized;
 }
 
 function emptyProgress() {

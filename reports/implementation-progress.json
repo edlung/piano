@@ -1,0 +1,1106 @@
+{
+  "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
+  "updated": "2026-10-31: D3/D6/D8 remaining items, the 109-127 note-range fix, D7's review panel, and D1's panel-ownership gap fully closed (review, tutor+exercises, project all extracted; legacy audio-job import deleted).",
+  "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
+  "status_vocabulary": {
+    "pending": "not started",
+    "in_progress": "partially implemented",
+    "implemented": "implemented with executor-run evidence; awaiting independent review",
+    "verified": "accepted by the independent reviewers (GPT-6.1 Sol xhigh and clean-session Claude Opus 5.5 xhigh) — set only by/after their review; not used from 2026-10-29 (see review_process)"
+  },
+  "acceptance": {
+    "phase_1": "REJECTED in round 1 by both independent reviewers; round-2 fixes were re-reviewed and produced further findings (Sol SOL-C08 F01-F06, SOL-D4-F01; clean-session Opus F1/F3/F6/F10). Round-3 fixes are in the working tree. On 2026-10-12 the executor hardened six nondeterministic or vacuous tests (test_hardening_round_3) and recorded open product findings discovered while doing so (executor_findings_round_3), notably the Celery soft-limit delivery gap F-SL. Awaiting independent re-review. Nothing here is independently verified.",
+    "whole_plan": "All four phases implemented and self-verified; nothing independently reviewed, and the device-dependent acceptance numbers (first sound, renderer p95 on the agreed device, mobile working set, MIDI-to-speaker latency, cold TTI, backend RSS/RTF baselines) are still unmeasured.",
+    "phase_2": "Implemented by the executor and self-verified: 42 JS unit test files pass (musical-time, note-input, transport, audio-voices, midi-meter are new) and a headless-browser run of the real app showed the transport working with no console exceptions. Not independently reviewed — the user dropped that step on 2026-10-29. Two acceptance criteria are covered by tests (beat<->seconds round-trip under 1e-6 beat; pause/stop/seek cancel pending events and release voices within 50 ms, UI jitter inside the lookahead window does not change the schedule). The device-dependent ones (first sound <=150 ms, renderer p95 <=8 ms, real MIDI-to-speaker latency) still need measurement on chosen hardware.",
+    "phase_3": "Implemented by the executor and self-verified: 46 JS test files and 295 Python tests pass (2 Python failures are the pre-existing piano_transcription baseline). Measured, not claimed: the renderer's own p95 on the acceptance fixture (25 000 notes, 292 in the window) fell from 27.1 ms to 6.1 ms in the quietest run — inside the 8 ms budget — and reads 13-20 ms while another process pegs a core on this 2-CPU box; reading 60 s of 22 kHz audio went from 2.58 s and ~42 MB to 0.008 s and 5.3 MB with identical samples; a 390 px viewport now shows 17 white keys at 23 px instead of 52 at ~7 px. Not independently reviewed. The mobile-device numbers (first sound <=150 ms, p95 on the agreed device, 128 MiB working set, real MIDI-to-speaker latency) still need a run on that hardware.",
+    "phase_4": "Implemented by the executor and self-verified. Offline is verified rather than asserted: four browser tests show the worker precaching exactly the build's list, the shell opening with the network off, a MIDI still loading and playing offline, /api/* failing instead of being served from cache, a foreign cache surviving activation, and a new worker waiting for the user. The production path is verified end to end: prepare -> start -> status -> result over HTTP against FastAPI with a temp database and AUDIO_TRANSCRIPTION_BACKEND=fake_heavy. Every gate blocks and passes locally: 46 JS test files, 150 Playwright tests, 295 Python tests passing with 2 pre-existing baseline failures, tsc --checkJs over apps/web/src, ruff check and format, mypy over workers/api, and a migration gate that applies, reverses and re-applies the head. Not independently reviewed. The device measurements from phase 3 remain open, and the macOS canvas baselines are stale.",
+    "d1_followup": "Implemented and self-verified. The three owners are unit-tested without the DOM (tests/renderer.test.js drives a fake 2D context, tests/document-controller.test.js and tests/practice-session.test.js the document and the attempt): 49 JS test files pass. The renderer was measured against the version it replaced on the same fixture back to back (see evidence_d1). Gates: 150 passed (3.3m), including the 4 @visual canvas tests against regenerated Linux baselines; 295 passed, 2 failed — the documented pre-existing piano_transcription baseline failures, unchanged by this step; tsc --checkJs, ruff check/format and mypy clean."
+  },
+  "phases": [
+    {
+      "id": 1,
+      "title": "Containment and data/job correctness",
+      "status": "implemented",
+      "scope": [
+        "projects: UUID ids, create vs owner-guarded update, no public upsert",
+        "versioned canonical snapshot, legacy migration, no loss of notes/edits",
+        "one durable DB job lifecycle for both audio contracts; Celery prod + bounded local executor dev",
+        "claim/lease/heartbeat/fencing, periodic recovery (D4 clarification), cooperative cancellation",
+        "ownership: account OR job-scoped TTL guest capability on all status/result/file/cancel/WS",
+        "reliable polling + optional WS; terminal UI branches; stale-job guards",
+        "faulty service-worker neutralization with controlled migration",
+        "tests + progress ledger"
+      ],
+      "note": "Round-3 fixes implemented; independent re-review pending. Phase 2 not started."
+    },
+    {
+      "id": 2,
+      "title": "Musical time and transport",
+      "status": "implemented",
+      "scope": [
+        "TempoMap/MeterMap contract",
+        "input validation/sorting",
+        "wait-mode rests",
+        "AudioContext lookahead scheduler",
+        "voice registry + generation cancellation",
+        "confidence vs velocity separation",
+        "progress identity document/revision/chunk/hands/transpose/mode"
+      ],
+      "note": "Implemented on 2026-10-29 without independent review (see review_process). Musical time, transport, input validation, voice cancellation, confidence separation and progress identity are covered by unit tests; a headless-browser run drove load/play/pause/seek/stop/tempo in the real app. Playwright E2E and device benchmarks remain phase 4 / phase 3."
+    },
+    {
+      "id": 3,
+      "title": "Resources and practice",
+      "status": "implemented",
+      "scope": [
+        "bounded decoded sample cache (128 MiB provisional)",
+        "backend float32/block reads",
+        "admission/RSS measurement per backend",
+        "interval-aware indexes",
+        "Canvas profiling/caching",
+        "compact controls, zoomable keyboard, accessible input"
+      ],
+      "note": "Implemented on 2026-10-29 without independent review (see review_process). The decoded-sample cache, the interval index, render profiling and the shared pitch window are covered by unit tests; the backend's float32 block reads and per-backend cost measurement by Python tests; a headless-browser run measured the renderer on a 25 000-note fixture and checked the keys on a 390 px viewport. The device benchmarks the acceptance criteria name are still open."
+    },
+    {
+      "id": 4,
+      "title": "Offline and release",
+      "status": "implemented",
+      "scope": [
+        "single SW with Vite-manifest precache, controlled update",
+        "offline verification",
+        "production E2E via FastAPI + temp DB + fake heavy backend",
+        "repair E2E drift (hidden sidebar)",
+        "blocking CI gates (ruff, mypy, types) without '|| true'"
+      ],
+      "note": "Implemented on 2026-10-30 without independent review (see review_process). One service worker precaches what the build emits and waits for the user before taking over; the E2E suite runs against the built app served by FastAPI with a throwaway database and a stand-in transcription backend; every CI gate blocks. The platform-specific canvas snapshots are regenerated for Linux only."
+    }
+  ],
+  "requirements": {
+    "D1": {
+      "title": "Stack and behaviour owners",
+      "status": "implemented",
+      "done_phase_1": [
+        "Stack unchanged (Vanilla JS, Canvas, FastAPI). Import dialog controller owns watch generation; job lifecycle owned by db/job_runner/reconciliation modules."
+      ],
+      "pending": [],
+      "phase": [
+        1,
+        2,
+        3,
+        "d1-followup"
+      ],
+      "done_phase_2": [
+        "Transport extracted as its own module (apps/web/src/transport.js): clock, lookahead scheduling, generation token, auto-pause/reanchor; main.js only drives it",
+        "Musical time extracted as apps/web/src/musical-time.js (TempoMap/MeterMap), input validation as apps/web/src/note-input.js",
+        "The high-frequency clock no longer drives the whole app: the scheduler runs on a 25 ms timer and owns audio and evaluation, while rAF only draws (a dropped frame changes what is seen, not what is heard)",
+        "playback-scheduler.js deleted — the transport's onset cursor replaced it, so there is one scheduler"
+      ],
+      "done_phase_3": [
+        "The high-frequency clock no longer drives DOM writes: the timeline readout follows the transport at ~10 Hz, and element geometry is measured on layout changes instead of once per frame"
+      ],
+      "done_d1_followup": [
+        "Renderer extracted as apps/web/src/renderer.js: it owns the roll's 2D context, the theme-colour cache, the offscreen pitch-grid layer, the batched note fills, the layout measurements and its own render profile. A frame is drawn from an explicit scene, so main.js hands over the clock, the notes, the selection and the bar lines instead of the renderer reading application state",
+        "DocumentController extracted as apps/web/src/document-controller.js: song, time map, validation report, editable base arrangement, played (transposed) arrangement, harmony, the per-hand interval indexes, the memoised note selection, the undo history and the document identity. The played view is always re-derived from the base, and the indexes are rebuilt with the notes",
+        "PracticeSession extracted as apps/web/src/practice-session.js: the live evaluation, the judged notes, the running hit/miss/extra counts and the progress key with its record, keyed on the document identity (D2)",
+        "state-store.js deleted: updateState() was Object.assign with two unused exports, and createState() duplicated main.js's literal. The three call sites assign directly inside the commands they already belonged to (beginChunkAttempt, stopPlayback, resumePlayback)",
+        "types.ts AppState now describes what is actually left in main.js's state (playback, selection, pointer gestures, input, latency) and is applied to the literal, which surfaced four fields the app assigned without ever declaring (_seekInProgress, _stopLegacyPoll, skipNextCanvasClick, _sessionSummaryTimer)",
+        "main.js 3923 -> 3385 lines; 1095 lines moved into the three owners; `state.*` references 589 -> 311"
+      ],
+      "not_done": [
+        "main.js is still the orchestrator: the DOM wiring, the UI update functions, the pointer gestures, the review/tutor/exercise panels and the import/project glue live there",
+        "The owners are not independently reviewed (the reviewer step was dropped on 2026-10-29)"
+      ]
+    },
+    "D2": {
+      "title": "Document and musical time",
+      "status": "implemented",
+      "done_phase_1": [
+        "Snapshot v3: documentId + revision, provenance, full source song (notes/tracks/tempoEvents/timeSignature), editable baseArrangement and transposed arrangement, baseHarmony",
+        "Edits apply to baseArrangement; transposition and chord-driven rebuild re-derive the view without discarding edits; new sources rebuild from source explicitly",
+        "Legacy restore: arrangement un-transposed by summary.transposeSemitones into the base, notes/tracks reconstructed from it, sourceUnavailable + provenance.reconstructedFrom persisted through later save/load",
+        "Projects: random UUID on create, owner-guarded PUT update, same 404 for missing/foreign"
+      ],
+      "pending": [],
+      "known_issues": [
+        "Un-transposing a legacy arrangement is best-effort where the original transposition clamped pitches to the hand range",
+        "Progress keyed by revision means an edit starts a new record by design; old records stay in localStorage and are neither migrated nor pruned",
+        "A meter change off the bar grid starts a new bar (the short bar counts as one), which matches the MIDI convention but has not been checked against real files with mid-bar meter changes"
+      ],
+      "phase": [
+        1,
+        2
+      ],
+      "done_phase_1_round_2": [
+        "Server round-trip of canonical v3 documents (POST/PUT/GET) preserves documentId, revision, provenance, baseArrangement and baseHarmony on SQLite and PostgreSQL; the actual frontend restore recovers the clamped edited base (95, view 96 at +2)"
+      ],
+      "done_phase_2": [
+        "TempoMap/MeterMap contract in musical-time.js: validated and sorted events, bar length numerator*4/denominator (6/8 = 3 beats, 3/8 = 1.5), piecewise beat<->seconds with round-trip error under 1e-6 beat across tempo changes and negative (count-in) beats, bar<->beat lookups",
+        "MIDI parser keeps every meter change as meterEvents with its beat instead of collapsing the file to one global time signature; tempo events were already kept and are now used",
+        "All input formats pass note-input.js: unusable notes dropped with a reason, repairable fields repaired and counted, notes sorted by onset/pitch/id, duplicate ids separated, report surfaced to the user",
+        "Velocity, confidence and the user's verified flag are separate values; confidence is no longer derived from velocity in the audio-import and audio-job paths, and unknown confidence stays null",
+        "Progress is keyed by document, revision, chunk, hands, transposition and evaluation mode; tempo stays attempt metadata; the record stores its own identity and is re-keyed when any dimension changes",
+        "Practice chunks are cut on real bars from the meter map, and the piano roll draws bar lines from it",
+        "Wait mode plays a rest out at tempo instead of teleporting the playhead across it"
+      ],
+      "pending_cleared": "The four items listed here until 2026-10-30 (TempoMap/MeterMap, validation and sorting of every input format, confidence/velocity/verified as separate values, progress keyed by document/revision/chunk/hands/transpose/mode) are each covered by done_phase_2 and were left behind when phase 2 landed."
+    },
+    "D3": {
+      "title": "Audio transport",
+      "status": "implemented",
+      "phase": [
+        2
+      ],
+      "done_phase_2": [
+        "The audio clock owns time: AudioContext.currentTime drives the transport, rAF only displays it; when audio is not running the wall clock stands in and the transport is re-anchored on the switch",
+        "Lookahead scheduling (120 ms) with an onset cursor into the sorted note list; the renderer keeps using interval intersection, so long notes that started before the window are still drawn",
+        "Voice registry in the audio engine: every scheduled voice carries its generation token, pending voices are cancelled before they sound and sounding ones are released within 50 ms",
+        "Pause, stop, seek, tempo change, note-list change and a clock-source switch all bump the generation and release what was scheduled; a chunk end lets the queue drain instead of cutting the last notes",
+        "Note-on never waits for the network: playNote and scheduleNoteAt use an already decoded sample or the synth immediately, and sample loading continues in the background",
+        "A gap longer than the lookahead window reanchors on the clock and drops the backlog (no burst); a gap over 1 s auto-pauses at the beat the music had reached and tells the user",
+        "Count-in is the same clock running below the start beat, one bar from the meter map, instead of a separate wall-clock timer"
+      ],
+      "pending": [
+        "Measure real MIDI-to-speaker latency separately from API call time",
+        "Profile the Canvas renderer and the scheduler on a chosen mobile device (phase 3)"
+      ],
+      "done_d3_followup": [
+        "The metronome click is scheduled on the audio clock, in the same lookahead window as note onsets (apps/web/src/transport.js): tick() emits a clicks[] array, one per integer beat, each carrying its precise AudioContext time and whether it accents; the caller only decides whether to sound it (toggle, or always during count-in)",
+        "A separate click cursor resets with the note cursor on start/pause/seek/tempo/time-map changes (moveCursorTo), except that start() resets it to the real anchor beat rather than the startBeat a note cursor uses, so the metronome still clicks through a count-in",
+        "audio-engine.js's playClick(accent, startTime) now accepts an explicit AudioContext time; the old reactive call (now playClick(accent) with no time) is kept only for wait mode, which never calls transport.tick()"
+      ],
+      "known_gaps_after_d3_followup": [
+        "Wait mode's metronome clicks are still reactive (fired at tick time), not scheduled ahead: wait mode never calls transport.tick(), and giving it a tick call risked consuming note-cursor entries during what is meant to be silence",
+        "Real MIDI-to-speaker latency and renderer/scheduler mobile profiling remain unmeasured on this box"
+      ]
+    },
+    "D4": {
+      "title": "Job lifecycle",
+      "status": "implemented",
+      "status_note": "phase-1 scope implemented; independent review pending",
+      "done_phase_1": [
+        "Single audio_jobs table for kind=audio_import and kind=audio_job; legacy API keeps pending/complete vocabulary through an adapter",
+        "Row written before enqueue; enqueued_at records hand-off",
+        "Atomic claim queued->processing increments attempts and grants a lease; redelivery/duplicates/Celery replay do no work",
+        "Heartbeat renews lease during long non-interruptible inference; stage/progress writes and terminal publication fenced by attempt+lease owner",
+        "Per-attempt artifact directories, so a stale attempt cannot overwrite published artifacts",
+        "Periodic recovery loop (startup + every JOB_RECOVERY_INTERVAL_SECONDS) in every API process for local and Celery jobs: lost/never enqueue re-enqueued (task ids are not skipped), expired leases requeued until JOB_MAX_ATTEMPTS then interrupted, cancel-requested dead jobs cancelled",
+        "Cancellation: queued -> cancelled by atomic CAS; processing gets a durable request; terminal 'cancelled' only after the worker thread returned; revoke used only for unstarted Celery messages",
+        "Cooperative checkpoints between transcriber stages, in WAV sample loops, and around Demucs; yt-dlp/ffmpeg/ffprobe/Demucs CLI run as managed process groups (temp-file output, explicit timeouts, group terminate on cancel)",
+        "Graceful local shutdown: running jobs are signalled, executor waits for threads, job handed back to queued; capacity released afterwards",
+        "Bounds: global admission (MAX_ACTIVE_JOBS) atomic with insert; global JOB_MAX_PROCESSING enforced in the claim across processes; local executor bounded and de-duplicated",
+        "SQLite writes use BEGIN IMMEDIATE (no lock-upgrade deadlock); SQLite migration serialized; PostgreSQL TIMESTAMPTZ bound as datetime, advisory locks for migration/admission/claim, pool per event loop, Alembic revision c4d8e1a2b7f3"
+      ],
+      "known_issues": [
+        "A single non-interruptible model call finishes before cancellation/shutdown is observed; later stages do not start. Hard kill of shared workers deliberately not used.",
+        "If the process is killed during such a call, the job is recovered only after the lease expires (JOB_LEASE_SECONDS, default 60 s) and the next sweep (default 30 s).",
+        "Celery-delivered jobs queued behind a long broker queue may be re-enqueued after JOB_ENQUEUE_TIMEOUT_SECONDS; duplicates are rejected by the claim and do no work.",
+        "WebSocket pushes are DB polls at 1 s inside the socket handler; HTTP polling (2 s) stays the source of truth.",
+        "Pre-existing ownerless legacy job rows (created before this change by the unauthenticated legacy API) are now inaccessible through any API by design."
+      ],
+      "phase": [
+        1
+      ],
+      "done_phase_1_round_2": [
+        "Managed subprocesses run under process_supervisor.py: own session/group, Linux child subreaper, lifeline pipe; cancel/timeout/normal leader exit and SIGKILL of the API/Celery parent all stop and reap every owned descendant (SIGTERM, grace, SIGKILL); zombies are not counted as running; supervisor reaped explicitly after the group is empty (WNOWAIT keeps the pgid reserved); unrelated processes are never signalled",
+        "Local executor stop() never detaches live native work: grace only controls a warning; the runner keeps heartbeating its lease while the worker thread runs (also when its task is cancelled) and hands the job back to queued only after the thread returns; executor restart uses a fresh stop signal and instance id",
+        "Terminal publication of completed/failed/released is atomic with the cancellation request (UPDATE ... AND cancel_requested_at IS NULL); an accepted cancellation wins, a completion committed first refuses the later request",
+        "All DB operations are cancellation-safe (shielded task; a cancelled caller waits for the statement and connection close); the monitor is stopped by flag, never cancelled mid-statement",
+        "Explicit executor policy JOB_EXECUTOR (production default celery: no ML in the API process, broker outage keeps jobs durably queued, recovery re-dispatches, JOB_QUEUE_MAX_WAIT_SECONDS controlled failure; auto/local for development without Redis)",
+        "Bounded hand-off: enqueued_at recorded before sending (Celery task id pre-assigned), delivery recorded before claim; recovery re-dispatches only never-handed-off, delivered-but-unclaimed (busy), other-instance local, or lost (JOB_LOST_ENQUEUE_SECONDS) jobs -> at most one outstanding message per job; busy deliveries publish no retry message; Celery results ignored (DB is truth)",
+        "Local queues of a restarted process are recovered at the next sweep after JOB_LOCAL_HANDOFF_GRACE_SECONDS (default 10 s; sweep every 30 s, startup sweep immediate)",
+        "Legacy active rows without owner or job directory are quarantined as interrupted by the migration; the runner refuses rows without a job directory (no artifacts in CWD)"
+      ]
+    },
+    "D5": {
+      "title": "Ownership and guest flow",
+      "status": "implemented",
+      "status_note": "phase-1 scope implemented; independent review pending",
+      "done_phase_1": [
+        "Every audio-import status/result/MIDI file/cancel/WS requires the owning account or a job-scoped capability (SHA-256 stored, constant-time compare, TTL GUEST_CAPABILITY_TTL_HOURS); kind-scoped so legacy and modern routes cannot read each other's jobs; ownerless jobs visible to nobody",
+        "Legacy /api/audio-jobs routes require the owning account (no auth bypass); legacy uploads isolated in per-job random directories before any write",
+        "WebSocket authenticates with its first message; no capability or token in URLs",
+        "Cloud Save/Open (login UI removed) replaced by a working local .piano.json save/open flow; labels say so; legacy account-only upload panel explains that guests should use Import"
+      ],
+      "pending": [
+        "Optional cloud projects for accounts once an auth UI exists (PUT update route is ready)"
+      ],
+      "known_issues": [
+        "Guest capabilities are kept in localStorage (same XSS exposure class as the existing token storage)"
+      ],
+      "phase": [
+        1
+      ],
+      "done_phase_1_round_2": [
+        "WebSocket re-validates the principal (capability TTL and JWT expiry) before every delivery and closes with 4401 on expiry",
+        "Project API: explicit versioned schema — v3 documents validated strictly (documentId, revision, provenance, song.notes/tracks required; unknown top-level fields 422), legacy v1/v2 accepted as before; PUT guarded in the same owner-scoped UPDATE by documentId and higher revision (409 for stale/foreign)"
+      ]
+    },
+    "D6": {
+      "title": "Resource limits",
+      "status": "implemented",
+      "done_phase_1": [
+        "Backend admission and concurrency bound for heavy jobs (default processing concurrency 1)"
+      ],
+      "pending": [
+        "Measure the mobile working set and the 32 MiB lean starter on the agreed device"
+      ],
+      "phase": [
+        1,
+        3
+      ],
+      "done_phase_3": [
+        "Bounded decoded-sample cache (apps/web/src/sample-cache.js, 128 MiB provisional): LRU eviction with byte accounting, decode reservations against the same budget, and pinned starter buffers",
+        "A buffer feeding a sounding voice is never evicted — each scheduled voice holds its cache entry and releases it when it stops, so freeing the cache cannot cut off music",
+        "The sample set loads the pitch range the document needs (plus the pinned starter layer) instead of the whole instrument; a wider range reloads, a narrower one reuses what is decoded",
+        "A load the budget cut short reports itself as partial rather than ready",
+        "Backend audio reads are float32 and block-wise (workers/audio_analysis/audio_io.py): 60 s of 22 kHz mono went from 2.58 s / ~42 MB as a list[float] to 0.008 s / 5.3 MB as one float32 array, with a cancellation checkpoint per block and identical samples",
+        "Per-backend duration, peak RSS, RSS delta and RTF are measured (workers/audio_analysis/resource_metrics.py) and recorded on the job: environment.stageCost plus each stage's output.cost and a human-readable note; the device (cpu/cuda) is recorded with them",
+        "Interval-aware index for the three readers (apps/web/src/note-index.js): bucketed intervals for the renderer, a binary-searched onset window for the scheduler, a pitch map for the evaluator. A 16-beat window over 30 000 notes costs 0.009 ms against 0.210 ms for the scan it replaced, and a pedal note held over the whole piece no longer degrades it",
+        "The evaluator walks time once per attempt (miss cursor) and finds candidates by pitch instead of filtering the whole visible list on every input event and every tick",
+        "Canvas work is profiled and cached: the background and 88 pitch lines are blitted from an offscreen layer, theme colours are read once instead of per note per frame, notes are filled in batches per hand and velocity bucket with reused buffers, and the glow and labels are dropped above 64 visible notes",
+        "Render profiling (apps/web/src/render-profile.js) reports p50/p95/p99 against the 8 ms budget; ?profile=1 draws it on the roll and publishes window.pianoDiagnostics() to the DOM"
+      ],
+      "known_issues": [
+        "The decoded budget is a provisional 128 MiB, not a measured device limit",
+        "The encoded file size is what a decode reserves against the budget; it is a lower bound on the decoded size, so a reservation can under-estimate by the compression ratio"
+      ],
+      "done_d6_followup": [
+        "workers/audio_analysis/resource_budget.py: each completed job's heaviest stage (max peak RSS across stageCost, backend and its children) is appended to a small rolling history per backend in storage/resource_budget.json (gitignored, like piano.db)",
+        "effective_max_processing(JOB_MAX_PROCESSING) in job_runner.run_job lowers the concurrently-processing cap — never raises it — once both a memory budget (AUDIO_JOBS_MEMORY_BUDGET_BYTES, else a fraction of /proc/meminfo's MemTotal) and a measured typical cost exist; before any job has been measured, or without a memory figure, admission is exactly the count-based check it always was",
+        "16 unit tests (tests/resource_budget_test.py): recall, worst-backend-wins, bounded history, corrupt-file recovery, env override, meminfo fallback, and the derived-cap arithmetic including its floor of 1 and its ceiling at the configured max"
+      ],
+      "known_gaps_after_d6_followup": [
+        "The default deployment still runs JOB_MAX_PROCESSING=1, so this has no effect until that is raised; the derived cap has not been exercised against a real multi-worker deployment or a real memory squeeze, only unit-tested arithmetic",
+        "The mobile working set and the 32 MiB lean starter are still unmeasured on the agreed device"
+      ]
+    },
+    "D7": {
+      "title": "Practice and accessibility",
+      "status": "implemented",
+      "phase": [
+        3
+      ],
+      "done_phase_1_round_2": [
+        "Import controller: every dismissal (Escape, backdrop, native close/cancel, close/Cancel buttons, new import, newer document) abandons the import — watch and result request aborted, server job cancelled durably, also when the create request was still in flight; continuations re-check generation, job id and dialog state after every await",
+        "Watcher: one status request in flight, 4 s deadline over headers and body, immediate retry after a timeout (recovery within one deadline when the server returns), abort on dispose/terminal/permanent error"
+      ],
+      "note": "Only the import-dialog containment above is phase-1 work; practice/accessibility scope remains phase 3.",
+      "done_phase_3": [
+        "One pitch window (apps/web/src/pitch-window.js) shared by the roll and the keys, with zoom, pan, reveal and a minimum span that keeps keys playable; a loaded document fits the window to its range",
+        "On a 390 px viewport the keys are 17 white keys at ~23 px instead of 52 at ~7 px, and the keyboard says so when a window would make them too small to play",
+        "The keys are the accessible input path: real buttons with labels, one tab stop for the whole keyboard, arrows and Shift+arrows to move, Home/End to the ends, Enter or Space to play — not 88 tab stops",
+        "Mode, hands and MIDI are discoverable without opening the settings panel: they sit in a compact bar above the keys at every width, and the MIDI button is both the status and the way to connect",
+        "Zoom controls are a labelled group; the wheel over the keys pans the window"
+      ],
+      "pending": [],
+      "done_d7_followup": [
+        "The Review sidebar section (apps/web/index.html's #reviewSection) is now hidden whenever the document has nothing confidence-bearing at all -- review.js's hasReviewableContent(arrangement, harmony) checks for any numeric note or chord confidence. A faithfully-imported MIDI/demo song has no note confidence (always null) and, if it also ships no chords (e.g. an arrangement file with none), nothing to show; the common case of a loaded song with harmonic analysis still shows the panel, since chord-match confidence is always computed and genuinely reviewable.",
+        "updateReviewUi() sets the hidden flag before anything else and returns early when hidden, so the disabled-buttons/n-a-placeholders state this used to show permanently is gone for documents with nothing to review; the two existing e2e assertions about #reviewStatusValue (empty before load, populated after the demo) still pass unchanged, confirming the panel's prior always-on behaviour for a loaded song was already the intended behaviour, not something this followup needed to change."
+      ]
+    },
+    "D8": {
+      "title": "Build and checks",
+      "status": "implemented",
+      "done_phase_1": [
+        "Faulty precache SW replaced in both sources (apps/web/sw.js for raw serving, apps/web/assets/sw.js -> build): no precache, no fetch handler, skipWaiting/claim, deletes only 'piano-trainer-' caches; registration uses updateViaCache none + update()",
+        "Production build regenerated (npm run build) so storage/static contains the phase-1 flows",
+        "Isolated PostgreSQL integration tests and real-HTTP API tests with temp DB and fake heavy backend"
+      ],
+      "pending": [
+        "Regenerate the macOS canvas baselines on a macOS machine"
+      ],
+      "phase": [
+        1,
+        4
+      ],
+      "done_phase_4": [
+        "One service worker (apps/web/assets/sw.js; the duplicate apps/web/sw.js is gone) precaching the list the Vite build emits as precache-manifest.json, so a hashed asset name can never go stale",
+        "The API and the socket are never cached, and the sample pack is not precached (D6): offline practice uses the synth rather than a 66 MiB precache",
+        "Controlled update: a new worker installs and waits, the page shows a banner, and only the user's click switches it; activation deletes this app's older caches and nothing else",
+        "Offline verified in the browser (tests/e2e/offline.spec.js, 4 tests)",
+        "Production E2E: Playwright starts FastAPI on its own port with a throwaway SQLite database, no broker, and a deterministic stand-in backend; the suite drives the built app, not the source tree (playwright.config.js, tests/e2e/production-import.spec.js)",
+        "FakeHeavyBackend plus AUDIO_TRANSCRIPTION_BACKEND let a test or a deployment pin the backend instead of depending on which models happen to be installed",
+        "E2E drift repaired: specs open the collapsed panel the way a user does, the removed auth dialog and cloud project list are replaced by tests of the decisions that replaced them (no auth UI; local save/open round-trip through a file), and the narrow-viewport dialog test uses the dialog the app still has",
+        "CI gates block: ruff (and its formatter) are installed and run, mypy runs over workers/api, the type check is a real tsc --checkJs run over apps/web/src, and the migration step applies, reverses and re-applies the head. The frontend type check needed 196 errors fixed first",
+        "The E2E job installs the server's own dependencies and excludes only the platform-specific canvas snapshots, which are regenerated for Linux here"
+      ],
+      "done_d8_followup": [
+        "@types/node added as a devDependency; tsconfig.check.json (the app gate) now sets \"types\": [] so Node's ambient globals (setTimeout returning Timeout, not the DOM lib's number) cannot leak into browser code — installing @types/node silently broke the existing app-only gate until this was added, caught by re-running it before touching anything else",
+        "tsconfig.check.tests.json: a second, separate checkJs gate over tests/**/*.js, with Node's types explicit and the DOM lib still present (tests fake DOM objects). npm run typecheck now runs both",
+        "83 real type errors fixed across 20 files to make the new gate pass: 2 source JSDoc types widened to match what they already accepted at runtime (document-controller.js's setIdentity, progress-store.js's sessionRecommendation, note-index.js's note shape, audio-import.js's startImportRecovery), the rest were test-fake casts (`/** @type {any} */`) or small fixture fixes (a missing Storage.clear, Object.assign instead of assigning .status onto a bare Error, a factory called with new instead of as a function)"
+      ],
+      "known_gaps_after_d8_followup": [
+        "The macOS canvas baselines still predate this session and can only be regenerated on macOS"
+      ]
+    }
+  },
+  "independent_findings_disposition": {
+    "SOL-P01 SQLite CAS bindings": "fixed earlier; covered by tests/job_lifecycle_test.py and tests/db_test.py",
+    "SOL-P02 PG TIMESTAMPTZ str params": "fixed: datetime binding per column type; verified on a real temporary PostgreSQL 16 cluster (tests/pg_integration_test.py)",
+    "SOL-P03 concurrent SQLite migration": "fixed: BEGIN IMMEDIATE serialized migration; tests/db_migration_test.py forks 4 processes x 8 trials",
+    "SOL-B01 queued cancel vs claim race": "fixed: queued-only CAS, otherwise durable request; test_cancel_route_racing_a_claim_never_reports_cancelled_while_running",
+    "SOL-B02 legacy GET bypasses guest capability": "fixed: kind+principal scoping; OwnershipMatrixTest",
+    "SOL-B03 startup-only recovery / taskId skip / age-only interruption": "fixed: lease/heartbeat + periodic sweep; RecoveryTest",
+    "SOL-B04 legacy Celery replay re-executes": "fixed: shared claim-fenced runner; test_celery_replay_after_completion_does_no_work",
+    "SOL-B05 duplicate convert_to_wav": "fixed; YouTubeServiceTest",
+    "SOL-B06 PIPE deadlock / ignored timeout": "fixed: managed_process.run_managed; ManagedProcessTest",
+    "SOL-B07 no checkpoints between transcriber stages": "fixed in both pipelines; TranscriberCheckpointTest",
+    "SOL-B08 concurrent legacy uploads cross-contaminate": "fixed: random per-job dir before write; test_concurrent_same_filename_uploads_stay_isolated",
+    "root: legacy sourceUnavailable lost after re-save": "fixed; tests/project-store.test.js (3 save/load cycles) and browser case legacy_project_open_resave",
+    "frontend: stale result after reset": "fixed: generation + job id re-checked after every await; tests/audio-import-ui.test.js",
+    "frontend: permanent 404 swallowed": "fixed: permanent errors end the watch with a retryable error, transient errors bounded; tests/audio-import-watch.test.js",
+    "frontend: legacy transpose edit 62+1 gave 65": "fixed: base un-transposed on legacy restore; transpose selector synced (adds option if needed); unit + browser evidence",
+    "fable: capability not delivered to client": "fixed: capability stored per job and sent as header/first WS message; browser case guest_audio_import"
+  },
+  "evidence": [
+    {
+      "command": "node tests/run-all.mjs",
+      "result": "36 passed, 0 failed (34 pre-existing + audio-import-watch + audio-import-ui)",
+      "date": "2026-10-11"
+    },
+    {
+      "command": ".venv/bin/python3 -m pytest tests/ -q -p no:warnings",
+      "result": "203 passed, 2 failed in 261 s. Both failures pre-exist at baseline (expect backend names without 'piano_transcription' after the user's uncommitted transcription_backends change): audio_pipeline_test::test_create_real_transcription_job_from_wav, transcription_backends_test::test_auto_resolves. Baseline before phase 1: 146 passed, 3 failed.",
+      "date": "2026-10-11"
+    },
+    {
+      "command": ".venv/bin/python3 -m pytest tests/db_test.py tests/routes_projects_test.py tests/main_test.py tests/job_lifecycle_test.py tests/audio_jobs_api_test.py tests/audio_import_test.py tests/db_migration_test.py tests/pg_integration_test.py tests/celery_test.py tests/routes_audio_test.py tests/audio_server_test.py -q -p no:warnings",
+      "result": "132 passed (after final edits)",
+      "date": "2026-10-11"
+    },
+    {
+      "command": "tests/job_lifecycle_test.py x3 consecutive runs",
+      "result": "22 passed each run (no flakiness observed)",
+      "date": "2026-10-11"
+    },
+    {
+      "command": "tests/pg_integration_test.py (initdb temp cluster, free port, trust auth, removed after run)",
+      "result": "4 passed: Alembic 9a69c4e03e2b -> head on legacy rows, TIMESTAMPTZ/integer column types, lifecycle primitives with real asyncpg codecs, serialized concurrent claims/admission, Celery tasks across event loops",
+      "date": "2026-10-11"
+    },
+    {
+      "command": "mutation checks (/tmp/piano-opus-implementation-39m32ckr/executor-phase1-mutation-checks.py plus follow-ups)",
+      "result": "9 distinct injected regressions, all detected in the final run: kind scope, claim guard, cancel race, pipe deadlock, shared upload path, unfenced finish, age-only interruption, missing stage checkpoint, unserialized migration. First pass: 'unfenced finish' survived (monitor caught it first) -> added a fence-only test; 'age-only interruption' survived due to a second guard in db_recover_expired and is detected when both guards are removed.",
+      "date": "2026-10-11"
+    },
+    {
+      "command": "npm run build; FastAPI (real app, temp cwd/DB/storage, Celery off, fake transcriber) on a free port; Playwright chromium /tmp/piano-opus-implementation-39m32ckr/executor-phase1-browser_check.mjs",
+      "result": "5/5 cases: legacy SW migration (legacy worker controlled page with stale cache -> neutralized /sw.js active, own cache deleted, unrelated cache kept, network pass-through), guest audio import end-to-end, local project save/open round-trip without login, legacy v2 +2 project open/re-save (view 62, base 60, sourceUnavailable kept), job id alone denied (404/401). Results: /tmp/piano-opus-implementation-39m32ckr/executor-phase1-browser-results.json",
+      "date": "2026-10-11"
+    },
+    {
+      "command": ".venv/bin/python3 -m ruff check workers/ <new/changed tests>",
+      "result": "All checks passed",
+      "date": "2026-10-11"
+    },
+    {
+      "command": ".venv/bin/python3 -m mypy workers/api workers/tasks.py workers/audio_analysis/managed_process.py",
+      "result": "1 error remaining, in user-baseline code (song_transcriber.py 'bass = []' var-annotated), not introduced by phase 1",
+      "date": "2026-10-11"
+    }
+  ],
+  "dev_dependencies_installed_in_local_venv": [
+    "pytest",
+    "httpx",
+    "ruff",
+    "mypy"
+  ],
+  "migrations": [
+    "SQLite: in-place serialized additive upgrade at startup (new audio_jobs columns; pre-existing rows get kind=audio_job; pending->queued, complete->completed, other legacy sync statuses->completed)",
+    "PostgreSQL: Alembic revision c4d8e1a2b7f3 (same statements as the direct path); downgrade is a deliberate no-op",
+    "Project snapshot: document version 3; v2/legacy snapshots migrated on open"
+  ],
+  "operational_notes": [
+    "The pre-existing dev server on port 4173 runs 'python -m workers.api.main' with uvicorn reload=True. It hot-reloaded edited backend code during this work and its startup migration upgraded the local storage/piano.db schema (additive columns only; the database had 0 projects and 0 audio jobs, so no data changed). The executor did not start, stop or query that server, and no test or harness used that database.",
+    "New environment knobs: MAX_ACTIVE_JOBS, JOB_MAX_PROCESSING, JOB_LEASE_SECONDS, JOB_HEARTBEAT_SECONDS, JOB_CONTROL_POLL_SECONDS, JOB_RECOVERY_INTERVAL_SECONDS, JOB_ENQUEUE_TIMEOUT_SECONDS, JOB_MAX_ATTEMPTS, GUEST_CAPABILITY_TTL_HOURS, LOCAL_JOB_WORKERS, LOCAL_JOB_QUEUE_SIZE, LOCAL_SHUTDOWN_GRACE_SECONDS, YT_DLP_TIMEOUT_SECONDS, FFMPEG_TIMEOUT_SECONDS, DEMUCS_CLI_TIMEOUT_SECONDS, CELERY_BUSY_RETRY_SECONDS",
+    "Round 2: the pre-existing 4173 dev server (uvicorn reload=True) again hot-reloaded edited backend code during the work; it was not started, stopped or queried by the executor, and no test or harness used storage/piano.db.",
+    "New env knobs round 2: JOB_EXECUTOR (celery|auto|local; production default celery), JOB_LOST_ENQUEUE_SECONDS, JOB_LOCAL_HANDOFF_GRACE_SECONDS, JOB_QUEUE_MAX_WAIT_SECONDS, MANAGED_TERMINATE_GRACE_SECONDS; removed: JOB_ENQUEUE_TIMEOUT_SECONDS, CELERY_BUSY_RETRY_SECONDS",
+    "Round 3 work (14:34-16:57) was done without updating this ledger; it was recorded afterwards from the working tree, file timestamps and finding IDs referenced in code/tests. Repeated runs of the round-2/3 test set were done on 2026-10-12 after the test hardening (evidence_round_3).",
+    "New env knobs round 3: PREPARED_TTL_SECONDS, MAX_PREPARED_JOBS, MAX_PREPARED_BYTES_MB, UPLOAD_INTAKE_TIMEOUT_SECONDS, JOB_MAX_RUNTIME_SECONDS, BROKER_CALL_TIMEOUT_SECONDS, BROKER_TIMEOUT_SECONDS, LOCAL_BUSY_RETRY_SECONDS",
+    "2026-10-12: verification agents worked only in disposable copies under the session scratchpad (each confirmed its imports resolved there); their temporary PostgreSQL clusters were stopped and removed and no stray processes remained (checked). The real tree changed only in tests/bounded_execution_test.py, prepare_start_test.py, decision_clock_test.py, audio_jobs_api_test.py and managed_process_test.py.",
+    "2026-10-12: the dev server on 4173 (uvicorn reload=True) hot-reloaded after the test edits (its worker process restarted at 01:20); it was not started, stopped or queried by the executor."
+  ],
+  "known_gaps_after_phase_1": [
+    "Process ownership boundary is Linux-specific (/proc, PR_SET_CHILD_SUBREAPER); descendants that start a new session AND are re-parented outside the supervisor cannot be tracked; elsewhere the supervisor still kills its group",
+    "A non-interruptible in-process call (e.g. one model inference) is waited for on shutdown/cancel — shutdown can take as long as that call; a SIGKILL of the process during it is recovered after lease expiry",
+    "JWT expiry on WebSockets has the token's whole-second resolution (same as HTTP)",
+    "While the global processing slot is busy, each busy job receives at most one message per recovery sweep (consumed immediately); no accumulation",
+    "Celery broker outage longer than JOB_QUEUE_MAX_WAIT_SECONDS fails queued jobs with a retryable error",
+    "Pre-existing ownerless legacy job rows stay inaccessible by design; active ones are quarantined as interrupted",
+    "projectDialog markup (old cloud list) and ws_manager.py remain unused",
+    "tests/e2e Playwright specs not run (phase 4)",
+    "API compatibility break: a client sending only the old one-step POST gets a 'prepared' reservation that expires without running; it must call /start",
+    "Celery soft time limit delivered at arbitrary bytecode is not handled safely (executor_findings_round_3 F-SL); SoftTimeLimitTest proves only the attempt bound"
+  ],
+  "independent_findings_round_2": {
+    "SOL-C01 / Opus H1 owned descendants survive cancel/timeout/normal exit": "fixed — tests/managed_process_test.py (cancel, timeout, normal leader exit, polite children, zombie boundary, leader reap, unrelated process untouched); evidence hardened 2026-10-12 (test_hardening_round_3 T6): the earlier tests could pass without exercising SIGKILL escalation; the hardened tests pass on unmodified code and fail when escalation is removed",
+    "Opus M2 owned processes survive SIGKILL of the parent": "fixed — lifeline supervisor; test_parent_sigkill_stops_the_whole_owned_tree; evidence hardened 2026-10-12 (test_hardening_round_3 T6): the earlier tests could pass without exercising SIGKILL escalation; the hardened tests pass on unmodified code and fail when escalation is removed",
+    "SOL-C02 grace expiry detaches live inference": "fixed — ShutdownOwnershipTest (short grace, task cancellation, restart) and LifespanShutdownTest through the real app lifespan",
+    "SOL-C03 / Opus H2 hung status requests accumulate": "fixed — tests/audio-import-watch.test.js (virtual clock: hung headers/body, single in-flight, deadline retry, recovery <= 5 s, abort on dispose, duplicate terminal); browser: peak 1 in flight, DELETE and new POST not blocked",
+    "SOL-C04 WS delivers after capability expiry": "fixed — WebSocketExpiryTest (capability TTL and JWT expiry after connect)",
+    "SOL-C05 Escape/backdrop old import replaces newer project": "fixed — tests/audio-import-ui.test.js and production browser check for escape/backdrop/closeButton/nativeCancel",
+    "SOL-C06 accepted cancellation lost to stale pre-publication read": "fixed — CancellationPublicationTest via the real cancel route (cancel-vs-success, cancel-vs-error, completion-first, shutdown release, stale attempt)",
+    "SOL-C07 / Opus M4 project API drops v3 fields": "fixed — tests/project_api_v3_test.py (SQLite) and pg_integration_test::test_project_api_v3_canonical_roundtrip (PostgreSQL), real frontend restore",
+    "Opus M1 orphan job on dismissal during create": "fixed — UI tests and browser check dismiss-during-create-post (DELETE with the returned capability)",
+    "Opus M3 cancellation mid-SELECT leaks SQLite lock": "fixed — DatabaseCancellationSafetyTest (300 cancellations under asyncio debug); Opus scripts cancel_lock_dbg.py 300/300 and cancel_lock.py 3000/3000 without delay",
+    "Opus M5 local fallback in production": "fixed — ProductionPolicyTest and actual Redis/Celery probe",
+    "Opus L1 legacy rows without job_dir": "fixed — migration quarantine + runner guard; db_migration_test, pg_integration_test, test_job_without_directory_never_runs_in_cwd",
+    "Opus L2 busy retry + re-enqueue duplicates": "fixed — test_busy_delivery_is_redispatched_once_without_duplicates and actual broker probe (queue length 0 after busy)",
+    "Opus L3 local queue recovery delay after restart": "improved — test_local_queue_of_a_restarted_process_is_recovered_promptly (bounded by grace 10 s + sweep interval 30 s)"
+  },
+  "evidence_round_2": [
+    {
+      "command": "node tests/run-all.mjs",
+      "result": "36 passed, 0 failed"
+    },
+    {
+      "command": "pytest tests/job_lifecycle_test.py tests/audio_jobs_api_test.py tests/db_migration_test.py tests/managed_process_test.py tests/project_api_v3_test.py (x20, disposable copy of final sources)",
+      "result": [
+        "run 1 exit 0 ======================== 68 passed in 65.57s (0:01:05) =========================",
+        "run 2 exit 0 ======================== 68 passed in 61.57s (0:01:01) =========================",
+        "run 3 exit 0 ============================= 68 passed in 57.57s ==============================",
+        "run 4 exit 0 ============================= 68 passed in 55.70s ==============================",
+        "run 5 exit 0 ============================= 68 passed in 58.38s ==============================",
+        "run 6 exit 0 ============================= 68 passed in 56.54s ==============================",
+        "run 7 exit 0 ============================= 68 passed in 58.65s ==============================",
+        "run 8 exit 0 ======================== 68 passed in 60.28s (0:01:00) =========================",
+        "run 9 exit 0 ============================= 68 passed in 57.30s ==============================",
+        "run 10 exit 0 ============================= 68 passed in 56.87s ==============================",
+        "run 11 exit 0 ============================= 68 passed in 59.72s ==============================",
+        "run 12 exit 0 ======================== 68 passed in 93.86s (0:01:33) =========================",
+        "run 13 exit 0 ============================= 68 passed in 57.03s ==============================",
+        "run 14 exit 0 ============================= 68 passed in 56.93s ==============================",
+        "run 15 exit 0 ======================== 68 passed in 61.93s (0:01:01) =========================",
+        "run 16 exit 0 ============================= 68 passed in 57.93s ==============================",
+        "run 17 exit 0 ============================= 68 passed in 57.18s ==============================",
+        "run 18 exit 0 ============================= 68 passed in 57.07s ==============================",
+        "run 19 exit 0 ============================= 68 passed in 56.85s ==============================",
+        "run 20 exit 0 ============================= 68 passed in 56.50s =============================="
+      ]
+    },
+    {
+      "command": "pytest tests/ (full, disposable copy of final sources)",
+      "result": [
+        "E   AssertionError: 'piano_transcription' not found in {'autocorr', 'librosa', 'basic_pitch'}",
+        "=========================== short test summary info ============================",
+        "FAILED tests/audio_pipeline_test.py::AudioPipelineTest::test_create_real_transcription_job_from_wav",
+        "FAILED tests/transcription_backends_test.py::ResolveBackendTest::test_auto_resolves",
+        "================== 2 failed, 231 passed in 335.09s (0:05:35) ===================",
+        "full exit 1"
+      ]
+    },
+    {
+      "command": "regression tests run against a disposable copy of the reviewed pre-fix sources",
+      "result": "fail there on the reported defects: managed_process (4 defect cases), C02 short grace/task cancel, C06 success/error, L1, WS expiry (capability, JWT), lifespan shutdown, C07 v3 round-trip, watcher (no abort signal), UI (no abort/orphan); pass on the fix"
+    },
+    {
+      "command": "actual Redis 7 (image sha256:858f009f…) + prefork Celery worker probe, loopback free port, temp DB",
+      "result": {
+        "redis_image": "redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+        "port": 39249,
+        "container": "piano-p1r2-redis-ea8d3821",
+        "cases": [
+          {
+            "case": "dispatch",
+            "enqueue": "dispatched",
+            "status": "completed",
+            "attempts": 1,
+            "dispatchTarget": "celery",
+            "taskIdRecorded": true
+          },
+          {
+            "case": "busy-delivery",
+            "enqueue": "dispatched",
+            "statusAfterDelivery": "queued",
+            "delivered": true,
+            "brokerQueueLengthAfterBusy": 0,
+            "sweepWhileHolderRuns": [
+              [
+                "busy",
+                "reenqueued"
+              ]
+            ],
+            "sweepImmediatelyAgain": [],
+            "sweepAfterHolderFinished": [],
+            "finalStatus": "completed",
+            "attempts": 1
+          },
+          {
+            "case": "broker-outage",
+            "enqueueDuringOutage": "deferred",
+            "statusDuringOutage": "queued",
+            "enqueuedAtDuringOutage": "",
+            "sweepAfterRestart": [
+              [
+                "outage",
+                "reenqueued"
+              ]
+            ],
+            "finalStatus": "completed",
+            "attempts": 1
+          }
+        ],
+        "native_calls": [
+          "normal",
+          "busy",
+          "outage"
+        ],
+        "native_calls_in_driver_process": [],
+        "cleanup": {
+          "worker_stopped": true,
+          "container_removed": true
+        }
+      }
+    },
+    {
+      "command": "production build via real FastAPI app (temp DB/storage, fake ML) + Playwright",
+      "result": [
+        {
+          "case": "sw_legacy_migration",
+          "before": {
+            "controller": "http://127.0.0.1:35071/legacy-sw.js",
+            "keys": [
+              "piano-trainer-v2",
+              "unrelated-app-v1"
+            ],
+            "marker": "stale-marker"
+          },
+          "after": {
+            "active": "http://127.0.0.1:35071/sw.js",
+            "keys": [
+              "unrelated-app-v1"
+            ],
+            "markerStatus": 404,
+            "unrelated": "keep"
+          },
+          "legacyWasControlling": true,
+          "ownCacheDeleted": true,
+          "unrelatedPreserved": true,
+          "fetchPassThrough": true
+        },
+        {
+          "case": "guest_audio_import",
+          "songMeta": "Generated MIDI · MIDI сгенерирован",
+          "capabilityStored": true,
+          "wsUrlHasNoSecret": true,
+          "pageErrors": []
+        },
+        {
+          "case": "local_project_roundtrip",
+          "version": 3,
+          "documentId": true,
+          "sourceNotes": 1,
+          "sourceTracks": 1,
+          "tempo": [
+            {
+              "beat": 0,
+              "bpm": 120
+            }
+          ],
+          "meter": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "songMeta": "Generated MIDI · Загружено из проекта",
+          "pageErrors": []
+        },
+        {
+          "case": "legacy_project_open_resave",
+          "transposeSelect": "2",
+          "viewPitch": 62,
+          "basePitch": 60,
+          "sourceUnavailable": true,
+          "provenance": {
+            "sourceType": "midi",
+            "sourceUnavailable": true,
+            "reconstructedFrom": "arrangement",
+            "migratedFromVersion": 2,
+            "savedAt": "2026-10-11T11:10:33.688Z"
+          },
+          "pageErrors": []
+        },
+        {
+          "case": "job_id_is_not_authorization",
+          "none": 404,
+          "legacyRoute": 401
+        }
+      ]
+    },
+    {
+      "command": "production build with intercepted API: dismissal paths and hung status",
+      "result": [
+        {
+          "case": "dismiss-escape-then-open-project",
+          "closed": true,
+          "pollsAtDismiss": 1,
+          "pollsAfterWait": 1,
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/stale-dialog-job",
+              "cap": "fake-cap"
+            }
+          ],
+          "newerSong": "beginner-demo · Загружено из проекта",
+          "finalSong": "beginner-demo · Загружено из проекта",
+          "staleImportReplacedNewProject": false,
+          "pageErrors": []
+        },
+        {
+          "case": "dismiss-backdrop-then-open-project",
+          "closed": true,
+          "pollsAtDismiss": 1,
+          "pollsAfterWait": 1,
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/stale-dialog-job",
+              "cap": "fake-cap"
+            }
+          ],
+          "newerSong": "beginner-demo · Загружено из проекта",
+          "finalSong": "beginner-demo · Загружено из проекта",
+          "staleImportReplacedNewProject": false,
+          "pageErrors": []
+        },
+        {
+          "case": "dismiss-closeButton-then-open-project",
+          "closed": true,
+          "pollsAtDismiss": 1,
+          "pollsAfterWait": 1,
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/stale-dialog-job",
+              "cap": "fake-cap"
+            }
+          ],
+          "newerSong": "beginner-demo · Загружено из проекта",
+          "finalSong": "beginner-demo · Загружено из проекта",
+          "staleImportReplacedNewProject": false,
+          "pageErrors": []
+        },
+        {
+          "case": "dismiss-nativeCancel-then-open-project",
+          "closed": true,
+          "pollsAtDismiss": 1,
+          "pollsAfterWait": 1,
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/stale-dialog-job",
+              "cap": "fake-cap"
+            }
+          ],
+          "newerSong": "beginner-demo · Загружено из проекта",
+          "finalSong": "beginner-demo · Загружено из проекта",
+          "staleImportReplacedNewProject": false,
+          "pageErrors": []
+        },
+        {
+          "case": "dismiss-during-create-post",
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/late-accepted",
+              "cap": "late-cap"
+            }
+          ],
+          "statusPollsAfterDismiss": 0,
+          "orphanAvoided": true
+        },
+        {
+          "case": "hung-status-requests",
+          "browserPeakConcurrentStatusRequests": 1,
+          "abortedByDeadline": 7,
+          "statusRequestsIn25s": 7,
+          "deleteDelayMs": 89,
+          "newPostDelayMs": 705
+        },
+        {
+          "case": "dismiss-during-create-post",
+          "deletes": [
+            {
+              "path": "/api/audio-import/jobs/late-accepted",
+              "cap": "late-cap"
+            }
+          ],
+          "statusPollsAfterDismiss": 0,
+          "orphanAvoided": true
+        },
+        {
+          "case": "hung-status-requests",
+          "browserPeakConcurrentStatusRequests": 1,
+          "abortedByDeadline": 7,
+          "statusRequestsIn25s": 7,
+          "deleteDelayMs": 122,
+          "newPostDelayMs": 615
+        }
+      ]
+    },
+    {
+      "command": "same hung-status/create checks on a build of the pre-fix sources (contrast)",
+      "result": [
+        {
+          "case": "dismiss-during-create-post",
+          "deletes": [],
+          "statusPollsAfterDismiss": 1,
+          "orphanAvoided": false
+        },
+        {
+          "case": "hung-status-requests",
+          "browserPeakConcurrentStatusRequests": 14,
+          "abortedByDeadline": 0,
+          "statusRequestsIn25s": 13,
+          "deleteDelayMs": 72,
+          "newPostDelayMs": 389
+        }
+      ]
+    },
+    {
+      "command": "Opus /tmp/opus-review-p1/scripts/cancel_lock_dbg.py 300 and cancel_lock.py 3000 on a disposable copy",
+      "result": "iterations_with_delay_or_error: [] (both)"
+    },
+    {
+      "command": "ruff check workers/ tests/*.py; mypy workers/api workers/tasks.py managed_process.py process_supervisor.py",
+      "result": "ruff clean; mypy 1 error in user-baseline song_transcriber.py ('bass = []')"
+    }
+  ],
+  "independent_findings_round_3": {
+    "SOL-C08 one-step create executes work the client may never learn about": "fixed — two-step contract: POST /api/audio-import/jobs only prepares an expiring, non-executing reservation; POST /jobs/{id}/start (sent after the client persisted the recovery handle) is the only way a job runs; idempotent, no auto-start, cancelled/expired never revived. docs/AUDIO_IMPORT_API.md; tests/prepare_start_test.py, pg_integration_test (one winner per reservation)",
+    "SOL-C08-F01 / SOL-D4-F01 time decisions made before a DB lock wait": "fixed — prepared expiry and claim/renew lease decided with the clock read after the lock wait; tests/decision_clock_test.py (SQLite with a second blocking connection) and pg_integration_test (advisory lock)",
+    "SOL-C08-F02/F03/F05 intake not durably owned / quota ignores in-flight uploads / crash leaks staging": "fixed — durable 'prepared'+'receiving' row before the first body byte, charged declared length or the max body, streamed straight into its private dir; hard-crash (os._exit) and already-removed-staging cases; tests/intake_ownership_test.py; workers/api/upload_intake.py, prepared_storage.py",
+    "SOL-C08-F04 Cancel while the start reply is held": "fixed — client cancels through the stored handle after start was sent; tests/audio-import-ui.test.js, prepare_start_test::LostStartResponseTest",
+    "SOL-C08-F06 reload right after a failed DELETE": "fixed — tests/audio-import-create.test.js",
+    "Opus F1 Celery soft time limit re-runs one job without end": "fixed for the attempt bound — repeated soft limits end in 'interrupted' after JOB_MAX_ATTEMPTS and the runner has its own limit (JOB_MAX_RUNTIME_SECONDS); tests/bounded_execution_test.py::SoftTimeLimitTest. That test delivers the limit only from the loop's selector wait (test_hardening_round_3 T3), so it does NOT show that a real Celery soft limit is handled safely: see executor_findings_round_3 F-SL (open)",
+    "Opus F3 stalled broker blocks API / health / sweep": "fixed — bounded, single-flight broker calls (BROKER_CALL_TIMEOUT_SECONDS); /health probes asynchronously and sanitises the broker URL; a stalled send keeps the job queued for recovery; StalledBrokerTest",
+    "Opus F6 legacy sync path runs Demucs in the API process": "fixed — synchronous runDemucs=1 refused; Demucs only inside queued jobs; LegacySyncDemucsTest",
+    "Opus F10 GET body cannot be saved back via PUT": "fixed — echoed id accepted, URL id authoritative, body id never stored; tests/project_api_v3_test.py",
+    "legacy /api/audio-jobs polling unbounded": "fixed — apps/web/src/legacy-audio-job-poll.js with per-request timeout and failure cap; tests/legacy-audio-job-poll.test.js"
+  },
+  "evidence_round_3": [
+    {
+      "command": "node tests/run-all.mjs",
+      "result": "38 passed, 0 failed (36 of round 2 + audio-import-create + legacy-audio-job-poll)",
+      "date": "2026-10-11"
+    },
+    {
+      "command": ".venv/bin/python3 -m pytest tests/ -q -p no:warnings (working tree, after the last edit to workers/api/main.py)",
+      "result": "277 passed, 3 failed in 320 s. Two failures pre-exist since baseline (backend name 'piano_transcription' after the user's uncommitted transcription_backends change): audio_pipeline_test::test_create_real_transcription_job_from_wav, transcription_backends_test::test_auto_resolves. New failure: bounded_execution_test::StalledBrokerTest::test_prepared_sweep_continues_while_hand_off_hangs (stagedBytes 4 != 0) — flaky: 1 of 5 isolated reruns failed, full bounded_execution_test.py then 8 passed.",
+      "date": "2026-10-11"
+    },
+    {
+      "command": "production build",
+      "result": "storage/static rebuilt 16:45 (index-TaGeR0H0.js, sw.js); sample packages salamander-velocity4 and salamander-multi added under storage/static/piano"
+    },
+    {
+      "command": "targeted runs after the hardening (working tree)",
+      "result": "bounded_execution, prepare_start, decision_clock, audio_jobs_api: 55 passed, 22 subtests passed; managed_process_test.py + SoftTimeLimitTest + ProductionPolicyTest: 12 passed",
+      "date": "2026-10-12"
+    },
+    {
+      "command": "repeated sequential runs on a disposable snapshot of the working tree (scratchpad repeat_runs.sh): 9 Python files (job_lifecycle, audio_jobs_api, db_migration, managed_process, project_api_v3, intake_ownership, decision_clock, prepare_start, bounded_execution) and 4 JS files per run; pg_integration_test separately",
+      "sources_sha256": "6942df040b8c8a6d0fe8e7b4cafda7bc5ac444e7d8d923bbe439fc8e38771a12",
+      "result": "Python 20/20 runs clean (per run 106-177 s); JS 20/20 runs clean; PostgreSQL 5/5 runs clean",
+      "per_run": [
+        "py run 1 exit 0 113 passed, 22 subtests passed in 112.72s (0:01:52)",
+        "py run 2 exit 0 113 passed, 22 subtests passed in 111.68s (0:01:51)",
+        "py run 3 exit 0 113 passed, 22 subtests passed in 111.41s (0:01:51)",
+        "py run 4 exit 0 113 passed, 22 subtests passed in 113.70s (0:01:53)",
+        "py run 5 exit 0 113 passed, 22 subtests passed in 115.21s (0:01:55)",
+        "py run 6 exit 0 113 passed, 22 subtests passed in 106.48s (0:01:46)",
+        "py run 7 exit 0 113 passed, 22 subtests passed in 111.44s (0:01:51)",
+        "py run 8 exit 0 113 passed, 22 subtests passed in 111.47s (0:01:51)",
+        "py run 9 exit 0 113 passed, 22 subtests passed in 131.40s (0:02:11)",
+        "py run 10 exit 0 113 passed, 22 subtests passed in 120.26s (0:02:00)",
+        "py run 11 exit 0 113 passed, 22 subtests passed in 136.88s (0:02:16)",
+        "py run 12 exit 0 113 passed, 22 subtests passed in 144.77s (0:02:24)",
+        "py run 13 exit 0 113 passed, 22 subtests passed in 150.18s (0:02:30)",
+        "py run 14 exit 0 113 passed, 22 subtests passed in 176.66s (0:02:56)",
+        "py run 15 exit 0 113 passed, 22 subtests passed in 161.59s (0:02:41)",
+        "py run 16 exit 0 113 passed, 22 subtests passed in 165.91s (0:02:45)",
+        "py run 17 exit 0 113 passed, 22 subtests passed in 141.11s (0:02:21)",
+        "py run 18 exit 0 113 passed, 22 subtests passed in 113.95s (0:01:53)",
+        "py run 19 exit 0 113 passed, 22 subtests passed in 119.44s (0:01:59)",
+        "py run 20 exit 0 113 passed, 22 subtests passed in 107.77s (0:01:47)",
+        "pg run 1 exit 0 7 passed, 2 subtests passed in 35.26s",
+        "pg run 2 exit 0 7 passed, 2 subtests passed in 32.82s",
+        "pg run 3 exit 0 7 passed, 2 subtests passed in 33.38s",
+        "pg run 4 exit 0 7 passed, 2 subtests passed in 36.09s",
+        "pg run 5 exit 0 7 passed, 2 subtests passed in 34.15s"
+      ],
+      "failing_tests": "none",
+      "date": "2026-10-12"
+    },
+    {
+      "command": "method",
+      "result": "root causes were proven by injecting delays into disposable copies (never the real tree); fixes were validated under the same injections and by product mutations that the fixed tests must still fail on; two adversarial reviews (intent preservation, new nondeterminism) of the applied changes",
+      "date": "2026-10-12"
+    },
+    {
+      "command": "final full suites on the working tree after the hardening: node tests/run-all.mjs; .venv/bin/python3 -m pytest tests/",
+      "result": "JS 38 passed, 0 failed. Python 278 passed, 2 failed, 71 subtests passed in 326 s. The 2 failures are the pre-existing baseline ones (backend name 'piano_transcription' after the user's uncommitted transcription_backends change): audio_pipeline_test::test_create_real_transcription_job_from_wav, transcription_backends_test::test_auto_resolves. The previous full run (277 passed, 3 failed) included the flaky T1 test.",
+      "date": "2026-10-12"
+    }
+  ],
+  "test_hardening_round_3": [
+    {
+      "id": "T1",
+      "test": "tests/bounded_execution_test.py::StalledBrokerTest::test_prepared_sweep_continues_while_hand_off_hangs",
+      "cause": "release_staging removes the directory, then releases staged_bytes in a separate UPDATE (workers/api/prepared_storage.py:50-55); the poll exited on (cancelled, directory gone) and asserted a snapshot read between the two. Also assertFalse(job_dir.exists()) ran after TempDatabase cleanup and could never fail",
+      "proof": "natural rate about 15-23% in-process (14/60, 9/60; pytest 2/7, 1/5, 2/10); 0.5 s delay inside the window: original 6/6 failed; same delay before rmtree: 6/6 passed",
+      "change": "poll until (cancelled, expired, stagedBytes 0) and directory gone; final assertions moved inside the TempDatabase block",
+      "validation": "6/6 with the injection; 12/12, 20/20 and 30/30 in-process without; caught mutations: sweep serialised behind the hung hand-off (both orders), release never runs, directory never removed (the original passed the last one vacuously)"
+    },
+    {
+      "id": "T2",
+      "test": "tests/prepare_start_test.py::PrepareStartFlowTest::test_reservation_and_handle_survive_restart_then_expire",
+      "cause": "same family: the startup sweep commits the expiry before the winner deletes the staged files; the poll exited on 'cancelled' and then asserted the directory was gone",
+      "proof": "0.3 s delay before rmtree: original 30/30 failed (natural failures rare: 0/105 observed)",
+      "change": "poll exit also requires the staged directory to be gone",
+      "validation": "10/10 under the injection, 30/30 + 20/20 + 30/30 without; no-expiry and no-deletion mutations still fail"
+    },
+    {
+      "id": "T3",
+      "test": "tests/bounded_execution_test.py::SoftTimeLimitTest::test_repeated_soft_time_limits_end_in_a_terminal_state",
+      "cause": "the SIGALRM handler raised SoftTimeLimitExceeded at arbitrary bytecode; landings outside the selector wait (~5% at test timing) were swallowed by asyncio or the monitor, or leaked an aiosqlite thread: wrong outcomes and pytest hanging at exit (12/80 and 5/40 in-process failures)",
+      "change": "deliver only from the selector wait, re-arming a 2 ms timer otherwise; stop re-arming and disarm again before restoring the handler (a re-arm after the final disarm could kill pytest with SIGALRM); the comment states that this is not how billiard delivers and that the gap is open",
+      "validation": "80/80 in-process, 10/10 separate runs, three adversarial injections pass; attempt-bound mutations (no bound, exhausted path not terminal, uncounted release) fail",
+      "limit": "proves only the Opus F1 attempt bound; see executor_findings_round_3 F-SL"
+    },
+    {
+      "id": "T4",
+      "test": "tests/decision_clock_test.py::DelayedClaimNoOverlapTest::test_delayed_claim_never_runs_two_attempts_concurrently",
+      "cause": "lease 0.2 s against a renewal cycle of ~0.17 s left 20-35 ms of slack; natural lease lapses were measured (renewal gaps up to 0.31 s)",
+      "proof": "one renewal delayed 0.3 s: original 8/10 and 10/10 failed",
+      "change": "FastTiming lease 0.6 s, blocked-claim hold 1.0 s, later peer check after 1.0 s (hold > lease kept)",
+      "validation": "70/70 under the same injections; 21/21, 10/10 and 20/20 without; the SOL-D4-F01 regression (lease from the pre-wait clock) still fails it with two overlapping attempts; about +1 s per run"
+    },
+    {
+      "id": "T5",
+      "test": "tests/audio_jobs_api_test.py::ProductionPolicyTest::test_failed_send_clears_the_handoff_record",
+      "cause": "the app's startup recovery pass shared the test's patched globals and handed the same queued job off concurrently (a 6 s real broker stall appeared in 7/60 idle repeats)",
+      "proof": "injected interleaving: original 5/5 failed; read delay only: 3/10 failed",
+      "change": "exit the app first (the test uses no HTTP); assert the broken send was attempted exactly once; seed the broker-probe cache so the send is the only broker call",
+      "validation": "5/5 and 10/10 under the injections, 20/20 and 40/40 without; caught mutations: clear dropped, policy never sends (the original passed this vacuously; re-checked after the probe-cache change: '0 != 1')"
+    },
+    {
+      "id": "T6",
+      "test": "tests/managed_process_test.py — the four STUBBORN_TREE tests (cancel, owned leader, normal exit, parent SIGKILL); the timeout test shares the helper",
+      "cause": "the leader recorded pids before the descendant installed SIG_IGN (27-110 ms after Popen), so SIGTERM often killed the 'SIGTERM-ignoring' descendant and the SIGKILL escalation was not exercised (SIG_IGN missing at read time in 12/12 cancel runs)",
+      "proof": "with both SIGKILL paths removed the original cancel test passed 6/12 and owned-leader 7/12 (false passes); with a 0.5 s slower descendant all four passed 10/10",
+      "change": "the descendant reports ready after SIG_IGN and the leader records pids only then; the tests check the kernel SigIgn bit before cancelling or killing",
+      "validation": "unmodified code 13/13 per test (the SOL-C01/H1/M2 product fix works); escalation removed: every STUBBORN_TREE test fails 6/6 (5/5 with a slow descendant); a broken handshake fails loudly 3/3"
+    }
+  ],
+  "executor_findings_round_3": {
+    "F-SL Celery soft time limit delivered at arbitrary bytecode": "open, not fixed. task_soft_time_limit=1500 s (workers/celery_app.py:39) fires only if an attempt still runs 300 s after the cooperative JOB_MAX_RUNTIME_SECONDS=1200 stop (non-interruptible inference on a slow host; the legacy realTranscription path has no duration cap; or a monitor that never evaluated the deadline). Demonstrated in disposable copies (in-process, emulated pool child and a real prefork worker with shortened limits): (a) normal landing in the selector wait (~99.6%): asyncio.run teardown cancels the to_thread task, run_blocking returns while native work still runs and 'failed' is published before the native call stopped; the only worker stays busy until the call ends or the 1800 s hard limit. (b) the same landing before a cooperative stop was requested releases the job to queued while native work runs; recovery re-dispatches it, so with 2+ worker processes two inferences overlap (JOB_MAX_PROCESSING=1 violated; fencing still allows one terminal write). (c) landing in the monitor (~0.34%): swallowed by except Exception (workers/api/job_runner.py:405), so the one-shot soft limit is lost. (d) landing at monitor back-edges or in swallowed loop callbacks: the monitor dies or wedges, heartbeats stop, the lease expires and the job is re-queued while native work runs, or a lost wakeup holds teardown until the hard limit. Bounds: the hard limit always ends the child; DB fencing; per-attempt directories; JOB_MAX_ATTEMPTS=2. Severity: low as shipped (one worker, concurrency 1, PostgreSQL), medium if scaled out. Proposed design: SIGUSR1 -> loop.add_signal_handler -> cooperative 'time_limit' stop (re-install billiard's handler afterwards); harden _monitor (protected loop, deadline checked before DB I/O); run_blocking waits on an uncancellable primitive during asyncio.run teardown; a test that sends SIGUSR1 at adversarial points, landed together with the product fix",
+    "F-LOG runner warnings suppressed in workers": "open. workers/audio_analysis/audio_pipeline.py:16 and transcription_backends.py:22 set the root logger to ERROR on import, so runner WARNINGs such as 'monitor tick failed' are invisible",
+    "F-ST1 cancelled DELETE keeps the staging charge": "low, self-healing. A DELETE cancelled between rmtree and the release (e.g. graceful-shutdown timeout) keeps staged_bytes until the next sweep (demonstrated on SQLite and PostgreSQL); prepares at the byte-quota edge get 503 meanwhile",
+    "F-ST2 cancelling recovery_loop abandons an in-flight release": "low. asyncio.gather without return_exceptions (workers/api/reconciliation.py:173) resolves when the reconcile child is cancelled and does not wait for the sweep child's shielded statement; only crash-equivalent exits, since the lifespan stops the loop cooperatively; the startup sweep heals it",
+    "F-ST3 missing directory treated as removed when the storage root is absent": "low, needs an environment fault. If the import storage volume is unmounted or empty while the DB is reachable, the sweep releases charges for missing directories; after remount the files are uncounted and on-disk staging can exceed MAX_PREPARED_BYTES permanently (demonstrated with a simulated unmount). Suggested: a sentinel file in STORAGE_DIR and an orphan-directory scan",
+    "F-BR BrokerBusy treated as a failed send": "low, code reading only. The clear leaves enqueued_at NULL while another send of the same job may be outstanding (workers/api/job_dispatch.py:160-161), allowing a duplicate send that the claim rejects"
+  },
+  "residual_test_timing_risks_round_3": [
+    "Static sweep candidates with sub-second budgets that would need a stall of roughly 0.2-1 s (fsync spike, swap, CPU starvation); not reproduced naturally and not changed:",
+    "bounded_execution_test SoftTimeLimitTest.test_runner_time_limit_stops_and_fails_the_attempt (0.3 s runtime vs fsync'd stage commits)",
+    "decision_clock_test LeaseDecisionTest.test_delayed_claim_grants_a_full_lease_from_the_decision, PreparedExpiryDecisionTest, StartRouteExpiryTest (0.25 s budgets)",
+    "bounded_execution_test StalledBrokerTest.test_stalled_send_keeps_the_job_queued_for_recovery (broker slot released after the probe future resolves)",
+    "job_lifecycle_test RecoveryTest.test_live_long_inference_is_never_interrupted, ShutdownOwnershipTest (short grace; cancelled runner task), audio_jobs_api_test LifespanShutdownTest (lease 0.6 s)",
+    "pg_integration_test test_decisions_read_the_clock_after_advisory_and_row_lock_waits (0.25 s)",
+    "job_lifecycle_test DatabaseCancellationSafetyTest (1 s / 2 s wall-clock thresholds)",
+    "audio_jobs_api_test WebSocketExpiryTest (1.5 s token lifetime)",
+    "pg_integration_test setUpClass free-port check-then-use"
+  ],
+  "review_process": {
+    "changed": "2026-10-29",
+    "decision": "The user dropped the independent-reviewer step (GPT-6.1 Sol + clean-session Opus): phases are implemented and self-verified by the executor with its own tests.",
+    "effect": "'verified' is not set for phase 2 and later. 'implemented' is the terminal status and means the executor's own unit tests and a headless-browser smoke run pass — not that an independent reviewer accepted the work."
+  },
+  "evidence_phase_2": [
+    {
+      "command": "node tests/run-all.mjs",
+      "result": "42 passed, 0 failed. New: musical-time.test.js, note-input.test.js, transport.test.js, audio-voices.test.js, midi-meter.test.js. Extended: wait-mode (rests), progress-store (identity), arrangement (bar-aligned chunks in 6/8 and across a meter change), audio-import (confidence not derived from velocity), audio-voices (pendingOnly release). Removed: playback-scheduler.test.js with its module.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "node ~/.claude/skills/browser-automation/browser.mjs http://localhost:4199/ --script play-check.mjs (headless Chromium against python3 -m http.server --directory apps/web)",
+      "result": "Demo MIDI loaded through the real file input; demo playback advanced the playhead, pause held it, resume continued from the paused beat, stop reset to 0, practice mode ran the clock, wait mode held at the start beat, a mid-playback tempo change did not throw. No console exceptions; the only failed request is the sample manifest, which that static server does not host, so the synth fallback was used.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "node ~/.claude/skills/browser-automation/browser.mjs http://localhost:4199/ --script seek-check.mjs",
+      "result": "Keyboard seek (ArrowLeft/Right on the focused canvas) and wheel seek over the piano roll move the playhead while stopped and while playing, and playback continues from the new position. With count-in on, the playhead stays at the start beat for the count-in bar and then advances.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "found by the browser run, then fixed",
+      "result": "Driving the transport from rAF alone auto-paused playback in a throttled headless tab. The scheduler now runs on a 25 ms timer independent of rAF (D1) and the auto-pause threshold is 1 s, so a dropped frame no longer stops the music.",
+      "date": "2026-10-29"
+    }
+  ],
+  "known_gaps_after_phase_2": [
+    "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29, so phase 2 rests on the executor's own tests and one browser run",
+    "A hidden tab throttles the scheduler timer to about one tick per second, which exceeds the auto-pause threshold: playback pauses when the user switches away, by design, rather than playing with holes",
+    "The lookahead window (120 ms), the auto-pause threshold (1 s) and the wait-mode rest threshold (0.5 beat) are chosen, not measured",
+    "Demo-mode key flashes are scheduled with setTimeout, so a blocked main thread delays the visual while the audio stays on the clock",
+    "The metronome is clicked from the scheduler tick, so its timing is tick-accurate (25 ms), not sample-accurate",
+    "The timeline range input is display-only: it is enabled but ignores drags, so seeking needs the canvas keyboard shortcuts, the wheel or a bar selection. Pre-existing UX gap, not part of this phase",
+    "Practice and wait modes judge input against the clock but never schedule the notes themselves, so the lookahead path is only exercised by demo mode",
+    "tests/e2e Playwright specs still not run (phase 4); canvas visual baselines not regenerated after the bar-line change",
+    "Progress records written before this phase keep their old title-based keys and are not migrated"
+  ],
+  "evidence_phase_3": [
+    {
+      "command": "node tests/run-all.mjs",
+      "result": "46 passed, 0 failed. New: sample-cache.test.js, note-index.test.js, render-profile.test.js, pitch-window.test.js. Extended: audio-engine (three D6 cases for range-aware loading, the budget and protected sounding voices), live-evaluator (pitch index and miss cursor).",
+      "date": "2026-10-29"
+    },
+    {
+      "command": ".venv/bin/python3 -m pytest tests/ -q -p no:warnings",
+      "result": "295 passed, 2 failed in 357 s. Both failures are the pre-existing baseline (audio_pipeline_test::test_create_real_transcription_job_from_wav and transcription_backends_test::test_auto_resolves expect piano_transcription in the backend set). New: audio_io_test.py (9), resource_metrics_test.py (6), two cases in audio_pipeline_test for measured stage cost and float32 reads.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "headless Chromium against apps/web on a spare port, ?profile=1, 25 000-note fixture",
+      "result": "Renderer p95 on 292 visible notes: 27.1 ms before this phase, then 19.5 ms after batching the note fills, 9.9 ms after moving the timeline writes and layout reads off the frame, and 6.1 ms (p50 1.2 ms, 270 frames) in the quietest run. Later runs read p50 4-6 ms and p95 14-20 ms while the user's own dev server pegged a CPU core on this 2-CPU box, so the budget verdict depends on what else is running.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "headless Chromium at 390x844 with the demo song",
+      "result": "17 white keys at 23 px (threshold 18 px), zoom readout 'A#2–D5 · 2.4 окт.', mode/hands/MIDI visible without opening the sidebar, playing a key reports it, one tab stop with arrow and Home/End navigation and Enter to play.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "python benchmark of the old and new WAV readers on 60 s of 22 kHz mono",
+      "result": "old list[float] 2.58 s and ~42 MB; new float32 blocks 0.008 s and 5.3 MB; maximum sample difference 0.0.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "found while measuring, then fixed",
+      "result": "The dev server (python -m workers.api.main) ran uvicorn with reload=True and no reload_dirs, so the reloader restatted .venv, node_modules and storage; the running instance had held ~90 % of a CPU core for 14 days, which distorted every render measurement on this box. main.py now watches workers/ only and excludes the heavy trees. The already-running server keeps its old behaviour until it is restarted.",
+      "date": "2026-10-29"
+    },
+    {
+      "command": "found by the browser run, then fixed",
+      "result": "The interval index first used a prefix maximum of end beats, which one pedal note held over a whole piece turned back into a full scan; it is bucketed by beat now, and the benchmark asserts a ratio against the scan it replaced instead of a wall-clock budget, so a loaded machine cannot fail it spuriously.",
+      "date": "2026-10-29"
+    }
+  ],
+  "known_gaps_after_phase_3": [
+    "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
+    "The decoded-cache behaviour could not be exercised in the browser runs: the spare static server does not host the sample pack, so the engine used its synth fallback. Eviction and accounting are covered by unit tests and by the engine tests with a mocked fetch",
+    "Render p95 meets the 8 ms budget only on an otherwise idle machine here; the agreed mobile device has not been measured, and neither has the 128 MiB working set or the first-sound latency",
+    "Decode reservations use the encoded file size, which under-estimates the decoded size",
+    "Measured RSS/RTF are recorded on the job but no admission decision reads them yet",
+    "The roll drops its glow and labels above 64 visible notes — a deliberate trade, visible to the user",
+    "The timeline readout follows the clock at ~10 Hz, so the number beside the slider can lag the playhead by up to 100 ms",
+    "tests/e2e Playwright specs still not run (phase 4), and the canvas visual baselines predate the bar lines, batched note fills and the zoom bar"
+  ],
+  "evidence_phase_4": [
+    {
+      "command": "npx playwright test tests/e2e/offline.spec.js",
+      "result": "4 passed. Precache matches the build's manifest exactly; the shell opens with the network off and the demo still loads and plays; fetch('/api/health') fails rather than returning a cached answer; a foreign cache survives activation while this app's older cache is dropped; no worker is waiting and the update banner stays hidden until one is.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "npx playwright test tests/e2e/production-import.spec.js",
+      "result": "3 passed (57 s). The built bundle is served from /assets/, /api/health answers, the whole import lifecycle (prepare -> start -> poll -> result) completes against the temp database with the stand-in backend and its result loads into the app as an arrangement, and a job id alone does not grant access.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "npx playwright test tests/e2e/ui-smoke.spec.js",
+      "result": "37 passed (1.4 m) after the drift repair. Before it, the same suite spent its budget in 30 s timeouts on an auth dialog and a cloud project list that the product no longer has, and on a panel that is collapsed by default.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "npx playwright test tests/e2e/app.spec.js",
+      "result": "102 passed after the repair, inside a full-suite run of 150 tests in 4.6 minutes (app, ui-smoke, offline, production-import and the regenerated Linux canvas snapshots). Three failures were stale expectations about the collapsed panel and one was a test asserting that count-in and the metronome stay visible at 390 px while styles.css deliberately hides them below 480 px; that test now states what the product does, and the missing narrow-screen home for those two toggles is recorded as a gap.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "npm run typecheck (tsc --checkJs over apps/web/src)",
+      "result": "Clean. It started at 196 errors, of which about 150 were the DOM returning Element from querySelector; the element map is built with the real element types now. The rest were worth having found: a duplicated object key in the import path, an EvaluationSession type that had drifted from the live evaluator, a state factory duplicating that shape, and a JSDoc parameter that did not exist.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "ruff check, ruff format --check, mypy workers/api, alembic upgrade/downgrade/upgrade",
+      "result": "All clean. CI's ruff step had been blocking but ruff was never installed, so the Python job failed there for the wrong reason; `alembic check` could not work at all (no target_metadata, since the schema is raw SQL) and was hidden behind a fallback.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "found while wiring the E2E server, then fixed",
+      "result": "DATABASE_URL was accepted and ignored for SQLite (only PostgreSQL read it), so the Docker CI smoke and this suite both believed they were using a throwaway database while writing to storage/piano.db. sqlite:///… is honoured now.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "found while measuring E2E runtime, then fixed",
+      "result": "transcription_backends imported piano_transcription_inference at module import, which pulls in torch: 5.8 s and hundreds of megabytes paid by the API server, every worker and every test run. Model packages are detected with find_spec and imported inside the backend that uses them; module import fell to 0.51 s.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": ".venv/bin/python3 -m pytest tests/ -q -p no:warnings",
+      "result": "295 passed, 2 failed in 274 s. The two failures are the pre-existing baseline (audio_pipeline_test::test_create_real_transcription_job_from_wav and transcription_backends_test::test_auto_resolves expect piano_transcription in the resolved backend set). Phases 2-4 added 17 Python tests.",
+      "date": "2026-10-30"
+    },
+    {
+      "command": "npx playwright test --config=playwright.config.js (whole suite)",
+      "result": "150 passed in 4.6 minutes: app 102, ui-smoke 37, offline 4, production-import 3, canvas-visual 4.",
+      "date": "2026-10-30"
+    }
+  ],
+  "known_gaps_after_phase_4": [
+    "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
+    "The macOS canvas baselines predate phases 2-4 and can only be regenerated on macOS; CI excludes the @visual tests because snapshots are platform-specific",
+    "The type gate covers apps/web/src only; the test tree still has about 315 errors, mostly missing @types/node and mock objects that do not match the DOM types they stand in for",
+    "mypy covers workers/api (and what it imports), not tests/",
+    "Offline practice has no piano samples: the pack is not precached, so the synth is what plays",
+    "Count-in and the metronome had no home below 480 px; the D1 follow-up moved them into the practice row above the keys",
+    "The legacy #projectDialog markup and ws_manager.py are removed in the D1 follow-up",
+    "The E2E suite runs serially (one worker); app.spec.js alone is 102 tests",
+    "Device measurements from phase 3 are still open: first sound, renderer p95 on the agreed device, the 128 MiB working set, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines"
+  ],
+  "evidence_d1": [
+    "node tests/run-all.mjs: 49 passed, 0 failed (46 before this step; renderer, document-controller and practice-session tests are new)",
+    "npx tsc -p tsconfig.check.json: clean, with AppState applied to main.js's state literal",
+    "Playwright: 150 passed (3.3m), including the 4 @visual canvas tests against regenerated Linux baselines",
+    "pytest: 295 passed, 2 failed — the documented pre-existing piano_transcription baseline failures, unchanged by this step",
+    ".venv/bin/python -m ruff check workers/ tests/: all checks passed; ruff format --check: 59 files already formatted; mypy workers/api: no issues in 19 source files",
+    "Renderer A/B on the acceptance fixture (25 000 notes, 292 visible, 1280x800, seek-driven so the sample decode stays out of the measurement), three rounds alternating old and new build on the same machine: old p50 3.2/3.3/3.7 ms and p95 9.9/12.4/9.9 ms; new p50 2.5/2.9/4.3 ms and p95 8.6/9.4/15.1 ms. No regression beyond this 2-CPU box's noise; the third round's spike (max 290 ms) is the machine, not the roll",
+    "Browser run of the built app after each extraction: demo loads, play advances the playhead (0 -> 4.28 beats in 2.5 s at 120 bpm with a one-bar count-in), stop works, no page errors",
+    "Decoded-sample working set measured in the browser on the same fixture: 125.6 MiB held under the 128 MiB limit, 51 evictions, 0 rejections (D6)",
+    "Count-in and the metronome moved out of the header into the practice row above the keys. Measured at 390x844: both toggles visible, 32 px tall, inside the viewport, no overlap with the other controls, and both switch on when tapped; the row wraps to two lines (74 px) and the keys stay at 17 white keys of 23 px",
+    "The practice row wraps instead of crushing its controls. Measured at 1280, 768, 600, 480, 430, 390 and 360 px: no overlapping boxes, nothing outside the viewport, every control at least 24 px tall; the bar is 38 px on desktop and 74-78 px where it wraps. The first attempt did overlap at 480 px (the regenerated visual baseline showed it), which is why the controls no longer shrink",
+    "Linux canvas baselines regenerated for the moved toggles (tests/e2e/canvas-visual.spec.js-snapshots/*-linux.png); the darwin baselines stay stale",
+    "tests/decision_clock_test.py: the prepared-expiry window is now set immediately before the blocked call instead of before the fixture write. A slow create on this 2-CPU box made the call begin 9 ms after the expiry it was supposed to beat and failed the test for a reason unrelated to the decision clock; 7 tests pass in three consecutive runs after the change",
+    "Legacy markup and dead code removed: the #projectDialog cloud list (markup, element lookups, listeners, CSS, and the #authDialog CSS left from the removed login), and workers/api/ws_manager.py (nothing imported it)"
+  ],
+  "known_gaps_after_d1": [
+    "Not independently reviewed: the reviewer step was dropped by the user on 2026-10-29",
+    "Panel ownership (D1) is done: review, tutor+exercises and project all have owners now (see done_panel_ownership_followup); the modern audio-import dialog already had one (audio-import-ui.js) before this session, and the legacy manual audio-job upload path was deleted outright rather than given one, since the dialog fully superseded it. main.js is 2896 lines, down from 3417 at the start of this followup.",
+    "The renderer A/B was measured on this 2-CPU Linux box, not on the agreed mobile device; the acceptance p95 is still unmeasured there",
+    "The macOS canvas baselines predate phases 2-4 and the moved toggles; only the Linux ones are regenerated, and CI excludes @visual",
+    "Device measurements from phase 3 remain open: first sound, renderer p95 on the agreed device, the 128 MiB working set on that device, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
+    "Offline practice still has no piano samples: the pack is not precached, so the synth is what plays"
+  ],
+  "evidence_remaining_items_2026_10_31": [
+    "node tests/run-all.mjs: 49 passed, 0 failed (10 new transport.test.js assertions for click scheduling, plus the resource_budget tests run under pytest not here)",
+    ".venv/bin/python3 -m pytest tests/: 311 passed, 2 failed (the same pre-existing piano_transcription-backend-unavailable failures from before this session; 295+16 new resource_budget_test.py = 311)",
+    "npm run typecheck (tsc -p tsconfig.check.json && tsc -p tsconfig.check.tests.json): both clean",
+    "ruff check + ruff format --check (workers/ tests/): clean; mypy workers/: clean, 33 files",
+    "Playwright --grep-invert @visual: 146 passed (3.4m), including offline.spec.js and production-import.spec.js, the two e2e files whose test-gate fixes touched real assertions rather than only casts"
+  ],
+  "done_after_d1_followup_2": [
+    "document-controller.js now clamps any arrangement that arrives ready-made (adoptArrangement, restore) into the instrument's playable range (pitch-window.js's LOWEST_PITCH..HIGHEST_PITCH, 21-108) -- createFaithfulArrangement already did this for fresh MIDI imports, but an arrangement file (arrangement-import.js) or a restored project (project-store.js) skipped it entirely, since neither of those files' own note normalization clamps pitch. A note at e.g. 127 used to be adopted verbatim: counted, but never drawn, never on a key, never sampled.",
+    "The fix preserves adoptArrangement's \"used as given, not re-derived\" guarantee: an arrangement that needed no repair is still the same object reference, not a copy -- regression tests cover both the clamped and the untouched case, for both adoptArrangement and restore()",
+    "The type gate now covers tests/ too (done in the D8 followup above; this entry in known_gaps_after_d1 was stale)"
+  ],
+  "done_panel_ownership_followup": [
+    "review-panel.js's createReviewPanel({state, elements, doc, ...callbacks}) owns the sidebar Review panel: update, selectNextLow{Confidence,Chord}, accept{SelectedNote,SelectedChord,AllNotes,AllChords}, muteSelectedChord, applySelectedChordEdit -- following the injected-dependencies shape audio-import-ui.js already used for the import dialog. Still shares the single note/chord selection with the editor panel and the main timeline's chunk selection, same as before.",
+    "tutor-panel.js's createTutorPanel({state, elements, doc, practice, ...callbacks}) owns the Tutor and Exercises panels together (updateTutorUi already delegated to updateExercisesUi). startExercise still reaches into tempo/hand-mode/loop/transport on purpose.",
+    "The legacy manual 'upload an audio-job JSON by hand, or run a generated curl command and poll' path (~1080 lines across main.js and three now-deleted modules: audio-command.js, legacy-audio-job-poll.js, mock-audio-job.js) was removed outright: the YouTube/file audio-import dialog fully superseded it, and the two had grown confusing to tell apart (both read state.audioImportFile, hit different backends).",
+    "tests/review-panel.test.js and tests/tutor-panel.test.js exercise both new owners against fake elements and a real document controller / exercise-generator fixture -- no browser needed for what used to require driving the real sidebar.",
+    "finishLoadingArrangement() (main.js): the sequence handleArrangementFile and the project panel's loadObject both finish adopting an arrangement that arrived ready-made with -- afterArrangementChanged, reset the selection, start a practice attempt, re-key or adopt saved progress, refresh the UI, warm up samples -- named once instead of hand-repeated. rebuildArrangement() already bundled the equivalent for an arrangement derived fresh from the song (MIDI, audio import); the two were left as genuinely separate sequences rather than forced into one, since adoptArrangement/restore and rebuild/createFaithfulArrangement are different operations.",
+    "project-panel.js's createProjectPanel({state, elements, doc, practice, ...callbacks}) owns Save/Open: save, openDialog, loadObject, and the transpose-select sync a restored project needs.",
+    "tests/project-panel.test.js drives a real save -> open round trip through a real document controller and practice session, including a transposition outside the preset <select> options gaining its own entry."
+  ],
+  "known_gaps_after_panel_ownership_followup": [
+    "The sequence shared by MIDI import and the audio-import dialog's result (claim ownership, adopt the song, set harmony, derive the arrangement via rebuildArrangement) was left as-is, not also named: both already funnel through rebuildArrangement()'s own bundling, and unifying that with finishLoadingArrangement's ready-made-arrangement case was judged lower value than the arrangement-file/project duplication this followup actually closed."
+  ]
+}

@@ -4,6 +4,7 @@ import { openMidiInNeothesia } from "../apps/web/src/neothesia.js";
 const midi = new Uint8Array([0x4d, 0x54, 0x68, 0x64]);
 
 {
+  /** @type {any} */
   let request;
   const result = await openMidiInNeothesia(midi, "My Song.mid", async (url, options) => {
     request = { url, options };

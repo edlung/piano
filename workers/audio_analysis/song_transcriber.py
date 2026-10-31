@@ -13,12 +13,13 @@ import math
 import mimetypes
 import shutil
 import struct
-import subprocess
 import wave
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from workers.audio_analysis.audio_pipeline import (
     SUPPORTED_SUFFIXES,
@@ -27,11 +28,13 @@ from workers.audio_analysis.audio_pipeline import (
     run_demucs_separation,
     sha256_file,
 )
+from workers.audio_analysis.managed_process import JobCancelled, checkpoint, run_managed
 from workers.audio_analysis.transcription_backends import resolve_backend
 
 LOGGER = logging.getLogger(__name__)
 
 TARGET_SAMPLE_RATE = 44_100
+FFMPEG_NORMALIZE_TIMEOUT_SECONDS = 300.0
 DEFAULT_TIME_SIGNATURE = "4/4"
 SUPPORTED_CHORD_QUALITIES = {"maj", "min", "7", "maj7", "min7", "sus2", "sus4"}
 PITCH_CLASS_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -165,13 +168,33 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
     work_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # checkpoint() raises JobCancelled between stages when the running job's
+    # cancellation scope reports a stop; a stage already in progress may
+    # finish, but no later stage starts.
     LOGGER.info("Starting transcription for %s", source_path)
+    checkpoint()
     audio = import_audio(source_path, work_dir)
+    checkpoint()
     stems = separate_audio(Path(audio.normalized_path), work_dir, run_demucs=cfg.run_demucs)
+    checkpoint()
     analysis = analyze_song(Path(audio.normalized_path), cfg)
-    melody = extract_melody(Path(stems.vocals), analysis, cfg)
-    bass = extract_bass(Path(stems.bass), analysis, cfg)
-    chords = detect_harmony(Path(stems.other), analysis, melody, bass, cfg)
+    checkpoint()
+    # When stems are just copies of the full mix (no Demucs), running both
+    # melody AND bass transcription on the same audio creates duplicated
+    # notes that merge into a cacophony.  Transcribe once instead.
+    using_mix_copy = stems.metadata.get("fallback_to_mix", False)
+    if using_mix_copy:
+        melody = extract_melody(Path(audio.normalized_path), analysis, cfg)
+        bass: list[BassNote] = []
+        checkpoint()
+        chords = detect_harmony(Path(stems.other), analysis, melody, bass, cfg)
+    else:
+        melody = extract_melody(Path(stems.vocals), analysis, cfg)
+        checkpoint()
+        bass = extract_bass(Path(stems.bass), analysis, cfg)
+        checkpoint()
+        chords = detect_harmony(Path(stems.other), analysis, melody, bass, cfg)
+    checkpoint()
 
     song_ir = SongIR(
         title=source_path.stem,
@@ -198,6 +221,7 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
         },
     )
     song_ir = cleanup_song_ir(song_ir, cfg)
+    checkpoint()
 
     midi_file = output_dir / f"{source_path.stem}.transcribed.mid"
     song_ir_file = output_dir / f"{source_path.stem}.song-ir.json"
@@ -276,7 +300,9 @@ def separate_audio(input_audio: str | Path, work_dir: str | Path, run_demucs: bo
     if run_demucs:
         try:
             found = run_demucs_separation(source, workspace)
+            checkpoint()
         except Exception as exc:  # pragma: no cover - depends on local ML stack
+            checkpoint()
             LOGGER.warning("Demucs separation failed; falling back to mix: %s", exc)
             metadata["error"] = str(exc)
     else:
@@ -578,7 +604,7 @@ def _needs_ffmpeg_normalize(path: Path) -> bool:
 
 def _run_ffmpeg_normalize(input_path: Path, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
+    run_managed(
         [
             "ffmpeg",
             "-y",
@@ -590,9 +616,7 @@ def _run_ffmpeg_normalize(input_path: Path, output_path: Path) -> None:
             str(TARGET_SAMPLE_RATE),
             str(output_path),
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        timeout=FFMPEG_NORMALIZE_TIMEOUT_SECONDS,
     )
 
 
@@ -608,7 +632,7 @@ def _probe_bitrate(path: Path, environment: dict[str, Any]) -> int | None:
     if not environment["tools"]["ffprobe"]["available"]:
         return None
     try:
-        result = subprocess.run(
+        result = run_managed(
             [
                 "ffprobe",
                 "-v",
@@ -619,12 +643,12 @@ def _probe_bitrate(path: Path, environment: dict[str, Any]) -> int | None:
                 "default=noprint_wrappers=1:nokey=1",
                 str(path),
             ],
-            check=True,
-            capture_output=True,
-            text=True,
+            timeout=60,
         )
         value = result.stdout.strip()
         return int(value) if value.isdigit() else None
+    except JobCancelled:
+        raise
     except Exception:
         return None
 
@@ -644,15 +668,15 @@ def _reasonable_bpm(value: float) -> float:
     return max(55.0, min(180.0, bpm))
 
 
-def _estimate_key(samples: list[float], sample_rate: int) -> str:
-    if not samples:
+def _estimate_key(samples, sample_rate: int) -> str:
+    if len(samples) == 0:
         return "C major"
     if _module_available("librosa") and _module_available("numpy"):
         try:
             import librosa
             import numpy as np
 
-            audio = np.array(samples, dtype=np.float32)
+            audio = np.asarray(samples, dtype=np.float32)
             chroma = librosa.feature.chroma_cqt(y=audio, sr=sample_rate)
             vector = chroma.mean(axis=1)
             return _key_from_chroma([float(x) for x in vector])
@@ -676,35 +700,46 @@ def _key_from_chroma(chroma: list[float]) -> str:
     return best_name
 
 
-def _dominant_pitch_class_autocorr(samples: list[float], sample_rate: int) -> int:
-    if not samples:
+def _dominant_pitch_class_autocorr(samples, sample_rate: int) -> int:
+    if len(samples) == 0:
         return 0
     frame = 4096
     hop = 2048
+    audio = _as_float_array(samples)
     counts: dict[int, float] = {}
-    for start in range(0, max(0, len(samples) - frame), hop):
-        chunk = samples[start : start + frame]
+    for start in range(0, max(0, audio.size - frame), hop):
+        chunk = audio[start : start + frame]
         freq = _estimate_frequency(chunk, sample_rate, 55, 1760)
         if freq:
             midi = round(69 + 12 * math.log2(freq / 440))
-            counts[midi % 12] = counts.get(midi % 12, 0.0) + sum(x * x for x in chunk)
+            counts[midi % 12] = counts.get(midi % 12, 0.0) + float(chunk @ chunk)
     return max(counts, key=counts.get) if counts else 0
 
 
-def _estimate_frequency(samples: list[float], sample_rate: int, min_freq: float, max_freq: float) -> float | None:
-    if not samples:
+def _as_float_array(samples) -> np.ndarray:
+    """Audio as a contiguous float64 array, without copying when possible."""
+    return np.ascontiguousarray(samples, dtype=np.float64)
+
+
+def _estimate_frequency(samples, sample_rate: int, min_freq: float, max_freq: float) -> float | None:
+    """Dominant frequency by autocorrelation (D6: vectorised, float arrays).
+
+    The lag search and the acceptance threshold are unchanged; each lag's sum
+    is a dot product instead of a Python loop over samples.
+    """
+    if len(samples) == 0:
         return None
-    mean = sum(samples) / len(samples)
-    centered = [sample - mean for sample in samples]
-    energy = sum(x * x for x in centered)
+    centered = _as_float_array(samples)
+    centered = centered - centered.mean()
+    energy = float(centered @ centered)
     if energy <= 1e-9:
         return None
     min_lag = max(1, int(sample_rate / max_freq))
-    max_lag = min(len(centered) - 1, int(sample_rate / min_freq))
+    max_lag = min(centered.size - 1, int(sample_rate / min_freq))
     best_lag = 0
     best_score = 0.0
     for lag in range(min_lag, max_lag):
-        score = sum(centered[i] * centered[i + lag] for i in range(len(centered) - lag)) / energy
+        score = float(centered[: centered.size - lag] @ centered[lag:]) / energy
         if score > best_score:
             best_score = score
             best_lag = lag

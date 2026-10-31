@@ -96,7 +96,7 @@ import {
     "400×250 → 8 beats");
 }
 
-// --- very small → 6 beats ---
+// --- very small → 4–6 beats ---
 
 {
   // 200px tall
@@ -105,9 +105,9 @@ import {
 }
 
 {
-  // Barely above minimum pxPerBeat — 168px gives floor(168/28) = 6
-  assert.equal(visibleBeatsForSize(350, 168), 6,
-    "350×168 → 6 beats (minimum)");
+  // 160px tall — floor(160/28) = 5, snaps to 4
+  assert.equal(visibleBeatsForSize(300, 160), 4,
+    "300×160 → 4 beats");
 }
 
 {
@@ -127,6 +127,7 @@ import {
     [400, 300, 10],
     [400, 250, 8],
     [350, 200, 6],
+    [400, 140, 4],
   ];
   for (const [w, h, expected] of sizes) {
     const beats = visibleBeatsForSize(w, h);
@@ -140,7 +141,7 @@ import {
 
 {
   // Check that all results are in the preferred step list
-  const steps = new Set([6, 8, 10, 12, 14, 16]);
+  const steps = new Set([4, 6, 8, 10, 12, 14, 16]);
   for (let h = 100; h <= 900; h += 10) {
     const beats = visibleBeatsForSize(800, h);
     assert.ok(steps.has(beats), `height ${h}: ${beats} is a valid step`);
@@ -173,7 +174,7 @@ import {
 // ===========================================================================
 
 {
-  assert.equal(MIN_VISIBLE_BEATS, 6, "MIN_VISIBLE_BEATS = 6");
+  assert.equal(MIN_VISIBLE_BEATS, 4, "MIN_VISIBLE_BEATS = 4");
   assert.equal(MAX_VISIBLE_BEATS, 16, "MAX_VISIBLE_BEATS = 16");
   assert.ok(MIN_VISIBLE_BEATS < MAX_VISIBLE_BEATS, "MIN < MAX");
   assert.equal(DEFAULT_PLAYHEAD_OFFSET, 80, "DEFAULT_PLAYHEAD_OFFSET = 80");

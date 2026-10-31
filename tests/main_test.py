@@ -26,24 +26,19 @@ class FastAPIAppTests(unittest.TestCase):
         """Verify all API routers are mounted at expected prefixes."""
         from workers.api.main import app
 
-        route_paths = set()
-        for r in app.routes:
-            if hasattr(r, "path"):
-                route_paths.add(r.path)
+        # FastAPI >=0.139 keeps included routers behind _IncludedRouter, so
+        # inspect the materialised OpenAPI paths instead of app.routes.
+        route_paths = set(app.openapi()["paths"].keys())
 
-        # Check that audio import routes exist
         audio_import_paths = [p for p in route_paths if p.startswith("/api/audio-import")]
         self.assertTrue(len(audio_import_paths) > 0, "Audio import routes exist")
 
-        # Check that project routes exist
         project_paths = [p for p in route_paths if p.startswith("/api/projects")]
         self.assertTrue(len(project_paths) > 0, "Project routes exist")
 
-        # Check that audio job routes exist
         audio_job_paths = [p for p in route_paths if p.startswith("/api/audio-jobs")]
         self.assertTrue(len(audio_job_paths) > 0, "Audio job routes exist")
 
-        # Check that visualizer routes exist
         viz_paths = [p for p in route_paths if p.startswith("/api/visualizers")]
         self.assertTrue(len(viz_paths) > 0, "Visualizer routes exist")
 

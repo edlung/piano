@@ -1,62 +1,38 @@
-import { createFaithfulArrangement } from "./arrangement.js";
 import {
-  cloneArrangement,
   deleteArrangementNote,
   findArrangementNote,
   moveArrangementNote,
   resizeArrangementNote,
   transposeArrangementNote,
-  updateArrangementNote,
 } from "./editor.js";
 import { parseMidi } from "./midi.js";
 import { writeArrangementMidi } from "./midi-writer.js";
-import { summarizePractice } from "./practice-engine.js";
 import {
   chunkLabel,
   chunkProgressMeta,
   chunkProgressState,
-  loadProgress,
-  makeProgressKey,
-  recordAttempt,
-  saveProgress,
   sessionRecommendation,
   summarizeProgress,
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
-import { audioJobIsArrangable, audioJobStageSummary, parseAudioJob } from "./audio-job.js";
-import {
-  arrangementConfidence,
-  chordKey,
-  confidenceClass,
-  confidenceLabel,
-  harmonyConfidence,
-  lowConfidenceChords,
-  lowConfidenceNotes,
-  nextLowConfidenceChord,
-  nextLowConfidenceNote,
-  reviewStatus,
-} from "./review.js";
-import { recommendTranspose, transposeArrangement, transposeHarmony } from "./transpose.js";
+import { audioJobStageSummary } from "./audio-job.js";
+import { confidenceLabel } from "./review.js";
+import { recommendTranspose } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
 import { createPracticeReport } from "./report.js";
-import { nextTutorChunk, tutorExercises, tutorMessage } from "./tutor.js";
 import { keyboardKeyToPitch } from "./keyboard-input.js";
 import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "./loop-practice.js";
-import { handModeLabel, notesForHandMode } from "./hand-mode.js";
-import { allExpectedAtBeatJudged, expectedNotesAtBeat, nextExpectedBeat } from "./wait-mode.js";
+import { handModeLabel } from "./hand-mode.js";
+import {
+  allExpectedAtBeatJudged,
+  expectedNotesAtBeat,
+  nextExpectedBeat,
+  restBetween,
+} from "./wait-mode.js";
 import { createDemoMidi } from "./demo-song.js";
-import { createMockAudioJob } from "./mock-audio-job.js";
-import { createAudioPipelineCommand } from "./audio-command.js";
 import {
   authFetch,
-  getStoredUser,
-  isAuthenticated,
-  login,
-  logout,
-  onAuthChange,
-  register,
 } from "./auth-client.js";
-import { createEvaluationSession, evaluationStats, judgeMisses, judgeNoteOn } from "./live-evaluator.js";
 import {
   applyLatencyCorrection,
   cancelLatencyCalibration,
@@ -68,31 +44,38 @@ import {
 } from "./latency-calibration.js";
 import {
   audioImportStageLabel,
-  createAudioImportJob,
   getAudioImportResult,
+  startImportRecovery,
   getAudioImportStatus,
   timelineTrackToSong,
   validateAudioImportInput,
 } from "./audio-import.js";
 import { createAudioImportUI } from "./audio-import-ui.js";
-import { createState, updateState } from "./state-store.js";
+import { createDocumentController } from "./document-controller.js";
+import { neededPitchRange } from "./sample-cache.js";
+import { createRenderer } from "./renderer.js";
 import {
-  buildProjectSnapshot,
-  deleteProject,
-  listProjects,
-  loadProject,
-  restoreProjectState,
-  saveProject,
-} from "./project-store.js";
-import { notesDueSince } from "./playback-scheduler.js";
+  fitPitchWindow,
+  fullPitchWindow,
+  keyMetrics,
+  panPitchWindow,
+  pitchWindowContains,
+  revealPitch,
+  whitePitchesIn,
+  zoomPitchWindow,
+} from "./pitch-window.js";
+import { describeReport } from "./note-input.js";
+import { createPracticeSession } from "./practice-session.js";
+import { createReviewPanel } from "./review-panel.js";
+import { createTutorPanel } from "./tutor-panel.js";
+import { createProjectPanel } from "./project-panel.js";
+import { createTransport } from "./transport.js";
 import { AudioEngine } from "./audio-engine.js";
 import { openMidiInNeothesia } from "./neothesia.js";
 import {
   barSelectionLabel,
   beatToRollY,
-  canvasPoint,
   clampBeat,
-  colorWithAlpha,
   formatBeat,
   formatSemitones,
   isBlackPitch,
@@ -100,220 +83,336 @@ import {
   isTypingControl,
   makeAudioUrl,
   noteVisualHeight,
-  notesInBeatRange,
-  patchChordAtPosition,
   pitchName,
   playheadY,
-  reviewedNote,
   safeFileName,
   sameChordPosition,
-  themeRgbFromValue,
   timelineStep,
-  velocityAlpha,
 } from "./piano-utils.js";
-import {
-  MAX_VISIBLE_BEATS,
-  visibleBeatsForSize,
-  playheadBottomOffset,
-} from "./piano-roll-view.js";
+import { MAX_VISIBLE_BEATS } from "./piano-roll-view.js";
 
 const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
 
-const elements = {
-  shell: document.querySelector(".shell"),
-  toggleSidebar: document.querySelector("#toggleSidebarButton"),
-  file: document.querySelector("#midiFile"),
-  audioJobFile: document.querySelector("#audioJobFile"),
-  audioImportButton: document.querySelector("#audioImportButton"),
-  audioImportDialog: document.querySelector("#audioImportDialog"),
-  audioImportClose: document.querySelector("#audioImportCloseButton"),
-  audioImportCancel: document.querySelector("#audioImportCancelButton"),
-  audioImportGenerate: document.querySelector("#audioImportGenerateButton"),
-  audioImportYoutubeTab: document.querySelector("#audioImportYoutubeTab"),
-  audioImportFileTab: document.querySelector("#audioImportFileTab"),
-  youtubeImportPanel: document.querySelector("#youtubeImportPanel"),
-  youtubeUrlInput: document.querySelector("#youtubeUrlInput"),
-  audioDropzone: document.querySelector("#audioDropzone"),
-  audioUploadInput: document.querySelector("#audioUploadInput"),
-  audioDropzoneText: document.querySelector("#audioDropzoneText"),
-  audioImportProgress: document.querySelector("#audioImportProgress"),
-  audioImportProgressBar: document.querySelector("#audioImportProgressBar"),
-  audioImportStatus: document.querySelector("#audioImportStatus"),
-  audioImportError: document.querySelector("#audioImportError"),
-  audioImportSuccess: document.querySelector("#audioImportSuccess"),
-  audioImportDemucsToggle: document.querySelector("#audioImportDemucsToggle"),
-  mockAudioJob: document.querySelector("#mockAudioJobButton"),
-  arrangementFile: document.querySelector("#arrangementFile"),
-  demoSong: document.querySelector("#demoSongButton"),
-  songMeta: document.querySelector("#songMeta"),
-  play: document.querySelector("#playButton"),
-  stop: document.querySelector("#stopButton"),
-  modeSelect: document.querySelector("#modeSelect"),
-  tempoSlider: document.querySelector("#tempoSlider"),
-  tempoValue: document.querySelector("#tempoValue"),
-  transposeSelect: document.querySelector("#transposeSelect"),
-  chunkSelect: document.querySelector("#chunkSelect"),
-  loopSelect: document.querySelector("#loopSelect"),
-  handModeSelect: document.querySelector("#handModeSelect"),
-  countInToggle: document.querySelector("#countInToggle"),
-  metronomeToggle: document.querySelector("#metronomeToggle"),
-  midiButton: document.querySelector("#midiButton"),
-  exportMidi: document.querySelector("#exportMidiButton"),
-  openNeothesia: document.querySelector("#openNeothesiaButton"),
-  exportJson: document.querySelector("#exportJsonButton"),
-  exportReport: document.querySelector("#exportReportButton"),
-  canvas: document.querySelector("#rollCanvas"),
-  timelineBar: document.querySelector(".timelineBar"),
-  timelineTrack: document.querySelector("#timelineTrack"),
-  timelineChunks: document.querySelector("#timelineChunks"),
-  timelineBars: document.querySelector("#timelineBars"),
-  timelineSelection: document.querySelector("#timelineSelection"),
-  timelinePlayhead: document.querySelector("#timelinePlayhead"),
-  timelineSlider: document.querySelector("#timelineSlider"),
-  timelineValue: document.querySelector("#timelineValue"),
-  keyboard: document.querySelector("#keyboard"),
-  rightCount: document.querySelector("#rightCount"),
-  leftCount: document.querySelector("#leftCount"),
-  chunkCount: document.querySelector("#chunkCount"),
-  difficultyScore: document.querySelector("#difficultyScore"),
-  transposeValue: document.querySelector("#transposeValue"),
-  keyValue: document.querySelector("#keyValue"),
-  chunkChordValue: document.querySelector("#chunkChordValue"),
-  chordStrip: document.querySelector("#chordStrip"),
-  audioJobStatus: document.querySelector("#audioJobStatus"),
-  audioCommandPanel: document.querySelector("#audioCommandPanel"),
-  audioCommandStatus: document.querySelector("#audioCommandStatus"),
-  audioCommandText: document.querySelector("#audioCommandText"),
-  mockAudioUpload: document.querySelector("#mockAudioUploadToggle"),
-  realAudioUpload: document.querySelector("#realAudioUploadToggle"),
-  runAudioUpload: document.querySelector("#runAudioUploadButton"),
-  copyAudioCommand: document.querySelector("#copyAudioCommandButton"),
-  audioJobStages: document.querySelector("#audioJobStages"),
-  hitCount: document.querySelector("#hitCount"),
-  missCount: document.querySelector("#missCount"),
-  extraCount: document.querySelector("#extraCount"),
-  accuracyValue: document.querySelector("#accuracyValue"),
-  practiceSummary: document.querySelector("#practiceSummary"),
-  masteredCount: document.querySelector("#masteredCount"),
-  attemptCount: document.querySelector("#attemptCount"),
-  bestChunkValue: document.querySelector("#bestChunkValue"),
-  lastTempoValue: document.querySelector("#lastTempoValue"),
-  resetProgress: document.querySelector("#resetProgressButton"),
-  tutorMessage: document.querySelector("#tutorMessage"),
-  focusChunk: document.querySelector("#focusChunkButton"),
-  exerciseList: document.querySelector("#exerciseList"),
-  exerciseItems: document.querySelector("#exerciseItems"),
-  inputStatus: document.querySelector("#inputStatus"),
-  latencyValue: document.querySelector("#latencyValue"),
-  latencyButton: document.querySelector("#latencyButton"),
-  editorStatus: document.querySelector("#editorStatus"),
-  pitchDown: document.querySelector("#pitchDownButton"),
-  pitchUp: document.querySelector("#pitchUpButton"),
-  timeBack: document.querySelector("#timeBackButton"),
-  timeForward: document.querySelector("#timeForwardButton"),
-  shorter: document.querySelector("#shorterButton"),
-  longer: document.querySelector("#longerButton"),
-  undo: document.querySelector("#undoButton"),
-  deleteNote: document.querySelector("#deleteNoteButton"),
-  lowConfidenceCount: document.querySelector("#lowConfidenceCount"),
-  lowChordCount: document.querySelector("#lowChordCount"),
-  noteConfidenceAvg: document.querySelector("#noteConfidenceAvg"),
-  chordConfidenceAvg: document.querySelector("#chordConfidenceAvg"),
-  reviewStatusValue: document.querySelector("#reviewStatusValue"),
-  selectedConfidence: document.querySelector("#selectedConfidence"),
-  selectedChordConfidence: document.querySelector("#selectedChordConfidence"),
-  nextLowConfidence: document.querySelector("#nextLowConfidenceButton"),
-  nextLowChord: document.querySelector("#nextLowChordButton"),
-  acceptNote: document.querySelector("#acceptNoteButton"),
-  acceptChord: document.querySelector("#acceptChordButton"),
-  acceptAllNotes: document.querySelector("#acceptAllNotesButton"),
-  acceptAllChords: document.querySelector("#acceptAllChordsButton"),
-  muteChord: document.querySelector("#muteChordButton"),
-  chordRootSelect: document.querySelector("#chordRootSelect"),
-  chordQualitySelect: document.querySelector("#chordQualitySelect"),
-  applyChord: document.querySelector("#applyChordButton"),
-  audioPreviewPanel: document.querySelector("#audioPreviewPanel"),
-  audioPreviewList: document.querySelector("#audioPreviewList"),
-  saveProject: document.querySelector("#saveProjectButton"),
-  loadProject: document.querySelector("#loadProjectButton"),
-  projectDialog: document.querySelector("#projectDialog"),
-  projectList: document.querySelector("#projectList"),
-  projectDialogClose: document.querySelector("#projectDialogClose"),
-  // Auth
-  authButton: document.querySelector("#authButton"),
-  authStatus: document.querySelector("#authStatus"),
-  authDialog: document.querySelector("#authDialog"),
-  authLoginTab: document.querySelector("#authLoginTab"),
-  authRegisterTab: document.querySelector("#authRegisterTab"),
-  authUsername: document.querySelector("#authUsername"),
-  authPassword: document.querySelector("#authPassword"),
-  authEmail: document.querySelector("#authEmail"),
-  authEmailLabel: document.querySelector("#authEmailLabel"),
-  authError: document.querySelector("#authError"),
-  authDialogClose: document.querySelector("#authDialogClose"),
-  authSubmit: document.querySelector("#authSubmit"),
-  modeHelp: document.querySelector("#modeHelp"),
-  // Confirm dialog
-  confirmDialog: document.querySelector("#confirmDialog"),
-  confirmDialogTitle: document.querySelector("#confirmDialogTitle"),
-  confirmDialogMessage: document.querySelector("#confirmDialogMessage"),
-  confirmDialogCancel: document.querySelector("#confirmDialogCancel"),
-  confirmDialogOk: document.querySelector("#confirmDialogOk"),
-  // Accessibility live region
-  practiceAnnouncement: document.querySelector("#practiceAnnouncement"),
-  // P14: progress-first UX elements
-  sessionSummaryBanner: document.querySelector("#sessionSummaryBanner"),
-  sessionSummaryText: document.querySelector("#sessionSummaryText"),
-  sessionSummaryDismiss: document.querySelector("#sessionSummaryDismiss"),
+/**
+ * Typed DOM lookups (D8).
+ *
+ * `querySelector` returns `Element`, on which `.value`, `.checked`,
+ * `.disabled` and `.dataset` do not exist — so a type check over this file
+ * drowned in 150 false complaints and told us nothing.  Building the element
+ * map with the real element types makes the check worth running: a typo in a
+ * property name or a `.value` on a plain div is now an error.
+ */
+const dom = {
+  /** @param {string} selector @returns {HTMLElement} */
+  el: (selector) => /** @type {HTMLElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLInputElement} */
+  input: (selector) => /** @type {HTMLInputElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLSelectElement} */
+  select: (selector) => /** @type {HTMLSelectElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLButtonElement} */
+  button: (selector) => /** @type {HTMLButtonElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLDialogElement} */
+  dialog: (selector) => /** @type {HTMLDialogElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLCanvasElement} */
+  canvas: (selector) => /** @type {HTMLCanvasElement} */ (document.querySelector(selector)),
+  /** @param {string} selector @returns {HTMLTextAreaElement} */
+  textarea: (selector) => /** @type {HTMLTextAreaElement} */ (document.querySelector(selector)),
 };
 
-const ctx = elements.canvas.getContext("2d");
+const elements = {
+  shell: dom.el(".shell"),
+  // Sidebar toggle removed
+  toggleSidebar: dom.button("#toggleSidebarButton"),
+  file: dom.input("#midiFile"),
+  audioImportButton: dom.button("#audioImportButton"),
+  audioImportDialog: dom.dialog("#audioImportDialog"),
+  audioImportClose: dom.button("#audioImportCloseButton"),
+  audioImportCancel: dom.button("#audioImportCancelButton"),
+  audioImportGenerate: dom.button("#audioImportGenerateButton"),
+  audioImportYoutubeTab: dom.button("#audioImportYoutubeTab"),
+  audioImportFileTab: dom.button("#audioImportFileTab"),
+  youtubeImportPanel: dom.el("#youtubeImportPanel"),
+  youtubeUrlInput: dom.input("#youtubeUrlInput"),
+  audioDropzone: dom.el("#audioDropzone"),
+  audioUploadInput: dom.input("#audioUploadInput"),
+  audioDropzoneText: dom.el("#audioDropzoneText"),
+  audioImportProgress: dom.el("#audioImportProgress"),
+  audioImportProgressBar: dom.el("#audioImportProgressBar"),
+  audioImportStatus: dom.el("#audioImportStatus"),
+  audioImportError: dom.el("#audioImportError"),
+  audioImportSuccess: dom.el("#audioImportSuccess"),
+  audioImportDemucsToggle: dom.input("#audioImportDemucsToggle"),
+  arrangementFile: dom.input("#arrangementFile"),
+  demoSong: dom.el("#demoSongButton"),
+  songMeta: dom.el("#songMeta"),
+  play: dom.button("#playButton"),
+  stop: dom.button("#stopButton"),
+  modeSelect: dom.select("#modeSelect"),
+  tempoSlider: dom.input("#tempoSlider"),
+  tempoValue: dom.el("#tempoValue"),
+  transposeSelect: dom.select("#transposeSelect"),
+  chunkSelect: dom.select("#chunkSelect"),
+  loopSelect: dom.button("#loopSelect"),
+  handModeSelect: dom.select("#handModeSelect"),
+  countInToggle: dom.input("#countInToggle"),
+  metronomeToggle: dom.input("#metronomeToggle"),
+  midiButton: dom.button("#midiButton"),
+  exportMidi: dom.button("#exportMidiButton"),
+  openNeothesia: dom.button("#openNeothesiaButton"),
+  exportJson: dom.button("#exportJsonButton"),
+  exportReport: dom.button("#exportReportButton"),
+  canvas: dom.canvas("#rollCanvas"),
+  zoomIn: dom.button("#zoomInButton"),
+  zoomOut: dom.button("#zoomOutButton"),
+  zoomFit: dom.button("#zoomFitButton"),
+  zoomValue: dom.el("#zoomValue"),
+  midiStatusButton: dom.button("#midiStatusButton"),
+  updateBanner: dom.el("#updateBanner"),
+  updateBannerText: dom.el("#updateBannerText"),
+  updateApply: dom.button("#updateApplyButton"),
+  updateDismiss: dom.button("#updateDismissButton"),
+  midiStatusText: dom.el("#midiStatusText"),
+  timelineBar: dom.el(".timelineBar"),
+  timelineTrack: dom.el("#timelineTrack"),
+  timelineChunks: dom.el("#timelineChunks"),
+  timelineBars: dom.el("#timelineBars"),
+  timelineSelection: dom.el("#timelineSelection"),
+  timelinePlayhead: dom.el("#timelinePlayhead"),
+  timelineSlider: dom.input("#timelineSlider"),
+  timelineValue: dom.el("#timelineValue"),
+  keyboard: dom.el("#keyboard"),
+  rightCount: dom.el("#rightCount"),
+  leftCount: dom.el("#leftCount"),
+  chunkCount: dom.el("#chunkCount"),
+  difficultyScore: dom.el("#difficultyScore"),
+  transposeValue: dom.el("#transposeValue"),
+  keyValue: dom.el("#keyValue"),
+  chunkChordValue: dom.el("#chunkChordValue"),
+  chordStrip: dom.el("#chordStrip"),
+  audioJobStatus: dom.el("#audioJobStatus"),
+  audioJobStages: dom.el("#audioJobStages"),
+  hitCount: dom.el("#hitCount"),
+  missCount: dom.el("#missCount"),
+  extraCount: dom.el("#extraCount"),
+  accuracyValue: dom.el("#accuracyValue"),
+  practiceSummary: dom.el("#practiceSummary"),
+  masteredCount: dom.el("#masteredCount"),
+  attemptCount: dom.el("#attemptCount"),
+  bestChunkValue: dom.el("#bestChunkValue"),
+  lastTempoValue: dom.el("#lastTempoValue"),
+  resetProgress: dom.button("#resetProgressButton"),
+  tutorMessage: dom.el("#tutorMessage"),
+  focusChunk: dom.button("#focusChunkButton"),
+  exerciseList: dom.el("#exerciseList"),
+  exerciseItems: dom.el("#exerciseItems"),
+  inputStatus: dom.el("#inputStatus"),
+  latencyValue: dom.el("#latencyValue"),
+  latencyButton: dom.button("#latencyButton"),
+  editorStatus: dom.el("#editorStatus"),
+  pitchDown: dom.button("#pitchDownButton"),
+  pitchUp: dom.button("#pitchUpButton"),
+  timeBack: dom.button("#timeBackButton"),
+  timeForward: dom.button("#timeForwardButton"),
+  shorter: dom.button("#shorterButton"),
+  longer: dom.button("#longerButton"),
+  undo: dom.button("#undoButton"),
+  deleteNote: dom.button("#deleteNoteButton"),
+  reviewSection: dom.el("#reviewSection"),
+  lowConfidenceCount: dom.el("#lowConfidenceCount"),
+  lowChordCount: dom.el("#lowChordCount"),
+  noteConfidenceAvg: dom.el("#noteConfidenceAvg"),
+  chordConfidenceAvg: dom.el("#chordConfidenceAvg"),
+  reviewStatusValue: dom.el("#reviewStatusValue"),
+  selectedConfidence: dom.el("#selectedConfidence"),
+  selectedChordConfidence: dom.el("#selectedChordConfidence"),
+  nextLowConfidence: dom.button("#nextLowConfidenceButton"),
+  nextLowChord: dom.button("#nextLowChordButton"),
+  acceptNote: dom.button("#acceptNoteButton"),
+  acceptChord: dom.button("#acceptChordButton"),
+  acceptAllNotes: dom.button("#acceptAllNotesButton"),
+  acceptAllChords: dom.button("#acceptAllChordsButton"),
+  muteChord: dom.button("#muteChordButton"),
+  chordRootSelect: dom.select("#chordRootSelect"),
+  chordQualitySelect: dom.select("#chordQualitySelect"),
+  applyChord: dom.button("#applyChordButton"),
+  audioPreviewPanel: dom.el("#audioPreviewPanel"),
+  audioPreviewList: dom.el("#audioPreviewList"),
+  saveProject: dom.button("#saveProjectButton"),
+  loadProject: dom.button("#loadProjectButton"),
+  // Auth and the cloud project list are removed: projects are files (D5).
+  modeHelp: dom.el("#modeHelp"),
+  // Confirm dialog
+  confirmDialog: dom.dialog("#confirmDialog"),
+  confirmDialogTitle: dom.el("#confirmDialogTitle"),
+  confirmDialogMessage: dom.el("#confirmDialogMessage"),
+  confirmDialogCancel: dom.button("#confirmDialogCancel"),
+  confirmDialogOk: dom.button("#confirmDialogOk"),
+  // Accessibility live region
+  practiceAnnouncement: dom.el("#practiceAnnouncement"),
+  // P14: progress-first UX elements
+  sessionSummaryBanner: dom.el("#sessionSummaryBanner"),
+  sessionSummaryText: dom.el("#sessionSummaryText"),
+  sessionSummaryDismiss: dom.button("#sessionSummaryDismiss"),
+};
 
+/**
+ * D1: the document and everything derived from it — the song, its time map,
+ * the editable arrangement, the harmony and the interval indexes — has one
+ * owner with explicit commands.  What is left in `state` below is the
+ * application's own session: playback, selection, input and progress.
+ */
+const doc = createDocumentController();
+
+/**
+ * D1: the attempt being played and the progress it is recorded against have
+ * one owner too — the live evaluation, what it has judged, the running counts
+ * and the stored record move together or not at all.
+ */
+const practice = createPracticeSession({ storage: localStorage });
+
+/** @type {import('./types.ts').AppState} */
 const state = {
-  song: null,
-  arrangement: null,
   playing: false,
   paused: false,
   pausedBeat: 0,
   barSelection: null,
   barDrag: null,
+  // Touch gesture tracking for mobile scroll / long-press
+  pointerStartX: 0,
+  pointerStartY: 0,
+  pointerStartTime: 0,
+  pointerStartBeat: 0,
+  pointerGesture: null, // null | 'note' | 'scroll' | 'bar-select'
   previousChunkSelection: null,
-  startedAt: 0,
-  countInUntil: 0,
+  // D7: one pitch window shared by the roll and the on-screen keys.
+  pitchWindow: fullPitchWindow(),
+  focusedKeyPitch: 60,
+  waitRest: null,
+  audioGeneration: 0,
+  countingIn: false,
   lastMetronomeBeat: null,
   currentRepeat: 1,
   repeatCount: 1,
   beatAtStart: 0,
   tempoPercent: Number(elements.tempoSlider.value),
   animation: null,
+  ticker: null,
   pendingDraw: null,
-  canvasSize: { width: 0, height: 0, ratio: 0 },
-  scheduledNotes: new Set(),
-  lastPlaybackBeat: null,
-  judgedNotes: new Set(),
   activePitches: new Set(),
   activeComputerKeys: new Set(),
   flashTimers: new Set(),
   waitBeat: 0,
   selectedNoteId: null,
   selectedChordKey: null,
-  undoStack: [],
-  progressKey: null,
-  progress: { version: 1, chunks: {} },
-  harmony: null,
-  baseHarmony: null,
   audioJob: null,
   audioImportFile: null,
   audioImportSource: "youtube",
   audioImportJobId: null,
   audioImportPollTimer: null,
-  evaluation: createEvaluationSession(),
   latency: createLatencyProfile(),
-  stats: { hits: 0, misses: 0, extras: 0 },
   // P26: sidebar auto-expand removed; sidebar toggles only via manual button
   _firstLoadHandled: false,
 };
+
+// ---------------------------------------------------------------------------
+// Playback clock and transport (D3)
+// ---------------------------------------------------------------------------
+
+const transport = createTransport({ timeMap: doc.timeMap });
+
+// D1: the roll's renderer owns the canvas, the theme and layer caches and its
+// own profile.  D6: it times its own work, so the p95 budget is a measurement
+// rather than a claim.  `?profile=1` draws the readout on the roll; the same
+// numbers are always available through window.pianoDiagnostics().
+const renderer = createRenderer({ canvas: elements.canvas, keyboard: elements.keyboard });
+const showRenderProfile = new URLSearchParams(window.location.search).has("profile");
+
+/** Shown on the roll while no document is loaded. */
+const EMPTY_ROLL_TEXT = "Загрузи MIDI-файл, чтобы увидеть падающие ноты.";
+
+/**
+ * One place to read the measured numbers from the page: render percentiles,
+ * the decoded-sample budget, note counts and the transport clock.  Used by the
+ * profile overlay and by browser checks instead of guessing from the UI.
+ */
+/** @type {any} */ (window).pianoDiagnostics = () => ({
+  render: renderer.summary(),
+  samples: audio.cacheStats(),
+  notes: {
+    total: doc.noteCount,
+    inChunk: doc.arrangement ? visibleNotes().length : 0,
+    inRollWindow: renderer.noteCount(),
+    handMode: elements.handModeSelect.value,
+    neededRange: audio.neededRange,
+  },
+  transport: transport.inspect(),
+  time: {
+    tempoEvents: doc.timeMap.tempoEvents.length,
+    meterEvents: doc.timeMap.meterEvents.length,
+    barLengthBeats: doc.timeMap.barLengthAtBeat(0),
+  },
+  input: doc.inputReport,
+});
+
+// The audio clock owns time whenever it is running.  Before the browser
+// unlocks audio — or when it blocks it outright — practice still has to work,
+// so the wall clock stands in; the transport is re-anchored on the switch so
+// the playhead cannot jump between the two time bases.
+let clockSource = null;
+let clockSeconds = 0;
+
+function audioClockRunning() {
+  const context = audio.context;
+  return Boolean(context && context.state === "running");
+}
+
+function audioNow() {
+  const running = audioClockRunning();
+  const source = running ? "audio" : "wall";
+  const seconds = running ? audio.context.currentTime : performance.now() / 1000;
+  if (source !== clockSource) {
+    const beat = clockSource === null ? null : transport.currentBeat(clockSeconds);
+    clockSource = source;
+    clockSeconds = seconds;
+    if (beat !== null) {
+      transport.seek(beat, seconds);
+      releaseScheduledAudio();
+    }
+    return seconds;
+  }
+  clockSeconds = seconds;
+  return seconds;
+}
+
+/** Playback rate: 1 = written tempo, 0.7 = the 70 % practice tempo. */
+function tempoScale() {
+  const scale = Number(state.tempoPercent) / 100;
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+/**
+ * Release what this app scheduled.  Pending voices never sound; sounding ones
+ * get the short release ramp.  `pendingOnly` keeps sounding notes ringing,
+ * which is what a loop repeat or a new attempt wants.
+ */
+function releaseScheduledAudio({ pendingOnly = false } = {}) {
+  audio.releaseVoices({ pendingOnly });
+}
+
+/** Hand the current document, tempo and note selection to the transport. */
+function syncTransport(now) {
+  transport.setTimeMap(doc.timeMap, now);
+  transport.setTempoScale(tempoScale(), now);
+  transport.setNotes(visibleNotes());
+}
+
+function clearFlashTimers() {
+  for (const timerId of state.flashTimers) {
+    clearTimeout(timerId);
+  }
+  state.flashTimers.clear();
+}
 
 const audioImport = createAudioImportUI({
   state,
@@ -333,6 +432,68 @@ const {
   setAudioImportSource,
   updateAudioImportForm,
 } = audioImport;
+
+// Function declarations below (rebuildArrangement, updateUi, ...) are
+// hoisted, so the panel can close over them here even though they are
+// defined later in this module.
+const reviewPanel = createReviewPanel({
+  state,
+  elements,
+  doc,
+  afterArrangementChanged,
+  rebuildArrangement,
+  updateUi,
+  updateEditor,
+  updateHarmonyUi,
+  updateProgressUi,
+  draw,
+});
+const {
+  update: updateReviewUi,
+  selectNextLowConfidence,
+  selectNextLowChord,
+  acceptSelectedNote,
+  acceptSelectedChord,
+  acceptAllNotes,
+  acceptAllChords,
+  muteSelectedChord,
+  applySelectedChordEdit,
+} = reviewPanel;
+
+const tutorPanel = createTutorPanel({
+  state,
+  elements,
+  doc,
+  practice,
+  selectedChunk,
+  updateHarmonyUi,
+  updateProgressUi,
+  setTempoPercent,
+  setLoopEnabled,
+  startPlayback,
+  draw,
+});
+const {
+  update: updateTutorUi,
+  selectFocus: selectTutorFocus,
+} = tutorPanel;
+
+const projectPanel = createProjectPanel({
+  state,
+  elements,
+  doc,
+  practice,
+  claimDocumentOwnership,
+  stopPlayback,
+  resetBarSelection,
+  adoptSong,
+  finishLoadingArrangement,
+  downloadBlob,
+});
+const {
+  save: handleSaveProject,
+  openDialog: handleOpenProjectDialog,
+} = projectPanel;
 
 // ---------------------------------------------------------------------------
 // Dialog keyboard & backdrop helpers
@@ -356,11 +517,28 @@ function closeDialogOnBackdrop(dialog) {
 }
 
 // Wire Escape + backdrop close for all dialogs
-[elements.projectDialog, elements.authDialog, elements.audioImportDialog, elements.confirmDialog].forEach((dlg) => {
+[elements.audioImportDialog, elements.confirmDialog].forEach((dlg) => {
   if (!dlg) return;
   closeDialogOnEscape(dlg);
   closeDialogOnBackdrop(dlg);
 });
+// Every way the import dialog closes (Escape, backdrop, native cancel, the
+// close/cancel buttons, script) ends in this event: the import controller
+// abandons the running import there, so no late result can apply later.
+elements.audioImportDialog?.addEventListener("close", () => audioImport.handleDialogClosed());
+// Recovery policy: imports left behind by a page that is gone (closed tab,
+// crash, lost response) and explicit pending cancellations are cancelled —
+// at load and periodically while the app is open; unstarted reservations
+// never run.  Imports owned by a live page are left alone.
+startImportRecovery();
+
+/**
+ * A newer document is taking over the workspace: a pending import must
+ * never replace it afterwards.
+ */
+function claimDocumentOwnership() {
+  audioImport.invalidateForNewDocument();
+}
 
 // ---------------------------------------------------------------------------
 // Accessibility: Announce helper for live regions
@@ -390,7 +568,7 @@ elements.canvas.addEventListener("keydown", (event) => {
   if (event.key === " " || event.code === "Space") {
     event.preventDefault();
     event.stopPropagation(); // prevent window handler from double-firing
-    if (state.arrangement) {
+    if (doc.arrangement) {
       togglePlayback();
     }
   } else if (event.key === "Escape") {
@@ -400,10 +578,12 @@ elements.canvas.addEventListener("keydown", (event) => {
     elements.canvas.focus();
   } else if (event.key === "ArrowLeft") {
     event.preventDefault();
-    seekToBeat(state.beatAtStart - 1, { selectFullSong: true });
+    // Seek relative to where the playhead is now, not to where the attempt
+    // started: during playback those are different beats.
+    seekToBeat(currentBeat() - 1, { selectFullSong: true });
   } else if (event.key === "ArrowRight") {
     event.preventDefault();
-    seekToBeat(state.beatAtStart + 1, { selectFullSong: true });
+    seekToBeat(currentBeat() + 1, { selectFullSong: true });
   }
 });
 
@@ -451,7 +631,9 @@ function showConfirmDialog(title, message) {
 }
 
 buildKeyboard();
-drawEmpty();
+updateZoomUi();
+renderer.drawEmpty(EMPTY_ROLL_TEXT);
+initKeyboardToggle();
 elements.countInToggle.checked = false;
 elements.metronomeToggle.checked = false;
 // P9: initialize mode help text
@@ -459,27 +641,7 @@ updateModeHelp();
 
 elements.toggleSidebar.addEventListener("click", toggleSidebar);
 // P13: Sidebar skip-link — expand sidebar when target is hidden
-document.querySelector('.skipLink[href="#sidePanel"]')?.addEventListener("click", (event) => {
-  event.preventDefault();
-  const collapsed = elements.shell.classList.contains("sidebarCollapsed");
-  if (collapsed) {
-    elements.shell.classList.remove("sidebarCollapsed");
-    elements.toggleSidebar.setAttribute("aria-expanded", "true");
-    const icon = elements.toggleSidebar.querySelector(".sidebarToggleIcon");
-    if (icon) {
-      icon.textContent = "✕";
-    }
-    elements.toggleSidebar.title = "Закрыть панель";
-    elements.toggleSidebar.setAttribute("aria-label", "Закрыть панель");
-    scheduleDraw();
-  }
-  // Focus the side panel after layout update
-  requestAnimationFrame(() => {
-    document.querySelector("#sidePanel")?.focus({ preventScroll: false });
-  });
-});
 elements.file.addEventListener("change", handleFile);
-elements.audioJobFile.addEventListener("change", handleAudioJobFile);
 elements.audioImportButton.addEventListener("click", openAudioImportDialog);
 elements.audioImportClose.addEventListener("click", closeAudioImportDialog);
 elements.audioImportCancel.addEventListener("click", cancelAudioImport);
@@ -496,7 +658,6 @@ elements.youtubeUrlInput.addEventListener("keydown", (event) => {
 elements.audioUploadInput.addEventListener("change", handleAudioImportFile);
 elements.audioDropzone.addEventListener("dragover", handleAudioDropOver);
 elements.audioDropzone.addEventListener("drop", handleAudioDrop);
-elements.mockAudioJob.addEventListener("click", loadMockAudioJob);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
 if (elements.demoSong) {
   elements.demoSong.addEventListener("click", loadDemoSong);
@@ -510,15 +671,71 @@ elements.chunkSelect.addEventListener("change", () => {
     return;  // beatAtStart is set by seekToBeat
   }
   state.beatAtStart = selectedChunk().startBeat;
+  if (transport.playing || transport.paused) {
+    transport.setNotes(visibleNotes());
+    transport.seek(state.beatAtStart, audioNow());
+    releaseScheduledAudio();
+  }
   updateHarmonyUi();
   updateProgressUi();
   draw();
 });
 elements.handModeSelect.addEventListener("change", () => {
+  // Hands are part of the progress identity, and of what the transport plays.
+  refreshProgressKey();
+  if (transport.playing || transport.paused) {
+    transport.setNotes(visibleNotes());
+    releaseScheduledAudio({ pendingOnly: true });
+  }
+  updateProgressUi();
   updateStats();
   draw();
 });
+elements.zoomIn.addEventListener("click", () => zoomPitch(0.6));
+elements.zoomOut.addEventListener("click", () => zoomPitch(1 / 0.6));
+elements.zoomFit.addEventListener("click", fitPitchWindowToSong);
+elements.keyboard.addEventListener("keydown", handleKeyboardGroupKeyDown);
+elements.keyboard.addEventListener("wheel", (event) => {
+  if (!event.deltaY) {
+    return;
+  }
+  // Wheel over the keys pans the shared pitch window; with Shift, by octaves.
+  event.preventDefault();
+  setPitchWindow(panPitchWindow(state.pitchWindow, Math.sign(event.deltaY) * (event.shiftKey ? 12 : 2)));
+}, { passive: false });
 elements.midiButton.addEventListener("click", connectMidi);
+elements.midiStatusButton.addEventListener("click", connectMidi);
+
+// D8: a new service worker waits until the user accepts it, so an update
+// cannot replace the app in the middle of a practice attempt.
+let waitingWorker = null;
+
+window.addEventListener("piano:update-ready", (event) => {
+  waitingWorker = /** @type {any} */ (event).detail?.worker ?? null;
+  if (!waitingWorker) {
+    return;
+  }
+  elements.updateBanner.hidden = false;
+  announce("Доступна новая версия приложения.");
+});
+
+elements.updateApply.addEventListener("click", () => {
+  if (!waitingWorker) {
+    elements.updateBanner.hidden = true;
+    return;
+  }
+  // Stop first: the switch reloads the page, and playback should not be cut
+  // off mid-note by a reload the user just asked for.
+  stopPlayback();
+  elements.updateBannerText.textContent = "Обновляем...";
+  /** @type {any} */ (window).__pianoUpdateAccepted = true;
+  waitingWorker.postMessage({ type: "SKIP_WAITING" });
+});
+
+elements.updateDismiss.addEventListener("click", () => {
+  elements.updateBanner.hidden = true;
+  announce("Обновление отложено.");
+});
 elements.transposeSelect.addEventListener("change", rebuildArrangement);
 elements.exportMidi.addEventListener("click", exportMidi);
 elements.openNeothesia.addEventListener("click", openInNeothesia);
@@ -530,6 +747,7 @@ window.addEventListener("pointerup", handleRangePointerUp);
 elements.canvas.addEventListener("click", selectNoteAtPointer);
 elements.canvas.addEventListener("pointerdown", handleRollPointerDown);
 elements.canvas.addEventListener("pointermove", handleRollPointerMove);
+elements.canvas.addEventListener("pointerup", handleRollPointerUp);
 elements.canvas.addEventListener("wheel", handleRollWheel, { passive: false });
 elements.pitchDown.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, -1)));
 elements.pitchUp.addEventListener("click", () => editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, 1)));
@@ -549,30 +767,18 @@ elements.acceptAllNotes.addEventListener("click", acceptAllNotes);
 elements.acceptAllChords.addEventListener("click", acceptAllChords);
 elements.muteChord.addEventListener("click", muteSelectedChord);
 elements.applyChord.addEventListener("click", applySelectedChordEdit);
-elements.runAudioUpload.addEventListener("click", runSelectedAudioFile);
-elements.copyAudioCommand.addEventListener("click", copyAudioCommand);
 elements.focusChunk.addEventListener("click", selectTutorFocus);
 elements.saveProject.addEventListener("click", handleSaveProject);
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
-elements.projectDialogClose.addEventListener("click", () => elements.projectDialog.close());
-elements.modeSelect.addEventListener("change", updateModeHelp);
+elements.modeSelect.addEventListener("change", () => {
+  // The evaluation mode is part of the progress identity.
+  refreshProgressKey();
+  updateProgressUi();
+  updateModeHelp();
+});
 // P14: progress-first UX listeners
 elements.sessionSummaryDismiss.addEventListener("click", dismissSessionSummary);
-// Auth events
-elements.authButton.addEventListener("click", handleAuthButtonClick);
-elements.authDialogClose.addEventListener("click", () => elements.authDialog.close());
-elements.authLoginTab.addEventListener("click", () => setAuthMode("login"));
-elements.authRegisterTab.addEventListener("click", () => setAuthMode("register"));
-elements.authSubmit.addEventListener("click", handleAuthSubmit);
-elements.authDialog.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    handleAuthSubmit();
-  }
-});
-// Update auth UI on token changes
-onAuthChange(() => updateAuthUi());
-updateAuthUi();
+// Auth events removed
 window.addEventListener("keydown", handleComputerKeyDown);
 window.addEventListener("keyup", handleComputerKeyUp);
 
@@ -601,183 +807,32 @@ function loadDemoSong() {
 }
 
 function loadMidiBuffer(buffer, fileName) {
+  claimDocumentOwnership();
   resetBarSelection();
-  state.song = parseMidi(buffer, fileName);
-  state.baseHarmony = analyzeHarmony(state.song);
-  state.harmony = state.baseHarmony;
+  adoptSong(parseMidi(buffer, fileName));
+  doc.setSourceType("midi");
+  doc.setHarmony(analyzeHarmony(doc.song));
   state.audioJob = null;
+  doc.beginDocument("midi");
   updateAudioJobUi();
-  rebuildArrangement();
+  rebuildArrangement({ fromSource: true });
   // P31: Warm up audio samples after MIDI load so first Play is instant
   audio.warmupSamples().catch(() => {});
 }
 
-async function handleAudioJobFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) {
-    return;
-  }
-
-  try {
-    loadAudioJobText(await file.text());
-  } catch (error) {
-    elements.songMeta.textContent = error.message;
-  }
-}
-
 function loadAudioImportResultImpl(result) {
-  const song = timelineTrackToSong(result.timelineTrack);
   stopPlayback();
   resetBarSelection();
-  state.song = song;
-  state.baseHarmony = analyzeHarmony(song);
-  state.harmony = state.baseHarmony;
+  const song = adoptSong(timelineTrackToSong(result.timelineTrack));
+  doc.setHarmony(analyzeHarmony(song));
   state.audioJob = null;
   state.audioImportJobId = result.jobId;
+  doc.beginDocument("audio_import");
   updateAudioJobUi();
-  rebuildArrangement();
+  rebuildArrangement({ fromSource: true });
   elements.songMeta.textContent = `${song.title} · MIDI сгенерирован`;
   elements.inputStatus.textContent = "MIDI-трек создан из аудио-импорта.";
   // P31: Warm up audio samples after audio import so first Play is instant
-  audio.warmupSamples().catch(() => {});
-}
-
-async function runSelectedAudioFile() {
-  if (!state.audioImportFile) {
-    return;
-  }
-  const plan = createAudioPipelineCommand(state.audioImportFile.name, {
-    realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
-    mockTranscription: elements.mockAudioUpload.checked,
-  });
-  elements.audioCommandPanel.hidden = false;
-  elements.audioCommandText.textContent = plan.command;
-  elements.runAudioUpload.disabled = true;
-  elements.audioJobStatus.textContent = "Аудио: запускаю локальную обработку...";
-  elements.audioCommandStatus.textContent = `Загружаю ${state.audioImportFile.name} в локальное API.`;
-  try {
-    const response = await uploadAudioJob(state.audioImportFile, {
-      realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
-      mockTranscription: elements.mockAudioUpload.checked,
-    });
-    if (response.job?.jobId && response.job?.status === "pending") {
-      // Async job — start polling
-      pollAudioJob(response.job.jobId);
-    } else if (response.job) {
-      // Sync job — load immediately
-      loadAudioJob(response.job);
-      elements.audioCommandStatus.textContent = `Аудио обработано: ${response.jobPath}.`;
-    }
-  } catch (error) {
-    elements.audioJobStatus.textContent = "Локальное API недоступно. Используйте команду ниже.";
-    elements.audioCommandStatus.textContent = `${error.message}. Запустите из корня проекта, затем загрузите ${plan.output} через Аудио.`;
-  } finally {
-    elements.runAudioUpload.disabled = false;
-  }
-}
-
-async function uploadAudioJob(file, options = {}) {
-  const body = new FormData();
-  body.append("audio", file);
-  body.append("realTranscription", options.realTranscription ? "1" : "0");
-  body.append("mockTranscription", options.mockTranscription ? "1" : "0");
-  const response = await authFetch("/api/audio-jobs", {
-    method: "POST",
-    body,
-  });
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error(`Локальное API: HTTP ${response.status}`);
-  }
-  if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error ?? `Локальное API: HTTP ${response.status}`);
-  }
-  return payload;
-}
-
-// ---------------------------------------------------------------------------
-// Async audio job polling
-// ---------------------------------------------------------------------------
-
-async function pollAudioJob(jobId) {
-  elements.audioJobStatus.textContent = `Аудио: ${jobId} — обработка...`;
-  elements.audioCommandStatus.textContent = "Транскрипция выполняется. Ожидание...";
-  state._pollTimer = setInterval(async () => {
-    try {
-      const res = await fetch(`/api/audio-jobs/${encodeURIComponent(jobId)}`);
-      const data = await res.json();
-      if (!data.ok) return;
-
-      if (data.status === "complete" && data.job) {
-        clearInterval(state._pollTimer);
-        state._pollTimer = null;
-        loadAudioJob(data.job);
-        elements.audioCommandStatus.textContent = `Транскрипция завершена: ${data.jobPath || jobId}`;
-        elements.audioJobStatus.textContent = `Аудио: ${jobId} — готово ✓`;
-      } else if (data.status === "failed") {
-        clearInterval(state._pollTimer);
-        state._pollTimer = null;
-        elements.audioJobStatus.textContent = `Ошибка: ${data.error || "неизвестная ошибка"}`;
-        elements.audioCommandStatus.textContent = "Транскрипция не удалась. Проверьте логи сервера.";
-        elements.runAudioUpload.disabled = false;
-      } else {
-        // pending or processing
-        elements.audioJobStatus.textContent = `Аудио: ${jobId} — ${data.status}...`;
-      }
-    } catch {
-      // Keep polling
-    }
-  }, 2000);
-}
-
-async function copyAudioCommand() {
-  const command = elements.audioCommandText.textContent;
-  if (!command) {
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(command);
-    elements.audioCommandStatus.textContent = "Команда скопирована. Запустите её в терминале проекта и загрузите созданный JSON через Аудио.";
-  } catch {
-    elements.audioCommandStatus.textContent = "Не удалось скопировать автоматически. Выделите команду вручную.";
-  }
-}
-
-function loadMockAudioJob() {
-  try {
-    elements.songMeta.textContent = "Загружаю тестовый audio job...";
-    loadAudioJob(createMockAudioJob());
-  } catch (error) {
-    console.error(error);
-    elements.songMeta.textContent = `Ошибка теста: ${error.message}`;
-  }
-}
-
-function loadAudioJob(job) {
-  loadAudioJobText(JSON.stringify(job));
-}
-
-function loadAudioJobText(text) {
-  const parsed = parseAudioJob(text);
-  resetBarSelection();
-  state.audioJob = parsed.job;
-  state.song = parsed.song;
-  state.baseHarmony = parsed.harmony.chords.length > 0 ? parsed.harmony : analyzeHarmony(parsed.song);
-  state.harmony = state.baseHarmony;
-  updateAudioJobUi();
-  if (!audioJobIsArrangable(parsed)) {
-    stopPlayback();
-    state.arrangement = null;
-    state.song = null;
-    elements.songMeta.textContent = "Audio job загружен, но draft пустой: нужны Demucs/transcription модели.";
-    disableSongControls();
-    drawEmpty();
-    return;
-  }
-  rebuildArrangement();
-  // P31: Warm up audio samples after audio job load so first Play is instant
   audio.warmupSamples().catch(() => {});
 }
 
@@ -789,52 +844,184 @@ async function handleArrangementFile(event) {
 
   try {
     const parsed = parseArrangementFile(await file.text());
+    claimDocumentOwnership();
     stopPlayback();
     resetBarSelection();
-    state.song = parsed.song;
-    state.baseHarmony = parsed.harmony;
-    state.harmony = parsed.harmony;
+    adoptSong(parsed.song);
+    doc.setHarmony(parsed.harmony);
     state.audioJob = null;
-    state.arrangement = parsed.arrangement;
-    state.beatAtStart = 0;
-    state.selectedNoteId = null;
-    state.selectedChordKey = null;
-    state.undoStack = [];
-    state.progressKey = makeProgressKey(state.song, state.arrangement);
-    state.progress = loadProgress(localStorage, state.progressKey);
-    state.evaluation = createEvaluationSession();
-    state.stats = { hits: 0, misses: 0, extras: 0 };
-    updateAudioJobUi();
-    updateUi();
-    draw();
-    // P31: Warm up audio samples after arrangement load so first Play is instant
-    audio.warmupSamples().catch(() => {});
+    doc.adoptArrangement(parsed.arrangement);
+    doc.beginDocument("arrangement");
+    finishLoadingArrangement();
   } catch (error) {
     elements.songMeta.textContent = error.message;
   }
 }
 
+/**
+ * Take a raw song from any input path — MIDI, transcription, arrangement file,
+ * restored project — through validation (D2) and build its time map.
+ */
+function adoptSong(rawSong) {
+  const { song, report, timeMap } = doc.adopt(rawSong);
+  transport.setTimeMap(timeMap, audioNow());
+  const message = describeReport(report);
+  if (message) {
+    announce(message);
+    console.warn("Входные ноты исправлены при загрузке:", report);
+  }
+  return song;
+}
+
 function rebuildArrangement(options = {}) {
-  if (!state.song) {
+  if (!doc.song) {
     return;
   }
-  const transposeSemitones = selectedTransposeSemitones();
-  state.harmony = transposeHarmony(state.baseHarmony, transposeSemitones);
   stopPlayback();
-  const baseArrangement = createFaithfulArrangement(state.song);
-  state.arrangement = transposeArrangement(baseArrangement, transposeSemitones);
-  state.beatAtStart = 0;
-  state.selectedNoteId = null;
-  if (!options.keepSelectedChord) {
-    state.selectedChordKey = null;
+  // Re-deriving from the source drops manual edits and the undo history with
+  // them, so the selection they referred to goes too.
+  const fromSource = Boolean(options.fromSource) || !doc.baseArrangement;
+  doc.rebuild({ fromSource, transposeSemitones: selectedTransposeSemitones() });
+  if (fromSource) {
+    state.beatAtStart = 0;
+    state.selectedNoteId = null;
+    if (!options.keepSelectedChord) {
+      state.selectedChordKey = null;
+    }
   }
-  state.undoStack = [];
-  state.progressKey = makeProgressKey(state.song, state.arrangement);
-  state.progress = loadProgress(localStorage, state.progressKey);
-  state.evaluation = createEvaluationSession();
-  state.stats = { hits: 0, misses: 0, extras: 0 };
+  afterArrangementChanged();
+  refreshProgressKey();
+  practice.beginAttempt();
   updateUi();
   draw();
+}
+
+/**
+ * Identity the current practice progress belongs to (D2): document revision,
+ * hands, transposition and evaluation mode.  Tempo is attempt metadata.
+ */
+function progressIdentity() {
+  return {
+    documentId: doc.documentId,
+    revision: doc.revision,
+    handMode: elements.handModeSelect.value,
+    transposeSemitones: selectedTransposeSemitones(),
+    evaluationMode: elements.modeSelect.value,
+  };
+}
+
+/**
+ * Re-key and reload progress after anything the identity depends on changed.
+ * Progress for another revision, hand mode or mode is a different record, so
+ * it must not be shown — or written — under this one.
+ */
+function refreshProgressKey() {
+  practice.useDocument({
+    song: doc.song,
+    arrangement: doc.arrangement,
+    identity: progressIdentity(),
+  });
+}
+
+function refreshArrangement() {
+  if (!doc.baseArrangement) {
+    return;
+  }
+  doc.setTranspose(selectedTransposeSemitones());
+  afterArrangementChanged();
+}
+
+/**
+ * Finish adopting an arrangement that arrived ready-made rather than being
+ * derived from the song (doc.adoptArrangement/doc.restore, not doc.rebuild)
+ * — an arrangement file or a restored project. rebuildArrangement() bundles
+ * the equivalent sequence for one derived fresh from the song (MIDI, audio
+ * import); this is its counterpart for one that is already built.
+ *
+ * Call after the arrangement is adopted, the document's identity is
+ * established (doc.beginDocument/doc.setIdentity) and any state.audioJob
+ * assignment — this does not touch either.
+ *
+ * @param {{progress?: object}} [options] a saved progress record to adopt
+ *   verbatim (a restored project) instead of reading the identity's own key
+ *   fresh (a brand-new document).
+ */
+function finishLoadingArrangement({ progress } = {}) {
+  afterArrangementChanged();
+  state.beatAtStart = 0;
+  state.selectedNoteId = null;
+  state.selectedChordKey = null;
+  practice.beginAttempt();
+  if (progress) {
+    practice.useDocument({ song: doc.song, arrangement: doc.arrangement, identity: progressIdentity(), progress });
+  } else {
+    refreshProgressKey();
+  }
+  updateAudioJobUi();
+  updateUi();
+  draw();
+  audio.warmupSamples().catch(() => {});
+}
+
+/**
+ * What has to follow a new or changed arrangement outside the document: the
+ * pitch range the sample set should cover and the window the keys are drawn
+ * for (D6/D7).  The indexes the renderer and the evaluator read are rebuilt by
+ * the document itself.
+ */
+function afterArrangementChanged() {
+  if (!doc.arrangement) {
+    audio.setNeededRange(null);
+    return;
+  }
+  const notes = doc.allNotes();
+  audio.setNeededRange(neededPitchRange(notes));
+  // D7: show the range the piece uses, so the keys are playable from the start.
+  setPitchWindow(fitPitchWindow(neededPitchRange(notes, { pad: 0 })));
+}
+
+/**
+ * D7: the roll and the keys share one pitch window.  Changing it rebuilds the
+ * keys, drops the cached grid layer and redraws.
+ */
+function setPitchWindow(next) {
+  if (!next || (next.low === state.pitchWindow.low && next.high === state.pitchWindow.high)) {
+    return;
+  }
+  state.pitchWindow = next;
+  buildKeyboard();
+  updateZoomUi();
+  scheduleDraw();
+}
+
+function zoomPitch(factor) {
+  setPitchWindow(zoomPitchWindow(state.pitchWindow, factor, { center: state.focusedKeyPitch }));
+}
+
+function fitPitchWindowToSong() {
+  const range = doc.arrangement
+    ? neededPitchRange([...doc.arrangement.rightHand, ...doc.arrangement.leftHand], { pad: 0 })
+    : null;
+  setPitchWindow(fitPitchWindow(range));
+}
+
+/** Say how wide the window is, and whether the keys are big enough to play. */
+function updateZoomUi() {
+  if (!elements.zoomValue) {
+    return;
+  }
+  const metrics = keyMetrics(state.pitchWindow, elements.keyboard.clientWidth || 390, isBlackPitch);
+  const octaves = (state.pitchWindow.span / 12).toFixed(1).replace(/\.0$/, "");
+  elements.zoomValue.textContent = `${pitchName(state.pitchWindow.low)}–${pitchName(state.pitchWindow.high)} · ${octaves} окт.`;
+  elements.zoomValue.title = metrics.playable
+    ? `Клавиша ${Math.round(metrics.whiteKeyPx)} px`
+    : `Клавиша ${Math.round(metrics.whiteKeyPx)} px — для игры лучше сузить диапазон`;
+  elements.keyboard.classList.toggle("tooNarrow", !metrics.playable);
+}
+
+/** The interval index for the hand mode in force. */
+function handNoteIndex(handMode = elements.handModeSelect.value) {
+  return doc.noteIndexFor(handMode);
 }
 
 function resetBarSelection() {
@@ -846,13 +1033,17 @@ function resetBarSelection() {
   const barOption = elements.chunkSelect.querySelector('option[value="__bars__"]');
   barOption?.remove();
   if (elements.chunkSelect.value === "__bars__") {
-    const restoreOption = restoreChunk
-      ? elements.chunkSelect.querySelector(`option[value="${restoreChunk}"]`)
-      : null;
+    const restoreOption = /** @type {HTMLOptionElement|null} */ (
+      restoreChunk ? elements.chunkSelect.querySelector(`option[value="${restoreChunk}"]`) : null
+    );
     const nextValue =
       restoreOption?.value ??
-      elements.chunkSelect.querySelector('option[value="__full__"]')?.value ??
-      elements.chunkSelect.querySelector('option[value^="chunk-"]')?.value ??
+      /** @type {HTMLOptionElement|null} */ (
+        elements.chunkSelect.querySelector('option[value="__full__"]')
+      )?.value ??
+      /** @type {HTMLOptionElement|null} */ (
+        elements.chunkSelect.querySelector('option[value^="chunk-"]')
+      )?.value ??
       "";
     if (nextValue) {
       elements.chunkSelect.value = nextValue;
@@ -865,7 +1056,8 @@ function resetBarSelection() {
 }
 
 function updateUi() {
-  const { song, arrangement } = state;
+  const song = doc.song;
+  const arrangement = doc.arrangement;
   elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} долей · ${song.tracks.length} дорожек`;
   elements.play.disabled = false;
   elements.stop.disabled = false;
@@ -881,7 +1073,7 @@ function updateUi() {
   // "Full song" option
   const fullOption = document.createElement("option");
   fullOption.value = "__full__";
-  fullOption.textContent = `Вся песня · ${Math.round(state.song.durationBeats)} тактов`;
+  fullOption.textContent = `Вся песня · ${Math.round(doc.song.durationBeats)} тактов`;
   elements.chunkSelect.append(fullOption);
   if (state.barSelection) {
     const barOption = document.createElement("option");
@@ -892,7 +1084,7 @@ function updateUi() {
   for (const chunk of arrangement.practiceChunks) {
     const option = document.createElement("option");
     option.value = chunk.id;
-    option.textContent = chunkLabel(chunk, state.progress);
+    option.textContent = chunkLabel(chunk, practice.progress);
     elements.chunkSelect.append(option);
   }
   if (currentChunkId && (
@@ -904,9 +1096,9 @@ function updateUi() {
   } else if (state.barSelection) {
     elements.chunkSelect.value = "__bars__";
   }
-  elements.rightCount.textContent = arrangement.rightHand.length;
-  elements.leftCount.textContent = arrangement.leftHand.length;
-  elements.chunkCount.textContent = arrangement.practiceChunks.length;
+  elements.rightCount.textContent = String(arrangement.rightHand.length);
+  elements.leftCount.textContent = String(arrangement.leftHand.length);
+  elements.chunkCount.textContent = String(arrangement.practiceChunks.length);
   elements.difficultyScore.textContent = `${arrangement.summary?.estimatedDifficulty ?? 0}/100`;
   elements.transposeValue.textContent = formatSemitones(arrangement.summary?.transposeSemitones ?? 0);
   updateHarmonyUi();
@@ -945,7 +1137,7 @@ function disableSongControls() {
 }
 
 async function startPlayback() {
-  if (!state.arrangement || state.playing) {
+  if (!doc.arrangement || state.playing) {
     return;
   }
   if (state.paused) {
@@ -978,29 +1170,26 @@ function setLoopEnabled(enabled) {
 }
 
 function handleTempoInput() {
-  setTempoPercent(Number(elements.tempoSlider.value), { preservePlaybackPosition: true });
+  setTempoPercent(Number(elements.tempoSlider.value));
 }
 
-function setTempoPercent(value, options = {}) {
-  const wasPlaying = state.playing && !state.paused;
-  const now = performance.now();
-  const isCountingIn = wasPlaying && now < state.countInUntil;
-  const beatBeforeTempoChange = options.preservePlaybackPosition && wasPlaying && !isCountingIn
-    ? currentBeat()
-    : state.beatAtStart;
+function setTempoPercent(value) {
   const min = Number(elements.tempoSlider.min);
   const max = Number(elements.tempoSlider.max);
   state.tempoPercent = Math.min(max, Math.max(min, Number(value) || min));
   elements.tempoSlider.value = String(state.tempoPercent);
   elements.tempoValue.textContent = `${state.tempoPercent}%`;
 
-  if (options.preservePlaybackPosition && wasPlaying) {
-    state.beatAtStart = beatBeforeTempoChange;
-    if (now < state.countInUntil) {
-      state.startedAt = state.countInUntil;
-    } else {
-      state.startedAt = now;
-      state.countInUntil = now;
+  // The transport re-anchors on the beat it is at, so the musical position
+  // survives a tempo change; events scheduled at the old rate are released.
+  const now = audioNow();
+  const before = transport.generation;
+  const generation = transport.setTempoScale(tempoScale(), now);
+  if (generation !== before) {
+    releaseScheduledAudio();
+    state.audioGeneration = generation;
+    if (transport.playing) {
+      state.beatAtStart = transport.currentBeat(now);
     }
   }
 
@@ -1014,32 +1203,36 @@ async function beginChunkAttempt() {
   audio.resume().catch(() => {
     elements.inputStatus.textContent = "Audio: нажми Play еще раз, если браузер заблокировал звук.";
   });
-  const countInMs = elements.countInToggle.checked ? secondsPerBeat() * 4 * 1000 : 0;
-  const countInUntil = performance.now() + countInMs;
-  updateState(state, {
+  // One bar of count-in, following the meter at the start beat: 4 beats in
+  // 4/4, 3 in 6/8.
+  const countInBeats = elements.countInToggle.checked ? doc.timeMap.barLengthAtBeat(startBeat) : 0;
+  const now = audioNow();
+  // Each attempt is measured on its own: the frames spent loading a document
+  // say nothing about how the roll renders while it plays.
+  renderer.resetProfile();
+  syncTransport(now);
+  const generation = transport.start({ beat: startBeat, now, countInBeats });
+  practice.beginAttempt();
+  Object.assign(state, {
     playing: true,
     paused: false,
     pausedBeat: 0,
     beatAtStart: startBeat,
     waitBeat: startBeat,
-    scheduledNotes: new Set(),
-    lastPlaybackBeat: startBeat - 0.001,
-    judgedNotes: new Set(),
-    evaluation: createEvaluationSession(),
+    waitRest: null,
     lastMetronomeBeat: null,
-    stats: { hits: 0, misses: 0, extras: 0 },
-    countInUntil,
-    startedAt: countInUntil,
+    audioGeneration: generation,
+    countingIn: countInBeats > 0,
   });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
-  elements.practiceSummary.textContent = countInMs > 0 ? `${status} · ${hands} · Отсчёт...` : `${status} · ${hands} · Играем.`;
+  elements.practiceSummary.textContent = countInBeats > 0 ? `${status} · ${hands} · Отсчёт...` : `${status} · ${hands} · Играем.`;
   updatePlaybackButtons();
-  scheduleLoop();
+  startPlaybackLoops();
 }
 
 function handleTimelinePointerDown(event) {
-  if (!state.arrangement || event.button !== 0) {
+  if (!doc.arrangement || event.button !== 0) {
     return;
   }
   event.preventDefault();
@@ -1064,16 +1257,17 @@ function handleRangePointerUp() {
 }
 
 function handleRollWheel(event) {
-  if (!state.arrangement) {
+  if (!doc.arrangement) {
     return;
   }
   event.preventDefault();
   const step = event.shiftKey ? 4 : 1;
-  seekToBeat(state.beatAtStart + Math.sign(event.deltaY) * step, { selectFullSong: true });
+  // Relative to the playhead, which during playback is not the attempt start.
+  seekToBeat(currentBeat() + Math.sign(event.deltaY) * step, { selectFullSong: true });
 }
 
 function seekToBeat(beat, options = {}) {
-  if (!state.arrangement) {
+  if (!doc.arrangement) {
     return;
   }
   const nextBeat = clampBeat(beat, songEndBeat());
@@ -1092,12 +1286,12 @@ function seekToBeat(beat, options = {}) {
     state._seekInProgress = false;
   }
 
+  // Seeking cancels everything already scheduled and re-anchors the clock.
+  state.audioGeneration = transport.seek(nextBeat, audioNow());
+  releaseScheduledAudio();
+  state.waitRest = null;
   if (state.playing) {
-    state.startedAt = performance.now();
-    state.countInUntil = performance.now();
-    state.scheduledNotes.clear();
-    state.lastPlaybackBeat = nextBeat - 0.001;
-    state.judgedNotes.clear();
+    practice.clearJudged();
     state.lastMetronomeBeat = null;
   }
   updateHarmonyUi();
@@ -1108,22 +1302,20 @@ function seekToBeat(beat, options = {}) {
 }
 
 function stopPlayback() {
-  cancelAnimationFrame(state.animation);
-  for (const timerId of state.flashTimers) {
-    clearTimeout(timerId);
-  }
-  state.flashTimers.clear();
+  stopPlaybackLoops();
+  clearFlashTimers();
   state.activePitches.clear();
   state.activeComputerKeys.clear();
-  state.scheduledNotes.clear();
-  state.judgedNotes.clear();
-  updateState(state, {
+  state.audioGeneration = transport.stop();
+  releaseScheduledAudio();
+  practice.beginAttempt();
+  Object.assign(state, {
     playing: false,
     paused: false,
     pausedBeat: 0,
     beatAtStart: 0,
     waitBeat: 0,
-    evaluation: createEvaluationSession(),
+    waitRest: null,
     lastMetronomeBeat: null,
     currentRepeat: 1,
     repeatCount: 1,
@@ -1143,17 +1335,21 @@ function togglePause() {
   if (!state.playing || state.paused) {
     return;
   }
+  // Wait mode holds its own beat; otherwise the audio clock decides where the
+  // music actually was when the pause landed.
+  const inWaitMode = elements.modeSelect.value === "wait";
+  const paused = transport.pause(audioNow());
+  releaseScheduledAudio();
+  state.audioGeneration = paused.generation;
   state.paused = true;
-  state.pausedBeat = currentBeat();
+  state.pausedBeat = inWaitMode ? state.waitBeat : paused.beat;
   state.beatAtStart = state.pausedBeat;
+  state.waitRest = null;
   state.playing = false;
-  cancelAnimationFrame(state.animation);
+  stopPlaybackLoops();
   // Cancel any pending flash-key timers so the highlighted key
   // stays lit while the user inspects the paused position.
-  for (const timerId of state.flashTimers) {
-    clearTimeout(timerId);
-  }
-  state.flashTimers.clear();
+  clearFlashTimers();
   state.activeComputerKeys.clear();
   elements.practiceSummary.textContent = "⏸ Пауза. Нажмите Воспроизвести, чтобы продолжить.";
   updatePlaybackButtons();
@@ -1164,29 +1360,29 @@ function togglePause() {
 function resumePlayback() {
   const startBeat = state.pausedBeat;
   // Clear any highlights held over from the paused state
-  for (const timerId of state.flashTimers) {
-    clearTimeout(timerId);
-  }
-  state.flashTimers.clear();
+  clearFlashTimers();
   state.activePitches.clear();
-  updateState(state, {
+  const now = audioNow();
+  syncTransport(now);
+  const generation = transport.start({ beat: startBeat, now });
+  Object.assign(state, {
     playing: true,
-    startedAt: performance.now(),
     beatAtStart: startBeat,
-    countInUntil: performance.now(),
-    lastPlaybackBeat: startBeat - 0.001,
+    waitBeat: elements.modeSelect.value === "wait" ? startBeat : state.waitBeat,
+    waitRest: null,
     paused: false,
     pausedBeat: 0,
+    audioGeneration: generation,
   });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
   elements.practiceSummary.textContent = `${status} · ${hands} · Играем.`;
   updatePlaybackButtons();
-  scheduleLoop();
+  startPlaybackLoops();
 }
 
 function updatePlaybackButtons() {
-  elements.play.disabled = !state.arrangement;
+  elements.play.disabled = !doc.arrangement;
   const pausedOrStopped = !state.playing;
   const icon = elements.play.querySelector(".transportIcon");
   icon.className = `transportIcon ${pausedOrStopped ? "playIcon" : "pauseIcon"}`;
@@ -1194,76 +1390,217 @@ function updatePlaybackButtons() {
   elements.play.title = pausedOrStopped ? "Воспроизвести" : "Пауза";
 }
 
-function scheduleLoop() {
+/**
+ * Playback runs two independent loops (D1/D3): the scheduler on a short timer,
+ * which owns audio and evaluation, and the renderer on rAF, which only draws.
+ * A dropped or throttled frame then changes what is seen, never what is heard.
+ */
+const TRANSPORT_TICK_MS = 25;
+
+/** How often the timeline readout follows the clock (seconds). */
+const TIMELINE_UPDATE_SEC = 0.1;
+let lastTimelineUpdate = 0;
+
+function startPlaybackLoops() {
+  stopPlaybackLoops();
+  lastTimelineUpdate = 0;
+  state.ticker = setInterval(transportTick, TRANSPORT_TICK_MS);
+  transportTick();
+  if (state.playing) {
+    renderLoop();
+  }
+}
+
+function stopPlaybackLoops() {
+  updateTimelineUi();
+  if (state.ticker !== null) {
+    clearInterval(state.ticker);
+    state.ticker = null;
+  }
+  cancelAnimationFrame(state.animation);
+  state.animation = null;
+}
+
+function renderLoop() {
   draw();
   if (!state.playing) {
+    state.animation = null;
     return;
   }
-  const beat = currentBeat();
+  state.animation = requestAnimationFrame(renderLoop);
+}
+
+function transportTick() {
+  if (!state.playing) {
+    stopPlaybackLoops();
+    return;
+  }
+  const now = audioNow();
   const chunk = selectedChunk();
-  playMetronome(beat);
-  playDueNotes(beat);
-  if (elements.modeSelect.value === "practice") {
+  const mode = elements.modeSelect.value;
+
+  if (mode === "wait") {
+    updateWaitRest(now);
+  } else {
+    const result = transport.tick(now, { maxBeat: chunk.endBeat });
+    state.audioGeneration = result.generation;
+    if (mode === "demo") {
+      for (const event of result.events) {
+        scheduleNoteEvent(event, now);
+      }
+    }
+    // Scheduled on the audio clock ahead of time, like the notes above —
+    // not fired reactively from the beat this tick happens to observe.
+    for (const click of result.clicks) {
+      scheduleClickEvent(click);
+    }
+    if (result.autoPaused) {
+      handleTransportAutoPause(result);
+      return;
+    }
+    if (result.reanchored && result.skippedNotes > 0) {
+      announce(`Пропущено ${result.skippedNotes} нот: приложение отстало от звука.`);
+    }
+  }
+
+  const beat = currentBeat();
+
+  // The timeline is a readout, not part of the frame: refreshing it writes to
+  // the DOM, so it runs at ~10 Hz instead of once per rendered frame.
+  if (now - lastTimelineUpdate >= TIMELINE_UPDATE_SEC) {
+    lastTimelineUpdate = now;
+    updateTimelineUi(beat);
+  }
+
+  if (state.countingIn && !transport.isCountingIn(clockSeconds)) {
+    // The count-in bar is over — say so instead of leaving "Отсчёт..." up.
+    state.countingIn = false;
+    const status = loopStatus(state.currentRepeat, state.repeatCount);
+    elements.practiceSummary.textContent = `${status} · ${handModeLabel(elements.handModeSelect.value)} · Играем.`;
+  }
+  if (mode === "wait") {
+    // Wait mode never calls transport.tick() (there is nothing to schedule
+    // ahead while the playhead is simply held), so its clicks stay on the
+    // older reactive path instead of the audio-clock lookahead above.
+    playMetronome(beat);
+  }
+  if (mode === "practice") {
     markMisses(beat);
   }
   if (beat >= chunk.endBeat) {
     state.playing = false;
+    // Everything still queued belongs to this chunk (the scheduler never looks
+    // past its end), so the queue is left to drain instead of being cut.
+    transport.pause(now);
     const continueLoop = finishPractice();
     draw();
     if (continueLoop) {
       state.currentRepeat += 1;
       beginChunkAttempt();  // fire-and-forget async: ok, sets state.playing=true
     } else {
+      stopPlaybackLoops();
       updatePlaybackButtons();
     }
-    return;
   }
-  state.animation = requestAnimationFrame(scheduleLoop);
 }
 
-function playDueNotes(beat) {
-  if (elements.modeSelect.value !== "demo" || performance.now() < state.countInUntil) {
+/** Hand one scheduled note to the audio engine and flash its key on time. */
+function scheduleNoteEvent(event, now) {
+  audio.scheduleNoteAt(event.note.pitch, {
+    startTime: event.time,
+    durationSec: event.durationSec,
+    velocity: event.note.velocity,
+    generation: event.generation,
+  });
+  flashKeyAt(event.note.pitch, (event.time - now) * 1000);
+}
+
+/**
+ * A metronome click the transport already scheduled at its precise beat time
+ * (D3) — this only decides whether it should sound at all: always during
+ * count-in (count-in IS a metronome), otherwise only with the toggle on.
+ */
+function scheduleClickEvent(click) {
+  const countingIn = click.beat < transport.startBeat - 1e-6;
+  if (!countingIn && !elements.metronomeToggle.checked) {
     return;
   }
-  const dueNotes = notesDueSince(visibleNotes(), state.lastPlaybackBeat, beat, state.scheduledNotes);
-  for (const note of dueNotes) {
-    state.scheduledNotes.add(note.id);
-    audio.playNote(note.pitch, note.durationBeats * secondsPerBeat(), note.velocity);
-    flashKey(note.pitch);
+  audio.playClick(click.accent, click.time);
+}
+
+/**
+ * The app lost the audio clock for longer than a stall we can absorb (a
+ * background tab, a blocked main thread).  The transport already stopped at
+ * the beat the music had reached; the UI follows instead of bursting.
+ */
+function handleTransportAutoPause(result) {
+  releaseScheduledAudio();
+  state.playing = false;
+  stopPlaybackLoops();
+  clearFlashTimers();
+  state.activeComputerKeys.clear();
+  state.audioGeneration = result.generation;
+  state.paused = true;
+  state.pausedBeat = result.beat;
+  state.beatAtStart = result.beat;
+  state.waitRest = null;
+  elements.practiceSummary.textContent = "⏸ Пауза: приложение отстало от звука. Нажмите Воспроизвести, чтобы продолжить.";
+  announce("Воспроизведение приостановлено: приложение отстало от звука.");
+  updatePlaybackButtons();
+  updateKeyboard();
+  draw();
+}
+
+/**
+ * Wait mode plays a rest out at tempo instead of teleporting the playhead
+ * across it (D2); once the rest is over the playhead holds again.
+ */
+function updateWaitRest(now) {
+  if (!state.waitRest) {
+    return;
   }
-  state.lastPlaybackBeat = beat;
+  if (transport.currentBeat(now) >= state.waitRest.toBeat) {
+    state.waitBeat = state.waitRest.toBeat;
+    state.waitRest = null;
+    transport.pause(now);
+  }
 }
 
 function markMisses(beat) {
-  if (performance.now() < state.countInUntil) {
+  if (transport.isCountingIn(clockSeconds)) {
     return;
   }
-  const missed = judgeMisses(state.evaluation, visibleNotes(), beat);
+  const missed = practice.missesAt(visibleNotes(), beat);
   if (missed.length > 0) {
-    syncEvaluationState();
     updateStats();
   }
 }
 
 function currentBeat() {
-  if (!state.playing) {
-    return state.beatAtStart;
-  }
   if (elements.modeSelect.value === "wait") {
-    return state.waitBeat;
+    return waitModeBeat();
   }
-  const now = performance.now();
-  if (now < state.countInUntil) {
-    return state.beatAtStart - (state.countInUntil - now) / 1000 / secondsPerBeat();
+  if (transport.playing) {
+    return transport.currentBeat(audioNow());
   }
-  const elapsedSec = (now - state.startedAt) / 1000;
-  return state.beatAtStart + elapsedSec / secondsPerBeat();
+  return state.paused ? state.pausedBeat : state.beatAtStart;
 }
 
-function secondsPerBeat() {
-  const bpm = state.song?.tempoEvents?.[0]?.bpm || 120;
-  const scale = state.tempoPercent / 100;
-  return 60 / (bpm * scale);
+/** In wait mode the playhead holds, except while a rest is playing out. */
+function waitModeBeat() {
+  if (state.waitRest && transport.playing) {
+    return Math.min(state.waitRest.toBeat, transport.currentBeat(audioNow()));
+  }
+  return state.waitBeat;
+}
+
+/**
+ * Real seconds per quarter note at `beat`, following the tempo map and the
+ * practice tempo.  Used for latency correction and note durations, never for
+ * the playback clock itself.
+ */
+function secondsPerBeat(beat = state.beatAtStart) {
+  return doc.timeMap.secondsPerBeatAt(beat) / tempoScale();
 }
 
 function selectedChunk() {
@@ -1272,28 +1609,28 @@ function selectedChunk() {
   }
   if (elements.chunkSelect.value === "__full__") {
     const dur = songEndBeat() || 16;
-    return { id: "__full__", startBeat: 0, endBeat: dur };
+    return { id: "__full__", name: "Вся песня", startBeat: 0, endBeat: dur };
   }
-  const chunks = state.arrangement?.practiceChunks ?? [{ startBeat: 0, endBeat: 16 }];
+  const chunks = doc.arrangement?.practiceChunks
+    ?? [{ id: "__full__", name: "Вся песня", startBeat: 0, endBeat: 16 }];
   return chunks.find((chunk) => chunk.id === elements.chunkSelect.value) ?? chunks[0];
 }
 
 function selectBarRange(startBar, endBar, { seek = true } = {}) {
-  if (!state.arrangement) {
+  if (!doc.arrangement) {
     return;
   }
   if (elements.chunkSelect.value !== "__bars__") {
     state.previousChunkSelection = elements.chunkSelect.value;
   }
-  const beatsPerBar = songBeatsPerBar();
-  const maxBar = Math.max(0, Math.ceil(songEndBeat() / beatsPerBar) - 1);
+  const maxBar = Math.max(0, songBarCount() - 1);
   const firstBar = Math.max(0, Math.min(maxBar, Math.min(startBar, endBar)));
   const lastBar = Math.max(0, Math.min(maxBar, Math.max(startBar, endBar)));
-  const startBeat = firstBar * beatsPerBar;
-  const endBeat = Math.min(songEndBeat(), (lastBar + 1) * beatsPerBar);
+  const startBeat = beatAtBarIndex(firstBar);
+  const endBeat = Math.min(songEndBeat(), beatAtBarIndex(lastBar + 1));
   state.barSelection = {
     id: "__bars__",
-    name: barSelectionLabel({ startBeat, endBeat }, beatsPerBar),
+    name: barSelectionLabel({ startBeat, endBeat, startBar: firstBar, endBar: lastBar }),
     startBeat,
     endBeat,
     startBar: firstBar,
@@ -1308,12 +1645,11 @@ function selectBarRange(startBar, endBar, { seek = true } = {}) {
   ensureBarOption();
   elements.chunkSelect.value = "__bars__";
   if (state.playing && seek) {
-    state.startedAt = performance.now();
-    state.countInUntil = performance.now();
-    state.scheduledNotes.clear();
-    state.lastPlaybackBeat = startBeat - 0.001;
-    state.judgedNotes.clear();
+    state.audioGeneration = transport.seek(startBeat, audioNow());
+    releaseScheduledAudio();
+    practice.clearJudged();
     state.lastMetronomeBeat = null;
+    state.waitRest = null;
   }
   updateHarmonyUi();
   updateProgressUi();
@@ -1337,24 +1673,36 @@ function ensureBarOption() {
   elements.chunkSelect.insertBefore(option, firstChunk);
 }
 
-function songBeatsPerBar() {
-  return state.song?.timeSignature?.numerator || 4;
+/** Bar length in beats at `beat` — 4 in 4/4, 3 in 6/8, 1.5 in 3/8 (D2). */
+function songBeatsPerBar(beat = 0) {
+  return doc.beatsPerBar(beat);
+}
+
+function songBarCount() {
+  return doc.barCount();
+}
+
+function barIndexAtBeat(beat) {
+  return doc.barIndexAtBeat(beat);
+}
+
+function beatAtBarIndex(bar) {
+  return doc.beatAtBarIndex(bar);
 }
 
 function barIndexFromTimelineX(clientX) {
   const rect = elements.timelineTrack.getBoundingClientRect();
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-  const beatsPerBar = songBeatsPerBar();
-  const barCount = Math.max(1, Math.ceil(songEndBeat() / beatsPerBar));
+  const barCount = songBarCount();
   return Math.min(barCount - 1, Math.floor(ratio * barCount));
 }
 
 function songEndBeat() {
-  return Math.max(0, state.song?.durationBeats ?? state.arrangement?.summary?.durationBeats ?? 0);
+  return doc.endBeat();
 }
 
 function updateTimelineUi(beatOverride = null) {
-  if (!state.arrangement) {
+  if (!doc.arrangement) {
     elements.timelineSlider.disabled = true;
     elements.timelineSlider.max = "0";
     elements.timelineSlider.value = "0";
@@ -1384,8 +1732,7 @@ function updateTimelineUi(beatOverride = null) {
 
 function renderTimelineBars() {
   const endBeat = songEndBeat();
-  const beatsPerBar = songBeatsPerBar();
-  const barCount = Math.max(1, Math.ceil(endBeat / beatsPerBar));
+  const barCount = songBarCount();
   if (elements.timelineBars.dataset.barCount === String(barCount) && elements.timelineBars.dataset.endBeat === String(endBeat)) {
     return;
   }
@@ -1395,16 +1742,16 @@ function renderTimelineBars() {
 
   // Collect chunk-boundary beat values for distinct styling
   const chunkBoundaries = new Set();
-  for (const chunk of (state.arrangement?.practiceChunks || [])) {
+  for (const chunk of (doc.arrangement?.practiceChunks || [])) {
     chunkBoundaries.add(chunk.startBeat);
   }
-  const lastChunk = state.arrangement?.practiceChunks?.at(-1);
+  const lastChunk = doc.arrangement?.practiceChunks?.at(-1);
   if (lastChunk) {
     chunkBoundaries.add(lastChunk.endBeat);
   }
 
   for (let bar = 0; bar <= barCount; bar += 1) {
-    const beat = bar * beatsPerBar;
+    const beat = beatAtBarIndex(bar);
     const tick = document.createElement("span");
     const isStrong = bar % 4 === 0;
     const isChunk = chunkBoundaries.has(beat) && bar > 0 && bar < barCount;
@@ -1418,14 +1765,14 @@ function renderTimelineBars() {
 function renderTimelineChunks() {
   if (!elements.timelineChunks) return;
   const endBeat = songEndBeat();
-  const chunks = state.arrangement?.practiceChunks;
+  const chunks = doc.arrangement?.practiceChunks;
   if (!chunks?.length || endBeat <= 0) {
     elements.timelineChunks.innerHTML = "";
     return;
   }
   // Re-render when chunks change *or* progress changes for any chunk
   const progressFingerprint = chunks.map((c) => {
-    const meta = chunkProgressMeta(state.progress, c.id, c.name);
+    const meta = chunkProgressMeta(practice.progress, c.id, c.name);
     return `${c.id}:${meta.state}`;
   }).join(",");
   const key = `${chunks.length}-${chunks[chunks.length - 1]?.endBeat}-${progressFingerprint}`;
@@ -1439,7 +1786,7 @@ function renderTimelineChunks() {
     const chunk = chunks[i];
     const left = (chunk.startBeat / endBeat) * 100;
     const width = ((chunk.endBeat - chunk.startBeat) / endBeat) * 100;
-    const meta = chunkProgressMeta(state.progress, chunk.id, chunk.name);
+    const meta = chunkProgressMeta(practice.progress, chunk.id, chunk.name);
     const band = document.createElement("span");
     band.className = `timelineChunkBand ${i % 2 === 0 ? "even" : "odd"} tl-chunk--${meta.state}`;
     band.style.left = `${left}%`;
@@ -1465,12 +1812,8 @@ function renderTimelineSelection() {
 }
 
 function visibleNotes() {
-  if (!state.arrangement) {
-    return [];
-  }
   const chunk = selectedChunk();
-  return notesForHandMode(state.arrangement, elements.handModeSelect.value)
-    .filter((note) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
+  return doc.onsetsIn(chunk.startBeat, chunk.endBeat, elements.handModeSelect.value);
 }
 
 function visibleRollNotes(nowBeat = currentBeat(), visibleBeats = MAX_VISIBLE_BEATS) {
@@ -1486,39 +1829,32 @@ function visibleRollNotes(nowBeat = currentBeat(), visibleBeats = MAX_VISIBLE_BE
   if (rangeEnd <= rangeStart) {
     return [];
   }
-  if (elements.handModeSelect.value === "right") {
-    return notesInBeatRange(state.arrangement.rightHand, rangeStart, rangeEnd);
-  }
-  if (elements.handModeSelect.value === "left") {
-    return notesInBeatRange(state.arrangement.leftHand, rangeStart, rangeEnd);
-  }
-  return [
-    ...notesInBeatRange(state.arrangement.rightHand, rangeStart, rangeEnd),
-    ...notesInBeatRange(state.arrangement.leftHand, rangeStart, rangeEnd),
-  ];
+  // Interval intersection, so a long hold that started before the window is
+  // still drawn (D3), in O(log n + visible) instead of a scan of the song.
+  return doc.notesIn(rangeStart, rangeEnd, elements.handModeSelect.value);
 }
 
 function exportMidi() {
-  if (!state.song || !state.arrangement) {
+  if (!doc.song || !doc.arrangement) {
     return;
   }
-  const bytes = writeArrangementMidi(state.song, state.arrangement);
-  downloadBlob(bytes, `${safeFileName(state.song.title)}-beginner.mid`, "audio/midi");
+  const bytes = writeArrangementMidi(doc.song, doc.arrangement);
+  downloadBlob(bytes, `${safeFileName(doc.song.title)}-beginner.mid`, "audio/midi");
 }
 
 async function openInNeothesia() {
-  if (!state.song || !state.arrangement) {
+  if (!doc.song || !doc.arrangement) {
     return;
   }
-  const fileName = `${safeFileName(state.song.title)}-beginner.mid`;
-  const bytes = writeArrangementMidi(state.song, state.arrangement);
+  const fileName = `${safeFileName(doc.song.title)}-beginner.mid`;
+  const bytes = writeArrangementMidi(doc.song, doc.arrangement);
   elements.openNeothesia.disabled = true;
-  elements.songMeta.textContent = `Открываю ${state.song.title} в Neothesia...`;
+  elements.songMeta.textContent = `Открываю ${doc.song.title} в Neothesia...`;
   try {
     const result = await openMidiInNeothesia(bytes, fileName);
     elements.songMeta.textContent = result.opened
-      ? `${state.song.title} · Открыто в Neothesia`
-      : `${state.song.title} · MIDI сохранён для Neothesia: ${result.midiPath}`;
+      ? `${doc.song.title} · Открыто в Neothesia`
+      : `${doc.song.title} · MIDI сохранён для Neothesia: ${result.midiPath}`;
   } catch (error) {
     elements.songMeta.textContent = `Neothesia недоступен: ${error.message}. Экспортируйте MIDI как запасной вариант.`;
   } finally {
@@ -1527,142 +1863,222 @@ async function openInNeothesia() {
 }
 
 function exportJson() {
-  if (!state.song || !state.arrangement) {
+  if (!doc.song || !doc.arrangement) {
     return;
   }
   const payload = {
     version: 2,
     song: {
-      title: state.song.title,
-      sourceType: state.song.sourceType,
-      format: state.song.format,
-      ticksPerBeat: state.song.ticksPerBeat,
-      durationBeats: state.song.durationBeats,
-      timeSignature: state.song.timeSignature,
-      tempoEvents: state.song.tempoEvents,
-      key: state.harmony?.key,
-      chords: state.harmony?.chords,
+      title: doc.song.title,
+      sourceType: doc.song.sourceType,
+      format: doc.song.format,
+      ticksPerBeat: doc.song.ticksPerBeat,
+      durationBeats: doc.song.durationBeats,
+      timeSignature: doc.song.timeSignature,
+      tempoEvents: doc.song.tempoEvents,
+      key: doc.harmony?.key,
+      chords: doc.harmony?.chords,
     },
-    arrangement: state.arrangement,
-    review: createPracticeReport(state.song, state.arrangement, state.progress, state.harmony).review,
+    arrangement: doc.arrangement,
+    review: createPracticeReport(doc.song, doc.arrangement, practice.progress, doc.harmony).review,
   };
-  downloadBlob(JSON.stringify(payload, null, 2), `${safeFileName(state.song.title)}-arrangement.json`, "application/json");
+  downloadBlob(JSON.stringify(payload, null, 2), `${safeFileName(doc.song.title)}-arrangement.json`, "application/json");
 }
 
 function exportReport() {
-  if (!state.song || !state.arrangement) {
+  if (!doc.song || !doc.arrangement) {
     return;
   }
-  const report = createPracticeReport(state.song, state.arrangement, state.progress, state.harmony);
-  downloadBlob(JSON.stringify(report, null, 2), `${safeFileName(state.song.title)}-practice-report.json`, "application/json");
+  const report = createPracticeReport(doc.song, doc.arrangement, practice.progress, doc.harmony);
+  downloadBlob(JSON.stringify(report, null, 2), `${safeFileName(doc.song.title)}-practice-report.json`, "application/json");
 }
 
-function selectNoteAtPointer(event) {
-  if (!state.arrangement) {
+// ---------------------------------------------------------------------------
+// Pointer gesture constants
+// ---------------------------------------------------------------------------
+
+const TAP_MOVE_THRESHOLD = 8;   // max pixels of movement to still count as a tap
+const LONG_PRESS_MS = 500;       // hold duration for long-press (beat selection)
+
+// ---------------------------------------------------------------------------
+// Scroll helper — translate vertical pointer movement into beat scroll
+// ---------------------------------------------------------------------------
+
+function applyScrollFromPointer(currentY) {
+  const { pxPerBeat } = renderer.geometry(state.pitchWindow);
+  // Finger moves down → positive dy → scroll toward later beats
+  const dy = currentY - state.pointerStartY;
+  const deltaBeats = dy / pxPerBeat;
+  seekToBeat(state.pointerStartBeat - deltaBeats, { selectFullSong: true });
+}
+
+// ---------------------------------------------------------------------------
+// Pointer handlers — unified tap / scroll / long-press / bar-select
+// ---------------------------------------------------------------------------
+
+function pointerPos(event) {
+  const rect = elements.canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function handleRollPointerDown(event) {
+  if (!doc.arrangement || event.button !== 0) return;
+
+  const pos = pointerPos(event);
+  const hit = hitTestNote(pos.x, pos.y);
+
+  state.pointerStartX = pos.x;
+  state.pointerStartY = pos.y;
+  state.pointerStartTime = performance.now();
+  state.pointerStartBeat = currentBeat();
+  state.pointerGesture = hit ? 'note' : null;
+
+  elements.canvas.setPointerCapture?.(event.pointerId);
+}
+
+function handleRollPointerMove(event) {
+  if (!doc.arrangement || state.pointerStartTime === 0) return;
+
+  const pos = pointerPos(event);
+  const distX = Math.abs(pos.x - state.pointerStartX);
+  const distY = Math.abs(pos.y - state.pointerStartY);
+
+  // Already in a gesture — continue it
+  if (state.pointerGesture === 'scroll') {
+    event.preventDefault();
+    applyScrollFromPointer(pos.y);
     return;
   }
+
+  if (state.pointerGesture === 'bar-select') {
+    event.preventDefault();
+    selectBarRange(state.barDrag.anchorBar, barIndexFromRollY(pos.y), { seek: false });
+    return;
+  }
+
+  // Not yet committed — decide based on movement direction
+  if (distY >= TAP_MOVE_THRESHOLD && distY >= distX) {
+    // Vertical swipe → scroll mode
+    state.pointerGesture = 'scroll';
+    state.barDrag = null;
+    state.skipNextCanvasClick = true;
+    event.preventDefault();
+  } else if (distX >= TAP_MOVE_THRESHOLD && state.pointerGesture !== 'note') {
+    // Horizontal drag on empty area → bar-select mode
+    state.pointerGesture = 'bar-select';
+    const barIndex = barIndexFromRollY(state.pointerStartY);
+    state.barDrag = { source: "roll", anchorBar: barIndex };
+    state.skipNextCanvasClick = true;
+    selectBarRange(barIndex, barIndex, { seek: false });
+    event.preventDefault();
+  }
+}
+
+function handleRollPointerUp(event) {
+  if (!doc.arrangement || state.pointerStartTime === 0) return;
+
+  const duration = performance.now() - state.pointerStartTime;
+  const pos = pointerPos(event);
+  const distX = Math.abs(pos.x - state.pointerStartX);
+  const distY = Math.abs(pos.y - state.pointerStartY);
+  const moved = distX >= TAP_MOVE_THRESHOLD || distY >= TAP_MOVE_THRESHOLD;
+
+  if (state.pointerGesture === 'scroll') {
+    // Scroll already applied during pointermove — nothing extra
+  } else if (state.pointerGesture === 'bar-select') {
+    // Bar selection finalised during pointermove
+    state.barDrag = null;
+  } else if (!moved) {
+    // Stationary press — distinguish tap vs long-press
+    if (duration >= LONG_PRESS_MS) {
+      // Long press → select beat/bar at the pressed position
+      state.skipNextCanvasClick = true;
+      const barIndex = barIndexFromRollY(state.pointerStartY);
+      selectBarRange(barIndex, barIndex);
+      try { navigator?.vibrate?.(15); } catch (_) { /* not supported */ }
+    }
+    // Short tap: let the `click` event fire → selectNoteAtPointer handles note selection
+  }
+
+  // Reset gesture state
+  state.pointerStartTime = 0;
+  state.pointerGesture = null;
+}
+
+// ---------------------------------------------------------------------------
+// Click handler — note selection on short tap (runs after pointerup)
+// ---------------------------------------------------------------------------
+
+function selectNoteAtPointer(event) {
+  if (!doc.arrangement) return;
   if (state.skipNextCanvasClick) {
     state.skipNextCanvasClick = false;
     return;
   }
-  const rect = elements.canvas.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  const hit = hitTestNote(x, y);
+  const pos = pointerPos(event);
+  const hit = hitTestNote(pos.x, pos.y);
   state.selectedNoteId = hit?.id ?? null;
   if (hit) {
     state.selectedChordKey = null;
+    // Play the note sound and highlight the corresponding keyboard key
+    audio.playNote(hit.pitch, hit.durationBeats * secondsPerBeat(), hit.velocity);
+    flashKey(hit.pitch);
+    elements.inputStatus.textContent = `Note click: ${pitchName(hit.pitch)}`;
   }
   updateEditor();
   draw();
 }
 
-function handleRollPointerDown(event) {
-  if (!state.arrangement || event.button !== 0) {
-    return;
-  }
-  const point = canvasPoint(event);
-  if (hitTestNote(point.x, point.y)) {
-    return;
-  }
-  event.preventDefault();
-  const barIndex = barIndexFromRollY(point.y);
-  state.barDrag = { source: "roll", anchorBar: barIndex };
-  state.skipNextCanvasClick = true;
-  selectBarRange(barIndex, barIndex, { seek: false });
-  elements.canvas.setPointerCapture?.(event.pointerId);
-}
-
-function handleRollPointerMove(event) {
-  if (!state.barDrag || state.barDrag.source !== "roll") {
-    return;
-  }
-  event.preventDefault();
-  const rect = elements.canvas.getBoundingClientRect();
-  const y = event.clientY - rect.top;
-  selectBarRange(state.barDrag.anchorBar, barIndexFromRollY(y), { seek: false });
-}
-
 function hitTestNote(x, y) {
-  const width = elements.canvas.clientWidth;
-  const height = elements.canvas.clientHeight;
   const nowBeat = currentBeat();
   updateTimelineUi();
-  const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
-  const visibleBeats = visibleBeatsForSize(width, height);
-  const pxPerBeat = height / visibleBeats;
+  // The hit test uses the geometry the frame was drawn with, so a tap lands on
+  // the note the user is looking at.
+  const { height, pxPerPitch, pxPerBeat, visibleBeats, playheadOffset } = renderer.geometry(state.pitchWindow);
   const candidates = [...visibleRollNotes(nowBeat, visibleBeats)].reverse();
 
   return candidates.find((note) => {
-    const offset = playheadBottomOffset(elements.keyboard);
-    const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, offset);
+    const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
     const noteHeight = noteVisualHeight(note, pxPerBeat);
-    const noteX = (note.pitch - LOW_NOTE) * pxPerPitch;
+    const noteX = (note.pitch - state.pitchWindow.low) * pxPerPitch;
     return x >= noteX && x <= noteX + pxPerPitch && y >= noteY - noteHeight && y <= noteY;
   });
 }
 
 function barIndexFromRollY(y) {
-  const width = elements.canvas.clientWidth;
-  const height = elements.canvas.clientHeight;
   const nowBeat = currentBeat();
-  const visibleBeats = visibleBeatsForSize(width, height);
-  const pxPerBeat = height / visibleBeats;
-  const offset = playheadBottomOffset(elements.keyboard);
-  const beat = nowBeat + (playheadY(height, offset) - y) / pxPerBeat;
-  const beatsPerBar = songBeatsPerBar();
-  const maxBar = Math.max(0, Math.ceil(songEndBeat() / beatsPerBar) - 1);
-  return Math.max(0, Math.min(maxBar, Math.floor(beat / beatsPerBar)));
+  const { height, pxPerBeat, playheadOffset } = renderer.geometry(state.pitchWindow);
+  const beat = nowBeat + (playheadY(height, playheadOffset) - y) / pxPerBeat;
+  return Math.max(0, Math.min(Math.max(0, songBarCount() - 1), barIndexAtBeat(beat)));
 }
 
 function editSelected(operation) {
-  if (!state.arrangement || !state.selectedNoteId) {
+  const noteId = state.selectedNoteId;
+  if (!noteId || !doc.edit((base) => operation(base, noteId))) {
     return;
   }
-  state.undoStack.push(cloneArrangement(state.arrangement));
-  state.arrangement = operation(state.arrangement, state.selectedNoteId);
+  afterArrangementChanged();
   updateUi();
   draw();
 }
 
 function deleteSelected() {
-  if (!state.arrangement || !state.selectedNoteId) {
+  const noteId = state.selectedNoteId;
+  if (!noteId || !doc.edit((base) => deleteArrangementNote(base, noteId))) {
     return;
   }
-  state.undoStack.push(cloneArrangement(state.arrangement));
-  state.arrangement = deleteArrangementNote(state.arrangement, state.selectedNoteId);
   state.selectedNoteId = null;
+  afterArrangementChanged();
   updateUi();
   draw();
 }
 
 function undoEdit() {
-  const previous = state.undoStack.pop();
-  if (!previous) {
+  if (!doc.undo()) {
     return;
   }
-  state.arrangement = previous;
-  if (state.selectedNoteId && !findArrangementNote(state.arrangement, state.selectedNoteId)) {
+  afterArrangementChanged();
+  if (state.selectedNoteId && !findArrangementNote(doc.baseArrangement, state.selectedNoteId)) {
     state.selectedNoteId = null;
   }
   updateUi();
@@ -1681,7 +2097,7 @@ function downloadBlob(data, fileName, type) {
 
 function selectedTransposeSemitones() {
   if (elements.transposeSelect.value === "auto") {
-    return recommendTranspose(state.baseHarmony?.key);
+    return recommendTranspose(doc.baseHarmony?.key);
   }
   return Number(elements.transposeSelect.value);
 }
@@ -1703,17 +2119,6 @@ function toggleSidebar() {
   scheduleDraw();
 }
 
-function drawEmpty() {
-  resizeCanvas();
-  const width = elements.canvas.clientWidth;
-  const height = elements.canvas.clientHeight;
-  ctx.fillStyle = themeColor("--roll-bg", "#15181b");
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = themeColor("--muted", "#a9b1ba");
-  ctx.font = "18px system-ui";
-  ctx.fillText("Загрузи MIDI-файл, чтобы увидеть падающие ноты.", 32, 48);
-}
-
 function scheduleDraw() {
   if (state.pendingDraw !== null) {
     return;
@@ -1724,198 +2129,87 @@ function scheduleDraw() {
   });
 }
 
-function draw() {
-  if (!state.arrangement) {
-    drawEmpty();
-    return;
-  }
-  resizeCanvas();
-  const width = elements.canvas.clientWidth;
-  const height = elements.canvas.clientHeight;
+/**
+ * Compose the frame the renderer draws.  The scene is the only thing the
+ * renderer sees of the application: the clock, the document's notes and the
+ * selection, read once per frame (D1).
+ *
+ * @returns {import('./renderer.js').RenderScene}
+ */
+function renderScene() {
   const nowBeat = currentBeat();
-  updateTimelineUi(nowBeat);
-  const pxPerPitch = width / (HIGH_NOTE - LOW_NOTE + 1);
-  const visibleBeats = visibleBeatsForSize(width, height);
-  const pxPerBeat = height / visibleBeats;
-  const playheadOffset = playheadBottomOffset(elements.keyboard);
-
-  drawRollBackground(width, height);
-  ctx.fillRect(0, 0, width, height);
-  drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat, visibleBeats, playheadOffset);
-  drawBarSelection(width, height, pxPerBeat, nowBeat, playheadOffset);
-  drawCountIn(width, height);
-
-  for (const note of visibleRollNotes(nowBeat, visibleBeats)) {
-    const y = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
-    const noteHeight = noteVisualHeight(note, pxPerBeat);
-    if (y + noteHeight < -40 || y - noteHeight > height) {
-      continue;
-    }
-    const x = (note.pitch - LOW_NOTE) * pxPerPitch;
-    const noteWidth = Math.max(4, pxPerPitch - 2);
-    ctx.fillStyle = noteFillStyle(note);
-    ctx.shadowColor = note.hand === "left" ? themeColor("--left", "#ff9f1c") : themeColor("--right", "#58c7f3");
-    ctx.shadowBlur = 12;
-    fillRoundedRect(x + 1, y - noteHeight, noteWidth, noteHeight, 6);
-    ctx.shadowBlur = 0;
-    drawNoteLabel(note, x + 1, y - noteHeight, noteWidth, noteHeight);
-    if (note.id === state.selectedNoteId) {
-      ctx.strokeStyle = themeColor("--text", "#eef1f3");
-      ctx.lineWidth = 2;
-      strokeRoundedRect(x + 1, y - noteHeight, noteWidth, noteHeight, 6);
-    }
-  }
-
-  ctx.strokeStyle = themeColor("--roll-playhead", "#70d47b");
-  ctx.shadowColor = themeColor("--roll-playhead", "#70d47b");
-  ctx.shadowBlur = 10;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, playheadY(height, playheadOffset));
-  ctx.lineTo(width, playheadY(height, playheadOffset));
-  ctx.stroke();
-  ctx.shadowBlur = 0;
+  return {
+    nowBeat,
+    pitchWindow: state.pitchWindow,
+    notes: (view) => visibleRollNotes(nowBeat, view.visibleBeats),
+    barsInRange: (from, to) => doc.timeMap.barsInRange(from, to),
+    barSelection: state.barSelection,
+    selectedNoteId: state.selectedNoteId,
+    countIn: countInBeatsRemaining(),
+    overlay: showRenderProfile ? profileOverlayText : null,
+  };
 }
 
-function drawGrid(width, height, pxPerPitch, pxPerBeat, nowBeat, visibleBeats = MAX_VISIBLE_BEATS, playheadOffset = 80) {
-  ctx.strokeStyle = themeColor("--roll-grid", "#242a30");
-  ctx.lineWidth = 1;
-  for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
-    const x = (pitch - LOW_NOTE) * pxPerPitch;
-    const isOctaveC = pitch % 12 === 0;
-    ctx.strokeStyle = isOctaveC
-      ? colorWithAlpha(themeColor("--text", "#eef1f3"), 0.16)
-      : themeColor("--roll-grid", "#242a30");
-    ctx.lineWidth = isOctaveC ? 1.5 : 1;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-
-    // P15: Draw faint octave labels (C1, C2, ...) at the top edge
-    if (isOctaveC && pxPerPitch >= 15) {
-      ctx.fillStyle = colorWithAlpha(themeColor("--muted", "#a9b1ba"), 0.48);
-      ctx.font = "500 10px system-ui";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(pitchName(pitch), x, 3);
-    }
+/** Beats left in the count-in, or null when none is running. */
+function countInBeatsRemaining() {
+  if (!state.playing || !transport.isCountingIn(audioNow())) {
+    return null;
   }
-
-  ctx.strokeStyle = themeColor("--roll-line", "#343c44");
-  const firstBeat = Math.floor(nowBeat);
-  for (let beat = firstBeat; beat < firstBeat + visibleBeats + 2; beat += 1) {
-    const y = beatToRollY(beat, nowBeat, pxPerBeat, height, playheadOffset);
-    const isBar = beat % songBeatsPerBar() === 0;
-    ctx.strokeStyle = isBar ? themeColor("--roll-bar", "#4a5661") : themeColor("--roll-line", "#343c44");
-    ctx.lineWidth = isBar ? 2 : 1;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-
-    // P15: Draw faint beat/bar numbers at the left edge
-    if (isBar && pxPerBeat >= 28 && y > 10 && y < height - 10) {
-      ctx.fillStyle = colorWithAlpha(themeColor("--muted", "#a9b1ba"), 0.40);
-      ctx.font = "500 9px system-ui";
-      ctx.textAlign = "start";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(Math.round(beat)), 4, y - 1);
-    }
-  }
+  return transport.countInRemainingBeats(clockSeconds);
 }
 
-function drawBarSelection(width, height, pxPerBeat, nowBeat, playheadOffset = 80) {
-  const selection = state.barSelection;
-  if (!selection) {
+function draw() {
+  if (!doc.arrangement) {
+    renderer.drawEmpty(EMPTY_ROLL_TEXT);
     return;
   }
-  const top = beatToRollY(selection.endBeat, nowBeat, pxPerBeat, height, playheadOffset);
-  const bottom = beatToRollY(selection.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
-  const y = Math.max(0, Math.min(top, bottom));
-  const h = Math.min(height, Math.max(top, bottom)) - y;
-  if (h <= 0) {
-    return;
+  renderer.drawScene(renderScene());
+}
+
+/** Dev readout for `?profile=1`: render percentiles and the sample budget. */
+function profileOverlayText() {
+  const render = renderer.summary();
+  const cache = audio.cacheStats();
+
+  // Also publish the numbers on the DOM, so a tool driving the page can read
+  // the measurement instead of inferring it from the UI.
+  if (render.frames % 30 === 0) {
+    document.body.dataset.pianoDiagnostics = JSON.stringify(
+      /** @type {any} */ (window).pianoDiagnostics(),
+    );
   }
-  ctx.fillStyle = themeColor("--roll-selection", "rgba(112, 212, 123, 0.1)");
-  ctx.fillRect(0, y, width, h);
-  ctx.strokeStyle = themeColor("--roll-selection-line", "rgba(112, 212, 123, 0.72)");
-  ctx.lineWidth = 2;
-  ctx.strokeRect(0, y, width, h);
+  return `p50 ${render.p50.toFixed(1)} · p95 ${render.p95.toFixed(1)} / ${render.budgetMs} ms`
+    + ` · ${render.window} кадров · сэмплы ${(cache.bytes / (1024 * 1024)).toFixed(1)}/`
+    + `${(cache.limitBytes / (1024 * 1024)).toFixed(0)} MiB`;
 }
 
-function resizeCanvas() {
-  const rect = elements.canvas.getBoundingClientRect();
-  const ratio = window.devicePixelRatio || 1;
-  const width = Math.max(1, Math.floor(rect.width * ratio));
-  const height = Math.max(1, Math.floor(rect.height * ratio));
-  if (state.canvasSize.width !== width || state.canvasSize.height !== height || state.canvasSize.ratio !== ratio) {
-    elements.canvas.width = width;
-    elements.canvas.height = height;
-    state.canvasSize = { width, height, ratio };
-  }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-}
-
-function noteFillStyle(note) {
-  const alpha = velocityAlpha(note.velocity);
-  const color = note.hand === "left" ? themeRgb("--left", [255, 159, 28]) : themeRgb("--right", [88, 199, 243]);
-  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
-}
-
-function drawNoteLabel(note, x, y, width, height) {
-  // P15: Increased minimum width from 8→14 and height from 20→24
-  // to avoid drawing unreadably tiny labels.
-  if (width < 14 || height < 24) {
-    return;
-  }
-  const label = pitchName(note.pitch);
-  // P15: Raised minimum from 9→10 for better readability on small screens.
-  const fontSize = Math.max(10, Math.min(13, width - 2));
-  ctx.save();
-  ctx.translate(x + width / 2, y + height - 4);
-  ctx.font = `700 ${fontSize}px system-ui`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "bottom";
-  ctx.fillStyle = "rgba(5, 7, 10, 0.58)";
-  const labelWidth = Math.min(width - 4, ctx.measureText(label).width + 10);
-  fillRoundedRect(-labelWidth / 2, -fontSize - 2, labelWidth, fontSize + 6, 5);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-  ctx.fillText(label, 0, -2);
-  ctx.restore();
-}
-
-function drawRollBackground(width, height) {
-  const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, themeColor("--roll-bg", "#15181b"));
-  gradient.addColorStop(1, themeColor("--bg", "#111315"));
-  ctx.fillStyle = gradient;
-}
-
-function themeColor(name, fallback) {
-  return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
-}
-
-function themeRgb(name, fallback) {
-  return themeRgbFromValue(themeColor(name, ""), fallback);
-}
-
+/**
+ * Build the on-screen keys for the current pitch window (D7).
+ *
+ * The keys are the app's accessible input path, so each one is a real button
+ * with a label, and the whole keyboard is a single tab stop: arrows move the
+ * focused key, Enter or Space plays it.  Eighty-eight tab stops are exactly
+ * what the decision rules out.
+ */
 function buildKeyboard() {
-  const whitePitches = [];
-  for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
-    if (!isBlackPitch(pitch)) {
-      whitePitches.push(pitch);
-    }
+  const window = state.pitchWindow;
+  const whitePitches = whitePitchesIn(window, isBlackPitch);
+  const whiteWidth = 100 / Math.max(1, whitePitches.length);
+  if (!pitchWindowContains(window, state.focusedKeyPitch)) {
+    state.focusedKeyPitch = Math.round((window.low + window.high) / 2);
   }
 
-  for (let pitch = LOW_NOTE; pitch <= HIGH_NOTE; pitch += 1) {
-    const key = document.createElement("div");
+  elements.keyboard.replaceChildren();
+  for (let pitch = window.low; pitch <= window.high; pitch += 1) {
+    const key = document.createElement("button");
+    key.type = "button";
     key.dataset.pitch = String(pitch);
-    key.title = pitchName(pitch);
     const black = isBlackPitch(pitch);
     key.className = `key playable ${black ? "black" : "white"}`;
+    key.setAttribute("aria-label", pitchName(pitch));
+    key.title = pitchName(pitch);
+    key.tabIndex = pitch === state.focusedKeyPitch ? 0 : -1;
     const whiteIndex = whitePitches.findIndex((candidate) => candidate >= pitch) - (black ? 0.35 : 0);
-    const whiteWidth = 100 / whitePitches.length;
     key.style.left = `${whiteIndex * whiteWidth}%`;
     key.style.width = `${black ? whiteWidth * 0.6 : whiteWidth}%`;
     if (!black && pitch % 12 === 0) {
@@ -1927,20 +2221,112 @@ function buildKeyboard() {
     key.addEventListener("pointerdown", handleVirtualKeyDown);
     key.addEventListener("pointerup", handleVirtualKeyUp);
     key.addEventListener("pointerleave", handleVirtualKeyUp);
+    key.addEventListener("focus", () => {
+      state.focusedKeyPitch = pitch;
+    });
     elements.keyboard.append(key);
   }
+  updateKeyboard();
+}
+
+/** Move the single tab stop to `pitch`, revealing it if it is out of view. */
+function moveKeyFocus(pitch) {
+  const clamped = Math.max(LOW_NOTE, Math.min(HIGH_NOTE, Math.round(pitch)));
+  state.focusedKeyPitch = clamped;
+  if (!pitchWindowContains(state.pitchWindow, clamped)) {
+    setPitchWindow(revealPitch(state.pitchWindow, clamped));
+  }
+  /** @type {HTMLElement|null} */
+  let focusTarget = null;
+  for (const child of elements.keyboard.children) {
+    const key = /** @type {HTMLElement} */ (child);
+    const isTarget = Number(key.dataset.pitch) === clamped;
+    key.tabIndex = isTarget ? 0 : -1;
+    if (isTarget) {
+      focusTarget = key;
+    }
+  }
+  focusTarget?.focus();
+}
+
+/** Keyboard navigation and play for the on-screen keys (D7). */
+function handleKeyboardGroupKeyDown(event) {
+  const step = event.shiftKey ? 12 : 1;
+  if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+    event.preventDefault();
+    moveKeyFocus(state.focusedKeyPitch + step);
+    return;
+  }
+  if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+    event.preventDefault();
+    moveKeyFocus(state.focusedKeyPitch - step);
+    return;
+  }
+  if (event.key === "Home") {
+    event.preventDefault();
+    moveKeyFocus(state.pitchWindow.low);
+    return;
+  }
+  if (event.key === "End") {
+    event.preventDefault();
+    moveKeyFocus(state.pitchWindow.high);
+    return;
+  }
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    const pitch = state.focusedKeyPitch;
+    triggerInputPitch(pitch, 84);
+    elements.inputStatus.textContent = `Клавиатура: ${pitchName(pitch)}`;
+    window.setTimeout(() => {
+      state.activePitches.delete(pitch);
+      updateKeyboard();
+    }, 160);
+  }
+}
+
+/**
+ * Keyboard toggle removed — keyboard/pianoroll is always visible.
+ */
+function initKeyboardToggle() {
+  // Keep keyboard always visible — no toggle button, no collapse behavior.
 }
 
 async function connectMidi() {
   if (!navigator.requestMIDIAccess) {
     elements.midiButton.textContent = "MIDI недоступен";
+    setMidiStatus("MIDI нет", false, "Этот браузер не поддерживает Web MIDI");
     return;
   }
-  const midi = await navigator.requestMIDIAccess();
-  for (const input of midi.inputs.values()) {
-    input.onmidimessage = handleMidiMessage;
+  try {
+    const midi = await navigator.requestMIDIAccess();
+    for (const input of midi.inputs.values()) {
+      input.onmidimessage = handleMidiMessage;
+    }
+    elements.midiButton.textContent = `MIDI: ${midi.inputs.size}`;
+    const connected = midi.inputs.size > 0;
+    setMidiStatus(
+      connected ? `MIDI ${midi.inputs.size}` : "MIDI 0",
+      connected,
+      connected ? `Подключено устройств: ${midi.inputs.size}` : "MIDI-устройства не найдены",
+    );
+  } catch (error) {
+    elements.midiButton.textContent = "MIDI отклонён";
+    setMidiStatus("MIDI ✕", false, `Доступ к MIDI не получен: ${error.message}`);
   }
-  elements.midiButton.textContent = `MIDI: ${midi.inputs.size}`;
+}
+
+/**
+ * D7: the MIDI state is readable without opening the settings panel — the
+ * button above the keys is both the status and the way to connect.
+ */
+function setMidiStatus(label, connected, title) {
+  if (!elements.midiStatusButton) {
+    return;
+  }
+  elements.midiStatusText.textContent = label;
+  elements.midiStatusButton.classList.toggle("connected", connected);
+  elements.midiStatusButton.title = title;
+  elements.midiStatusButton.setAttribute("aria-label", `${label}. ${title}`);
 }
 
 function handleMidiMessage(message) {
@@ -2026,16 +2412,15 @@ function triggerInputPitch(pitch, velocity) {
 }
 
 function evaluatePitch(pitch) {
-  if (!state.playing || !["practice", "wait"].includes(elements.modeSelect.value) || performance.now() < state.countInUntil) {
+  if (!state.playing || !["practice", "wait"].includes(elements.modeSelect.value) || transport.isCountingIn(clockSeconds)) {
     return;
   }
-  const beat = applyLatencyCorrection(currentBeat(), state.latency.latencyMs, secondsPerBeat());
-  const result = judgeNoteOn(state.evaluation, visibleNotes(), {
+  const beat = applyLatencyCorrection(currentBeat(), state.latency.latencyMs, secondsPerBeat(currentBeat()));
+  const result = practice.noteOn(visibleNotes(), {
     pitch,
     beat,
     mode: elements.modeSelect.value,
   });
-  syncEvaluationState();
   if (result.type === "hit") {
     advanceWaitMode();
   }
@@ -2058,11 +2443,11 @@ function handleLatencyTap() {
   if (!state.latency.active) {
     return false;
   }
-  if (!state.playing || performance.now() < state.countInUntil) {
+  if (!state.playing || transport.isCountingIn(clockSeconds)) {
     elements.inputStatus.textContent = "Задержка: сначала нажмите Play, затем нажимайте клавиши под метроном.";
     return true;
   }
-  const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat());
+  const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat(currentBeat()));
   state.latency = result.profile;
   if (!result.accepted) {
     elements.inputStatus.textContent = "Задержка: нажимайте ближе к щелчку метронома.";
@@ -2084,9 +2469,17 @@ function updateLatencyUi() {
   elements.latencyButton.textContent = state.latency.active ? "Отменить калибровку" : "Калибровать задержку";
 }
 
-function syncEvaluationState() {
-  state.stats = evaluationStats(state.evaluation);
-  state.judgedNotes = state.evaluation.judgedNoteIds;
+/** Flash a key once its scheduled onset arrives (lookahead can be ahead). */
+function flashKeyAt(pitch, delayMs) {
+  if (!(delayMs > 1)) {
+    flashKey(pitch);
+    return;
+  }
+  const timerId = setTimeout(() => {
+    state.flashTimers.delete(timerId);
+    flashKey(pitch);
+  }, delayMs);
+  state.flashTimers.add(timerId);
 }
 
 function flashKey(pitch) {
@@ -2102,16 +2495,17 @@ function flashKey(pitch) {
 
 function updateKeyboard() {
   for (const key of elements.keyboard.children) {
-    key.classList.toggle("active", state.activePitches.has(Number(key.dataset.pitch)));
+    const element = /** @type {HTMLElement} */ (key);
+    element.classList.toggle("active", state.activePitches.has(Number(element.dataset.pitch)));
   }
 }
 
 function updateStats() {
   const expected = visibleNotes().length;
-  const summary = summarizePractice(state.stats, expected, Number(elements.tempoSlider.value));
-  elements.hitCount.textContent = state.stats.hits;
-  elements.missCount.textContent = state.stats.misses;
-  elements.extraCount.textContent = state.stats.extras;
+  const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
+  elements.hitCount.textContent = String(practice.stats.hits);
+  elements.missCount.textContent = String(practice.stats.misses);
+  elements.extraCount.textContent = String(practice.stats.extras);
   elements.accuracyValue.textContent = `${summary.accuracy}%`;
 }
 
@@ -2168,14 +2562,14 @@ function updateModeHelp() {
 }
 
 function handleFirstLoad() {
-  if (state._firstLoadHandled || !state.arrangement) {
+  if (state._firstLoadHandled || !doc.arrangement) {
     return;
   }
   state._firstLoadHandled = true;
 
   // Announce song loaded
-  if (state.song) {
-    announce(`Загружена песня: ${state.song.title}. ${state.arrangement.practiceChunks.length} фрагментов для практики.`);
+  if (doc.song) {
+    announce(`Загружена песня: ${doc.song.title}. ${doc.arrangement.practiceChunks.length} фрагментов для практики.`);
   }
 }
 
@@ -2190,7 +2584,7 @@ function finishPractice() {
     return shouldContinueLoop(state.currentRepeat, state.repeatCount);
   }
   const expected = visibleNotes().length;
-  const summary = summarizePractice(state.stats, expected, Number(elements.tempoSlider.value));
+  const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
   updateStats();
   const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
   elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
@@ -2202,15 +2596,12 @@ function finishPractice() {
     const chunkName = chunk.id === "__full__" ? "Вся песня" : (chunk.name || chunk.id);
     showSessionSummary(summary, chunkName);
   }
-  const evalStats = evaluationStats(state.evaluation);
-  const noteErrors = {
-    missedNoteIds: evalStats.missedNoteIds,
-    timingErrorsByNote: evalStats.timingErrorsByNote,
-  };
-  state.progress = recordAttempt(
-    state.progress, selectedChunk().id, summary, Number(elements.tempoSlider.value), noteErrors
-  );
-  saveProgress(localStorage, state.progressKey, state.progress);
+  practice.recordResult({
+    chunkId: selectedChunk().id,
+    summary,
+    tempoPercent: Number(elements.tempoSlider.value),
+    identity: progressIdentity(),
+  });
   setTempoPercent(summary.nextTempoPercent);
   updateUi();
   return shouldContinueLoop(state.currentRepeat, state.repeatCount);
@@ -2221,55 +2612,63 @@ function advanceWaitMode() {
     return;
   }
   const notesAtBeat = expectedNotesAtBeat(visibleNotes(), state.waitBeat);
-  if (!allExpectedAtBeatJudged(notesAtBeat, state.judgedNotes)) {
+  if (!allExpectedAtBeatJudged(notesAtBeat, practice.judgedNotes)) {
     return;
   }
-  const nextBeat = nextExpectedBeat(visibleNotes(), state.waitBeat);
-  if (nextBeat === null || nextBeat >= selectedChunk().endBeat) {
-    state.waitBeat = selectedChunk().endBeat;
+  const notes = visibleNotes();
+  const chunk = selectedChunk();
+  const nextBeat = nextExpectedBeat(notes, state.waitBeat);
+  if (nextBeat === null || nextBeat >= chunk.endBeat) {
+    state.waitBeat = chunk.endBeat;
+    state.waitRest = null;
     state.playing = false;
+    state.audioGeneration = transport.stop();
     updatePlaybackButtons();
     finishPractice();
     draw();
     return;
   }
+
+  // A real rest is played out at tempo; a short gap between onsets advances
+  // the playhead at once, as before.
+  const rest = restBetween(notes, state.waitBeat, { nextBeat });
+  if (rest) {
+    const now = audioNow();
+    state.waitRest = rest;
+    syncTransport(now);
+    state.audioGeneration = transport.start({ beat: rest.fromBeat, now });
+    state.lastMetronomeBeat = null;
+    draw();
+    return;
+  }
+
   state.waitBeat = nextBeat;
   draw();
 }
 
 function playMetronome(beat) {
-  const now = performance.now();
-  const countingIn = now < state.countInUntil;
+  const countingIn = transport.isCountingIn(clockSeconds);
   // During count-in, always click — count-in IS a metronome.
   // Otherwise respect the metronome toggle.
   if (!countingIn && !elements.metronomeToggle.checked) {
     return;
   }
-  const metronomeBeat = countingIn
-    ? -Math.ceil((state.countInUntil - now) / (secondsPerBeat() * 1000))
-    : Math.floor(beat);
+  const metronomeBeat = Math.floor(beat);
   if (metronomeBeat === state.lastMetronomeBeat) {
     return;
   }
   state.lastMetronomeBeat = metronomeBeat;
-  const accent = metronomeBeat % (state.song?.timeSignature?.numerator || 4) === 0;
+  // The accent follows the meter map: the first beat of the bar, or the first
+  // click of the count-in bar.
+  const barLength = doc.timeMap.barLengthAtBeat(Math.max(0, metronomeBeat));
+  const accent = countingIn
+    ? Math.abs((transport.startBeat - metronomeBeat) % barLength) < 1e-6
+    : Math.abs(doc.timeMap.barAtBeat(Math.max(0, metronomeBeat)).beatInBar) < 1e-6;
   audio.playClick(accent);
 }
 
-function drawCountIn(width, height) {
-  if (!state.playing || performance.now() >= state.countInUntil) {
-    return;
-  }
-  const remaining = Math.ceil((state.countInUntil - performance.now()) / (secondsPerBeat() * 1000));
-  ctx.fillStyle = "#eef1f3";
-  ctx.font = "64px system-ui";
-  ctx.textAlign = "center";
-  ctx.fillText(String(remaining), width / 2, height / 2);
-  ctx.textAlign = "start";
-}
-
 function updateEditor() {
-  const note = state.arrangement && state.selectedNoteId ? findArrangementNote(state.arrangement, state.selectedNoteId) : null;
+  const note = doc.arrangement && state.selectedNoteId ? findArrangementNote(doc.arrangement, state.selectedNoteId) : null;
   const hasNote = Boolean(note);
   for (const button of [
     elements.pitchDown,
@@ -2282,7 +2681,7 @@ function updateEditor() {
   ]) {
     button.disabled = !hasNote;
   }
-  elements.undo.disabled = state.undoStack.length === 0;
+  elements.undo.disabled = !doc.canUndo;
   elements.editorStatus.textContent = note
     ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · доля ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} долей · увер. ${confidenceLabel(note.confidence)}`
     : "Выберите ноту на piano roll.";
@@ -2290,19 +2689,19 @@ function updateEditor() {
 }
 
 function updateProgressUi() {
-  const chunks = state.arrangement?.practiceChunks ?? [];
-  const summary = summarizeProgress(state.progress, chunks);
+  const chunks = doc.arrangement?.practiceChunks ?? [];
+  const summary = summarizeProgress(practice.progress, chunks);
   const selected = selectedChunk();
-  const selectedProgress = selected.id === "__full__" ? null : state.progress.chunks[selected.id];
+  const selectedProgress = selected.id === "__full__" ? null : practice.progress.chunks[selected.id];
   elements.masteredCount.textContent = `${summary.mastered}/${summary.total}`;
   elements.attemptCount.textContent = String(summary.attempts);
   elements.bestChunkValue.textContent = selectedProgress ? `${selectedProgress.bestAccuracy ?? 0}%` : "-";
   elements.lastTempoValue.textContent = selectedProgress ? `${selectedProgress.lastAttempt?.tempoPercent ?? 0}%` : "-";
-  elements.resetProgress.disabled = !state.progressKey || summary.attempts === 0;
+  elements.resetProgress.disabled = !practice.progressKey || summary.attempts === 0;
 }
 
 function updateHarmonyUi() {
-  const harmony = state.harmony;
+  const harmony = doc.harmony;
   if (!harmony) {
     elements.keyValue.textContent = "-";
     elements.chunkChordValue.textContent = "-";
@@ -2337,308 +2736,10 @@ function updateAudioJobUi() {
 }
 
 function resetProgress() {
-  if (!state.progressKey) {
+  if (!practice.clearProgress()) {
     return;
   }
-  state.progress = { version: 1, chunks: {} };
-  saveProgress(localStorage, state.progressKey, state.progress);
   updateUi();
-}
-
-function updateTutorUi() {
-  const chunks = state.arrangement?.practiceChunks ?? [];
-  const next = nextTutorChunk(chunks, state.progress);
-  elements.tutorMessage.textContent = tutorMessage(chunks, state.progress);
-  elements.focusChunk.disabled = !next;
-  updateExercisesUi();
-}
-
-function selectTutorFocus() {
-  const next = nextTutorChunk(state.arrangement?.practiceChunks ?? [], state.progress);
-  if (!next) {
-    return;
-  }
-  elements.chunkSelect.value = next.chunkId;
-  state.beatAtStart = selectedChunk().startBeat;
-  updateHarmonyUi();
-  updateProgressUi();
-  updateTutorUi();
-  draw();
-}
-
-function updateExercisesUi() {
-  const chunk = selectedChunk();
-  if (!chunk || !state.arrangement || chunk.id === "__full__") {
-    elements.exerciseList.hidden = true;
-    return;
-  }
-  const exercises = tutorExercises(chunk.id, state.progress, state.arrangement);
-  if (exercises.length === 0) {
-    elements.exerciseList.hidden = true;
-    return;
-  }
-  elements.exerciseList.hidden = false;
-  elements.exerciseItems.innerHTML = "";
-
-  for (const ex of exercises) {
-    const item = document.createElement("div");
-    item.className = "exerciseItem";
-
-    const icon = document.createElement("span");
-    icon.className = "exerciseIcon";
-    icon.textContent = exerciseIcon(ex.type);
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("role", "img");
-
-    const info = document.createElement("div");
-    info.className = "exerciseInfo";
-    const label = document.createElement("div");
-    label.className = "exerciseLabel";
-    label.textContent = ex.label;
-    const desc = document.createElement("div");
-    desc.className = "exerciseDesc";
-    desc.textContent = ex.description;
-    info.append(label, desc);
-
-    const startBtn = document.createElement("button");
-    startBtn.textContent = "Старт";
-    startBtn.type = "button";
-    startBtn.className = "exerciseStartBtn";
-    startBtn.title = `Начать упражнение: ${ex.label}`;
-    startBtn.setAttribute("aria-label", `Начать упражнение: ${ex.label}`);
-    startBtn.addEventListener("click", () => startExercise(ex));
-
-    item.setAttribute("aria-label", `${ex.label}: ${ex.description}`);
-    item.append(icon, info, startBtn);
-    elements.exerciseItems.append(item);
-  }
-}
-
-function exerciseIcon(type) {
-  if (type === "isolation") return "🎯";
-  if (type === "rhythm") return "🥁";
-  if (type === "hands_separate") return "🖐";
-  if (type === "tempo_ramp") return "📈";
-  return "🎵";
-}
-
-function startExercise(exercise) {
-  if (!state.arrangement) return;
-
-  // If exercise targets a specific chunk, select it
-  if (exercise.chunkId) {
-    elements.chunkSelect.value = exercise.chunkId;
-    state.beatAtStart = selectedChunk().startBeat;
-  }
-
-  // Apply exercise settings
-  setTempoPercent(exercise.recommendedTempo);
-  elements.handModeSelect.value = exercise.recommendedHandMode;
-  setLoopEnabled(Number(exercise.recommendedLoops || 1) > 1);
-  elements.modeSelect.value = "practice";
-
-  updateHarmonyUi();
-  updateProgressUi();
-  updateTutorUi();
-  draw();
-
-  // Start playback
-  startPlayback();
-}
-
-function updateReviewUi() {
-  const doubtful = lowConfidenceNotes(state.arrangement);
-  const doubtfulChords = lowConfidenceChords(state.harmony);
-  const noteAverage = arrangementConfidence(state.arrangement);
-  const chordAverage = harmonyConfidence(state.harmony);
-  const status = reviewStatus(state.arrangement, state.harmony);
-  const note = state.arrangement && state.selectedNoteId ? findArrangementNote(state.arrangement, state.selectedNoteId) : null;
-  const selectedChord = selectedReviewChord();
-  elements.lowConfidenceCount.textContent = String(doubtful.length);
-  elements.lowChordCount.textContent = String(doubtfulChords.length);
-  elements.noteConfidenceAvg.textContent = confidenceLabel(noteAverage);
-  elements.noteConfidenceAvg.className = confidenceClass(noteAverage);
-  elements.chordConfidenceAvg.textContent = confidenceLabel(chordAverage);
-  elements.chordConfidenceAvg.className = confidenceClass(chordAverage);
-  elements.reviewStatusValue.textContent = status.message;
-  elements.reviewStatusValue.className = status.state === "complete" ? "high" : status.state === "needs_review" ? "medium" : "unknown";
-  elements.selectedConfidence.textContent = confidenceLabel(note?.confidence);
-  elements.selectedConfidence.className = confidenceClass(note?.confidence);
-  elements.selectedChordConfidence.textContent = selectedChord ? `${formatChord(selectedChord)} · ${confidenceLabel(selectedChord.confidence)}` : "n/a";
-  elements.selectedChordConfidence.className = confidenceClass(selectedChord?.confidence);
-  elements.nextLowConfidence.disabled = doubtful.length === 0;
-  elements.nextLowChord.disabled = doubtfulChords.length === 0;
-  elements.acceptNote.disabled = !note;
-  elements.acceptChord.disabled = !selectedChord;
-  elements.acceptAllNotes.disabled = doubtful.length === 0;
-  elements.acceptAllChords.disabled = doubtfulChords.length === 0;
-  elements.muteChord.disabled = !selectedChord;
-  elements.chordRootSelect.disabled = !selectedChord;
-  elements.chordQualitySelect.disabled = !selectedChord;
-  elements.applyChord.disabled = !selectedChord;
-  if (selectedChord && selectedChord.root !== "N") {
-    elements.chordRootSelect.value = selectedChord.root;
-    elements.chordQualitySelect.value = selectedChord.quality ?? "maj";
-  }
-}
-
-function selectNextLowConfidence() {
-  const note = nextLowConfidenceNote(state.arrangement, state.selectedNoteId);
-  if (!note) {
-    return;
-  }
-  const chunk = state.arrangement.practiceChunks.find((chunk) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
-  if (chunk) {
-    elements.chunkSelect.value = chunk.id;
-    state.beatAtStart = chunk.startBeat;
-  }
-  state.selectedNoteId = note.id;
-  updateEditor();
-  updateHarmonyUi();
-  updateProgressUi();
-  draw();
-}
-
-function selectNextLowChord() {
-  const chord = nextLowConfidenceChord(state.harmony, state.selectedChordKey);
-  if (!chord || !state.arrangement) {
-    return;
-  }
-  const chunk = state.arrangement.practiceChunks.find((chunk) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
-  if (chunk) {
-    elements.chunkSelect.value = chunk.id;
-    state.beatAtStart = chunk.startBeat;
-  }
-  state.selectedNoteId = null;
-  state.selectedChordKey = chordKey(chord);
-  updateEditor();
-  updateHarmonyUi();
-  updateProgressUi();
-  draw();
-}
-
-function selectedReviewChord() {
-  if (!state.selectedChordKey) {
-    return null;
-  }
-  return (state.harmony?.chords ?? []).find((chord) => chordKey(chord) === state.selectedChordKey) ?? null;
-}
-
-function acceptSelectedNote() {
-  if (!state.arrangement || !state.selectedNoteId) {
-    return;
-  }
-  state.undoStack.push(cloneArrangement(state.arrangement));
-  state.arrangement = updateArrangementNote(state.arrangement, state.selectedNoteId, {
-    confidence: 1,
-    source: "manual",
-  });
-  updateUi();
-  draw();
-}
-
-function acceptSelectedChord() {
-  const chord = selectedReviewChord();
-  if (!chord || !state.harmony) {
-    return;
-  }
-  patchChordEverywhere(chord, { confidence: 1, source: "manual" });
-  updateHarmonyUi();
-  updateReviewUi();
-}
-
-function acceptAllNotes() {
-  const doubtful = lowConfidenceNotes(state.arrangement);
-  if (!state.arrangement || doubtful.length === 0) {
-    return;
-  }
-  state.undoStack.push(cloneArrangement(state.arrangement));
-  const ids = new Set(doubtful.map((note) => note.id));
-  state.arrangement = {
-    ...state.arrangement,
-    rightHand: state.arrangement.rightHand.map((note) => ids.has(note.id) ? reviewedNote(note) : note),
-    leftHand: state.arrangement.leftHand.map((note) => ids.has(note.id) ? reviewedNote(note) : note),
-  };
-  updateUi();
-  draw();
-}
-
-function acceptAllChords() {
-  const doubtful = lowConfidenceChords(state.harmony);
-  if (!state.harmony || doubtful.length === 0) {
-    return;
-  }
-  for (const chord of doubtful) {
-    patchChordEverywhere(chord, { confidence: 1, source: "manual" });
-  }
-  state.selectedChordKey = null;
-  updateHarmonyUi();
-  updateReviewUi();
-}
-
-function muteSelectedChord() {
-  const chord = selectedReviewChord();
-  if (!chord || !state.harmony) {
-    return;
-  }
-  patchChordEverywhere(chord, {
-    root: "N",
-    quality: "unknown",
-    confidence: 1,
-    source: "manual",
-  });
-  state.selectedChordKey = null;
-  rebuildArrangement();
-}
-
-function applySelectedChordEdit() {
-  const chord = selectedReviewChord();
-  if (!chord || !state.harmony) {
-    return;
-  }
-  const patch = {
-    root: elements.chordRootSelect.value,
-    quality: elements.chordQualitySelect.value,
-    confidence: 1,
-    source: "manual",
-  };
-  patchChordEverywhere(chord, patch);
-  state.selectedChordKey = chordKey({ ...chord, ...patch });
-  rebuildArrangement({ keepSelectedChord: true });
-}
-
-function patchChordEverywhere(chord, patch) {
-  state.harmony = patchChordAtPosition(state.harmony, chord, patch);
-  state.baseHarmony = patchChordAtPosition(state.baseHarmony, chord, patch);
-}
-
-function fillRoundedRect(x, y, width, height, radius) {
-  roundedRectPath(x, y, width, height, radius);
-  ctx.fill();
-}
-
-function strokeRoundedRect(x, y, width, height, radius) {
-  roundedRectPath(x, y, width, height, radius);
-  ctx.stroke();
-}
-
-function roundedRectPath(x, y, width, height, radius) {
-  const r = Math.min(radius, width / 2, height / 2);
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") {
-    ctx.roundRect(x, y, width, height, r);
-    return;
-  }
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + width - r, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-  ctx.lineTo(x + width, y + height - r);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  ctx.lineTo(x + r, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
 }
 
 const audio = new AudioEngine();
@@ -2761,217 +2862,17 @@ function updateAudioPreview() {
   }
 }
 
-// -----------------------------------------------------------------------
-// Project persistence
-// -----------------------------------------------------------------------
-
-async function handleSaveProject() {
-  if (!state.song || !state.arrangement) {
-    return;
-  }
-  if (!isAuthenticated()) {
-    elements.songMeta.textContent = "Войдите, чтобы сохранять проекты.";
-    return;
-  }
-  try {
-    const snapshot = buildProjectSnapshot(state);
-    const result = await saveProject(snapshot);
-    elements.songMeta.textContent = `${state.song.title} · Сохранено: ${result.id}`;
-  } catch (error) {
-    elements.songMeta.textContent = `Ошибка сохранения: ${error.message}`;
-    // Fallback to JSON export
-    exportJson();
-  }
-}
-
-async function handleOpenProjectDialog() {
-  if (!isAuthenticated()) {
-    elements.projectDialog.showModal();
-    elements.projectList.innerHTML = '<p class="projectAuthRequired">Войдите в аккаунт, чтобы сохранять и открывать проекты.</p>';
-    // Focus close button for keyboard navigation
-    requestAnimationFrame(() => elements.projectDialogClose.focus());
-    return;
-  }
-  elements.projectDialog.showModal();
-  elements.projectList.innerHTML = '<p class="projectLoading">Загрузка проектов...</p>';
-  requestAnimationFrame(() => elements.projectDialogClose.focus());
-  try {
-    const projects = await listProjects();
-    renderProjectList(projects);
-  } catch (error) {
-    elements.projectList.innerHTML = `<p class="projectError">Не удалось загрузить проекты: ${error.message}</p>`;
-  }
-}
-
-function renderProjectList(projects) {
-  if (!projects || projects.length === 0) {
-    elements.projectList.innerHTML = '<p class="projectEmpty">Нет сохранённых проектов.<br>Загрузите MIDI и нажмите «Сохранить проект».</p>';
-    return;
-  }
-  const list = document.createElement("div");
-  list.className = "projectGrid";
-  for (const entry of projects) {
-    const item = document.createElement("div");
-    item.className = "projectItem";
-
-    const title = document.createElement("span");
-    title.textContent = entry.title || entry.id;
-    title.className = "projectTitle";
-
-    const meta = document.createElement("span");
-    meta.textContent = entry.savedAt
-      ? new Date(entry.savedAt).toLocaleString()
-      : "";
-    meta.className = "projectMeta";
-
-    const loadBtn = document.createElement("button");
-    loadBtn.textContent = "Загрузить";
-    loadBtn.type = "button";
-    loadBtn.title = `Загрузить проект «${entry.title || entry.id}»`;
-    loadBtn.addEventListener("click", async () => {
-      elements.projectDialog.close();
-      await handleLoadProject(entry.id);
-    });
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.textContent = "Удалить";
-    deleteBtn.type = "button";
-    deleteBtn.title = `Удалить проект "${entry.title || entry.id}"`;
-    deleteBtn.addEventListener("click", async () => {
-      const name = entry.title || entry.id;
-      const confirmed = await showConfirmDialog(
-        "Удалить проект?",
-        `Проект «${name}» будет удалён безвозвратно. Это действие нельзя отменить.`
-      );
-      if (!confirmed) return;
-      try {
-        await deleteProject(entry.id);
-        const updated = await listProjects();
-        renderProjectList(updated);
-      } catch (err) {
-        elements.projectList.innerHTML = `<p class="projectError">Ошибка удаления: ${err.message}</p>`;
-      }
-    });
-
-    item.append(title, meta, loadBtn, deleteBtn);
-    list.append(item);
-  }
-  elements.projectList.innerHTML = "";
-  elements.projectList.append(list);
-}
-
-async function handleLoadProject(projectId) {
-  try {
-    elements.songMeta.textContent = "Загружаю проект...";
-    const project = await loadProject(projectId);
-    const restored = restoreProjectState(project);
-
-    stopPlayback();
-    state.song = restored.song;
-    state.arrangement = restored.arrangement;
-    state.harmony = restored.harmony;
-    state.baseHarmony = restored.harmony;
-    state.progress = restored.progress || { version: 1, chunks: {} };
-    state.progressKey = makeProgressKey(state.song, state.arrangement);
-    state.audioJob = restored.audioJob || null;
-    state.beatAtStart = 0;
-    state.selectedNoteId = null;
-    state.selectedChordKey = null;
-    state.undoStack = [];
-    state.evaluation = createEvaluationSession();
-    state.stats = { hits: 0, misses: 0, extras: 0 };
-
-    updateAudioJobUi();
-    updateUi();
-    draw();
-    elements.songMeta.textContent = `${state.song.title} · Загружено из проекта`;
-    // P31: Warm up audio samples after project load so first Play is instant
-    audio.warmupSamples().catch(() => {});
-  } catch (error) {
-    elements.songMeta.textContent = `Ошибка загрузки: ${error.message}`;
-  }
-}
-
-// -----------------------------------------------------------------------
-// Auth UI handlers
-// -----------------------------------------------------------------------
-
-let _authMode = "login";
-
-function setAuthMode(mode) {
-  _authMode = mode;
-  const isLogin = mode === "login";
-  elements.authLoginTab.classList.toggle("active", isLogin);
-  elements.authRegisterTab.classList.toggle("active", !isLogin);
-  elements.authLoginTab.setAttribute("aria-selected", String(isLogin));
-  elements.authRegisterTab.setAttribute("aria-selected", String(!isLogin));
-  elements.authEmailLabel.hidden = isLogin;
-  elements.authSubmit.textContent = isLogin ? "Войти" : "Зарегистрироваться";
-  elements.authError.hidden = true;
-}
-
-function handleAuthButtonClick() {
-  if (isAuthenticated()) {
-    logout();
-    return;
-  }
-  // Reset form
-  elements.authUsername.value = "";
-  elements.authPassword.value = "";
-  elements.authEmail.value = "";
-  elements.authError.hidden = true;
-  setAuthMode("login");
-  elements.authDialog.showModal();
-  // Focus username field after dialog opens
-  requestAnimationFrame(() => elements.authUsername.focus());
-}
-
-async function handleAuthSubmit() {
-  const username = elements.authUsername.value.trim();
-  const password = elements.authPassword.value;
-  if (!username || !password) {
-    elements.authError.textContent = "Имя пользователя и пароль обязательны.";
-    elements.authError.hidden = false;
-    elements.authError.focus();
-    return;
-  }
-
-  elements.authSubmit.disabled = true;
-  elements.authError.hidden = true;
-
-  try {
-    if (_authMode === "register") {
-      const email = elements.authEmail.value.trim();
-      await register(username, password, email);
-      // Auto-login after successful registration
-      await login(username, password);
-    } else {
-      await login(username, password);
-    }
-    elements.authDialog.close();
-  } catch (error) {
-    elements.authError.textContent = error.message || "Ошибка входа. Проверьте данные.";
-    elements.authError.hidden = false;
-    elements.authError.focus();
-  } finally {
-    elements.authSubmit.disabled = false;
-  }
-}
-
-function updateAuthUi() {
-  const authenticated = isAuthenticated();
-  const user = getStoredUser();
-  elements.authButton.textContent = authenticated ? "Выйти" : "Войти";
-  elements.authButton.classList.toggle("loggedIn", authenticated);
-  elements.authStatus.textContent = user ? user.username : "";
-  elements.authStatus.title = user ? `Вошли как ${user.username}` : "";
-}
+// Auth UI handlers removed — auth button is removed
 
 // -----------------------------------------------------------------------
 // Lifecycle
 // -----------------------------------------------------------------------
 
-window.addEventListener("resize", draw);
+window.addEventListener("resize", () => {
+  renderer.invalidateLayout();
+  draw();
+});
+window.addEventListener("orientationchange", () => renderer.invalidateLayout());
 
 // Auto-resume AudioContext when the page becomes visible again
 // after system sleep / tab switch.  If the context was closed by the
@@ -2986,4 +2887,10 @@ document.addEventListener("visibilitychange", () => {
 // -----------------------------------------------------------------------
 // Test-only hook — not user-visible, used by E2E tests to load demo song
 // -----------------------------------------------------------------------
-window.__PIANO_TRAINER_TEST__ = { loadDemoSong };
+/** @type {any} */ (window).__PIANO_TRAINER_TEST__ = {
+  loadDemoSong,
+  // Used by the production E2E to load a real import result from the server
+  // without driving the dialog, so the job lifecycle and the app's handling of
+  // its result are tested separately.
+  loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
+};

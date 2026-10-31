@@ -97,8 +97,10 @@ NEOTHESIA_APP_PATH="/Applications/Neothesia.app" npm start
 ```
 
 Тогда кнопка `Audio` открывает import modal: можно вставить YouTube URL или
-загрузить MP3/WAV/FLAC/M4A. Frontend создает job через
-`POST /api/audio-import/jobs`, опрашивает статус
+загрузить MP3/WAV/FLAC/M4A. Frontend подготавливает job через
+`POST /api/audio-import/jobs` (истекающий резерв без исполнения), сохраняет
+handle и явно запускает его `POST /api/audio-import/jobs/{jobId}/start`
+(подробно: `docs/AUDIO_IMPORT_API.md`), опрашивает статус
 `GET /api/audio-import/jobs/{jobId}`, затем забирает результат
 `GET /api/audio-import/jobs/{jobId}/result` и добавляет generated MIDI track на
 timeline. Backend хранит исходное audio только во временной job-директории
@@ -135,6 +137,29 @@ Real Audio Transcription MVP; `Mock transcription` можно включить �
 ```sh
 npm test
 ```
+
+## Проверки
+
+Все проверки блокирующие: `|| true` в CI больше нет (D8).
+
+```sh
+npm test            # JS-тесты (node tests/run-all.mjs) + pytest
+npm run typecheck   # tsc с checkJs по apps/web/src — реальная проверка типов
+npm run lint        # ruff check + ruff format --check по workers/ и tests/
+npm run test:e2e    # Playwright против production-сборки под FastAPI
+```
+
+Что именно проверяет E2E: `npx vite build` собирает фронтенд, Playwright
+поднимает FastAPI на свободном порту с временной БД (`DATABASE_URL=sqlite:///…`),
+без Celery и с подставным backend транскрипции
+(`AUDIO_TRANSCRIPTION_BACKEND=fake_heavy`), после чего гоняет сценарии по тому
+же коду, что уходит в production. `tests/e2e/offline.spec.js` отдельно
+проверяет offline: service worker прекеширует ровно то, что перечислил билд,
+приложение открывается без сети, а `/api/*` из кеша не отдается.
+
+Обновление service worker контролируемое: новый worker ставится и ждет, в
+интерфейсе появляется «Доступна новая версия» — переключение происходит только
+по нажатию.
 
 ## Python setup
 

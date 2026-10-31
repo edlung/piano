@@ -13,6 +13,7 @@ from celery import Celery
 
 # Redis URL — same as docker-compose, overridable via env
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+BROKER_TIMEOUT_SECONDS = float(os.getenv("BROKER_TIMEOUT_SECONDS", "5"))
 
 app = Celery(
     "piano_worker",
@@ -38,4 +39,15 @@ app.conf.update(
     task_soft_time_limit=1500,  # 25 min soft limit
     worker_max_tasks_per_child=5,  # restart worker after 5 jobs (memory)
     worker_prefetch_multiplier=1,  # one task at a time (GPU heavy)
+    # Bounded broker I/O: a stalled (accepting but silent) broker makes calls
+    # fail instead of blocking the API.  Publishing is not retried here — the
+    # durable job stays queued and the recovery sweep hands it off again.
+    broker_connection_timeout=BROKER_TIMEOUT_SECONDS,
+    broker_transport_options={
+        "socket_timeout": BROKER_TIMEOUT_SECONDS,
+        "socket_connect_timeout": BROKER_TIMEOUT_SECONDS,
+    },
+    redis_socket_timeout=BROKER_TIMEOUT_SECONDS,
+    redis_socket_connect_timeout=BROKER_TIMEOUT_SECONDS,
+    task_publish_retry=False,
 )

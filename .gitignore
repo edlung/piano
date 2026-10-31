@@ -24,6 +24,7 @@ test-results/
 pw-browsers/
 
 storage/piano.db
+storage/resource_budget.json
 
 # Environment
 .env
@@ -31,3 +32,6 @@ storage/piano.db
 .env.prod.ci
 .env.prod.dryrun
 .env.prod.local
+
+# Vite build metadata
+storage/static/.vite/

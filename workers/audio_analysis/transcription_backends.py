@@ -8,6 +8,7 @@ available backend at runtime.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import logging
 import math
 import os
@@ -93,6 +94,10 @@ class TranscriptionBackend:
 # Helper utilities (shared across backends)
 # ---------------------------------------------------------------------------
 
+#: Pins the backend that ``auto`` resolves to (D8: used by the production E2E
+#: to replace heavy transcription with a controlled stand-in).
+BACKEND_ENV_VAR = "AUDIO_TRANSCRIPTION_BACKEND"
+
 PITCH_CLASS_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 CHORD_TEMPLATES: dict[str, list[int]] = {
@@ -108,14 +113,26 @@ CHORD_TEMPLATES: dict[str, list[int]] = {
 }
 
 
-def _rms(values: list[float]) -> float:
-    if not values:
+def _rms(values) -> float:
+    """Root mean square of a sample buffer.
+
+    D6: audio arrives as a float32 array now, so the length is checked
+    explicitly (an array has no truth value) and the sum is vectorised.
+    """
+    if len(values) == 0:
         return 0.0
+    if isinstance(values, np.ndarray):
+        buffer = values.astype(np.float64, copy=False)
+        return math.sqrt(float(buffer @ buffer) / buffer.size)
     return math.sqrt(sum(v * v for v in values) / len(values))
 
 
-def _average(values: list[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
+def _average(values) -> float:
+    if len(values) == 0:
+        return 0.0
+    if isinstance(values, np.ndarray):
+        return float(values.mean())
+    return sum(values) / len(values)
 
 
 def _quantize(value: float, grid: float) -> float:
@@ -404,7 +421,7 @@ class LibrosaBackend(TranscriptionBackend):
     def estimate_tempo(
         self, samples: list[float], sample_rate: int, bpm_hint: float | None = None
     ) -> tuple[float, dict[str, Any]]:
-        audio = np.array(samples, dtype=np.float32)
+        audio = np.asarray(samples, dtype=np.float32)
         onset_env = librosa.onset.onset_strength(y=audio, sr=sample_rate)
         bpm = librosa.feature.tempo(onset_envelope=onset_env, sr=sample_rate, start_bpm=bpm_hint or 120)
         bpm_val = float(bpm[0]) if hasattr(bpm, "__len__") else float(bpm)
@@ -426,7 +443,7 @@ class LibrosaBackend(TranscriptionBackend):
         bpm: float,
         stems_dir: str | None = None,
     ) -> list[dict[str, Any]]:
-        audio = np.array(samples, dtype=np.float32)
+        audio = np.asarray(samples, dtype=np.float32)
         # Harmonic-Percussive Source Separation – use harmonic for melody
         harmonic, _ = librosa.effects.hpss(audio)
         return self._spectral_peaks_to_notes(harmonic, sample_rate, bpm, "melody", 180, 1040)
@@ -442,7 +459,7 @@ class LibrosaBackend(TranscriptionBackend):
     ) -> list[dict[str, Any]]:
         import scipy.signal as _signal
 
-        audio = np.array(samples, dtype=np.float32)
+        audio = np.asarray(samples, dtype=np.float32)
         # Low-pass filter for bass
         nyquist = sample_rate / 2
         sos = _signal.butter(8, 200 / nyquist, btype="low", output="sos")
@@ -459,7 +476,7 @@ class LibrosaBackend(TranscriptionBackend):
         sample_rate: int,
         bpm: float,
     ) -> list[dict[str, Any]]:
-        audio = np.array(samples, dtype=np.float32)
+        audio = np.asarray(samples, dtype=np.float32)
         # Use chroma from CQT for better harmonic representation
         chroma = librosa.feature.chroma_cqt(y=audio, sr=sample_rate)
         hop_length = 512
@@ -548,26 +565,18 @@ class LibrosaBackend(TranscriptionBackend):
 # Backend 3: Basic Pitch adapter (optional, needs basic-pitch installed)
 # ---------------------------------------------------------------------------
 
-_BASIC_PITCH_AVAILABLE = False
-try:
-    from basic_pitch.inference import predict  # noqa: F401
+# Model packages are *detected*, not imported, at module import time.
+#
+# Importing piano_transcription_inference pulls in torch: measured at 5.8 s and
+# a few hundred megabytes of resident memory, paid by every process that
+# touches this module — the API server, every Celery worker, every test run —
+# even when no transcription happens.  find_spec answers the only question
+# needed here, and the real import happens inside the backend that uses it.
+_BASIC_PITCH_AVAILABLE = importlib.util.find_spec("basic_pitch") is not None
+_PIANO_TRANSCRIPTION_AVAILABLE = importlib.util.find_spec("piano_transcription_inference") is not None
 
-    _BASIC_PITCH_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    pass
-
-_PIANO_TRANSCRIPTION_AVAILABLE = False
-try:
-    from piano_transcription_inference import (  # noqa: F401
-        PianoTranscription,
-    )
-    from piano_transcription_inference import (
-        sample_rate as PIANO_TRANSCRIPTION_SAMPLE_RATE,
-    )
-
-    _PIANO_TRANSCRIPTION_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    pass
+#: Sample rate the piano model expects; read from the package when it loads.
+PIANO_TRANSCRIPTION_SAMPLE_RATE = 16000
 
 
 class BasicPitchBackend(TranscriptionBackend):
@@ -612,7 +621,7 @@ class BasicPitchBackend(TranscriptionBackend):
         """Run Basic Pitch on low-pass filtered audio for bass transcription."""
         import scipy.signal as _signal
 
-        audio = np.array(samples, dtype=np.float32)
+        audio = np.asarray(samples, dtype=np.float32)
         # Low-pass filter: bass range is ~45–200 Hz
         nyquist = sample_rate / 2
         sos = _signal.butter(8, 200 / nyquist, btype="low", output="sos")
@@ -823,7 +832,7 @@ def _basic_pitch_transcribe(
 
     import soundfile as sf  # noqa: F811
 
-    audio = np.array(samples, dtype=np.float32)
+    audio = np.asarray(samples, dtype=np.float32)
     if len(audio) == 0:
         return []
 
@@ -861,7 +870,17 @@ def _piano_transcription_transcribe(
     import librosa as _librosa  # noqa: F811
     import soundfile as sf  # noqa: F811
 
-    audio = np.array(samples, dtype=np.float32)
+    # The package is detected at module import but loaded here (it pulls in
+    # torch).  An installed-but-broken package behaves as it did before: the
+    # backend declines and the caller falls back.
+    try:
+        from piano_transcription_inference import PianoTranscription
+        from piano_transcription_inference import sample_rate as model_sample_rate
+    except Exception as exc:  # pragma: no cover - depends on the local install
+        LOGGER.warning("Piano transcription package failed to load; falling back: %s", exc)
+        return None
+
+    audio = np.asarray(samples, dtype=np.float32)
     if len(audio) == 0:
         return []
 
@@ -882,10 +901,10 @@ def _piano_transcription_transcribe(
         try:
             model_dir.mkdir(parents=True, exist_ok=True)
             with contextlib.redirect_stdout(io.StringIO()):
-                piano_audio, _ = _librosa.load(str(source_wav), sr=PIANO_TRANSCRIPTION_SAMPLE_RATE, mono=True)
+                piano_audio, _ = _librosa.load(str(source_wav), sr=model_sample_rate, mono=True)
                 transcriptor = PianoTranscription(
                     checkpoint_path=str(checkpoint_path),
-                    segment_samples=PIANO_TRANSCRIPTION_SAMPLE_RATE * 10,
+                    segment_samples=model_sample_rate * 10,
                     device="cpu",
                 )
                 transcribed = transcriptor.transcribe(piano_audio, str(model_midi))
@@ -1040,29 +1059,141 @@ def _transcribe_stem_with_basic_pitch(
 # ---------------------------------------------------------------------------
 
 
+def _try_backend(
+    backend_class: type[TranscriptionBackend],
+    available: bool = True,
+) -> TranscriptionBackend | None:
+    """Instantiate a backend if it should be available, returning None on failure."""
+    if not available:
+        return None
+    try:
+        return backend_class()
+    except Exception as exc:  # noqa: BLE001
+        LOGGER.debug("Backend %s unavailable at runtime: %s", backend_class.__name__, exc)
+        return None
+
+
+def _auto_backend() -> TranscriptionBackend:
+    """Pick the best available backend automatically."""
+    backend = _try_backend(BasicPitchBackend, available=_BASIC_PITCH_AVAILABLE)
+    if backend is not None:
+        return backend
+    backend = _try_backend(PianoTranscriptionBackend, available=_PIANO_TRANSCRIPTION_AVAILABLE)
+    if backend is not None:
+        return backend
+    if _LIBROSA_AVAILABLE:
+        return LibrosaBackend()
+    return AutocorrelationBackend()
+
+
+# ---------------------------------------------------------------------------
+# Controlled stand-in for heavy transcription (D8)
+# ---------------------------------------------------------------------------
+
+
+class FakeHeavyBackend(TranscriptionBackend):
+    """Deterministic stand-in for a heavy model.
+
+    Production end-to-end tests have to exercise the whole import path —
+    upload, job lifecycle, status, result, arrangement — without downloading a
+    model or spending a minute of CPU per run.  This backend returns a fixed,
+    musically plausible draft derived only from the audio length, so a test can
+    assert on real numbers without the real model.
+
+    It is never resolved by ``auto``: a caller has to ask for it by name, or
+    set ``AUDIO_TRANSCRIPTION_BACKEND=fake_heavy``.
+    """
+
+    name = "fake_heavy"
+
+    #: Quarter notes per second of audio in the generated draft.
+    NOTES_PER_SECOND = 2
+
+    def _duration(self, samples, sample_rate: int) -> float:
+        return len(samples) / sample_rate if sample_rate else 0.0
+
+    def estimate_tempo(self, samples, sample_rate: int, bpm_hint: float | None = None) -> tuple[float, dict[str, Any]]:
+        return float(bpm_hint or 120.0), {"source": "fake_heavy", "confidence": 0.5}
+
+    def _line(self, samples, sample_rate: int, bpm: float, pitches: list[int], role: str) -> list[dict[str, Any]]:
+        duration = self._duration(samples, sample_rate)
+        count = max(1, int(duration * self.NOTES_PER_SECOND))
+        beats_per_note = max(0.25, bpm / 60.0 / self.NOTES_PER_SECOND)
+        events = []
+        for index in range(count):
+            events.append(
+                {
+                    "pitch": pitches[index % len(pitches)],
+                    "startBeat": round(index * beats_per_note, 4),
+                    "durationBeats": round(beats_per_note * 0.9, 4),
+                    "velocity": 80,
+                    "confidence": 0.5,
+                    "role": role,
+                }
+            )
+        return events
+
+    def transcribe_melody(
+        self, samples, sample_rate: int, bpm: float, stems_dir: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self._line(samples, sample_rate, bpm, [72, 74, 76, 79], "melody")
+
+    def transcribe_bass(
+        self, samples, sample_rate: int, bpm: float, stems_dir: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self._line(samples, sample_rate, bpm, [48, 43], "bass")
+
+    def recognize_chords(
+        self,
+        melody: list[dict[str, Any]],
+        bass: list[dict[str, Any]],
+        samples,
+        sample_rate: int,
+        bpm: float,
+    ) -> list[dict[str, Any]]:
+        duration = self._duration(samples, sample_rate)
+        bars = max(1, int(duration / 2))
+        roots = ["C", "G", "A", "F"]
+        return [
+            {
+                "root": roots[index % len(roots)],
+                "quality": "maj" if index % 2 == 0 else "min",
+                "startBeat": round(index * 4.0, 4),
+                "durationBeats": 4.0,
+                "confidence": 0.5,
+            }
+            for index in range(bars)
+        ]
+
+
 def resolve_backend(
     backend_name: str = "auto",
     stems_dir: str | None = None,
 ) -> TranscriptionBackend:
     """Pick the best available backend.
 
-    ``auto`` tries models first, then librosa, then autocorrelation.
+    ``auto`` honours ``AUDIO_TRANSCRIPTION_BACKEND`` when it is set, and
+    otherwise tries models first, then librosa, then autocorrelation.
     """
-    if backend_name == "autocorr":
-        backend: TranscriptionBackend = AutocorrelationBackend()
-    elif backend_name == "librosa":
-        backend = LibrosaBackend()
-    elif backend_name == "basic_pitch":
-        backend = BasicPitchBackend()
+    # D8: a deployment (or a test) can pin the backend, which is how the
+    # production E2E stands in for heavy transcription without a model.
+    if backend_name in {"auto"}:
+        override = os.environ.get(BACKEND_ENV_VAR, "").strip()
+        if override and override != "auto":
+            backend_name = override
+
+    if backend_name in {"fake_heavy"}:
+        backend: TranscriptionBackend = FakeHeavyBackend()
+    elif backend_name in {"autocorr"}:
+        backend = AutocorrelationBackend()
+    elif backend_name in {"librosa"}:
+        backend = _try_backend(LibrosaBackend, available=_LIBROSA_AVAILABLE) or AutocorrelationBackend()
+    elif backend_name in {"basic_pitch"}:
+        backend = _try_backend(BasicPitchBackend, available=_BASIC_PITCH_AVAILABLE) or _auto_backend()
     elif backend_name in {"piano", "piano_transcription"}:
-        backend = PianoTranscriptionBackend()
-    elif backend_name == "auto":
-        if _BASIC_PITCH_AVAILABLE:
-            backend = BasicPitchBackend()
-        elif _LIBROSA_AVAILABLE:
-            backend = LibrosaBackend()
-        else:
-            backend = AutocorrelationBackend()
+        backend = _try_backend(PianoTranscriptionBackend, available=_PIANO_TRANSCRIPTION_AVAILABLE) or _auto_backend()
+    elif backend_name in {"auto"}:
+        backend = _auto_backend()
     else:
         raise ValueError(f"Unknown backend: {backend_name}")
 

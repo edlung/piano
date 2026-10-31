@@ -1,218 +1,253 @@
 import assert from "node:assert/strict";
 import {
+  PROJECT_DOCUMENT_VERSION,
+  arrangementTransposeSemitones,
   buildProjectSnapshot,
   restoreProjectState,
 } from "../apps/web/src/project-store.js";
-
-// Because listProjects/saveProject/loadProject/deleteProject use fetch(),
-// they can only be integration-tested against a running server.
-// The pure functions buildProjectSnapshot / restoreProjectState are
-// fully covered here.
+import { transposeArrangementNote } from "../apps/web/src/editor.js";
+import { transposeArrangement } from "../apps/web/src/transpose.js";
 
 // ---------------------------------------------------------------------------
-// buildProjectSnapshot
+// buildProjectSnapshot — versioned canonical document
 // ---------------------------------------------------------------------------
+
+const fullState = {
+  documentId: "doc-123",
+  revision: 2,
+  provenance: { sourceType: "midi", createdAt: "2026-01-01T00:00:00Z" },
+  song: {
+    title: "Test Song",
+    sourceType: "midi",
+    format: "mid",
+    ticksPerBeat: 480,
+    durationBeats: 64,
+    timeSignature: { numerator: 4, denominator: 4 },
+    tempoEvents: [{ beat: 0, bpm: 120 }],
+    notes: [
+      { id: "n1", pitch: 60, startBeat: 0, durationBeats: 1, velocity: 80, source: "midi" },
+      { id: "n2", pitch: 64, startBeat: 1, durationBeats: 1, velocity: 80, source: "midi" },
+    ],
+    tracks: [
+      { id: "track-1", name: "Track 1", role: "melody", notes: [{ id: "n1", pitch: 60 }] },
+      { id: "track-2", name: "Track 2", role: "bass", notes: [{ id: "n2", pitch: 64 }] },
+    ],
+  },
+  baseArrangement: {
+    rightHand: [{ id: "r1", pitch: 60, startBeat: 0, durationBeats: 1, source: "manual" }],
+    leftHand: [],
+    practiceChunks: [{ id: "chunk-0", startBeat: 0, endBeat: 8 }],
+    summary: { estimatedDifficulty: 42 },
+  },
+  arrangement: {
+    rightHand: [{ id: "r1", pitch: 62, startBeat: 0, durationBeats: 1, source: "manual" }],
+    leftHand: [],
+    practiceChunks: [{ id: "chunk-0", startBeat: 0, endBeat: 8 }],
+    summary: { estimatedDifficulty: 42, transposeSemitones: 2 },
+  },
+  harmony: {
+    key: { tonic: "C", mode: "major" },
+    chords: [{ root: "C", quality: "maj", startBeat: 0, durationBeats: 4, confidence: 0.9 }],
+  },
+  progress: { version: 1, chunks: { "chunk-0": { bestAccuracy: 85 } } },
+  audioJob: {
+    source: { fileName: "test.wav", mimeType: "audio/wav" },
+    artifacts: { wav: "storage/normalized/test.wav" },
+    status: "ready_for_review",
+  },
+};
 
 {
-  const state = {
-    song: {
-      title: "Test Song",
-      sourceType: "midi",
-      format: "mid",
-      ticksPerBeat: 480,
-      durationBeats: 64,
-      timeSignature: { numerator: 4, denominator: 4 },
-      tempoEvents: [{ beat: 0, bpm: 120 }],
-    },
-    arrangement: {
-      rightHand: [{ id: "r1", pitch: 60, startBeat: 0, durationBeats: 1 }],
-      leftHand: [],
-      practiceChunks: [{ id: "chunk-0", startBeat: 0, endBeat: 8 }],
-      summary: { estimatedDifficulty: 42, transposeSemitones: 0 },
-    },
-    harmony: {
-      key: { tonic: "C", mode: "major" },
-      chords: [{ root: "C", quality: "maj", startBeat: 0, durationBeats: 4, confidence: 0.9 }],
-    },
-    progress: { version: 1, chunks: { "chunk-0": { bestAccuracy: 85 } } },
-    audioJob: {
-      source: { fileName: "test.wav", mimeType: "audio/wav" },
-      artifacts: { wav: "storage/normalized/test.wav" },
-      status: "ready_for_review",
-    },
-  };
+  const snapshot = buildProjectSnapshot(fullState);
 
-  const snapshot = buildProjectSnapshot(state);
+  assert.equal(snapshot.version, PROJECT_DOCUMENT_VERSION, "Snapshot uses the current document version");
+  assert.equal(snapshot.documentId, "doc-123");
+  assert.equal(snapshot.revision, 3, "Revision increments on save");
+  assert.equal(snapshot.provenance.sourceType, "midi");
 
-  assert.equal(snapshot.version, 2, "Snapshot version is 2");
-  assert.equal(typeof snapshot.savedAt, "string", "savedAt is ISO string");
-  assert.ok(snapshot.savedAt.endsWith("Z") || snapshot.savedAt.includes("+") || snapshot.savedAt.includes("T"), "savedAt looks like ISO timestamp");
-
-  // Song
-  assert.ok(snapshot.song, "Snapshot contains song");
-  assert.equal(snapshot.song.title, "Test Song");
-  assert.equal(snapshot.song.sourceType, "midi");
-  assert.equal(snapshot.song.format, "mid");
-  assert.equal(snapshot.song.ticksPerBeat, 480);
-  assert.equal(snapshot.song.durationBeats, 64);
-  assert.deepEqual(snapshot.song.timeSignature, { numerator: 4, denominator: 4 });
+  // Source notes/tracks/tempo/meter are persisted in full.
+  assert.equal(snapshot.song.notes.length, 2, "Source notes are persisted");
+  assert.equal(snapshot.song.tracks.length, 2, "Source tracks are persisted");
+  assert.equal(snapshot.song.tracks[1].role, "bass");
   assert.deepEqual(snapshot.song.tempoEvents, [{ beat: 0, bpm: 120 }]);
+  assert.deepEqual(snapshot.song.timeSignature, { numerator: 4, denominator: 4 });
 
-  // Arrangement
-  assert.deepEqual(snapshot.arrangement, state.arrangement, "Arrangement stored as-is");
+  // Editable arrangement and its untransposed base are both persisted.
+  assert.equal(snapshot.arrangement.rightHand[0].pitch, 62, "Transposed view persisted");
+  assert.equal(snapshot.baseArrangement.rightHand[0].pitch, 60, "Untransposed base persisted");
+  assert.equal(snapshot.arrangement.rightHand[0].source, "manual", "Manual edit persisted");
 
-  // Harmony
-  assert.deepEqual(snapshot.harmony, state.harmony, "Harmony stored as-is");
-
-  // Progress
-  assert.deepEqual(snapshot.progress, state.progress, "Progress stored as-is");
-
-  // AudioJob
-  assert.ok(snapshot.audioJob, "Snapshot contains audioJob");
+  assert.deepEqual(snapshot.harmony, fullState.harmony);
+  assert.deepEqual(snapshot.progress, fullState.progress);
   assert.equal(snapshot.audioJob.status, "ready_for_review");
-  assert.equal(snapshot.audioJob.source.fileName, "test.wav");
 }
 
-// --- Null song ---
+// --- Null song / minimal state ---
 
 {
-  const state = { song: null, arrangement: null, harmony: null, progress: null, audioJob: null };
-  const snapshot = buildProjectSnapshot(state);
-
-  assert.equal(snapshot.song, null, "Null song is null");
-  assert.equal(snapshot.arrangement, null, "Null arrangement is null");
-  assert.equal(snapshot.harmony, null, "Null harmony is null");
-  assert.equal(snapshot.progress, null, "Null progress is null");
-  assert.equal(snapshot.audioJob, null, "Null audioJob is null");
-}
-
-// --- Null audioJob only ---
-
-{
-  const state = {
-    song: { title: "X", sourceType: "midi", format: "mid" },
-    arrangement: { rightHand: [], leftHand: [], practiceChunks: [] },
-    harmony: { key: null, chords: [] },
-    progress: { version: 1, chunks: {} },
-    audioJob: null,
-  };
-  const snapshot = buildProjectSnapshot(state);
-  assert.equal(snapshot.audioJob, null, "Null audioJob in snapshot");
-}
-
-// --- Minimal state ---
-
-{
-  const state = {
-    song: { title: "Minimal", sourceType: "audio", format: "wav" },
-    arrangement: null,
-    harmony: null,
-    progress: null,
-    audioJob: null,
-  };
-  const snapshot = buildProjectSnapshot(state);
-  assert.equal(snapshot.version, 2);
-  assert.equal(snapshot.song.title, "Minimal");
-  assert.equal(snapshot.song.sourceType, "audio");
-  assert.equal(snapshot.song.format, "wav");
+  const snapshot = buildProjectSnapshot({ song: null, arrangement: null, harmony: null, progress: null, audioJob: null });
+  assert.equal(snapshot.song, null);
+  assert.equal(snapshot.arrangement, null);
+  assert.equal(snapshot.baseArrangement, null);
+  assert.ok(snapshot.documentId, "A new document id is allocated");
+  assert.equal(snapshot.revision, 1);
 }
 
 // ---------------------------------------------------------------------------
-// restoreProjectState
+// restoreProjectState — current documents restore verbatim
 // ---------------------------------------------------------------------------
 
 {
-  const project = {
+  const snapshot = buildProjectSnapshot(fullState);
+  const restored = restoreProjectState(snapshot);
+
+  assert.equal(restored.song.notes.length, 2, "Round-trip: source notes");
+  assert.equal(restored.song.tracks.length, 2, "Round-trip: source tracks");
+  assert.equal(restored.arrangement.rightHand[0].pitch, 62, "Round-trip: transposed view");
+  assert.equal(restored.baseArrangement.rightHand[0].pitch, 60, "Round-trip: untransposed base");
+  assert.equal(restored.documentId, "doc-123");
+  assert.equal(restored.revision, 3);
+}
+
+// ---------------------------------------------------------------------------
+// Legacy migration — song without notes/tracks reconstructs from arrangement
+// ---------------------------------------------------------------------------
+
+{
+  const legacy = {
     version: 2,
     savedAt: "2025-06-01T12:00:00Z",
-    id: "test-song-250601-120000",
+    id: "legacy-1",
     song: {
-      title: "Restored Song",
+      title: "Legacy Song",
       sourceType: "midi",
       format: "mid",
       ticksPerBeat: 480,
-      durationBeats: 32,
       timeSignature: { numerator: 4, denominator: 4 },
       tempoEvents: [{ beat: 0, bpm: 100 }],
     },
     arrangement: {
-      rightHand: [{ id: "r1", pitch: 62, startBeat: 0, durationBeats: 1 }],
-      leftHand: [{ id: "l1", pitch: 50, startBeat: 0, durationBeats: 2 }],
+      rightHand: [{ id: "r1", pitch: 62, startBeat: 0, durationBeats: 1, hand: "right", source: "manual" }],
+      leftHand: [{ id: "l1", pitch: 50, startBeat: 0, durationBeats: 2, hand: "left", source: "manual" }],
       practiceChunks: [{ id: "chunk-0", startBeat: 0, endBeat: 8 }],
     },
-    harmony: {
-      key: { tonic: "D", mode: "minor" },
-      chords: [{ root: "D", quality: "min", startBeat: 0, durationBeats: 4, confidence: 0.88 }],
-    },
-    progress: { version: 1, chunks: { "chunk-0": { bestAccuracy: 90, attempts: 3 } } },
-    audioJob: {
-      source: { fileName: "restored.wav" },
-      artifacts: {},
-      status: "complete",
-    },
-  };
-
-  const state = restoreProjectState(project);
-
-  assert.deepEqual(state.song, project.song, "Song restored");
-  assert.deepEqual(state.arrangement, project.arrangement, "Arrangement restored");
-  assert.deepEqual(state.harmony, project.harmony, "Harmony restored");
-  assert.deepEqual(state.progress, project.progress, "Progress restored");
-  assert.deepEqual(state.audioJob, project.audioJob, "AudioJob restored");
-}
-
-// --- Missing progress field ---
-
-{
-  const project = {
-    song: null,
-    arrangement: null,
     harmony: null,
-    audioJob: null,
-  };
-  const state = restoreProjectState(project);
-  assert.deepEqual(state.progress, { version: 1, chunks: {} }, "Default progress when missing");
-}
-
-// --- Missing audioJob ---
-
-{
-  const project = {
-    song: null,
-    arrangement: null,
-    harmony: null,
-    progress: null,
-  };
-  const state = restoreProjectState(project);
-  assert.equal(state.audioJob, undefined, "audioJob is undefined when missing from project");
-}
-
-// --- Round-trip: snapshot → restore ---
-
-{
-  const originalState = {
-    song: {
-      title: "Round Trip",
-      sourceType: "midi",
-      format: "mid",
-      ticksPerBeat: 480,
-      durationBeats: 32,
-      timeSignature: { numerator: 4, denominator: 4 },
-      tempoEvents: [{ beat: 0, bpm: 120 }],
-    },
-    arrangement: { rightHand: [], leftHand: [], practiceChunks: [] },
-    harmony: { key: null, chords: [] },
     progress: { version: 1, chunks: {} },
     audioJob: null,
   };
-  const snapshot = buildProjectSnapshot(originalState);
+
+  const restored = restoreProjectState(legacy);
+
+  assert.equal(restored.song.sourceUnavailable, true, "Legacy source is marked unavailable");
+  assert.equal(restored.song.notes.length, 2, "Notes reconstructed from arrangement");
+  assert.equal(restored.song.tracks.length, 2, "Tracks reconstructed from arrangement");
+  assert.equal(restored.song.tracks[0].role, "melody");
+  assert.equal(restored.song.tracks[1].role, "bass");
+  assert.equal(restored.song.durationBeats, 2, "Duration derived from notes");
+  assert.deepEqual(restored.song.timeSignature, { numerator: 4, denominator: 4 }, "Meter preserved");
+  assert.deepEqual(restored.song.tempoEvents, [{ beat: 0, bpm: 100 }], "Tempo preserved");
+  assert.equal(restored.arrangement.rightHand.length, 1);
+}
+
+// --- Legacy with missing notes but no arrangement does not throw ---
+
+{
+  const legacy = { song: { title: "Empty" }, arrangement: null };
+  const restored = restoreProjectState(legacy);
+  assert.equal(restored.song.notes.length, 0);
+  assert.equal(restored.song.tracks.length, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Save-load-edit roundtrip preserves source and manual edits
+// ---------------------------------------------------------------------------
+
+{
+  let state = fullState;
+  let snapshot = buildProjectSnapshot(state);
+
+  // Simulate the app persisting document identity across saves.
+  state = { ...state, documentId: snapshot.documentId, revision: snapshot.revision };
+  const editedState = {
+    ...state,
+    baseArrangement: {
+      ...state.baseArrangement,
+      rightHand: [{ id: "r1", pitch: 65, startBeat: 1, durationBeats: 1.5, source: "manual" }],
+    },
+    arrangement: {
+      ...state.arrangement,
+      rightHand: [{ id: "r1", pitch: 67, startBeat: 1, durationBeats: 1.5, source: "manual" }],
+    },
+  };
+  snapshot = buildProjectSnapshot(editedState);
   const restored = restoreProjectState(snapshot);
 
-  assert.deepEqual(restored.song, originalState.song, "Round-trip: song");
-  assert.deepEqual(restored.arrangement, originalState.arrangement, "Round-trip: arrangement");
-  assert.deepEqual(restored.harmony, originalState.harmony, "Round-trip: harmony");
-  assert.deepEqual(restored.progress, originalState.progress, "Round-trip: progress");
-  assert.deepEqual(restored.audioJob, originalState.audioJob, "Round-trip: audioJob");
+  assert.equal(restored.song.notes.length, 2, "Source notes survive save-load-edit");
+  assert.equal(restored.baseArrangement.rightHand[0].pitch, 65, "Manual base edit survives");
+  assert.equal(restored.arrangement.rightHand[0].pitch, 67, "Transposed view survives");
+  assert.equal(restored.baseArrangement.rightHand[0].source, "manual");
+}
+
+// ---------------------------------------------------------------------------
+// Legacy transposed arrangement: no double transposition (Sol runtime cases)
+// ---------------------------------------------------------------------------
+
+const legacyTransposed = {
+  version: 2,
+  song: { title: "Legacy +2", sourceType: "midi", timeSignature: { numerator: 4, denominator: 4 } },
+  arrangement: {
+    rightHand: [{ id: "r1", pitch: 62, startBeat: 0, durationBeats: 1, hand: "right" }],
+    leftHand: [{ id: "l1", pitch: 50, startBeat: 0, durationBeats: 2, hand: "left" }],
+    practiceChunks: [],
+    options: { transposeSemitones: 2 },
+    summary: { transposeSemitones: 2 },
+  },
+};
+
+{
+  const restored = restoreProjectState(structuredClone(legacyTransposed));
+  assert.equal(arrangementTransposeSemitones(restored.arrangement), 2, "saved view keeps its transposition");
+  assert.equal(restored.arrangement.rightHand[0].pitch, 62, "saved view is unchanged");
+  assert.equal(restored.baseArrangement.rightHand[0].pitch, 60, "base is the untransposed arrangement");
+  assert.equal(arrangementTransposeSemitones(restored.baseArrangement), 0);
+  assert.equal(restored.song.notes.find((note) => note.id === "r1").pitch, 60, "reconstructed source is untransposed");
+
+  // Re-deriving the view with the saved transposition reproduces it exactly.
+  assert.equal(transposeArrangement(restored.baseArrangement, 2).rightHand[0].pitch, 62);
+  // Editing +1 at transposition 2 yields 63, not 65.
+  const edited = transposeArrangementNote(restored.baseArrangement, "r1", 1);
+  assert.equal(transposeArrangement(edited, 2).rightHand[0].pitch, 63);
+  // Switching the transposition to 3 yields 63 (60 + 3), not 65 (62 + 3).
+  assert.equal(transposeArrangement(restored.baseArrangement, 3).rightHand[0].pitch, 63);
+}
+
+// ---------------------------------------------------------------------------
+// sourceUnavailable and provenance survive repeated save/load cycles
+// ---------------------------------------------------------------------------
+
+{
+  const first = restoreProjectState(structuredClone(legacyTransposed));
+  assert.equal(first.song.sourceUnavailable, true);
+  assert.equal(first.provenance.sourceUnavailable, true);
+  assert.equal(first.provenance.reconstructedFrom, "arrangement");
+
+  let current = first;
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    const snapshot = JSON.parse(JSON.stringify(buildProjectSnapshot(current)));
+    assert.equal(snapshot.provenance.sourceUnavailable, true, `cycle ${cycle}: snapshot provenance`);
+    current = restoreProjectState(snapshot);
+    assert.equal(current.song.sourceUnavailable, true, `cycle ${cycle}: reconstructed notes stay marked`);
+    assert.equal(current.provenance.reconstructedFrom, "arrangement");
+    assert.equal(current.baseArrangement.rightHand[0].pitch, 60, `cycle ${cycle}: no drift of the base`);
+    assert.equal(current.arrangement.rightHand[0].pitch, 62, `cycle ${cycle}: no drift of the view`);
+  }
+}
+
+// Documents with a genuine source are not marked unavailable.
+{
+  const restored = restoreProjectState(JSON.parse(JSON.stringify(buildProjectSnapshot(fullState))));
+  assert.equal(restored.song.sourceUnavailable, false);
+  assert.equal(restored.provenance.sourceUnavailable, false);
 }
 
 console.log("Project store tests passed.");

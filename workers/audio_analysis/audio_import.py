@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -13,6 +14,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from workers.audio_analysis.managed_process import (
+    JobCancelled,
+    cancellation_scope,
+    checkpoint,
+    run_managed,
+)
 from workers.audio_analysis.song_transcriber import (
     BassNote,
     MelodyNote,
@@ -29,9 +36,9 @@ TEMP_FILE_TTL_HOURS = 24
 # Default backends — overridable per job via run_demucs flag.
 #   run_demucs=True  → basic_pitch (stems separated, each processed individually)
 #   run_demucs=False → piano_transcription (full-range piano model, best for solo piano)
-PRIMARY_AUDIO_IMPORT_BACKEND = "piano_transcription"
-DEMUCS_AUDIO_IMPORT_BACKEND = "basic_pitch"
-FALLBACK_AUDIO_IMPORT_BACKEND = "basic_pitch"
+PRIMARY_AUDIO_IMPORT_BACKEND = "auto"
+DEMUCS_AUDIO_IMPORT_BACKEND = "auto"
+FALLBACK_AUDIO_IMPORT_BACKEND = "auto"
 QUANTIZE_GRID = "1/64"
 MIN_NOTE_DURATION_MS = 30
 MERGE_GAP_MS = 15
@@ -80,6 +87,13 @@ class AudioImportError(ValueError):
     """User-safe audio import failure."""
 
 
+# Cancellation is one exception type across both pipeline contracts.
+AudioImportCancelled = JobCancelled
+
+YT_DLP_TIMEOUT_SECONDS = float(os.getenv("YT_DLP_TIMEOUT_SECONDS", "600"))
+FFMPEG_TIMEOUT_SECONDS = float(os.getenv("FFMPEG_TIMEOUT_SECONDS", "300"))
+
+
 @dataclass(slots=True)
 class TimelineMidiNote:
     id: str
@@ -109,7 +123,12 @@ class AudioToMidiResult:
 
 
 def new_job_id() -> str:
-    return f"job_{uuid.uuid4().hex[:12]}"
+    """Collision-resistant job id (full 128-bit UUID)."""
+    return f"job_{uuid.uuid4().hex}"
+
+
+def _raise_if_cancelled(cancel_check: Callable[[], bool] | None) -> None:
+    checkpoint(cancel_check)
 
 
 def sanitize_filename(filename: str) -> str:
@@ -166,7 +185,12 @@ class YouTubeAudioService:
     def validate_url(self, url: str) -> str:
         return validate_youtube_url(url)
 
-    def extract_audio(self, url: str, job_dir: Path) -> Path:
+    def extract_audio(
+        self,
+        url: str,
+        job_dir: Path,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> Path:
         safe_url = self.validate_url(url)
         job_dir.mkdir(parents=True, exist_ok=True)
         output_template = job_dir / "youtube-source.%(ext)s"
@@ -187,9 +211,11 @@ class YouTubeAudioService:
             safe_url,
         ]
         try:
-            self.runner(command, check=True, capture_output=True, text=True)
+            run_cancellable(command, runner=self.runner, cancel_check=cancel_check, timeout=YT_DLP_TIMEOUT_SECONDS)
         except FileNotFoundError as exc:
             raise AudioImportError("yt-dlp is not installed on the server.") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise AudioImportError("Downloading audio from YouTube took too long.") from exc
         except subprocess.CalledProcessError as exc:
             detail = (exc.stderr or exc.stdout or "").strip()
             message = "Could not download audio from this YouTube link."
@@ -202,10 +228,15 @@ class YouTubeAudioService:
             raise AudioImportError("Could not download audio from this YouTube link.")
         source = candidates[0]
         self._validate_size(source)
-        return self.convert_to_wav(source, job_dir / "input.wav")
+        return self.convert_to_wav(source, job_dir / "input.wav", cancel_check=cancel_check)
 
-    def convert_to_wav(self, source: Path, target: Path) -> Path:
-        return convert_to_wav(source, target, self.runner)
+    def convert_to_wav(
+        self,
+        source: Path,
+        target: Path,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> Path:
+        return convert_to_wav(source, target, self.runner, cancel_check=cancel_check)
 
     def _validate_size(self, path: Path) -> None:
         max_bytes = self.max_size_mb * 1024 * 1024
@@ -245,9 +276,15 @@ class UploadedAudioService:
         source.write_bytes(content)
         return source
 
-    def prepare_upload(self, filename: str, content: bytes, job_dir: Path) -> Path:
+    def prepare_upload(
+        self,
+        filename: str,
+        content: bytes,
+        job_dir: Path,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> Path:
         source = self.save_temporary_file(filename, content, job_dir)
-        wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner)
+        wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner, cancel_check=cancel_check)
         duration = audio_duration_seconds(wav_path)
         if duration > self.max_duration_seconds:
             raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
@@ -269,17 +306,39 @@ class AudioToMidiService:
         job_id: str,
         output_dir: Path | None = None,
         run_demucs: bool = False,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> AudioToMidiResult:
+        # The scope makes the check visible to checkpoints inside the
+        # transcriber stages, DSP loops and managed subprocesses.
+        if cancel_check is None:
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, None)
+        with cancellation_scope(cancel_check):
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check)
+
+    def _transcribe_to_midi(
+        self,
+        input_wav_path: str,
+        job_id: str,
+        output_dir: Path | None,
+        run_demucs: bool,
+        cancel_check: Callable[[], bool] | None,
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
         primary = DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND
         try:
+            _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, primary, run_demucs)
+            _raise_if_cancelled(cancel_check)
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
             if not track.notes:
                 raise AudioImportError("No usable notes were detected.")
+        except AudioImportCancelled:
+            raise
         except Exception:
+            _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND, run_demucs)
+            _raise_if_cancelled(cancel_check)
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
             if not track.notes:
@@ -489,10 +548,31 @@ def seconds_to_beats(seconds: float, bpm: float) -> float:
     return seconds * bpm / 60
 
 
+def run_cancellable(
+    command: list[str],
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    cancel_check: Callable[[], bool] | None = None,
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a subprocess under cooperative cancellation and an explicit timeout.
+
+    The default runner delegates to :func:`run_managed`, which drains output
+    to temporary files (no pipe deadlock), honours *timeout* and terminates only
+    the child's process group on cancellation.  An injected *runner* (tests,
+    alternative transports) is called after a cancellation checkpoint.
+    """
+    if runner is not subprocess.run:
+        checkpoint(cancel_check)
+        return runner(command, check=True, capture_output=True, text=True, timeout=timeout)
+    return run_managed(command, cancel_check=cancel_check, timeout=timeout)
+
+
 def convert_to_wav(
     source: Path,
     target: Path,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     if source.suffix.lower() == ".wav":
@@ -516,9 +596,11 @@ def convert_to_wav(
         str(target),
     ]
     try:
-        runner(command, check=True, capture_output=True, text=True)
+        run_cancellable(command, runner=runner, cancel_check=cancel_check, timeout=FFMPEG_TIMEOUT_SECONDS)
     except FileNotFoundError as exc:
         raise AudioImportError("ffmpeg is required to prepare audio.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise AudioImportError("Preparing the audio took too long.") from exc
     except subprocess.CalledProcessError as exc:
         raise AudioImportError("Could not prepare this audio file.") from exc
     duration = audio_duration_seconds(target)

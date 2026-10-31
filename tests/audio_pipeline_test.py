@@ -47,6 +47,56 @@ class AudioPipelineTest(unittest.TestCase):
             self.assertEqual(len(bass.output["events"]), 4)
             self.assertEqual(len(chords.output["chords"]), 4)
 
+    def test_stage_cost_is_measured_per_backend(self):
+        """D6: duration, RSS and RTF are measured per backend and device."""
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "tone.wav"
+            write_sine_wav(audio, frequency=440.0, duration_sec=1.0)
+
+            job = create_audio_job(audio, real_transcription=True, bpm=120, backend="autocorr")
+
+            cost = job.environment["stageCost"]
+            self.assertEqual(
+                sorted(cost),
+                ["bass_extraction", "chord_recognition", "melody_extraction", "tempo_estimation"],
+            )
+            self.assertEqual(job.environment["transcriptionDevice"], "cpu")
+
+            for label, measured in cost.items():
+                self.assertEqual(measured["label"], label)
+                self.assertEqual(measured["backend"], "autocorr")
+                self.assertEqual(measured["device"], "cpu")
+                self.assertGreaterEqual(measured["seconds"], 0.0)
+                self.assertFalse(measured["failed"])
+                # One second of audio, so RTF is processing seconds per second.
+                self.assertAlmostEqual(measured["audio_seconds"], 1.0, places=2)
+                self.assertIsNotNone(measured["rtf"])
+                self.assertAlmostEqual(measured["rtf"], measured["seconds"] / measured["audio_seconds"], places=6)
+                self.assertGreater(measured["peak_rss_bytes"], 1024 * 1024)
+
+            # The numbers travel with the stage, not only in the environment.
+            melody = next(stage for stage in job.stages if stage.id == "melody_extraction")
+            self.assertEqual(melody.output["cost"]["label"], "melody_extraction")
+            self.assertTrue(any("RTF=" in note for note in melody.notes))
+
+    def test_wav_is_read_as_mono_float32(self):
+        """D6: audio reads return float32 arrays, not Python float lists."""
+        import numpy as np
+
+        from workers.audio_analysis.audio_pipeline import read_wav_mono
+
+        with tempfile.TemporaryDirectory() as tmp:
+            audio = Path(tmp) / "tone.wav"
+            write_sine_wav(audio, frequency=440.0, duration_sec=0.5)
+
+            samples, sample_rate = read_wav_mono(audio)
+
+            self.assertIsInstance(samples, np.ndarray)
+            self.assertEqual(samples.dtype, np.float32)
+            self.assertEqual(samples.size, int(sample_rate * 0.5))
+            # Four bytes per sample instead of a Python object each.
+            self.assertEqual(samples.nbytes, samples.size * 4)
+
     def test_create_real_transcription_job_from_wav(self):
         with tempfile.TemporaryDirectory() as tmp:
             audio = Path(tmp) / "tone.wav"
