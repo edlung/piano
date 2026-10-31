@@ -47,7 +47,6 @@ import {
   summarizeProgress,
 } from "../apps/web/src/progress-store.js";
 import { analyzeHarmony, formatChord } from "../apps/web/src/harmonic-analysis.js";
-import { audioJobIsArrangable, audioJobStageSummary, parseAudioJob } from "../apps/web/src/audio-job.js";
 import {
   arrangementConfidence,
   confidenceClass,
@@ -66,7 +65,6 @@ import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "../apps/we
 import { handModeLabel, notesForHandMode } from "../apps/web/src/hand-mode.js";
 import { allExpectedAtBeatJudged, expectedNotesAtBeat, nextExpectedBeat } from "../apps/web/src/wait-mode.js";
 import { createDemoMidi } from "../apps/web/src/demo-song.js";
-import { createAudioPipelineCommand } from "../apps/web/src/audio-command.js";
 import { createEvaluationSession, evaluationStats, judgeMisses, judgeNoteOn } from "../apps/web/src/live-evaluator.js";
 import {
   applyLatencyCorrection,

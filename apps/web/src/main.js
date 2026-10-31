@@ -16,7 +16,7 @@ import {
   summarizeProgress,
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
-import { audioJobIsArrangable, audioJobStageSummary, parseAudioJob } from "./audio-job.js";
+import { audioJobStageSummary } from "./audio-job.js";
 import {
   arrangementConfidence,
   chordKey,
@@ -44,8 +44,6 @@ import {
   restBetween,
 } from "./wait-mode.js";
 import { createDemoMidi } from "./demo-song.js";
-import { createMockAudioJob } from "./mock-audio-job.js";
-import { createAudioPipelineCommand } from "./audio-command.js";
 import {
   authFetch,
 } from "./auth-client.js";
@@ -67,7 +65,6 @@ import {
   validateAudioImportInput,
 } from "./audio-import.js";
 import { createAudioImportUI } from "./audio-import-ui.js";
-import { pollLegacyAudioJob } from "./legacy-audio-job-poll.js";
 import {
   arrangementTransposeSemitones,
   buildProjectSnapshot,
@@ -146,7 +143,6 @@ const elements = {
   // Sidebar toggle removed
   toggleSidebar: dom.button("#toggleSidebarButton"),
   file: dom.input("#midiFile"),
-  audioJobFile: dom.input("#audioJobFile"),
   audioImportButton: dom.button("#audioImportButton"),
   audioImportDialog: dom.dialog("#audioImportDialog"),
   audioImportClose: dom.button("#audioImportCloseButton"),
@@ -165,7 +161,6 @@ const elements = {
   audioImportError: dom.el("#audioImportError"),
   audioImportSuccess: dom.el("#audioImportSuccess"),
   audioImportDemucsToggle: dom.input("#audioImportDemucsToggle"),
-  mockAudioJob: dom.button("#mockAudioJobButton"),
   arrangementFile: dom.input("#arrangementFile"),
   demoSong: dom.el("#demoSongButton"),
   songMeta: dom.el("#songMeta"),
@@ -214,13 +209,6 @@ const elements = {
   chunkChordValue: dom.el("#chunkChordValue"),
   chordStrip: dom.el("#chordStrip"),
   audioJobStatus: dom.el("#audioJobStatus"),
-  audioCommandPanel: dom.el("#audioCommandPanel"),
-  audioCommandStatus: dom.el("#audioCommandStatus"),
-  audioCommandText: dom.el("#audioCommandText"),
-  mockAudioUpload: dom.input("#mockAudioUploadToggle"),
-  realAudioUpload: dom.input("#realAudioUploadToggle"),
-  runAudioUpload: dom.button("#runAudioUploadButton"),
-  copyAudioCommand: dom.button("#copyAudioCommandButton"),
   audioJobStages: dom.el("#audioJobStages"),
   hitCount: dom.el("#hitCount"),
   missCount: dom.el("#missCount"),
@@ -501,12 +489,11 @@ elements.audioImportDialog?.addEventListener("close", () => audioImport.handleDi
 startImportRecovery();
 
 /**
- * A newer document is taking over the workspace: pending imports and legacy
- * job polls must never replace it afterwards.
+ * A newer document is taking over the workspace: a pending import must
+ * never replace it afterwards.
  */
 function claimDocumentOwnership() {
   audioImport.invalidateForNewDocument();
-  stopLegacyPoll();
 }
 
 // ---------------------------------------------------------------------------
@@ -611,7 +598,6 @@ updateModeHelp();
 elements.toggleSidebar.addEventListener("click", toggleSidebar);
 // P13: Sidebar skip-link — expand sidebar when target is hidden
 elements.file.addEventListener("change", handleFile);
-elements.audioJobFile.addEventListener("change", handleAudioJobFile);
 elements.audioImportButton.addEventListener("click", openAudioImportDialog);
 elements.audioImportClose.addEventListener("click", closeAudioImportDialog);
 elements.audioImportCancel.addEventListener("click", cancelAudioImport);
@@ -628,7 +614,6 @@ elements.youtubeUrlInput.addEventListener("keydown", (event) => {
 elements.audioUploadInput.addEventListener("change", handleAudioImportFile);
 elements.audioDropzone.addEventListener("dragover", handleAudioDropOver);
 elements.audioDropzone.addEventListener("drop", handleAudioDrop);
-elements.mockAudioJob.addEventListener("click", loadMockAudioJob);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
 if (elements.demoSong) {
   elements.demoSong.addEventListener("click", loadDemoSong);
@@ -738,8 +723,6 @@ elements.acceptAllNotes.addEventListener("click", acceptAllNotes);
 elements.acceptAllChords.addEventListener("click", acceptAllChords);
 elements.muteChord.addEventListener("click", muteSelectedChord);
 elements.applyChord.addEventListener("click", applySelectedChordEdit);
-elements.runAudioUpload.addEventListener("click", runSelectedAudioFile);
-elements.copyAudioCommand.addEventListener("click", copyAudioCommand);
 elements.focusChunk.addEventListener("click", selectTutorFocus);
 elements.saveProject.addEventListener("click", handleSaveProject);
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
@@ -793,21 +776,6 @@ function loadMidiBuffer(buffer, fileName) {
   audio.warmupSamples().catch(() => {});
 }
 
-async function handleAudioJobFile(event) {
-  const file = event.target.files?.[0];
-  if (!file) {
-    return;
-  }
-
-  try {
-    const text = await file.text();
-    claimDocumentOwnership();
-    loadAudioJobText(text);
-  } catch (error) {
-    elements.songMeta.textContent = error.message;
-  }
-}
-
 function loadAudioImportResultImpl(result) {
   stopPlayback();
   resetBarSelection();
@@ -821,171 +789,6 @@ function loadAudioImportResultImpl(result) {
   elements.songMeta.textContent = `${song.title} · MIDI сгенерирован`;
   elements.inputStatus.textContent = "MIDI-трек создан из аудио-импорта.";
   // P31: Warm up audio samples after audio import so first Play is instant
-  audio.warmupSamples().catch(() => {});
-}
-
-async function runSelectedAudioFile() {
-  if (!state.audioImportFile) {
-    return;
-  }
-  const plan = createAudioPipelineCommand(state.audioImportFile.name, {
-    realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
-    mockTranscription: elements.mockAudioUpload.checked,
-  });
-  elements.audioCommandPanel.hidden = false;
-  elements.audioCommandText.textContent = plan.command;
-  elements.runAudioUpload.disabled = true;
-  elements.audioJobStatus.textContent = "Аудио: запускаю локальную обработку...";
-  elements.audioCommandStatus.textContent = `Загружаю ${state.audioImportFile.name} в локальное API.`;
-  try {
-    const response = await uploadAudioJob(state.audioImportFile, {
-      realTranscription: elements.realAudioUpload.checked && !elements.mockAudioUpload.checked,
-      mockTranscription: elements.mockAudioUpload.checked,
-    });
-    if (response.job?.jobId && response.job?.status === "pending") {
-      // Async job — start polling
-      pollAudioJob(response.job.jobId);
-    } else if (response.job) {
-      // Sync job — load immediately
-      loadAudioJob(response.job);
-      elements.audioCommandStatus.textContent = `Аудио обработано: ${response.jobPath}.`;
-    }
-  } catch (error) {
-    if (error.requiresAccount) {
-      elements.audioJobStatus.textContent = error.message;
-      elements.audioCommandStatus.textContent = `Или запустите команду ниже из корня проекта и загрузите ${plan.output} через Аудио.`;
-    } else {
-      elements.audioJobStatus.textContent = "Локальное API недоступно. Используйте команду ниже.";
-      elements.audioCommandStatus.textContent = `${error.message}. Запустите из корня проекта, затем загрузите ${plan.output} через Аудио.`;
-    }
-  } finally {
-    elements.runAudioUpload.disabled = false;
-  }
-}
-
-async function uploadAudioJob(file, options = {}) {
-  const body = new FormData();
-  body.append("audio", file);
-  body.append("realTranscription", options.realTranscription ? "1" : "0");
-  body.append("mockTranscription", options.mockTranscription ? "1" : "0");
-  const response = await authFetch("/api/audio-jobs", {
-    method: "POST",
-    body,
-  });
-  if (response.status === 401) {
-    const error = /** @type {Error & {requiresAccount?: boolean}} */ (
-      new Error("Этот режим требует входа в аккаунт. Без входа используйте кнопку «Import» — импорт аудио работает для гостей.")
-    );
-    error.requiresAccount = true;
-    throw error;
-  }
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error(`Локальное API: HTTP ${response.status}`);
-  }
-  if (!response.ok || !payload?.ok) {
-    throw new Error(payload?.error ?? `Локальное API: HTTP ${response.status}`);
-  }
-  return payload;
-}
-
-// ---------------------------------------------------------------------------
-// Async audio job polling
-// ---------------------------------------------------------------------------
-
-function stopLegacyPoll() {
-  if (state._stopLegacyPoll) {
-    state._stopLegacyPoll();
-    state._stopLegacyPoll = null;
-    elements.runAudioUpload.disabled = false;
-  }
-}
-
-function pollAudioJob(jobId) {
-  stopLegacyPoll();
-  elements.audioJobStatus.textContent = `Аудио: ${jobId} — обработка...`;
-  elements.audioCommandStatus.textContent = "Транскрипция выполняется. Ожидание...";
-  const done = () => {
-    if (state._stopLegacyPoll === stop) {
-      state._stopLegacyPoll = null;
-    }
-    elements.runAudioUpload.disabled = false;
-  };
-  const stop = pollLegacyAudioJob(jobId, {
-    onProgress: (data) => {
-      elements.audioJobStatus.textContent = `Аудио: ${jobId} — ${data.status}...`;
-    },
-    onComplete: (data) => {
-      done();
-      loadAudioJob(data.job);
-      elements.audioCommandStatus.textContent = `Транскрипция завершена: ${data.jobPath || jobId}`;
-      elements.audioJobStatus.textContent = `Аудио: ${jobId} — готово ✓`;
-    },
-    onFailed: (data) => {
-      done();
-      elements.audioJobStatus.textContent = `Ошибка: ${data.error || data.status}`;
-      elements.audioCommandStatus.textContent = "Транскрипция не удалась. Попробуйте снова.";
-    },
-    onGone: () => {
-      done();
-      elements.audioJobStatus.textContent = "Задание не найдено или нет доступа.";
-    },
-    onUnreachable: () => {
-      done();
-      elements.audioJobStatus.textContent = "Сервер не отвечает. Попробуйте снова.";
-    },
-  });
-  state._stopLegacyPoll = stop;
-}
-
-async function copyAudioCommand() {
-  const command = elements.audioCommandText.textContent;
-  if (!command) {
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(command);
-    elements.audioCommandStatus.textContent = "Команда скопирована. Запустите её в терминале проекта и загрузите созданный JSON через Аудио.";
-  } catch {
-    elements.audioCommandStatus.textContent = "Не удалось скопировать автоматически. Выделите команду вручную.";
-  }
-}
-
-function loadMockAudioJob() {
-  try {
-    elements.songMeta.textContent = "Загружаю тестовый audio job...";
-    claimDocumentOwnership();
-    loadAudioJob(createMockAudioJob());
-  } catch (error) {
-    console.error(error);
-    elements.songMeta.textContent = `Ошибка теста: ${error.message}`;
-  }
-}
-
-function loadAudioJob(job) {
-  loadAudioJobText(JSON.stringify(job));
-}
-
-function loadAudioJobText(text) {
-  const parsed = parseAudioJob(text);
-  resetBarSelection();
-  state.audioJob = parsed.job;
-  adoptSong(parsed.song);
-  doc.setHarmony(parsed.harmony.chords.length > 0 ? parsed.harmony : analyzeHarmony(doc.song));
-  doc.beginDocument("audio");
-  updateAudioJobUi();
-  if (!audioJobIsArrangable(parsed)) {
-    stopPlayback();
-    doc.clear();
-    elements.songMeta.textContent = "Audio job загружен, но draft пустой: нужны Demucs/transcription модели.";
-    disableSongControls();
-    renderer.drawEmpty(EMPTY_ROLL_TEXT);
-    return;
-  }
-  rebuildArrangement({ fromSource: true });
-  // P31: Warm up audio samples after audio job load so first Play is instant
   audio.warmupSamples().catch(() => {});
 }
 

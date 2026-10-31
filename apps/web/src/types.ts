@@ -215,8 +215,6 @@ export interface AppState {
   latency: LatencyProfile;
   /** Guards the timeline slider against re-entering its own seek. */
   _seekInProgress?: boolean;
-  /** Stops the legacy audio-job poll, while one is running. */
-  _stopLegacyPoll?: (() => void) | null;
   /** A tap that ended a drag must not also select a note. */
   skipNextCanvasClick?: boolean;
   /** Auto-dismiss timer for the session summary. */
