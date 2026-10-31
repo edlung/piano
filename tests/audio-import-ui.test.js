@@ -26,9 +26,7 @@ function ownedRequest(signal) {
   const request = { promise, resolve, reject, signal, aborted: false };
   signal?.addEventListener("abort", () => {
     request.aborted = true;
-    const error = new Error("aborted");
-    error.status = "aborted";
-    reject(error);
+    reject(Object.assign(new Error("aborted"), { status: "aborted" }));
   });
   return request;
 }
@@ -298,8 +296,7 @@ async function startedImport(t, jobId) {
   const running = t.begin();
   t.prepares[0].resolve({ jobId: "uncertain", capability: "cap-u", status: "prepared" });
   await flush();
-  const timeout = new Error("timeout");
-  timeout.status = "timeout";
+  const timeout = Object.assign(new Error("timeout"), { status: "timeout" });
   t.starts[0].reject(timeout);
   await flush();
   t.statuses[0].resolve({ jobId: "uncertain", status: "prepared" });
@@ -327,10 +324,10 @@ async function startedImport(t, jobId) {
 }
 
 // --- Start refused: expired (409) or busy (503) -> clear error and retry -----
-for (const [status, pattern] of [
+for (const [status, pattern] of /** @type {[number, RegExp][]} */ ([
   [409, /истекло|отменено/],
   [503, /занят/],
-]) {
+])) {
   const t = setup();
   const running = t.begin();
   t.prepares[0].resolve({ jobId: `refused-${status}`, capability: "c", status: "prepared" });
@@ -442,10 +439,10 @@ for (const [attempts, expected] of [
 }
 
 // --- Failure/interrupt terminal states offer a retry -------------------------
-for (const [terminal, expected] of [
+for (const [terminal, expected] of /** @type {[{status: string, error?: string}, string][]} */ ([
   [{ status: "failed", error: "No usable notes were detected." }, "No usable notes were detected."],
   [{ status: "interrupted" }, "Обработка прервалась на сервере. Попробуйте снова."],
-]) {
+])) {
   const t = setup();
   const watch = await startedImport(t, "job-x");
   await watch.onComplete({ jobId: "job-x", ...terminal });

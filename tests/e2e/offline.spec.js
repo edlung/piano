@@ -89,7 +89,7 @@ test.describe("offline shell", () => {
 
       // A MIDI file still loads and plays: local practice does not need the
       // network at all.
-      await page.evaluate(() => window.__PIANO_TRAINER_TEST__.loadDemoSong());
+      await page.evaluate(() => /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadDemoSong());
       await expect(page.locator("#playButton")).not.toBeDisabled();
       await expect(page.locator("#songMeta")).toContainText("demo");
     } finally {
@@ -155,8 +155,8 @@ test.describe("offline shell", () => {
 
     // Dismissing without an update does not reload or leave the banner up.
     await page.evaluate(() => {
-      document.querySelector("#updateBanner").hidden = false;
-      document.querySelector("#updateDismissButton").click();
+      /** @type {any} */ (document.querySelector("#updateBanner")).hidden = false;
+      /** @type {any} */ (document.querySelector("#updateDismissButton")).click();
     });
     await expect(page.locator("#updateBanner")).toBeHidden();
   });

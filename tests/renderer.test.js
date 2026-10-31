@@ -44,12 +44,12 @@ function createFakeContext() {
     translate: () => ops.push(["translate"]),
     createLinearGradient: () => ({ addColorStop() {} }),
   };
-  return ctx;
+  return /** @type {any} */ (ctx);
 }
 
 function createFakeCanvas(width, height) {
   const ctx = createFakeContext();
-  return {
+  return /** @type {any} */ ({
     clientWidth: width,
     clientHeight: height,
     width: 0,
@@ -57,7 +57,7 @@ function createFakeCanvas(width, height) {
     getContext: () => ctx,
     getBoundingClientRect: () => ({ width, height }),
     ctx,
-  };
+  });
 }
 
 /** Offscreen canvases the renderer creates for its cached pitch grid. */
@@ -65,20 +65,20 @@ let layersCreated = 0;
 
 function installFakeDom() {
   layersCreated = 0;
-  globalThis.document = {
+  globalThis.document = /** @type {any} */ ({
     body: {},
     createElement(tag) {
       assert.equal(tag, "canvas");
       layersCreated += 1;
       return createFakeCanvas(0, 0);
     },
-  };
-  globalThis.window = { devicePixelRatio: 1 };
+  });
+  globalThis.window = /** @type {any} */ ({ devicePixelRatio: 1 });
   // Distinct colours per variable, so a fill can be told apart from a label's
   // backing plate.
-  globalThis.getComputedStyle = () => ({
+  globalThis.getComputedStyle = /** @type {any} */ (() => ({
     getPropertyValue: (name) => (name === "--left" ? "#ff9f1c" : "#58c7f3"),
-  });
+  }));
 }
 
 installFakeDom();
@@ -93,7 +93,7 @@ function noteFills(ctx) {
   return ctx.ops.filter((op) => op[0] === "fill" && op[2] !== LABEL_PLATE);
 }
 
-const KEYBOARD = { getBoundingClientRect: () => ({ height: 80 }) };
+const KEYBOARD = /** @type {any} */ ({ getBoundingClientRect: () => ({ height: 80 }) });
 
 function makeRenderer(width = 800, height = 600) {
   const canvas = createFakeCanvas(width, height);

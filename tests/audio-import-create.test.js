@@ -22,10 +22,11 @@ function memoryStorage({ refuse = false, dropWrites = false } = {}) {
       }
     },
     removeItem: (key) => map.delete(key),
+    clear: () => map.clear(),
   };
 }
 
-globalThis.localStorage = memoryStorage();
+globalThis.localStorage = /** @type {any} */ (memoryStorage());
 const requests = [];
 // Hung server: headers ("headers") or JSON body ("body") never arrive unless aborted.
 let hangMode = "headers";
@@ -63,7 +64,7 @@ for (const mode of ["headers", "body"]) {
   );
   await new Promise((resolve) => setImmediate(resolve));
   controller.abort();
-  await assert.rejects(pending, (err) => err.status === "aborted");
+  await assert.rejects(pending, (err) => /** @type {any} */ (err).status === "aborted");
   assert.equal(requests[0].aborted, true, `${mode}: transport aborted`);
 }
 
@@ -71,7 +72,10 @@ for (const mode of ["headers", "body"]) {
 {
   hangMode = "body";
   requests.length = 0;
-  await assert.rejects(api.startAudioImport("job-1", { timeoutMs: 30 }), (err) => err.status === "timeout");
+  await assert.rejects(
+    api.startAudioImport("job-1", { timeoutMs: 30 }),
+    (err) => /** @type {any} */ (err).status === "timeout",
+  );
   assert.equal(requests[0].aborted, true);
   assert.match(requests[0].url, /\/api\/audio-import\/jobs\/job-1\/start$/);
   assert.equal(requests[0].options.method, "POST");
@@ -98,7 +102,12 @@ for (const mode of ["headers", "body"]) {
     calls += 1;
     throw Object.assign(new Error("down"), { status: "timeout" });
   };
-  const ok = await api.cancelImportDurably("k", { cancel: failing, sleep: async (ms) => sleeps.push(ms) });
+  const ok = await api.cancelImportDurably("k", {
+    cancel: failing,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+  });
   assert.equal(ok, false);
   assert.equal(calls, api.CANCEL_ATTEMPTS, "never more than the bounded number of attempts");
   assert.deepEqual(sleeps, api.CANCEL_RETRY_DELAYS_MS);
@@ -109,7 +118,7 @@ for (const mode of ["headers", "body"]) {
     used = options;
   };
   assert.equal(await api.cancelImportDurably("k", { cancel: succeeding, capability: "cap-mem" }), true);
-  assert.equal(used.capability, "cap-mem");
+  assert.equal(/** @type {any} */ (used).capability, "cap-mem");
   assert.equal(api.readImportHandle("k"), null, "handle forgotten after confirmation");
 
   api.persistImportHandle({ jobId: "gone", state: "prepared" });
@@ -175,7 +184,10 @@ for (const mode of ["headers", "body"]) {
   const cancelled = [];
   const recovered = await api.recoverPersistedImports({
     now,
-    cancel: async (jobId) => cancelled.push(jobId),
+    cancel: async (jobId) => {
+      cancelled.push(jobId);
+      return true;
+    },
     liveImports: async () => new Set(["owned-by-live-tab"]),
   });
   assert.deepEqual(recovered, ["page-gone"], "a live (possibly throttled) tab's import is never cancelled");
@@ -198,7 +210,13 @@ for (const mode of ["headers", "body"]) {
   api.persistImportHandle({ ...api.readImportHandle("kept"), state: "started" });
   assert.equal(api.readImportHandle("kept").createdAt, before, "refreshes keep the creation time");
   const cancelled = [];
-  await api.recoverPersistedImports({ cancel: async (id) => cancelled.push(id), liveImports: async () => new Set(["kept"]) });
+  await api.recoverPersistedImports({
+    cancel: async (id) => {
+      cancelled.push(id);
+      return true;
+    },
+    liveImports: async () => new Set(["kept"]),
+  });
   assert.deepEqual(cancelled, []);
   assert.equal(api.readImportHandle("ancient"), null);
 }
@@ -206,7 +224,8 @@ for (const mode of ["headers", "body"]) {
 // --- Periodic recovery: one pass at a time, stops on request ---------------
 {
   let passes = 0;
-  let release;
+  /** @type {(value?: any) => void} */
+  let release = () => {};
   const blocked = new Promise((resolve) => {
     release = resolve;
   });

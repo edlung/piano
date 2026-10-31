@@ -620,6 +620,10 @@ export async function recoverPersistedImports({
 /**
  * Run :func:`recoverPersistedImports` now and every RECOVERY_INTERVAL_MS
  * (one pass at a time).  Returns a stop function.
+ *
+ * @param {{intervalMs?: number, recover?: () => Promise<any>}} [options]
+ *   `recover` defaults to recoverPersistedImports but accepts any zero-arg
+ *   function returning a promise — tests substitute their own.
  */
 export function startImportRecovery({ intervalMs = RECOVERY_INTERVAL_MS, recover = recoverPersistedImports } = {}) {
   let running = false;

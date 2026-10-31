@@ -12,29 +12,31 @@ const savedGlobals = Object.fromEntries(
 const RealDate = Date;
 
 const storage = new Map();
-globalThis.localStorage = {
+globalThis.localStorage = /** @type {any} */ ({
   getItem: (key) => (storage.has(key) ? storage.get(key) : null),
   setItem: (key, value) => storage.set(key, String(value)),
   removeItem: (key) => storage.delete(key),
-};
-globalThis.location = { protocol: "http:", host: "localhost:9999" };
+});
+globalThis.location = /** @type {any} */ ({ protocol: "http:", host: "localhost:9999" });
 
 let now = 0;
 let timers = [];
 let nextTimer = 1;
-globalThis.Date = class extends RealDate {
-  static now() {
-    return now;
+globalThis.Date = /** @type {any} */ (
+  class extends RealDate {
+    static now() {
+      return now;
+    }
   }
-};
-globalThis.setTimeout = (fn, ms = 0) => {
+);
+globalThis.setTimeout = /** @type {any} */ ((fn, ms = 0) => {
   const id = nextTimer++;
   timers.push({ id, at: now + ms, fn });
   return id;
-};
-globalThis.clearTimeout = (id) => {
+});
+globalThis.clearTimeout = /** @type {any} */ ((id) => {
   timers = timers.filter((timer) => timer.id !== id);
-};
+});
 
 const flush = async () => {
   for (let i = 0; i < 5; i += 1) {
@@ -74,7 +76,7 @@ class FakeWebSocket {
     this.closed = true;
   }
 }
-globalThis.WebSocket = FakeWebSocket;
+globalThis.WebSocket = /** @type {any} */ (FakeWebSocket);
 
 // Fake server: "ok" answers, "hangHeaders"/"hangBody" never answer unless
 // the request is aborted, "missing" answers 404.

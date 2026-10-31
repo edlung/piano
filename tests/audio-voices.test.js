@@ -91,16 +91,17 @@ class MockAudioContext {
   }
 }
 
+/** @type {any} */
 let context = null;
-globalThis.window = {
+globalThis.window = /** @type {any} */ ({
   get AudioContext() {
     return MockAudioContext;
   },
   webkitAudioContext: undefined,
   location: { href: "http://localhost:4173/apps/web/" },
-};
+});
 // Sample loading always fails here: the point is that playback still works.
-globalThis.fetch = async () => ({ ok: false, status: 503 });
+globalThis.fetch = /** @type {any} */ (async () => ({ ok: false, status: 503 }));
 
 function freshEngine({ withSamples = false } = {}) {
   const engine = new AudioEngine();
@@ -243,7 +244,7 @@ function freshEngine({ withSamples = false } = {}) {
 {
   const engine = new AudioEngine();
   const previous = globalThis.window;
-  globalThis.window = { AudioContext: undefined, webkitAudioContext: undefined };
+  globalThis.window = /** @type {any} */ ({ AudioContext: undefined, webkitAudioContext: undefined });
   assert.equal(engine.scheduleNoteAt(60, { durationSec: 1 }), null);
   assert.deepEqual(engine.releaseVoices(), { released: 0, cancelled: 0 });
   globalThis.window = previous;

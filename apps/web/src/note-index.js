@@ -26,7 +26,7 @@ export const DEFAULT_BUCKET_BEATS = 4;
 export const MAX_BUCKETS = 100_000;
 
 /**
- * @param {Array<{startBeat: number, durationBeats: number, pitch: number}>} notes
+ * @param {Array<{id?: any, startBeat: number, durationBeats: number, pitch: number}>} notes
  * @returns {object} index
  */
 export function createNoteIndex(notes, { bucketBeats = DEFAULT_BUCKET_BEATS } = {}) {

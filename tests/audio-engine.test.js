@@ -113,15 +113,15 @@ function installMocks() {
     }
   }
 
-  globalThis.window = {
+  globalThis.window = /** @type {any} */ ({
     AudioContext: MockAudioContext,
     webkitAudioContext: undefined,
     location: { href: "http://localhost:4173/apps/web/" },
-  };
+  });
 
   // Mock fetch for manifest + sample files
   const _origFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = /** @type {any} */ (async (url) => {
     const urlStr = String(url);
     if (fetchShouldFail) {
       return { ok: false, status: 404 };
@@ -150,7 +150,7 @@ function installMocks() {
       ok: true,
       arrayBuffer: async () => fakeWav,
     };
-  };
+  });
 
   return () => {
     globalThis.fetch = _origFetch;
@@ -418,7 +418,7 @@ async function waitForFullLoad(engine) {
 
   // Wrap fetch to track concurrency
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = /** @type {any} */ (async (url) => {
     const urlStr = String(url);
     if (urlStr.includes("manifest.json")) {
       const notes = [];
@@ -444,7 +444,7 @@ async function waitForFullLoad(engine) {
     };
     inFlightFetches -= 1;
     return result;
-  };
+  });
 
   const engine = new AudioEngine();
   await engine.preloadSamples();
@@ -553,11 +553,11 @@ async function waitForFullLoad(engine) {
 {
   const cleanup = installMocks();
   // Simulate AudioContext constructor throwing
-  globalThis.window.AudioContext = class {
+  globalThis.window.AudioContext = /** @type {any} */ (class {
     constructor() {
       throw new Error("NotAllowedError: The request is not allowed...");
     }
-  };
+  });
   const engine = new AudioEngine();
   const result = await engine.preloadSamples();
   assert.equal(result, false);

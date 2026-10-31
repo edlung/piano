@@ -1,0 +1,22 @@
+{
+  "//": "Blocking type gate for the test tree (D8).  Kept separate from",
+  "//2": "tsconfig.check.json (the app source gate): tests run under Node and",
+  "//3": "need its ambient globals (process, Buffer, node:assert/strict), which",
+  "//4": "must never leak into the browser-only app gate (Node's setTimeout",
+  "//5": "returns a Timeout, not the number the DOM lib promises).",
+  "compilerOptions": {
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["tests/**/*.js"]
+}

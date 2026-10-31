@@ -8,7 +8,7 @@ import {
   summarizeProgress,
 } from "../apps/web/src/progress-store.js";
 
-const storage = new MemoryStorage();
+const storage = MemoryStorage();
 const song = { title: "My Song!" };
 const arrangement = { level: "beginner", options: { leftHandStyle: "root_notes" } };
 const key = makeProgressKey(song, arrangement);

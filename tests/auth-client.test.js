@@ -28,16 +28,18 @@ globalThis.localStorage = {
 };
 
 // Mock fetch
+/** @type {any} */
 let _fetchResponse = null;
 let _fetchError = null;
 let _lastFetchUrl = null;
+/** @type {any} */
 let _lastFetchOptions = null;
-globalThis.fetch = async (url, options) => {
+globalThis.fetch = /** @type {any} */ (async (url, options) => {
   _lastFetchUrl = url;
   _lastFetchOptions = options;
   if (_fetchError) throw _fetchError;
   return _fetchResponse;
-};
+});
 
 function setFetchResponse(status, body, ok = true) {
   _fetchResponse = {

@@ -14,15 +14,20 @@ import { createPracticeSession } from "../apps/web/src/practice-session.js";
 /** progress-store keeps its own prefix private; this is the shape it writes. */
 const STORAGE_PREFIX = "piano-progress:";
 
-/** localStorage stand-in, so the record can be inspected. */
+/**
+ * localStorage stand-in, so the record can be inspected.  Only the methods
+ * progress-store.js actually calls — cast, rather than filling in `length`,
+ * `clear` and `key` nothing here needs.
+ * @returns {Storage}
+ */
 function createStorage() {
   const map = new Map();
-  return {
+  return /** @type {any} */ ({
     map,
     getItem: (key) => (map.has(key) ? map.get(key) : null),
     setItem: (key, value) => map.set(key, String(value)),
     removeItem: (key) => map.delete(key),
-  };
+  });
 }
 
 const SONG = { title: "Fixture", durationBeats: 8 };

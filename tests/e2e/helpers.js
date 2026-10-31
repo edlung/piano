@@ -52,10 +52,11 @@ export async function closeSidebar(page) {
  */
 export async function loadDemoSong(page) {
   await page.evaluate(() => {
-    if (!window.__PIANO_TRAINER_TEST__ || !window.__PIANO_TRAINER_TEST__.loadDemoSong) {
+    const hook = /** @type {any} */ (window).__PIANO_TRAINER_TEST__;
+    if (!hook || !hook.loadDemoSong) {
       throw new Error("Test hook __PIANO_TRAINER_TEST__.loadDemoSong is not available");
     }
-    window.__PIANO_TRAINER_TEST__.loadDemoSong();
+    hook.loadDemoSong();
   });
   await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 }

@@ -12,12 +12,13 @@
     "test:e2e:nonvisual": "npx --no-install playwright test --config=playwright.config.js --grep-invert \"@visual\"",
     "test:visual": "npx --no-install playwright test --config=playwright.config.js tests/e2e/canvas-visual.spec.js",
     "test:all": "npm test && npm run test:e2e",
-    "typecheck": "tsc -p tsconfig.check.json",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p tsconfig.check.tests.json",
     "lint": ".venv/bin/python3 -m ruff check workers/ tests/ && .venv/bin/python3 -m ruff format --check workers/ tests/",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
+    "@types/node": "^22.20.5",
     "typescript": "^5.9.3",
     "vite": "^8.0.16"
   }

@@ -116,7 +116,7 @@ test.describe("production server", () => {
 
     // The result loads into the app as an arrangement.
     await page.evaluate((payload) => {
-      window.__PIANO_TRAINER_TEST__.loadAudioImportResult(payload);
+      /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadAudioImportResult(payload);
     }, result.result);
     await expect(page.locator("#playButton")).not.toBeDisabled();
     await expect(page.locator("#chunkSelect")).not.toBeDisabled();

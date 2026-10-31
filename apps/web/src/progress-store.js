@@ -165,7 +165,7 @@ export function chunkProgressMeta(progress, chunkId, chunkName) {
 
 /**
  * Session-level recommendation text based on practice summary.
- * @param {{ accuracy: number, hits: number, misses: number, extras: number, tempoPercent?: number }} summary
+ * @param {{ accuracy?: number, hits?: number, misses?: number, extras?: number, tempoPercent?: number }} summary
  * @param {string} chunkName
  * @returns {{ level: 'repeat'|'faster'|'next', text: string }}
  */

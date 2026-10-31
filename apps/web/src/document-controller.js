@@ -149,8 +149,13 @@ export function createDocumentController() {
       return { documentId, revision, provenance };
     },
 
-    /** Adopt the identity of a saved project instead of starting a new one. */
-    setIdentity({ documentId: id, revision: rev, provenance: origin }) {
+    /**
+     * Adopt the identity of a saved project instead of starting a new one.
+     * Every field is optional — an omitted one resets to the same default
+     * a brand-new document starts with.
+     * @param {{documentId?: any, revision?: any, provenance?: any}} [identity]
+     */
+    setIdentity({ documentId: id, revision: rev, provenance: origin } = {}) {
       documentId = id ?? null;
       revision = rev ?? 0;
       provenance = origin ?? null;
