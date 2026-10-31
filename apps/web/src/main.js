@@ -20,7 +20,6 @@ import { confidenceLabel } from "./review.js";
 import { recommendTranspose } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
 import { createPracticeReport } from "./report.js";
-import { nextTutorChunk, tutorExercises, tutorMessage } from "./tutor.js";
 import { keyboardKeyToPitch } from "./keyboard-input.js";
 import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "./loop-practice.js";
 import { handModeLabel } from "./hand-mode.js";
@@ -73,6 +72,7 @@ import {
 import { describeReport } from "./note-input.js";
 import { createPracticeSession } from "./practice-session.js";
 import { createReviewPanel } from "./review-panel.js";
+import { createTutorPanel } from "./tutor-panel.js";
 import { createTransport } from "./transport.js";
 import { AudioEngine } from "./audio-engine.js";
 import { openMidiInNeothesia } from "./neothesia.js";
@@ -463,6 +463,24 @@ const {
   muteSelectedChord,
   applySelectedChordEdit,
 } = reviewPanel;
+
+const tutorPanel = createTutorPanel({
+  state,
+  elements,
+  doc,
+  practice,
+  selectedChunk,
+  updateHarmonyUi,
+  updateProgressUi,
+  setTempoPercent,
+  setLoopEnabled,
+  startPlayback,
+  draw,
+});
+const {
+  update: updateTutorUi,
+  selectFocus: selectTutorFocus,
+} = tutorPanel;
 
 // ---------------------------------------------------------------------------
 // Dialog keyboard & backdrop helpers
@@ -2687,107 +2705,6 @@ function resetProgress() {
     return;
   }
   updateUi();
-}
-
-function updateTutorUi() {
-  const chunks = doc.arrangement?.practiceChunks ?? [];
-  const next = nextTutorChunk(chunks, practice.progress);
-  elements.tutorMessage.textContent = tutorMessage(chunks, practice.progress);
-  elements.focusChunk.disabled = !next;
-  updateExercisesUi();
-}
-
-function selectTutorFocus() {
-  const next = nextTutorChunk(doc.arrangement?.practiceChunks ?? [], practice.progress);
-  if (!next) {
-    return;
-  }
-  elements.chunkSelect.value = next.chunkId;
-  state.beatAtStart = selectedChunk().startBeat;
-  updateHarmonyUi();
-  updateProgressUi();
-  updateTutorUi();
-  draw();
-}
-
-function updateExercisesUi() {
-  const chunk = selectedChunk();
-  if (!chunk || !doc.arrangement || chunk.id === "__full__") {
-    elements.exerciseList.hidden = true;
-    return;
-  }
-  const exercises = tutorExercises(chunk.id, practice.progress, doc.arrangement);
-  if (exercises.length === 0) {
-    elements.exerciseList.hidden = true;
-    return;
-  }
-  elements.exerciseList.hidden = false;
-  elements.exerciseItems.innerHTML = "";
-
-  for (const ex of exercises) {
-    const item = document.createElement("div");
-    item.className = "exerciseItem";
-
-    const icon = document.createElement("span");
-    icon.className = "exerciseIcon";
-    icon.textContent = exerciseIcon(ex.type);
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("role", "img");
-
-    const info = document.createElement("div");
-    info.className = "exerciseInfo";
-    const label = document.createElement("div");
-    label.className = "exerciseLabel";
-    label.textContent = ex.label;
-    const desc = document.createElement("div");
-    desc.className = "exerciseDesc";
-    desc.textContent = ex.description;
-    info.append(label, desc);
-
-    const startBtn = document.createElement("button");
-    startBtn.textContent = "Старт";
-    startBtn.type = "button";
-    startBtn.className = "exerciseStartBtn";
-    startBtn.title = `Начать упражнение: ${ex.label}`;
-    startBtn.setAttribute("aria-label", `Начать упражнение: ${ex.label}`);
-    startBtn.addEventListener("click", () => startExercise(ex));
-
-    item.setAttribute("aria-label", `${ex.label}: ${ex.description}`);
-    item.append(icon, info, startBtn);
-    elements.exerciseItems.append(item);
-  }
-}
-
-function exerciseIcon(type) {
-  if (type === "isolation") return "🎯";
-  if (type === "rhythm") return "🥁";
-  if (type === "hands_separate") return "🖐";
-  if (type === "tempo_ramp") return "📈";
-  return "🎵";
-}
-
-function startExercise(exercise) {
-  if (!doc.arrangement) return;
-
-  // If exercise targets a specific chunk, select it
-  if (exercise.chunkId) {
-    elements.chunkSelect.value = exercise.chunkId;
-    state.beatAtStart = selectedChunk().startBeat;
-  }
-
-  // Apply exercise settings
-  setTempoPercent(exercise.recommendedTempo);
-  elements.handModeSelect.value = exercise.recommendedHandMode;
-  setLoopEnabled(Number(exercise.recommendedLoops || 1) > 1);
-  elements.modeSelect.value = "practice";
-
-  updateHarmonyUi();
-  updateProgressUi();
-  updateTutorUi();
-  draw();
-
-  // Start playback
-  startPlayback();
 }
 
 const audio = new AudioEngine();
