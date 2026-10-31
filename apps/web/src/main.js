@@ -4,7 +4,6 @@ import {
   moveArrangementNote,
   resizeArrangementNote,
   transposeArrangementNote,
-  updateArrangementNote,
 } from "./editor.js";
 import { parseMidi } from "./midi.js";
 import { writeArrangementMidi } from "./midi-writer.js";
@@ -17,19 +16,7 @@ import {
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
 import { audioJobStageSummary } from "./audio-job.js";
-import {
-  arrangementConfidence,
-  chordKey,
-  confidenceClass,
-  confidenceLabel,
-  harmonyConfidence,
-  hasReviewableContent,
-  lowConfidenceChords,
-  lowConfidenceNotes,
-  nextLowConfidenceChord,
-  nextLowConfidenceNote,
-  reviewStatus,
-} from "./review.js";
+import { confidenceLabel } from "./review.js";
 import { recommendTranspose } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
 import { createPracticeReport } from "./report.js";
@@ -85,6 +72,7 @@ import {
 } from "./pitch-window.js";
 import { describeReport } from "./note-input.js";
 import { createPracticeSession } from "./practice-session.js";
+import { createReviewPanel } from "./review-panel.js";
 import { createTransport } from "./transport.js";
 import { AudioEngine } from "./audio-engine.js";
 import { openMidiInNeothesia } from "./neothesia.js";
@@ -99,10 +87,8 @@ import {
   isTypingControl,
   makeAudioUrl,
   noteVisualHeight,
-  patchChordAtPosition,
   pitchName,
   playheadY,
-  reviewedNote,
   safeFileName,
   sameChordPosition,
   timelineStep,
@@ -450,6 +436,33 @@ const {
   setAudioImportSource,
   updateAudioImportForm,
 } = audioImport;
+
+// Function declarations below (rebuildArrangement, updateUi, ...) are
+// hoisted, so the panel can close over them here even though they are
+// defined later in this module.
+const reviewPanel = createReviewPanel({
+  state,
+  elements,
+  doc,
+  afterArrangementChanged,
+  rebuildArrangement,
+  updateUi,
+  updateEditor,
+  updateHarmonyUi,
+  updateProgressUi,
+  draw,
+});
+const {
+  update: updateReviewUi,
+  selectNextLowConfidence,
+  selectNextLowChord,
+  acceptSelectedNote,
+  acceptSelectedChord,
+  acceptAllNotes,
+  acceptAllChords,
+  muteSelectedChord,
+  applySelectedChordEdit,
+} = reviewPanel;
 
 // ---------------------------------------------------------------------------
 // Dialog keyboard & backdrop helpers
@@ -2775,185 +2788,6 @@ function startExercise(exercise) {
 
   // Start playback
   startPlayback();
-}
-
-function updateReviewUi() {
-  // D7: review is a separate, optional scenario — a faithfully-imported
-  // MIDI or demo song never carries a confidence value, so there is
-  // nothing to ever review, and the panel should not sit there empty.
-  elements.reviewSection.hidden = !hasReviewableContent(doc.arrangement, doc.harmony);
-  if (elements.reviewSection.hidden) {
-    return;
-  }
-  const doubtful = lowConfidenceNotes(doc.arrangement);
-  const doubtfulChords = lowConfidenceChords(doc.harmony);
-  const noteAverage = arrangementConfidence(doc.arrangement);
-  const chordAverage = harmonyConfidence(doc.harmony);
-  const status = reviewStatus(doc.arrangement, doc.harmony);
-  const note = doc.arrangement && state.selectedNoteId ? findArrangementNote(doc.arrangement, state.selectedNoteId) : null;
-  const selectedChord = selectedReviewChord();
-  elements.lowConfidenceCount.textContent = String(doubtful.length);
-  elements.lowChordCount.textContent = String(doubtfulChords.length);
-  elements.noteConfidenceAvg.textContent = confidenceLabel(noteAverage);
-  elements.noteConfidenceAvg.className = confidenceClass(noteAverage);
-  elements.chordConfidenceAvg.textContent = confidenceLabel(chordAverage);
-  elements.chordConfidenceAvg.className = confidenceClass(chordAverage);
-  elements.reviewStatusValue.textContent = status.message;
-  elements.reviewStatusValue.className = status.state === "complete" ? "high" : status.state === "needs_review" ? "medium" : "unknown";
-  elements.selectedConfidence.textContent = confidenceLabel(note?.confidence);
-  elements.selectedConfidence.className = confidenceClass(note?.confidence);
-  elements.selectedChordConfidence.textContent = selectedChord ? `${formatChord(selectedChord)} · ${confidenceLabel(selectedChord.confidence)}` : "n/a";
-  elements.selectedChordConfidence.className = confidenceClass(selectedChord?.confidence);
-  elements.nextLowConfidence.disabled = doubtful.length === 0;
-  elements.nextLowChord.disabled = doubtfulChords.length === 0;
-  elements.acceptNote.disabled = !note;
-  elements.acceptChord.disabled = !selectedChord;
-  elements.acceptAllNotes.disabled = doubtful.length === 0;
-  elements.acceptAllChords.disabled = doubtfulChords.length === 0;
-  elements.muteChord.disabled = !selectedChord;
-  elements.chordRootSelect.disabled = !selectedChord;
-  elements.chordQualitySelect.disabled = !selectedChord;
-  elements.applyChord.disabled = !selectedChord;
-  if (selectedChord && selectedChord.root !== "N") {
-    elements.chordRootSelect.value = selectedChord.root;
-    elements.chordQualitySelect.value = selectedChord.quality ?? "maj";
-  }
-}
-
-function selectNextLowConfidence() {
-  const note = nextLowConfidenceNote(doc.arrangement, state.selectedNoteId);
-  if (!note) {
-    return;
-  }
-  const chunk = doc.arrangement.practiceChunks.find((chunk) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
-  if (chunk) {
-    elements.chunkSelect.value = chunk.id;
-    state.beatAtStart = chunk.startBeat;
-  }
-  state.selectedNoteId = note.id;
-  updateEditor();
-  updateHarmonyUi();
-  updateProgressUi();
-  draw();
-}
-
-function selectNextLowChord() {
-  const chord = nextLowConfidenceChord(doc.harmony, state.selectedChordKey);
-  if (!chord || !doc.arrangement) {
-    return;
-  }
-  const chunk = doc.arrangement.practiceChunks.find((chunk) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
-  if (chunk) {
-    elements.chunkSelect.value = chunk.id;
-    state.beatAtStart = chunk.startBeat;
-  }
-  state.selectedNoteId = null;
-  state.selectedChordKey = chordKey(chord);
-  updateEditor();
-  updateHarmonyUi();
-  updateProgressUi();
-  draw();
-}
-
-function selectedReviewChord() {
-  if (!state.selectedChordKey) {
-    return null;
-  }
-  return (doc.harmony?.chords ?? []).find((chord) => chordKey(chord) === state.selectedChordKey) ?? null;
-}
-
-function acceptSelectedNote() {
-  const noteId = state.selectedNoteId;
-  if (!noteId) {
-    return;
-  }
-  const accepted = doc.edit((base) => updateArrangementNote(base, noteId, {
-    confidence: 1,
-    source: "manual",
-  }));
-  if (!accepted) {
-    return;
-  }
-  afterArrangementChanged();
-  updateUi();
-  draw();
-}
-
-function acceptSelectedChord() {
-  const chord = selectedReviewChord();
-  if (!chord || !doc.harmony) {
-    return;
-  }
-  patchChordEverywhere(chord, { confidence: 1, source: "manual" });
-  updateHarmonyUi();
-  updateReviewUi();
-}
-
-function acceptAllNotes() {
-  const doubtful = lowConfidenceNotes(doc.arrangement);
-  if (doubtful.length === 0) {
-    return;
-  }
-  const ids = new Set(doubtful.map((note) => note.id));
-  const accepted = doc.edit((base) => ({
-    ...base,
-    rightHand: base.rightHand.map((note) => ids.has(note.id) ? reviewedNote(note) : note),
-    leftHand: base.leftHand.map((note) => ids.has(note.id) ? reviewedNote(note) : note),
-  }));
-  if (!accepted) {
-    return;
-  }
-  afterArrangementChanged();
-  updateUi();
-  draw();
-}
-
-function acceptAllChords() {
-  const doubtful = lowConfidenceChords(doc.harmony);
-  if (!doc.harmony || doubtful.length === 0) {
-    return;
-  }
-  for (const chord of doubtful) {
-    patchChordEverywhere(chord, { confidence: 1, source: "manual" });
-  }
-  state.selectedChordKey = null;
-  updateHarmonyUi();
-  updateReviewUi();
-}
-
-function muteSelectedChord() {
-  const chord = selectedReviewChord();
-  if (!chord || !doc.harmony) {
-    return;
-  }
-  patchChordEverywhere(chord, {
-    root: "N",
-    quality: "unknown",
-    confidence: 1,
-    source: "manual",
-  });
-  state.selectedChordKey = null;
-  rebuildArrangement();
-}
-
-function applySelectedChordEdit() {
-  const chord = selectedReviewChord();
-  if (!chord || !doc.harmony) {
-    return;
-  }
-  const patch = {
-    root: elements.chordRootSelect.value,
-    quality: elements.chordQualitySelect.value,
-    confidence: 1,
-    source: "manual",
-  };
-  patchChordEverywhere(chord, patch);
-  state.selectedChordKey = chordKey({ ...chord, ...patch });
-  rebuildArrangement({ keepSelectedChord: true });
-}
-
-function patchChordEverywhere(chord, patch) {
-  doc.patchChords((harmony) => patchChordAtPosition(harmony, chord, patch));
 }
 
 const audio = new AudioEngine();
