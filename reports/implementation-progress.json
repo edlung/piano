@@ -1,6 +1,6 @@
 {
   "ledger": "Implementation progress for reports/ARCHITECTURE_CONSENSUS_2026-10-11.md (D1-D8). Progress ledger only; it is NOT acceptance and does not mean the project or any decision is complete.",
-  "updated": "2026-10-30 (D1 behaviour owners extracted after phases 1-4: renderer, document controller, practice session; state-store deleted; no independent review)",
+  "updated": "2026-10-31: D3 metronome lookahead scheduling, D6 measured-RSS admission control, D8 test-tree type gate.",
   "executor": "Claude Code, claude-opus-5-5, effort high (phase 1, rounds 1-3); Claude Code, claude-opus-5, effort high (phases 2-4, 2026-10-29/30)",
   "status_vocabulary": {
     "pending": "not started",
@@ -162,8 +162,16 @@
       ],
       "pending": [
         "Measure real MIDI-to-speaker latency separately from API call time",
-        "Profile the Canvas renderer and the scheduler on a chosen mobile device (phase 3)",
-        "The metronome click is still fired at tick time rather than scheduled on the audio clock"
+        "Profile the Canvas renderer and the scheduler on a chosen mobile device (phase 3)"
+      ],
+      "done_d3_followup": [
+        "The metronome click is scheduled on the audio clock, in the same lookahead window as note onsets (apps/web/src/transport.js): tick() emits a clicks[] array, one per integer beat, each carrying its precise AudioContext time and whether it accents; the caller only decides whether to sound it (toggle, or always during count-in)",
+        "A separate click cursor resets with the note cursor on start/pause/seek/tempo/time-map changes (moveCursorTo), except that start() resets it to the real anchor beat rather than the startBeat a note cursor uses, so the metronome still clicks through a count-in",
+        "audio-engine.js's playClick(accent, startTime) now accepts an explicit AudioContext time; the old reactive call (now playClick(accent) with no time) is kept only for wait mode, which never calls transport.tick()"
+      ],
+      "known_gaps_after_d3_followup": [
+        "Wait mode's metronome clicks are still reactive (fired at tick time), not scheduled ahead: wait mode never calls transport.tick(), and giving it a tick call risked consuming note-cursor entries during what is meant to be silence",
+        "Real MIDI-to-speaker latency and renderer/scheduler mobile profiling remain unmeasured on this box"
       ]
     },
     "D4": {
@@ -235,8 +243,7 @@
         "Backend admission and concurrency bound for heavy jobs (default processing concurrency 1)"
       ],
       "pending": [
-        "Measure the mobile working set and the 32 MiB lean starter on the agreed device",
-        "Use the measured RSS/RTF numbers in admission control rather than only recording them"
+        "Measure the mobile working set and the 32 MiB lean starter on the agreed device"
       ],
       "phase": [
         1,
@@ -257,6 +264,15 @@
       "known_issues": [
         "The decoded budget is a provisional 128 MiB, not a measured device limit",
         "The encoded file size is what a decode reserves against the budget; it is a lower bound on the decoded size, so a reservation can under-estimate by the compression ratio"
+      ],
+      "done_d6_followup": [
+        "workers/audio_analysis/resource_budget.py: each completed job's heaviest stage (max peak RSS across stageCost, backend and its children) is appended to a small rolling history per backend in storage/resource_budget.json (gitignored, like piano.db)",
+        "effective_max_processing(JOB_MAX_PROCESSING) in job_runner.run_job lowers the concurrently-processing cap — never raises it — once both a memory budget (AUDIO_JOBS_MEMORY_BUDGET_BYTES, else a fraction of /proc/meminfo's MemTotal) and a measured typical cost exist; before any job has been measured, or without a memory figure, admission is exactly the count-based check it always was",
+        "16 unit tests (tests/resource_budget_test.py): recall, worst-backend-wins, bounded history, corrupt-file recovery, env override, meminfo fallback, and the derived-cap arithmetic including its floor of 1 and its ceiling at the configured max"
+      ],
+      "known_gaps_after_d6_followup": [
+        "The default deployment still runs JOB_MAX_PROCESSING=1, so this has no effect until that is raised; the derived cap has not been exercised against a real multi-worker deployment or a real memory squeeze, only unit-tested arithmetic",
+        "The mobile working set and the 32 MiB lean starter are still unmeasured on the agreed device"
       ]
     },
     "D7": {
@@ -290,8 +306,7 @@
         "Isolated PostgreSQL integration tests and real-HTTP API tests with temp DB and fake heavy backend"
       ],
       "pending": [
-        "Regenerate the macOS canvas baselines on a macOS machine",
-        "Widen the type gate to the test tree (it needs @types/node and real mock shapes)"
+        "Regenerate the macOS canvas baselines on a macOS machine"
       ],
       "phase": [
         1,
@@ -307,6 +322,14 @@
         "E2E drift repaired: specs open the collapsed panel the way a user does, the removed auth dialog and cloud project list are replaced by tests of the decisions that replaced them (no auth UI; local save/open round-trip through a file), and the narrow-viewport dialog test uses the dialog the app still has",
         "CI gates block: ruff (and its formatter) are installed and run, mypy runs over workers/api, the type check is a real tsc --checkJs run over apps/web/src, and the migration step applies, reverses and re-applies the head. The frontend type check needed 196 errors fixed first",
         "The E2E job installs the server's own dependencies and excludes only the platform-specific canvas snapshots, which are regenerated for Linux here"
+      ],
+      "done_d8_followup": [
+        "@types/node added as a devDependency; tsconfig.check.json (the app gate) now sets \"types\": [] so Node's ambient globals (setTimeout returning Timeout, not the DOM lib's number) cannot leak into browser code — installing @types/node silently broke the existing app-only gate until this was added, caught by re-running it before touching anything else",
+        "tsconfig.check.tests.json: a second, separate checkJs gate over tests/**/*.js, with Node's types explicit and the DOM lib still present (tests fake DOM objects). npm run typecheck now runs both",
+        "83 real type errors fixed across 20 files to make the new gate pass: 2 source JSDoc types widened to match what they already accepted at runtime (document-controller.js's setIdentity, progress-store.js's sessionRecommendation, note-index.js's note shape, audio-import.js's startImportRecovery), the rest were test-fake casts (`/** @type {any} */`) or small fixture fixes (a missing Storage.clear, Object.assign instead of assigning .status onto a bare Error, a factory called with new instead of as a function)"
+      ],
+      "known_gaps_after_d8_followup": [
+        "The macOS canvas baselines still predate this session and can only be regenerated on macOS"
       ]
     }
   },
@@ -1055,5 +1078,12 @@
     "The type gate still covers apps/web/src only; the test tree is not type-checked",
     "Device measurements from phase 3 remain open: first sound, renderer p95 on the agreed device, the 128 MiB working set on that device, real MIDI-to-speaker latency, cold TTI and per-backend RSS/RTF baselines",
     "Offline practice still has no piano samples: the pack is not precached, so the synth is what plays"
+  ],
+  "evidence_remaining_items_2026_10_31": [
+    "node tests/run-all.mjs: 49 passed, 0 failed (10 new transport.test.js assertions for click scheduling, plus the resource_budget tests run under pytest not here)",
+    ".venv/bin/python3 -m pytest tests/: 311 passed, 2 failed (the same pre-existing piano_transcription-backend-unavailable failures from before this session; 295+16 new resource_budget_test.py = 311)",
+    "npm run typecheck (tsc -p tsconfig.check.json && tsc -p tsconfig.check.tests.json): both clean",
+    "ruff check + ruff format --check (workers/ tests/): clean; mypy workers/: clean, 33 files",
+    "Playwright --grep-invert @visual: 146 passed (3.4m), including offline.spec.js and production-import.spec.js, the two e2e files whose test-gate fixes touched real assertions rather than only casts"
   ]
 }
