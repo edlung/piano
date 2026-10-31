@@ -367,6 +367,131 @@ assert.ok(DEFAULT_AUTO_PAUSE_SEC > DEFAULT_LOOKAHEAD_SEC);
   assert.equal(round(transport.timeAtBeat(3)), 1.5);
 }
 
+// ---------------------------------------------------------------------------
+// Metronome clicks are scheduled ahead on the audio clock, like note onsets
+// ---------------------------------------------------------------------------
+
+{
+  const transport = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12, autoPauseSec: 10 });
+  transport.setNotes([]);
+  transport.start({ beat: 0, now: 0 });
+
+  // Same lookahead-window shape as notes: the first tick only sees beat 0.
+  const first = transport.tick(0);
+  assert.deepEqual(first.clicks.map((click) => click.beat), [0]);
+  assert.equal(first.clicks[0].time, 0);
+  assert.equal(first.clicks[0].accent, true, "beat 0 opens the first bar — accented");
+
+  // Ticking again without time passing does not click the same beat twice.
+  assert.deepEqual(transport.tick(0).clicks, []);
+
+  // Stepping the clock in small frames (never further apart than the
+  // lookahead window) collects beats 1–4, each exactly on its musical
+  // position (0.5 s per beat) rather than at whatever time the tick ran.
+  const later = [];
+  for (let now = 0; now <= 2.4; now += 0.1) {
+    later.push(...transport.tick(now).clicks);
+  }
+  assert.deepEqual(later.map((click) => click.beat), [1, 2, 3, 4]);
+  for (const click of later) {
+    assert.ok(Math.abs(click.time - click.beat * 0.5) < 1e-9, `beat ${click.beat} at its own time`);
+  }
+  // Beat 4 opens the second 4/4 bar — also accented; the beats between are not.
+  assert.deepEqual(later.map((click) => click.accent), [false, false, false, true]);
+}
+
+{
+  // A UI delay inside the lookahead window must not shift when a click
+  // sounds — the same guarantee the earlier note test makes.
+  const even = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12 });
+  even.setNotes([]);
+  even.start({ beat: 0, now: 0 });
+  const evenClicks = [];
+  for (let now = 0; now <= 2; now += 1 / 60) {
+    for (const click of even.tick(now).clicks) {
+      evenClicks.push([click.beat, round(click.time)]);
+    }
+  }
+
+  const jittery = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12 });
+  jittery.setNotes([]);
+  jittery.start({ beat: 0, now: 0 });
+  const jitteryClicks = [];
+  const gaps = [0.1, 0.02, 0.11, 0.05, 0.119, 0.03, 0.1, 0.09, 0.11, 0.04];
+  let now = 0;
+  for (const gap of gaps) {
+    for (const click of jittery.tick(now).clicks) {
+      jitteryClicks.push([click.beat, round(click.time)]);
+    }
+    now += gap;
+  }
+
+  assert.deepEqual(jitteryClicks, evenClicks.slice(0, jitteryClicks.length));
+}
+
+{
+  // A gap longer than the lookahead window resets the click cursor to the
+  // clock position instead of bursting every missed beat at once.
+  const transport = createTransport({
+    timeMap: steadyMap,
+    lookaheadSec: 0.12,
+    autoPauseSec: 10,
+  });
+  transport.setNotes([]);
+  transport.start({ beat: 0, now: 0 });
+  transport.tick(0);
+
+  const late = transport.tick(2); // 2 s stall = 4 beats missed
+  assert.ok(late.clicks.length <= 1, "no burst of accumulated clicks");
+  for (const click of late.clicks) {
+    assert.ok(click.time >= 2 - 1e-9, "nothing clicks in the past");
+  }
+}
+
+{
+  // Pause/resume/seek reset the click cursor the same way they reset notes,
+  // and never re-click a beat that already sounded.
+  const transport = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12 });
+  transport.setNotes([]);
+  transport.start({ beat: 0, now: 0 });
+  assert.deepEqual(transport.tick(0).clicks.map((c) => c.beat), [0]);
+
+  transport.pause(0.75); // beat 1.5
+  assert.deepEqual(transport.tick(0.8).clicks, [], "a paused transport clicks nothing");
+
+  transport.resume(10); // continues from beat 1.5, not from drifted wall time
+  // Beat 2 is 0.25 s away — further than the lookahead window, so not yet.
+  assert.deepEqual(transport.tick(10).clicks, []);
+  assert.deepEqual(transport.tick(10.2).clicks.map((c) => c.beat), [2]);
+
+  transport.seek(4, 10);
+  assert.deepEqual(transport.tick(10).clicks.map((c) => c.beat), [4], "seek restarts clicking at the target");
+}
+
+{
+  // During a count-in the accent follows the count-in bar — measured back
+  // from the beat playback proper starts on, not the document's bars — and
+  // clicks stop at the chunk boundary exactly like note onsets do.
+  const transport = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12 });
+  transport.setNotes([]);
+  transport.start({ beat: 2, now: 0, countInBeats: 4 }); // clock starts at beat -2
+
+  const seen = [];
+  for (let now = 0; now <= 2.05; now += 0.1) {
+    for (const click of transport.tick(now, { maxBeat: 2 }).clicks) {
+      seen.push([click.beat, click.accent]);
+    }
+  }
+  // Beats -2, -1, 0, 1 are the count-in bar: -2 is its first beat (accented).
+  // Beat 2 is the chunk's maxBeat, exclusive, so it never clicks here.
+  assert.deepEqual(seen, [
+    [-2, true],
+    [-1, false],
+    [0, false],
+    [1, false],
+  ]);
+}
+
 console.log("Transport tests passed.");
 
 function round(value) {

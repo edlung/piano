@@ -9,6 +9,12 @@
 // is what lets the audio engine drop pending events and release sounding
 // voices instead of playing stale music.
 //
+// The metronome click is scheduled the same way — one event per integer beat
+// inside the same lookahead window, at the audio time that beat falls on —
+// rather than fired reactively whenever a tick happens to notice the beat
+// already passed; the caller decides whether to actually sound a given click
+// (metronome on, or count-in) from its `accent`/`beat` fields.
+//
 // A gap longer than the lookahead window (background tab, blocked main thread)
 // must not turn into a burst of accumulated notes: the transport either
 // reanchors on the real clock position and drops the backlog, or — for a long
@@ -18,6 +24,9 @@
 // AudioContext.currentTime, so the whole module is unit-testable.
 
 const EPSILON = 1e-9;
+
+/** Floating-point slack for "is this beat the first beat of a bar" checks. */
+const ACCENT_EPSILON = 1e-6;
 
 /** How far ahead of the clock note events are scheduled. */
 export const DEFAULT_LOOKAHEAD_SEC = 0.12;
@@ -65,6 +74,7 @@ export function createTransport({
   let pausedBeat = 0;
   let cursorBeat = 0;     // onset cursor: nothing before this is scheduled again
   let cursorIndex = 0;
+  let clickCursorBeat = 0; // next integer beat the metronome has not clicked yet
   let lastTickTime = 0;
 
   function setAnchor(beat, now) {
@@ -92,9 +102,32 @@ export function createTransport({
     return paused ? pausedBeat : anchorBeat;
   }
 
-  function moveCursorTo(beat) {
+  /**
+   * Reset both cursors after start/pause/seek/etc.  `clickBeat` defaults to
+   * `beat` but differs during a count-in: notes resume scheduling from the
+   * startBeat (count-in notes don't exist), while the metronome has to keep
+   * clicking from the actual anchor, several beats earlier.
+   */
+  function moveCursorTo(beat, clickBeat = beat) {
     cursorBeat = beat;
     cursorIndex = lowerBound(notes, beat);
+    // The metronome clicks on integer beats; after any reset the next click
+    // is the first integer beat at or after the new position, never a
+    // backlog of missed ones.  `+ 0` normalizes -0 (Math.ceil of a tiny
+    // negative number near an integer) to 0, so a click beat is never a -0
+    // that fails === 0 checks.
+    clickCursorBeat = Math.ceil(clickBeat - EPSILON) + 0;
+  }
+
+  /** Whether `beat` (an integer beat) is the first beat of its bar — the click accent. */
+  function isAccentBeat(beat) {
+    const barLength = map.barLengthAtBeat(Math.max(0, beat));
+    if (beat < startBeat - EPSILON) {
+      // Count-in: accent follows the count-in bar, measured back from the
+      // beat playback proper starts on, not from the document's own bars.
+      return Math.abs((startBeat - beat) % barLength) < ACCENT_EPSILON;
+    }
+    return Math.abs(map.barAtBeat(Math.max(0, beat)).beatInBar) < ACCENT_EPSILON;
   }
 
   function countNotesInRange(fromBeat, toBeat) {
@@ -126,8 +159,12 @@ export function createTransport({
     pausedBeat = 0;
     // A count-in starts the clock below the first beat, so the same anchor
     // math covers "two bars of clicks" without a second timer.
-    setAnchor(beat - Math.max(0, countInBeats), now);
-    moveCursorTo(beat);
+    const anchor = beat - Math.max(0, countInBeats);
+    setAnchor(anchor, now);
+    // Notes resume scheduling at the startBeat — there is nothing to play
+    // during the count-in — but the metronome has to click through it, so
+    // its cursor resets to the anchor instead.
+    moveCursorTo(beat, anchor);
     lastTickTime = now;
     return generation;
   }
@@ -215,13 +252,14 @@ export function createTransport({
    *
    * @param {number} now audio clock time
    * @param {{maxBeat?: number}} options stop scheduling past `maxBeat`
-   * @returns {{events: Array, beat: number, generation: number,
+   * @returns {{events: Array, clicks: Array, beat: number, generation: number,
    *            reanchored: boolean, autoPaused: boolean, skippedNotes: number}}
    */
   function tick(now, { maxBeat = Number.POSITIVE_INFINITY } = {}) {
     if (!playing) {
       return {
         events: [],
+        clicks: [],
         beat: currentBeat(now),
         generation,
         reanchored: false,
@@ -246,6 +284,7 @@ export function createTransport({
       lastTickTime = now;
       return {
         events: [],
+        clicks: [],
         beat,
         generation,
         reanchored: false,
@@ -300,9 +339,27 @@ export function createTransport({
     if (windowEndBeat > cursorBeat) {
       cursorBeat = windowEndBeat;
     }
+
+    // The metronome click is a beat event like a note onset: scheduled ahead
+    // inside the same lookahead window, at the audio time the beat actually
+    // falls on, instead of fired reactively when a tick happens to notice the
+    // beat has already passed (which is what made it jitter by up to a frame).
+    const clicks = [];
+    while (clickCursorBeat <= windowEndBeat + EPSILON && clickCursorBeat < maxBeat - EPSILON) {
+      const clickBeat = clickCursorBeat;
+      clickCursorBeat += 1;
+      const onsetTime = timeAtBeat(clickBeat);
+      clicks.push({
+        beat: clickBeat,
+        generation,
+        time: Math.max(now, onsetTime),
+        accent: isAccentBeat(clickBeat),
+      });
+    }
+
     lastTickTime = now;
 
-    return { events, beat, generation, reanchored, autoPaused: false, skippedNotes };
+    return { events, clicks, beat, generation, reanchored, autoPaused: false, skippedNotes };
   }
 
   return {

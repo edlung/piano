@@ -1578,6 +1578,11 @@ function transportTick() {
         scheduleNoteEvent(event, now);
       }
     }
+    // Scheduled on the audio clock ahead of time, like the notes above —
+    // not fired reactively from the beat this tick happens to observe.
+    for (const click of result.clicks) {
+      scheduleClickEvent(click);
+    }
     if (result.autoPaused) {
       handleTransportAutoPause(result);
       return;
@@ -1602,7 +1607,12 @@ function transportTick() {
     const status = loopStatus(state.currentRepeat, state.repeatCount);
     elements.practiceSummary.textContent = `${status} · ${handModeLabel(elements.handModeSelect.value)} · Играем.`;
   }
-  playMetronome(beat);
+  if (mode === "wait") {
+    // Wait mode never calls transport.tick() (there is nothing to schedule
+    // ahead while the playhead is simply held), so its clicks stay on the
+    // older reactive path instead of the audio-clock lookahead above.
+    playMetronome(beat);
+  }
   if (mode === "practice") {
     markMisses(beat);
   }
@@ -1632,6 +1642,19 @@ function scheduleNoteEvent(event, now) {
     generation: event.generation,
   });
   flashKeyAt(event.note.pitch, (event.time - now) * 1000);
+}
+
+/**
+ * A metronome click the transport already scheduled at its precise beat time
+ * (D3) — this only decides whether it should sound at all: always during
+ * count-in (count-in IS a metronome), otherwise only with the toggle on.
+ */
+function scheduleClickEvent(click) {
+  const countingIn = click.beat < transport.startBeat - 1e-6;
+  if (!countingIn && !elements.metronomeToggle.checked) {
+    return;
+  }
+  audio.playClick(click.accent, click.time);
 }
 
 /**

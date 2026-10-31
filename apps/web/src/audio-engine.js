@@ -927,18 +927,25 @@ export class AudioEngine {
     return minGain + (maxGain - minGain) * shaped;
   }
 
-  playClick(accent = false) {
+  /**
+   * @param {boolean} accent
+   * @param {number} [startTime] AudioContext time to schedule at (D3: the
+   *   transport's lookahead-scheduled beat time); defaults to right now, for
+   *   callers that only ever click reactively.
+   */
+  playClick(accent = false, startTime) {
     this.resume();
     if (!this.context) return;
     const now = this.context.currentTime;
+    const time = Number.isFinite(startTime) ? Math.max(now, startTime) : now;
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = "square";
     oscillator.frequency.value = accent ? 1320 : 880;
-    gain.gain.setValueAtTime(accent ? 0.16 : 0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    gain.gain.setValueAtTime(accent ? 0.16 : 0.09, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
     oscillator.connect(gain).connect(this.context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.05);
+    oscillator.start(time);
+    oscillator.stop(time + 0.05);
   }
 }
