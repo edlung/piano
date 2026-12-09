@@ -1,0 +1,10 @@
+# Native Apple Silicon deployment, verified on Python 3.12.
+-r requirements.txt
+numpy==1.26.4
+librosa==0.11.0
+setuptools==80.10.2
+piano-transcription-inference==0.0.6
+transkun==2.0.1
+torch==2.15.0
+torchaudio==2.11.1
+demucs==4.1.0

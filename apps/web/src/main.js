@@ -142,6 +142,7 @@ const elements = {
   audioImportStatus: dom.el("#audioImportStatus"),
   audioImportError: dom.el("#audioImportError"),
   audioImportSuccess: dom.el("#audioImportSuccess"),
+  audioImportModel: dom.select("#audioImportModel"),
   audioImportDemucsToggle: dom.input("#audioImportDemucsToggle"),
   arrangementFile: dom.input("#arrangementFile"),
   demoSong: dom.el("#demoSongButton"),

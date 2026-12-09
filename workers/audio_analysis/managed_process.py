@@ -118,7 +118,7 @@ def run_managed(
                 os.close(lifeline_read)
             outcome: BaseException | None = None
             try:
-                while not _exited(supervisor.pid):
+                while not _exited(supervisor):
                     if check is not None and check():
                         outcome = JobCancelled("Job cancelled.")
                         break
@@ -146,9 +146,11 @@ def run_managed(
     return subprocess.CompletedProcess(command, 0, stdout, stderr)
 
 
-def _exited(pid: int) -> bool:
-    """True once *pid* exited — without reaping it (the group id stays reserved)."""
-    result = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+def _exited(supervisor: subprocess.Popen) -> bool:
+    """Check exit without reaping on Linux; retain Popen status on macOS."""
+    if not hasattr(os, "waitid"):
+        return supervisor.poll() is not None
+    result = os.waitid(os.P_PID, supervisor.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
     return result is not None
 
 
@@ -166,9 +168,9 @@ def _finish_group(supervisor: subprocess.Popen) -> None:
     group/subtree rooted at the (still unreaped) supervisor pid.
     """
     deadline = time.monotonic() + TERMINATE_GRACE_SECONDS + SUPERVISOR_EXIT_MARGIN_SECONDS
-    while not _exited(supervisor.pid) and time.monotonic() < deadline:
+    while not _exited(supervisor) and time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-    if not _exited(supervisor.pid):
+    if not _exited(supervisor):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(supervisor.pid, signal.SIGKILL)
     kill_deadline = time.monotonic() + SUPERVISOR_EXIT_MARGIN_SECONDS

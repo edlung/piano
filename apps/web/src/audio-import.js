@@ -226,10 +226,10 @@ async function requestJson(url, init = {}, { signal, timeoutMs } = {}) {
  * reservation that the server expires.
  */
 /**
- * @param {{url?: string, file?: File|null, runDemucs?: boolean}} input
+ * @param {{url?: string, file?: File|null, runDemucs?: boolean, backend?: string}} input
  * @param {{signal?: AbortSignal|null}} [options]
  */
-export async function prepareAudioImport({ url, file, runDemucs = false }, { signal } = {}) {
+export async function prepareAudioImport({ url, file, runDemucs = false, backend = "piano_transcription" }, { signal } = {}) {
   const error = validateAudioImportInput({ url, file });
   if (error) {
     throw new Error(error);
@@ -238,7 +238,7 @@ export async function prepareAudioImport({ url, file, runDemucs = false }, { sig
     return file
       ? await requestJson(
           "/api/audio-import/jobs",
-          { method: "POST", body: fileImportBody(file, runDemucs) },
+          { method: "POST", body: fileImportBody(file, runDemucs, backend) },
           { signal, timeoutMs: prepareTimeoutMs(file.size ?? 0) },
         )
       : await requestJson(
@@ -246,7 +246,7 @@ export async function prepareAudioImport({ url, file, runDemucs = false }, { sig
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
+            body: JSON.stringify({ sourceType: "youtube", url, runDemucs, backend }),
           },
           { signal, timeoutMs: prepareTimeoutMs(0) },
         );
@@ -272,11 +272,12 @@ export async function startAudioImport(jobId, { signal, timeoutMs = START_REQUES
   );
 }
 
-function fileImportBody(file, runDemucs) {
+function fileImportBody(file, runDemucs, backend) {
   const body = new FormData();
   body.append("sourceType", "file");
   body.append("file", file);
   body.append("runDemucs", String(runDemucs));
+  body.append("backend", backend);
   return body;
 }
 

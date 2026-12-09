@@ -451,6 +451,7 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
         work_dir,
         bool(job.get("runDemucs")),
         cancel_check,
+        backend=job["backend"] if job.get("backend") in {"piano_transcription", "transkun"} else "auto",
     )
     await attempt.stage("cleaning_midi")
     output_midi = work_dir / "output.mid"

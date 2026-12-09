@@ -1089,6 +1089,7 @@ async def db_finish_intake(
     file_name: str,
     file_path: str,
     run_demucs: bool,
+    backend: str | None = None,
     now: datetime | None = None,
 ) -> datetime | None:
     """Turn a fully received ``receiving`` row into a startable reservation.
@@ -1107,7 +1108,7 @@ async def db_finish_intake(
             f"UPDATE audio_jobs SET stage = 'prepared', message = {sql.param('Prepared; waiting for start.')}, "
             f"staged_bytes = {sql.col('staged_bytes', staged_bytes)}, "
             f"prepared_expires_at = {sql.ts(expiry[-1])}, source_type = {sql.param(source_type)}, "
-            f"file_name = {sql.param(file_name)}, file_path = {sql.param(file_path)}, "
+            f"file_name = {sql.param(file_name)}, file_path = {sql.param(file_path)}, backend = {sql.param(backend)}, "
             f"run_demucs = {sql.col('run_demucs', int(run_demucs))}, updated_at = {sql.ts(moment)} "
             f"WHERE id = {sql.param(job_id)} AND status = {sql.param(JOB_STATUS_PREPARED)} "
             f"AND stage = {sql.param(JOB_STAGE_RECEIVING)} AND prepared_expires_at > {sql.ts(moment)} "

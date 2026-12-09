@@ -328,7 +328,10 @@ export function createAudioImportUI(deps) {
     // 1. Prepare (owned, bounded; nothing runs on the server yet).
     let prepared;
     try {
-      prepared = await api.prepareAudioImport({ url, file, runDemucs }, { signal: owner.controller.signal });
+      prepared = await api.prepareAudioImport(
+        { url, file, runDemucs, backend: elements.audioImportModel?.value ?? "piano_transcription" },
+        { signal: owner.controller.signal },
+      );
     } catch (err) {
       if (isCurrent(token)) {
         failOwner(owner, err.message || "Не удалось подготовить импорт.");

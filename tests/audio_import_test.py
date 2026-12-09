@@ -220,11 +220,17 @@ class YouTubeServiceTest(unittest.TestCase):
 
     def test_extract_audio_end_to_end_with_injected_downloader(self):
         def fake_runner(command, **kwargs):
+            if "yt_dlp" in command:
+                self.assertEqual(command[:3], [sys.executable, "-m", "yt_dlp"])
+                self.assertEqual(command[command.index("--js-runtimes") + 1], "node:/usr/bin/node")
             output_template = Path(command[command.index("-o") + 1])
             _write_silent_wav(output_template.parent / "youtube-source.wav")
             return subprocess.CompletedProcess(command, 0, "", "")
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("workers.audio_analysis.audio_import.shutil.which", return_value="/usr/bin/node"),
+        ):
             wav = YouTubeAudioService(runner=fake_runner).extract_audio(
                 "https://www.youtube.com/watch?v=abc123", Path(tmp), cancel_check=lambda: False
             )

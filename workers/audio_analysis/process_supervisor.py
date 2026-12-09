@@ -50,6 +50,16 @@ def _become_subreaper() -> None:
 def _proc_table() -> dict[int, tuple[str, int, int]]:
     """pid -> (state, ppid, pgrp) for every visible process (Linux /proc)."""
     table: dict[int, tuple[str, int, int]] = {}
+    if not sys.platform.startswith("linux"):
+        # ps appears in its own snapshot. Exclude this already-reaped helper
+        # or every liveness check would discover another phantom child.
+        with subprocess.Popen(["ps", "-axo", "pid=,ppid=,pgid=,stat="], stdout=subprocess.PIPE, text=True) as helper:
+            stdout, _ = helper.communicate()
+        for line in stdout.splitlines():
+            pid, ppid, pgid, state = line.split()
+            if int(pid) != helper.pid:
+                table[int(pid)] = (state[0], int(ppid), int(pgid))
+        return table
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
             continue

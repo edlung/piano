@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 import wave
 from collections.abc import Callable
@@ -195,21 +196,33 @@ class YouTubeAudioService:
         job_dir.mkdir(parents=True, exist_ok=True)
         output_template = job_dir / "youtube-source.%(ext)s"
         command = [
-            "yt-dlp",
-            "--no-playlist",
-            "--extract-audio",
-            "--audio-format",
-            "wav",
-            "--audio-quality",
-            "0",
-            "--max-filesize",
-            f"{self.max_size_mb}M",
-            "--match-filter",
-            f"duration <= {self.max_duration_seconds}",
-            "-o",
-            str(output_template),
-            safe_url,
+            sys.executable,
+            "-m",
+            "yt_dlp",
         ]
+        # Use this environment's downloader and its bundled challenge solver.
+        # Node is installed on the app host, but yt-dlp only enables Deno by
+        # default. Without a JS runtime YouTube can return unusable URLs (403).
+        node = shutil.which("node")
+        if node:
+            command.extend(["--js-runtimes", f"node:{node}"])
+        command.extend(
+            [
+                "--no-playlist",
+                "--extract-audio",
+                "--audio-format",
+                "wav",
+                "--audio-quality",
+                "0",
+                "--max-filesize",
+                f"{self.max_size_mb}M",
+                "--match-filter",
+                f"duration <= {self.max_duration_seconds}",
+                "-o",
+                str(output_template),
+                safe_url,
+            ]
+        )
         try:
             run_cancellable(command, runner=self.runner, cancel_check=cancel_check, timeout=YT_DLP_TIMEOUT_SECONDS)
         except FileNotFoundError as exc:
@@ -307,13 +320,14 @@ class AudioToMidiService:
         output_dir: Path | None = None,
         run_demucs: bool = False,
         cancel_check: Callable[[], bool] | None = None,
+        backend: str = "auto",
     ) -> AudioToMidiResult:
         # The scope makes the check visible to checkpoints inside the
         # transcriber stages, DSP loops and managed subprocesses.
         if cancel_check is None:
-            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, None)
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, None, backend)
         with cancellation_scope(cancel_check):
-            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check)
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check, backend)
 
     def _transcribe_to_midi(
         self,
@@ -322,9 +336,14 @@ class AudioToMidiService:
         output_dir: Path | None,
         run_demucs: bool,
         cancel_check: Callable[[], bool] | None,
+        backend: str = "auto",
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
-        primary = DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND
+        primary = (
+            backend
+            if backend != "auto"
+            else (DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND)
+        )
         try:
             _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, primary, run_demucs)
@@ -336,6 +355,8 @@ class AudioToMidiService:
         except AudioImportCancelled:
             raise
         except Exception:
+            if backend != "auto":
+                raise
             _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND, run_demucs)
             _raise_if_cancelled(cancel_check)

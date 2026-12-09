@@ -40,6 +40,37 @@ def _cap(prepared):
 
 
 class PrepareStartFlowTest(ApiTestCase):
+    def test_selected_model_survives_prepare_and_reaches_worker(self):
+        for backend in ("piano_transcription", "transkun"):
+            with self.subTest(backend=backend):
+                prepared = _prepare(
+                    self, payload={"sourceType": "youtube", "url": "https://youtu.be/abc123", "backend": backend}
+                )
+                job = asyncio.run(db_module.db_get_job(prepared["jobId"]))
+                self.assertEqual(job["backend"], backend)
+                response = self.client.post(f"/api/audio-import/jobs/{prepared['jobId']}/start", headers=_cap(prepared))
+                self.assertEqual(response.status_code, 200)
+                self.wait_status(prepared["jobId"], _cap(prepared), {"completed"})
+                self.assertEqual(self.transcriber.backends[-1], backend)
+
+    def test_file_model_selection_is_persisted(self):
+        response = self.client.post(
+            "/api/audio-import/jobs",
+            data={"backend": "transkun"},
+            files={"file": ("song.wav", _wav_bytes(), "audio/wav")},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        job = asyncio.run(db_module.db_get_job(response.json()["jobId"]))
+        self.assertEqual(job["backend"], "transkun")
+
+    def test_unknown_model_is_rejected_without_execution(self):
+        response = self.client.post(
+            "/api/audio-import/jobs",
+            json={"sourceType": "youtube", "url": "https://youtu.be/abc123", "backend": "invalid"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.transcriber.calls, 0)
+
     def test_prepare_never_executes_and_is_never_dispatched(self):
         prepared = _prepare(self)
         self.assertEqual(prepared["status"], "prepared")

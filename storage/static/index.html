@@ -50,7 +50,7 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-CI8Bxz8g.js"></script>
+    <script type="module" crossorigin src="/assets/index-BhL2ZA1y.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-C7nuLYzq.css">
   </head>
   <body class="neothesiaSkin">
@@ -431,6 +431,13 @@
           <small>MP3, WAV, FLAC, M4A</small>
         </label>
         <p class="audioDisclaimer">Загружайте или указывайте только то аудио, которое вы имеете право обрабатывать. Сгенерированный MIDI — только для личной практики.</p>
+        <label class="audioImportField">
+          <span>Модель распознавания</span>
+          <select id="audioImportModel">
+            <option value="piano_transcription">Piano Transcription Inference</option>
+            <option value="transkun">Transkun V2</option>
+          </select>
+        </label>
         <div class="audioImportMode">
           <span>Режим транскрипции</span>
           <label class="toggle transportToggle" title="Только фортепиано: быстрее, лучше для соло.  Полная песня: разделяет вокал/бас/ударные — медленнее, но лучше для записей групп.">
