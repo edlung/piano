@@ -35,6 +35,9 @@ import {
  * @param {(rawSong: object) => object} deps.adoptSong
  * @param {(options?: {progress?: object}) => void} deps.finishLoadingArrangement
  * @param {(data: string, fileName: string, type: string) => void} deps.downloadBlob
+ * @param {(message: string, options?: object) => void} [deps.notify] toast for outcomes
+ * @param {() => object[]} [deps.exportHistory] practice diary to save with the project
+ * @param {(entries: object[]) => void} [deps.importHistory] merge a saved diary
  */
 export function createProjectPanel(deps) {
   const {
@@ -49,6 +52,13 @@ export function createProjectPanel(deps) {
     finishLoadingArrangement,
     downloadBlob,
   } = deps;
+  // Optional: a toast for outcomes (falls back to the song line), and the
+  // practice history to carry along in the project file.
+  const notify = deps.notify ?? ((message) => {
+    elements.songMeta.textContent = message;
+  });
+  const exportHistory = deps.exportHistory ?? null;
+  const importHistory = deps.importHistory ?? null;
 
   function save() {
     if (!doc.song || !doc.arrangement) {
@@ -66,10 +76,11 @@ export function createProjectPanel(deps) {
         provenance: doc.provenance,
       });
       const fileName = `${safeFileName(snapshot.song?.title ?? "project")}.piano.json`;
-      downloadBlob(JSON.stringify(snapshot, null, 2), fileName, "application/json");
-      elements.songMeta.textContent = `${doc.song.title} · Сохранено локально: ${fileName}`;
+      const payload = exportHistory ? { ...snapshot, practiceHistory: exportHistory() } : snapshot;
+      downloadBlob(JSON.stringify(payload, null, 2), fileName, "application/json");
+      notify(`Сохранено в файл ${fileName}`, { type: "success" });
     } catch (error) {
-      elements.songMeta.textContent = `Ошибка сохранения: ${error.message}`;
+      notify(`Не удалось сохранить проект: ${error.message}`, { type: "error" });
     }
   }
 
@@ -110,8 +121,15 @@ export function createProjectPanel(deps) {
     // The key can only be built once documentId, revision and the transpose
     // selector carry the restored values; the saved record is adopted under
     // it instead of being read back from storage.
+    if (importHistory && Array.isArray(project.practiceHistory)) {
+      importHistory(project.practiceHistory);
+    }
     finishLoadingArrangement({ progress: restored.progress || { version: 1, chunks: {} } });
-    elements.songMeta.textContent = `${doc.song.title} · Загружено из проекта`;
+    if (deps.notify) {
+      deps.notify(`Проект «${doc.song.title}» открыт`, { type: "success" });
+    } else {
+      elements.songMeta.textContent = `${doc.song.title} · Загружено из проекта`;
+    }
   }
 
   function openDialog() {
@@ -132,7 +150,7 @@ export function createProjectPanel(deps) {
         }
         await loadObject(project);
       } catch (error) {
-        elements.songMeta.textContent = `Ошибка открытия: ${error.message}`;
+        notify(`Не удалось открыть проект: ${error.message}`, { type: "error" });
       }
     });
     input.click();

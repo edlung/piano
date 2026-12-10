@@ -73,10 +73,10 @@ test.describe("offline shell", () => {
     try {
       await page.reload();
 
-      // The shell is there: canvas, controls and the empty-state message.
+      // The shell is there: canvas, the start screen with its ways in.
       await expect(page.locator("#rollCanvas")).toBeVisible();
-      await expect(page.locator("#playButton")).toBeVisible();
-      await expect(page.locator("#songMeta")).toContainText("MIDI");
+      await expect(page.locator("#startScreen")).toBeVisible();
+      await expect(page.locator("#exampleList [data-example]")).not.toHaveCount(0);
       await expect(page.locator("#keyboard .key")).not.toHaveCount(0);
 
       // A cached API response would be a stale answer dressed as a fresh one.
@@ -90,8 +90,9 @@ test.describe("offline shell", () => {
       // A MIDI file still loads and plays: local practice does not need the
       // network at all.
       await page.evaluate(() => /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadDemoSong());
+      await expect(page.locator("#playButton")).toBeVisible();
       await expect(page.locator("#playButton")).not.toBeDisabled();
-      await expect(page.locator("#songMeta")).toContainText("demo");
+      await expect(page.locator("#songTitle")).not.toBeEmpty();
     } finally {
       await context.setOffline(false);
     }

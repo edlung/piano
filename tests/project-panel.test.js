@@ -86,7 +86,7 @@ function setUp() {
   assert.equal(snapshot.arrangement.rightHand.length, 1);
   assert.ok(doc.documentId, "save() gives a brand-new document its own id");
   assert.equal(doc.revision, snapshot.revision);
-  assert.ok(elements.songMeta.textContent.includes("Сохранено"));
+  assert.ok(elements.songMeta.textContent.includes("Сохранено"), elements.songMeta.textContent);
 }
 
 // --- loadObject(): a full save -> open round trip through the real doc ----

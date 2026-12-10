@@ -59,7 +59,7 @@ function fakeDialog() {
   };
 }
 
-function setup({ persistFails = false } = {}) {
+function setup({ persistFails = false, background = false } = {}) {
   const dialog = fakeDialog();
   const elements = {
     audioImportDialog: dialog,
@@ -147,7 +147,15 @@ function setup({ persistFails = false } = {}) {
     },
     clearInterval: (id) => timers.delete(id),
   };
-  const ui = createAudioImportUI({ state, elements, api, loadAudioImportResult: (result) => loaded.push(result.jobId) });
+  const notices = [];
+  const pill = [];
+  const ui = createAudioImportUI({
+    state,
+    elements,
+    api,
+    loadAudioImportResult: (result) => loaded.push(result.jobId),
+    ...(background ? { notify: (notice) => notices.push(notice), onBackground: (status) => pill.push(status) } : {}),
+  });
   dialog.addEventListener("close", () => ui.handleDialogClosed()); // as wired in main.js
   const begin = () => {
     if (!dialog.open) {
@@ -172,6 +180,8 @@ function setup({ persistFails = false } = {}) {
     locks,
     dialog,
     begin,
+    notices,
+    pill,
   };
 }
 
@@ -440,7 +450,7 @@ for (const [attempts, expected] of [
 
 // --- Failure/interrupt terminal states offer a retry -------------------------
 for (const [terminal, expected] of /** @type {[{status: string, error?: string}, string][]} */ ([
-  [{ status: "failed", error: "No usable notes were detected." }, "No usable notes were detected."],
+  [{ status: "failed", error: "No usable notes were detected." }, "В записи не нашлось нот. Возможно, она слишком тихая или в ней нет фортепиано."],
   [{ status: "interrupted" }, "Обработка прервалась на сервере. Попробуйте снова."],
 ])) {
   const t = setup();
@@ -455,3 +465,42 @@ for (const [terminal, expected] of /** @type {[{status: string, error?: string},
 }
 
 console.log("Audio import UI tests passed.");
+
+// --- Background ("Свернуть"): the import outlives the dialog and a newer
+// document, and its result is offered — never swapped in on its own ----------
+{
+  const t = setup({ background: true });
+  const watch = await startedImport(t, "bg");
+  t.ui.minimizeAudioImport();
+  await flush();
+  assert.equal(t.dialog.open, false);
+  assert.equal(watch.stopped, false, "still watched after the dialog closed");
+  assert.deepEqual(t.cancels, [], "minimizing never cancels");
+  assert.ok(t.pill.at(-1), "the header pill is shown");
+  t.ui.invalidateForNewDocument();
+  assert.equal(watch.stopped, false, "a newer document does not abandon a background import");
+  watch.onUpdate({ status: "processing", stage: "transcribing_melody", progress: 40 });
+  assert.equal(t.pill.at(-1).text, "Распознаём ноты");
+  watch.onComplete({ jobId: "bg", status: "completed" });
+  await flush();
+  t.results.get("bg").resolve({ jobId: "bg", timelineTrack: {} });
+  await flush();
+  assert.deepEqual(t.loaded, [], "not applied without the user");
+  assert.equal(t.notices.at(-1).type, "ready");
+  assert.equal(t.pill.at(-1), null, "pill hidden once the result is offered");
+  t.notices.at(-1).open();
+  assert.deepEqual(t.loaded, ["bg"]);
+}
+
+// --- Background failure is reported as a notice, not a hidden dialog error --
+{
+  const t = setup({ background: true });
+  const watch = await startedImport(t, "bg-fail");
+  t.ui.minimizeAudioImport();
+  await watch.onComplete({ jobId: "bg-fail", status: "failed", error: "The audio is too long. Please use a file shorter than 10 minutes." });
+  assert.equal(t.notices.at(-1).type, "error");
+  assert.match(t.notices.at(-1).message, /длиннее 10 минут/);
+  assert.equal(t.ui.isMinimized(), false);
+}
+
+console.log("Audio import background tests passed.");

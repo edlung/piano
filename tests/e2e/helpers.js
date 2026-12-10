@@ -60,3 +60,61 @@ export async function loadDemoSong(page) {
   });
   await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 }
+
+/**
+ * Pick a practice mode the way a user does: the segment above the keys.
+ * The hidden #modeSelect keeps the value, so tests can still read it.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {"demo"|"practice"|"wait"} mode
+ */
+export async function setMode(page, mode) {
+  await page.locator(`#modeSegment [data-mode="${mode}"]`).click();
+  await expect(page.locator("#modeSelect")).toHaveValue(mode);
+}
+
+/**
+ * Choose which hands to play with the two chips (Левая / Правая).  They live
+ * in the practice bar, or in its settings sheet on a narrow screen.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {"both"|"left"|"right"} hands
+ */
+export async function setHands(page, hands) {
+  await openPracticeSettings(page);
+  const want = { left: hands !== "right", right: hands !== "left" };
+  for (const side of /** @type {const} */ (["left", "right"])) {
+    const chip = page.locator(side === "left" ? "#handLeftChip" : "#handRightChip");
+    const pressed = (await chip.getAttribute("aria-pressed")) === "true";
+    if (pressed !== want[side]) {
+      await chip.click();
+    }
+  }
+  await expect(page.locator("#handModeSelect")).toHaveValue(hands);
+}
+
+/**
+ * On a narrow screen count-in, metronome, hands and zoom sit behind the
+ * "Настройки" button; open that sheet when it is there.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+export async function openPracticeSettings(page) {
+  const button = page.locator("#practiceSettingsButton");
+  if ((await button.isVisible()) && (await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
+}
+
+/**
+ * Open the side panel on one of its tabs: "practice", "song" or "files".
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {"practice"|"song"|"files"} tab
+ */
+export async function openPanelTab(page, tab) {
+  await openSidebar(page);
+  const id = { practice: "#tabPractice", song: "#tabSong", files: "#tabFiles" }[tab];
+  await page.locator(id).click();
+  await expect(page.locator(id)).toHaveAttribute("aria-selected", "true");
+}

@@ -1,63 +1,62 @@
 /* ==========================================================================
-   Design Tokens
+   Piano Trainer — styles (UX pass, 2026-12)
+
+   Layout, top to bottom:
+     header   — song, transport, tempo, fragment, open/import
+     timeline — the whole song with fragment bands
+     rollArea — falling notes, the keys at its foot and everything drawn over
+                the roll (start screen, HUD, result card, note toolbar)
+     practiceBar — mode, hands, count-in, metronome, MIDI, zoom; in normal
+                flow *below* the keys, so it never covers the notes that are
+                about to be played
+   The side panel is a grid column on wide screens and a sheet over the
+   workspace on narrow ones.
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
-  /* ---- Spacing scale (4px base) ---- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
-  --space-7: 28px;
   --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
 
-  /* ---- Typography ---- */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, "SF Mono", "Menlo", Consolas, monospace;
 
-  /* Fluid type scale: min / preferred / max */
-  --text-xs:   clamp(0.6875rem, 0.66rem + 0.14vw, 0.75rem);   /* 11–12px */
-  --text-sm:   clamp(0.75rem,  0.71rem + 0.21vw, 0.875rem);   /* 12–14px */
-  --text-base: clamp(0.875rem, 0.82rem + 0.28vw, 1rem);       /* 14–16px */
-  --text-md:   clamp(0.9375rem, 0.87rem + 0.34vw, 1.125rem);  /* 15–18px */
-  --text-lg:   clamp(1.0625rem, 0.96rem + 0.51vw, 1.375rem);  /* 17–22px */
-  --text-xl:   clamp(1.25rem,  1.11rem + 0.71vw, 1.75rem);    /* 20–28px */
-  --text-2xl:  clamp(1.5rem,   1.29rem + 1.07vw, 2.25rem);    /* 24–36px */
+  /* Nothing the user reads is smaller than 12 px. */
+  --text-xs:   0.75rem;                                        /* 12px */
+  --text-sm:   clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);   /* 13–14px */
+  --text-base: clamp(0.875rem, 0.82rem + 0.28vw, 1rem);        /* 14–16px */
+  --text-md:   clamp(0.9375rem, 0.87rem + 0.34vw, 1.125rem);   /* 15–18px */
+  --text-lg:   clamp(1.0625rem, 0.96rem + 0.51vw, 1.375rem);   /* 17–22px */
+  --text-xl:   clamp(1.25rem, 1.11rem + 0.71vw, 1.75rem);      /* 20–28px */
+  --text-2xl:  clamp(1.75rem, 1.4rem + 1.4vw, 2.75rem);
 
-  --leading-tight:   1.15;
-  --leading-snug:    1.3;
-  --leading-normal:  1.5;
-  --leading-relaxed: 1.65;
-
-  --tracking-tight:  -0.022em;
-  --tracking-normal: -0.011em;
-  --tracking-wide:    0.02em;
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
 
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 14px;
   --radius-full: 999px;
 
-  /* ---- Surfaces ---- */
   --bg: #111315;
   --surface: #1c2024;
   --surface-2: #242a30;
   --surface-3: #15181b;
   --text: #eef1f3;
-  --muted: #a9b1ba;
+  --muted: #aab4be;          /* 4.5:1+ on every surface */
   --line: #343c44;
   --right: #58c7f3;
   --left: #ff9f1c;
   --good: #70d47b;
+  --warn: #ffd166;
   --bad: #ff6b6b;
 
-  /* Piano roll */
   --roll-bg: #15181b;
   --roll-grid: #242a30;
   --roll-line: #343c44;
@@ -66,10 +65,8 @@
   --roll-selection: rgba(112, 212, 123, 0.12);
   --roll-selection-line: rgba(112, 212, 123, 0.72);
 
-  /* Focus ring */
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--right) 32%, transparent);
-
-  /* Transitions */
+  --keyboard-height: 84px;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--right) 45%, transparent);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
@@ -80,11 +77,12 @@ body.neothesiaSkin {
   --surface-2: #17202a;
   --surface-3: #0b0f14;
   --text: #f4fbff;
-  --muted: #8fa2b4;
+  --muted: #9fb1c2;
   --line: #263544;
   --right: #36d8ff;
   --left: #ffb52e;
   --good: #54ff9f;
+  --warn: #ffd166;
   --bad: #ff5f7a;
   --roll-bg: #05070b;
   --roll-grid: rgba(60, 91, 112, 0.32);
@@ -95,19 +93,10 @@ body.neothesiaSkin {
   --roll-selection-line: rgba(84, 255, 159, 0.72);
 }
 
-/* ==========================================================================
-   Reset & Base
-   ========================================================================== */
+/* ---- Base ------------------------------------------------------------- */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-[hidden] {
-  display: none !important;
-}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -119,2271 +108,96 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
-  letter-spacing: var(--tracking-normal);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 
-body.neothesiaSkin {
-  background: linear-gradient(180deg, #080b12 0%, #05070b 100%);
-}
+body.neothesiaSkin { background: linear-gradient(180deg, #080b12 0%, #05070b 100%); }
 
-/* ---- Focus ring for all interactive elements ---- */
-:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
+h1, h2, h3, h4, p { margin: 0; }
+p, dt, li, label { color: var(--muted); }
 
-/* ---- Scrollbar styling ---- */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--muted) 28%, transparent);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--muted) 44%, transparent);
-}
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+::selection { background: color-mix(in srgb, var(--right) 32%, transparent); color: var(--text); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { border-radius: var(--radius-full); background: color-mix(in srgb, var(--muted) 30%, transparent); }
 
-/* ---- Selection ---- */
-::selection {
-  background: color-mix(in srgb, var(--right) 32%, transparent);
-  color: var(--text);
-}
-
-/* ==========================================================================
-   Interactive Elements
-   ========================================================================== */
+button, input, select, textarea { font: inherit; letter-spacing: inherit; }
 
 button,
-input,
-select,
-textarea {
-  font: inherit;
-  letter-spacing: inherit;
-}
-
-button,
-.fileButton span,
+.fileButton > span,
 select {
   border: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--text);
   border-radius: var(--radius-md);
-  min-height: 38px;
+  min-height: 36px;
   padding: 0 var(--space-3);
   cursor: pointer;
-  transition: border-color 140ms var(--ease-out),
-              background-color 140ms var(--ease-out),
-              box-shadow 140ms var(--ease-out);
+  font-size: var(--text-sm);
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
 }
 
 button:hover:not(:disabled),
-.fileButton span:hover:not(:disabled) {
+.fileButton > span:hover {
   border-color: color-mix(in srgb, var(--text) 36%, var(--line));
 }
 
-button:active:not(:disabled) {
-  transform: scale(0.985);
+button:active:not(:disabled) { transform: scale(0.985); }
+
+button:disabled {
+  color: #7d8791;
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
-input[type="range"] {
-  accent-color: var(--good);
-  cursor: pointer;
+input[type="range"] { accent-color: var(--good); cursor: pointer; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--good); width: 16px; height: 16px; cursor: pointer; margin: 0; }
+
+.primaryButton,
+button.primaryButton {
+  border-color: color-mix(in srgb, var(--good) 60%, var(--line));
+  background: color-mix(in srgb, var(--good) 26%, var(--surface-2));
+  font-weight: 650;
 }
 
-input[type="checkbox"] {
-  accent-color: var(--good);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
+.primaryButton:hover:not(:disabled) { background: color-mix(in srgb, var(--good) 36%, var(--surface-2)); }
+
+.dangerButton {
+  background: color-mix(in srgb, var(--bad) 28%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--bad) 55%, var(--line));
+  color: var(--text);
+  font-weight: 600;
 }
 
-/* ---- Button variants ---- */
+.dangerGhost {
+  color: color-mix(in srgb, var(--bad) 80%, var(--text));
+  border-color: color-mix(in srgb, var(--bad) 35%, var(--line));
+  background: transparent;
+}
+
+.linkButton {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--right);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 .iconButton {
   display: inline-grid;
   place-items: center;
-  inline-size: 38px;
+  inline-size: 36px;
   padding: 0;
 }
 
-.sidebarToggleButton {
-  margin-inline-start: var(--space-2);
-}
-
-/* P24: Sidebar toggle — matches MIDI/Import button sizing */
-#toggleSidebarButton {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 32px;
-  min-width: 44px;
-  padding: 0 var(--space-3);
-}
-
-.sidebarToggleIcon {
-  font-size: 18px;
-  line-height: 1;
-}
-
-.transportButton {
-  color: var(--text);
-}
-
-.transportButton:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--good) 58%, var(--line));
-}
-
-.toggleIconButton[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--good) 72%, var(--line));
-  background: color-mix(in srgb, var(--good) 22%, var(--surface-2));
-  color: var(--good);
-}
-
-.transportIcon {
-  position: relative;
-  display: block;
-  inline-size: 16px;
-  block-size: 16px;
-}
-
-.playIcon {
-  inline-size: 0;
-  block-size: 0;
-  border-block: 8px solid transparent;
-  border-inline-start: 13px solid currentColor;
-  transform: translateX(2px);
-}
-
-.pauseIcon::before,
-.pauseIcon::after {
-  content: "";
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  inline-size: 5px;
-  border-radius: 1px;
-  background: currentColor;
-}
-.pauseIcon::before { left: 2px; }
-.pauseIcon::after  { right: 2px; }
-
-.stopIcon {
-  inline-size: 13px;
-  block-size: 13px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.loopIcon {
-  inline-size: 16px;
-  block-size: 16px;
-  border: 2px solid currentColor;
-  border-inline-start-color: transparent;
-  border-radius: 50%;
-  transform: rotate(-34deg);
-}
-.loopIcon::after {
-  content: "";
-  position: absolute;
-  top: -4px;
-  right: -1px;
-  inline-size: 0;
-  block-size: 0;
-  border-block: 4px solid transparent;
-  border-inline-start: 6px solid currentColor;
-  transform: rotate(30deg);
-}
-
-button:disabled {
-  color: #68717a;
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* ==========================================================================
-   Layout
-   ========================================================================== */
-
-.shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-  transition: grid-template-columns 200ms var(--ease-in-out);
-}
-
-.shell.sidebarCollapsed {
-  grid-template-columns: minmax(0, 1fr) 0;
-}
-
-.workspace {
-  display: flex;
-  min-height: 0;
-  min-width: 0;
-  flex-direction: column;
-  border-right: 1px solid var(--line);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-}
-
-/* ---- App Header (compact, replaces topbar + toolbar) ---- */
-
-.appHeader {
-  border-bottom: 2px solid var(--line);
-  background: var(--surface-3);
-  padding-top: env(safe-area-inset-top, 0px);
-}
-
-.appHeaderMain {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  min-height: 42px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-/* P24: Consistent header button sizing — all interactive controls 32px */
-.appHeaderMain button,
-.appHeaderMain .fileButton span,
-.appHeaderMain .toggle,
-.appHeaderMain select {
-  min-height: 32px;
-}
-
-.appHeaderMain .iconButton {
-  inline-size: 32px;
-  block-size: 32px;
-  min-height: 32px;
-}
-
-.headerGroup {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  padding: 0 var(--space-2);
-  border-left: 1px solid var(--line);
-}
-
-.headerGroup:first-child {
-  border-left: none;
-  padding-left: 0;
-}
-
-.headerSong {
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.headerTitle {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin: 0;
-}
-
-.headerSong #songMeta {
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  margin: 0;
-  line-height: var(--leading-snug);
-}
-
-.headerTransport {
-  gap: 2px;
-  padding: 0 var(--space-1);
-}
-
-/* Transport label — compact text next to transport icon buttons */
-.transportLabel {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  margin-left: 3px;
-  line-height: var(--leading-tight);
-}
-
-/* Compact toggles inside headerTransport (Count-in, Metronome) */
-.headerTransport .toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 32px;
-  padding: 0 var(--space-1);
-  font-size: var(--text-xs);
-  cursor: pointer;
-  white-space: nowrap;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--text);
-  transition: border-color 140ms var(--ease-out),
-              background-color 140ms var(--ease-out);
-}
-
-.headerTransport .toggle:hover {
-  border-color: color-mix(in srgb, var(--text) 36%, var(--line));
-}
-
-.headerTransport .toggle input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-}
-
-.headerTransport .toggle span {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text);
-}
-
-/* Loop button inside headerTransport — icon-only */
-.headerTransport #loopSelect {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 32px;
-  block-size: 32px;
-  min-height: 32px;
-  padding: 0;
-}
-
-.headerPractice {
-  gap: var(--space-2);
-}
-
-.headerPractice label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.headerPractice select {
-  min-height: 32px;
-  font-size: var(--text-xs);
-  padding: 0 var(--space-2);
-}
-
-.headerPractice input[type="range"] {
-  width: 80px;
-  height: 4px;
-}
-
-.headerPractice .tempoControl {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.headerPractice #tempoValue {
-  display: inline-block;
-  min-inline-size: 3.5ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  font-size: var(--text-xs);
-  color: var(--text);
-}
-
-.headerPractice .modeHelp {
-  font-size: var(--text-xs);
-  color: color-mix(in srgb, var(--muted) 72%, transparent);
-  max-inline-size: 16ch;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.headerRight {
-  flex: 0 0 auto;
-  margin-left: auto;
-  border-left: 1px solid var(--line);
-  gap: var(--space-2);
-  position: sticky;
-  right: 0;
-  background: var(--surface-3);
-  z-index: 2;
-  padding-right: var(--space-3);
-}
-
-/* P29: Import & MIDI — identical sizing */
-.headerRight .fileButton {
-  display: inline-flex;
-  align-items: center;
-}
-
-.headerRight .fileButton span,
-.headerRight #audioImportButton,
-.headerRight #toggleSidebarButton {
-  min-width: 44px;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Auth button removed */
-
-/* ---- Topbar (legacy — kept for backwards compat, now unused) ---- */
-
-.topbar {
-  display: none;
-}
-
-.topbarLeft {
-  display: none;
-}
-
-.topActions {
-  display: none;
-}
-
-/* ---- Toolbar (legacy — kept for backwards compat, now unused) ---- */
-
-.toolbar {
-  display: none;
-}
-
-.toolbarGroup {
-  display: none;
-}
-
-.toolbarGroupLabel {
-  display: none;
-}
-
-.toolbarAuthGroup {
-  display: none;
-}
-
-/* ==========================================================================
-   Typography
-   ========================================================================== */
-
-h1, h2, h3, h4, p {
-  margin: 0;
-}
-
-h1 {
-  font-size: var(--text-xl);
-  font-weight: 700;
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-}
-
-h2 {
-  font-size: var(--text-sm);
-  font-weight: 650;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: var(--space-3);
-}
-
-p, dt, li, label {
-  color: var(--muted);
-  line-height: var(--leading-relaxed);
-}
-
-.fileButton {
-  display: inline-flex;
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.fileButton input {
-  position: absolute;
-  top: 0;
-  left: 0;
-  inline-size: 1px;
-  block-size: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.fileButton span {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ==========================================================================
-   Stage & Piano Roll
-   ========================================================================== */
-
-.stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--roll-bg);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* ---- Mode Help ---- */
-
-.modeHelp {
-  font-size: var(--text-xs);
-  color: color-mix(in srgb, var(--muted) 72%, transparent);
-  line-height: var(--leading-snug);
-  max-inline-size: 20ch;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-body.neothesiaSkin .stage {
-  box-shadow: inset 0 18px 60px rgba(54, 216, 255, 0.06);
-}
-
-/* ---- Timeline ---- */
-
-.timelineBar {
-  display: grid;
-  grid-template-columns: auto minmax(160px, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 44px;
-  padding: var(--space-2) 14px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 76%, var(--roll-bg));
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.timelineTrack {
-  position: relative;
-  min-height: 28px;
-}
-
-.timelineTrack input {
-  position: relative;
-  z-index: 3;
-  width: 100%;
-  accent-color: var(--good);
-  pointer-events: none;
-  /* Hide native thumb — we use a custom playhead for smooth animation */
-  opacity: 0;
-}
-
-.timelinePlayhead {
-  position: absolute;
-  z-index: 4;
-  top: -1px;
-  bottom: -1px;
-  width: 2px;
-  background: var(--good, #70d47b);
-  border-radius: 1px;
-  pointer-events: none;
-}
-
-.timelineTrack::before {
-  content: "";
-  position: absolute;
-  inset: 13px 0 auto;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--line);
-}
-
-.timelineChunks,
-.timelineBars,
-.timelineSelection {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.timelineChunkBand {
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  border-radius: 3px;
-}
-
-.timelineChunkBand.even {
-  background: color-mix(in srgb, var(--muted) 8%, transparent);
-}
-
-.timelineChunkBand.odd {
-  background: color-mix(in srgb, var(--muted) 14%, transparent);
-}
-
-.timelineBarTick {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: color-mix(in srgb, var(--muted) 36%, transparent);
-}
-
-/* Chunk boundary — stronger, coloured marker */
-.timelineBarTick.chunk {
-  width: 2px;
-  background: color-mix(in srgb, var(--good) 52%, transparent);
-  z-index: 2;
-}
-
-.timelineBarTick.strong {
-  background: color-mix(in srgb, var(--text) 48%, transparent);
-}
-
-.timelineSelection {
-  z-index: 1;
-  top: 5px;
-  bottom: 5px;
-  border: 1px solid color-mix(in srgb, var(--good) 72%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--good) 26%, transparent);
-  opacity: 0;
-  transition: opacity 150ms var(--ease-out);
-}
-
-.timelineSelection.active {
-  opacity: 1;
-}
-
-.timelineTrack:not(.disabled) {
-  cursor: pointer;
-}
-
-.timelineBar span:last-child {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-#rollCanvas {
-  display: block;
-  flex: 1 1 auto;
-  inline-size: 100%;
-  block-size: auto;
-  min-height: 0;
-  touch-action: none;
-}
-
-/* ---- Keyboard ---- */
-
-.keyboard {
-  --keyboard-height: 80px;
-  position: absolute;
-  bottom: env(safe-area-inset-bottom, 0px);
-  left: 0;
-  right: 0;
-  height: var(--keyboard-height);
-  z-index: 2;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--roll-bg) 84%, black);
-}
-
-.key {
-  position: absolute;
-  top: 0;
-  border-right: 1px solid color-mix(in srgb, var(--roll-bg) 70%, black);
-}
-
-.key.white {
-  height: 80px;
-  background: linear-gradient(180deg, #f8fbff 0%, #cdd5dc 100%);
-}
-
-.key.black {
-  z-index: 2;
-  height: 48px;
-  background: linear-gradient(180deg, #1f2a38 0%, #060a0f 100%);
-  border: 1px solid color-mix(in srgb, var(--line) 70%, black);
-  border-top: 0;
-}
-
-/* Keyboard toggle removed — keyboard is always visible */
-
-.key.active {
-  background: linear-gradient(180deg, var(--good) 0%, color-mix(in srgb, var(--good) 40%, #061008) 100%);
-  box-shadow: 0 -12px 32px color-mix(in srgb, var(--good) 44%, transparent);
-}
-
-.key.playable {
-  cursor: pointer;
-}
-
-.keyLabel {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  translate: -50% 0;
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
-  background: rgba(8, 12, 16, 0.12);
-  color: #25303a;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: var(--leading-tight);
-  letter-spacing: 0;
-  pointer-events: none;
-  user-select: none;
-}
-
-.key.active .keyLabel {
-  background: rgba(8, 12, 16, 0.22);
-  color: #061008;
-}
-
-/* ==========================================================================
-   Panel / Sidebar
-   ========================================================================== */
-
-.panel {
-  min-height: 0;
-  height: 100vh;
-  height: 100dvh;
-  padding: var(--space-5);
-  background: var(--surface);
-  overflow: auto;
-  font-size: var(--text-sm);
-}
-
-/* Sidebar is always visible but can be collapsed via toggle */
-
-.shell.sidebarCollapsed .panel {
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  display: none;
-}
-
-/* ---- Sidebar Subtitle ---- */
-
-.sidebarSubtitle {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--muted);
-  line-height: var(--leading-snug);
-  margin-bottom: var(--space-4);
-  opacity: 0.65;
-}
-
-/* ---- Sidebar Section Spacing ---- */
-
-.sidebarSection + .sidebarSection {
-  margin-top: var(--space-5);
-}
-
-/* Extra spacing before a new group */
-.sidebarSection[data-group="audio"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="practice"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="tools"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="review"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="meta"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="files"] {
-  margin-top: var(--space-7);
-}
-.sidebarSection[data-group="import"] {
-  margin-top: var(--space-7);
-}
-
-/* ---- Sidebar Control List (for moved toolbar controls) ---- */
-
-.sidebarControlList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.sidebarControlList label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--muted);
-  min-height: 38px;
-}
-
-.sidebarControlList label > span:first-child {
-  min-width: 56px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.sidebarControlList select {
-  flex: 1;
-  min-height: 34px;
-  font-size: var(--text-sm);
-}
-
-.sidebarControlList button {
-  width: 100%;
-  justify-content: flex-start;
-  gap: var(--space-2);
-}
-
-.sidebarControlList .fileButton {
-  width: 100%;
-}
-
-.sidebarControlList .fileButton span {
-  width: 100%;
-  justify-content: center;
-}
-
-/* P27: Consistent sidebar control sizing — 34px for all interactive controls */
-.panel button,
-.panel select,
-.panel .fileButton span {
-  min-height: 34px;
-}
-
-/* ---- Sidebar Button (icon + text) ---- */
-
-.sidebarButton {
-  display: flex !important;
-  align-items: center;
-  gap: var(--space-2) !important;
-  inline-size: auto !important;
-  padding: 0 var(--space-3) !important;
-}
-
-.sidebarButton .transportIcon {
-  flex-shrink: 0;
-}
-
-/* ---- Sidebar Toggle ---- */
-
-.sidebarControlList .toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  min-height: 38px;
-}
-
-.sidebarControlList .toggle span {
-  min-width: auto;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
-/* ---- Sidebar Group Labels ---- */
-
-.sidebarGroupLabel {
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: var(--space-5) 0 var(--space-2) 0;
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  opacity: 0.55;
-  user-select: none;
-  pointer-events: none;
-}
-
-.sidebarGroupLabel:first-child {
-  border-top: none;
-  padding-top: var(--space-1);
-}
-
-/* Primary practice group gets a subtle accent */
-.sidebarGroupLabelPrimary {
-  color: var(--good);
-  opacity: 0.72;
-}
-
-/* ---- Sidebar Section: Primary vs Secondary ---- */
-
-.sidebarSectionPrimary {
-  /* subtle left-border accent for practice sections */
-  border-left: 2px solid color-mix(in srgb, var(--good) 28%, transparent);
-  padding-left: var(--space-3);
-}
-
-/* ---- Collapsible Sidebar Sections ---- */
-
-.sidebarCollapsible {
-  border: none;
-  background: none;
-  padding: 0;
-}
-
-.sidebarCollapsible > summary {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  list-style: none;
-  padding: 0;
-  margin-bottom: var(--space-3);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 650;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
-  user-select: none;
-}
-
-.sidebarCollapsible > summary::-webkit-details-marker {
-  display: none;
-}
-
-.sidebarCollapsible > summary::before {
-  content: "▸";
-  display: inline-block;
-  margin-right: var(--space-1);
-  font-size: 10px;
-  transition: transform 160ms var(--ease-out);
-  color: var(--muted);
-}
-
-.sidebarCollapsible[open] > summary::before {
-  transform: rotate(90deg);
-}
-
-.sidebarCollapsible > summary h2 {
-  display: inline;
-  margin: 0;
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-}
-
-/* Muted border for collapsed sections — visually secondary */
-.sidebarCollapsible {
-  border-left: 2px solid color-mix(in srgb, var(--muted) 16%, transparent);
-  padding-left: var(--space-3);
-}
-
-/* ---- Stats ---- */
-
-.stats {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.stats div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.stats dt {
-  font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-}
-
-.stats dd {
-  margin: 0;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.stats dd.low     { color: var(--bad); }
-.stats dd.medium  { color: var(--left); }
-.stats dd.high    { color: var(--good); }
-.stats dd.unknown { color: var(--muted); }
-
-/* ---- Pipeline ---- */
-
-.pipeline {
-  margin: 0;
-  padding-left: var(--space-5);
-}
-
-.pipeline li {
-  padding: 5px 0;
-  font-size: var(--text-sm);
-}
-
-.pipeline .done {
-  color: var(--good);
-}
-
-.compactPipeline {
-  margin-top: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-/* ---- Status paragraphs ---- */
-
-.editorStatus,
-.practiceSummary,
-.audioJobStatus,
-.tutorMessage,
-.inputStatus {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  margin-top: var(--space-3);
-}
-
-.chordStrip {
-  margin-top: var(--space-3);
-  color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
-/* ---- Editor / Action Grids ---- */
-
-.editorGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.editorGrid button {
-  width: 100%;
-}
-
-#resetProgressButton,
-#focusChunkButton,
-#latencyButton,
-#nextLowConfidenceButton {
-  width: 100%;
-  margin-top: var(--space-3);
-}
-
-#nextLowChordButton,
-#acceptNoteButton,
-#acceptChordButton,
-#acceptAllNotesButton,
-#acceptAllChordsButton,
-#muteChordButton {
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.chordEditGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.chordEditGrid button {
-  grid-column: 1 / -1;
-}
-
-/* ---- Exercise List ---- */
-
-#exerciseList {
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--line);
-  padding-top: var(--space-2);
-}
-
-#exerciseList h3 {
-  margin: 0 0 var(--space-2) 0;
-  font-size: var(--text-xs);
-  font-weight: 650;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-}
-
-.exerciseItem {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.exerciseItem:last-child {
-  border-bottom: none;
-}
-
-.exerciseIcon {
-  font-size: var(--text-md);
-  padding-top: 1px;
-}
-
-.exerciseInfo {
-  flex: 1;
-  min-width: 0;
-}
-
-.exerciseLabel {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.exerciseDesc {
-  font-size: var(--text-xs);
-  color: var(--muted);
-  margin-top: 2px;
-}
-
-.exerciseStartBtn {
-  font-size: var(--text-xs);
-  padding: 2px var(--space-2);
-  min-height: 28px;
-  white-space: nowrap;
-}
-
-/* ---- Audio Preview ---- */
-
-#audioPreviewPanel {
-  margin-top: var(--space-3);
-}
-
-#audioPreviewPanel h3 {
-  margin: 0 0 var(--space-2) 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.audioPreviewItem {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-  font-size: var(--text-sm);
-}
-
-.audioPreviewItem span {
-  min-width: 80px;
-  color: var(--muted);
-}
-
-/* ==========================================================================
-   Dialogs
-   ========================================================================== */
-
-#audioImportDialog {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  padding: var(--space-5) var(--space-6);
-}
-
-#audioImportDialog {
-  width: min(620px, calc(100vw - 28px));
-  margin: auto;
-  overflow: hidden;
-  outline: 0;
-  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
-}
-
-#confirmDialog::backdrop,
-#audioImportDialog::backdrop {
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-}
-
-#audioImportDialog h2 {
-  margin-top: 0;
-  font-size: var(--text-lg);
-  text-transform: none;
-  letter-spacing: var(--tracking-normal);
-  color: var(--text);
-}
-
-.dialogHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.dialogHeader p {
-  margin-top: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-#audioImportCloseButton {
-  flex: 0 0 36px;
-  width: 36px;
-  min-height: 36px;
-  padding: 0;
-  font-size: 22px;
-  line-height: 1;
-  border-radius: var(--radius-md);
-}
-
-/* ---- Audio Import Form ---- */
-
-.audioImportForm {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.audioImportOptions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-3);
-}
-
-.audioImportOptions button {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.audioImportOptions button.active {
-  border-color: var(--line);
-  background: var(--surface-2);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-}
-
-/* ---- Audio Import Field ---- */
-
-.audioImportField {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.audioImportField span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.audioImportField input {
-  min-height: 44px;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-3);
-  color: var(--text);
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  transition: border-color 140ms var(--ease-out),
-              box-shadow 140ms var(--ease-out);
-}
-
-.audioImportField input:focus {
-  border-color: color-mix(in srgb, var(--right) 70%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--right) 24%, transparent);
-  outline: none;
-}
-
-/* ---- Audio Dropzone ---- */
-
-.audioDropzone {
-  display: grid;
-  place-items: center;
-  gap: var(--space-1);
-  min-height: 150px;
-  padding: var(--space-5);
-  border: 2px dashed color-mix(in srgb, var(--right) 56%, var(--line));
-  border-radius: var(--radius-md);
-  background: var(--surface-3);
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 140ms var(--ease-out),
-              background-color 140ms var(--ease-out);
-}
-
-.audioDropzone:hover {
-  border-color: var(--right);
-  background: color-mix(in srgb, var(--surface-3) 96%, var(--surface-2));
-}
-
-.audioDropzone input {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  opacity: 0;
-}
-
-.audioDropzone span {
-  color: var(--text);
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-.audioDropzone small,
-.audioDisclaimer {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.audioDisclaimer {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-3);
-  line-height: var(--leading-snug);
-}
-
-/* ---- Transcription mode toggle ---- */
-
-.audioImportMode {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.audioImportMode > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.audioImportMode label.toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-}
-
-.audioImportMode label small {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  margin-left: auto;
-}
-
-/* ---- Progress & Messages ---- */
-
-.audioImportProgress {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.progressTrack {
-  height: 8px;
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: #0f1113;
-}
-
-.progressTrack span {
-  display: block;
-  width: 0%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--good);
-  transition: width 200ms var(--ease-out);
-}
-
-.audioImportError,
-.audioImportSuccess {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-.audioImportError {
-  border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line));
-  background: color-mix(in srgb, var(--bad) 10%, var(--surface-3));
-  color: var(--bad);
-}
-
-.audioImportSuccess {
-  border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line));
-  background: color-mix(in srgb, var(--good) 10%, var(--surface-3));
-  color: var(--good);
-}
-
-/* ---- Project Dialog ---- */
-
-.projectGrid {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.projectItem {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  transition: border-color 120ms var(--ease-out);
-}
-
-.projectItem:hover {
-  border-color: color-mix(in srgb, var(--text) 28%, var(--line));
-}
-
-.projectTitle {
-  flex: 1;
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-.projectMeta {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.projectEmpty {
-  padding: var(--space-5);
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.projectAuthRequired {
-  padding: var(--space-5);
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.dialogActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-#audioImportGenerateButton {
-  border-color: color-mix(in srgb, var(--good) 48%, var(--line));
-}
-
-#audioImportGenerateButton:not(:disabled) {
-  background: color-mix(in srgb, var(--good) 22%, var(--surface-2));
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* ---- Confirm Dialog ---- */
-
-#confirmDialog {
-  width: min(400px, calc(100vw - 32px));
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  padding: var(--space-5) var(--space-6);
-}
-
-#confirmDialog h2 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-  color: var(--text);
-  text-transform: none;
-  letter-spacing: var(--tracking-normal);
-}
-
-#confirmDialogMessage {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.dangerButton {
-  background: color-mix(in srgb, var(--bad) 28%, var(--surface-2)) !important;
-  border-color: color-mix(in srgb, var(--bad) 55%, var(--line)) !important;
-  color: var(--bad) !important;
-  font-weight: 600;
-}
-
-.dangerButton:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 44%, var(--surface-2)) !important;
-  border-color: var(--bad) !important;
-}
-
-/* ---- Dialog Backdrop Click Zone ---- */
-
-dialog {
-  /* Native <dialog> supports backdrop click to close via ::backdrop + click handler */;
-}
-
-/* ---- Project Dialog States ---- */
-
-.projectLoading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-6);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.projectLoading::before {
-  content: "";
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--line);
-  border-top-color: var(--right);
-  border-radius: 50%;
-  animation: spin 600ms linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.projectEmpty,
-.projectAuthRequired {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-4);
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.projectEmpty::before {
-  content: "📁";
-  font-size: 32px;
-  opacity: 0.5;
-}
-
-.projectAuthRequired::before {
-  content: "🔒";
-  font-size: 32px;
-  opacity: 0.5;
-}
-
-.projectError {
-  padding: var(--space-4);
-  text-align: center;
-  color: var(--bad);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-}
-
-/* ==========================================================================
-   Responsive
-   ========================================================================== */
-
-@media (max-width: 960px) {
-  .shell {
-    grid-template-columns: 1fr;
-    height: 100vh;
-    height: 100dvh;
-  }
-
-  .shell.sidebarCollapsed {
-    grid-template-columns: 1fr;
-  }
-
-  .appHeaderMain {
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .headerGroup {
-    border-left: none;
-    padding: 0 var(--space-1);
-  }
-
-  .headerSong {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 30%;
-  }
-
-  .headerSong #songMeta {
-    max-width: 100%;
-  }
-
-  .headerRight {
-    margin-left: auto;
-  }
-
-  .workspace {
-    border-right: 0;
-  }
-
-  .panel {
-    height: min(44vh, 440px);
-    border-top: 1px solid var(--line);
-  }
-
-  .shell.sidebarCollapsed .panel {
-    height: 0;
-    border-top: 0;
-    display: none;
-  }
-
-  /* ---- P15: Overlay collision prevention on narrow desktop ---- */
-  .sessionSummaryBanner {
-    /* Full-width bottom strip instead of floating centred badge */
-    left: 4px;
-    right: 4px;
-    transform: none;
-    max-width: none;
-    border-radius: var(--radius-md);
-    font-size: var(--text-xs);
-  }
-
-  /* ---- Keyboard for tablet / narrow desktop ---- */
-  .keyboard {
-    --keyboard-height: 70px;
-  }
-
-  .key.white {
-    height: 70px;
-  }
-
-  .key.black {
-    height: 42px;
-  }
-
-  .keyLabel {
-    bottom: 6px;
-    font-size: 9px;
-  }
-
-}
-
-/* ---------------------------------------------------------------------------
- * P15: Responsive — Mobile / narrow tablet <=640px
- * ------------------------------------------------------------------------- */
-
-@media (max-width: 640px) {
-  /* ---- App Header ---- */
-  .appHeaderMain {
-    padding: var(--space-1) var(--space-2);
-    gap: 2px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .headerTitle {
-    font-size: 10px;
-  }
-
-  .headerSong {
-    flex: 0 1 auto;
-    max-width: 25%;
-    min-width: 70px;
-  }
-
-  .headerSong #songMeta {
-    display: none;
-  }
-
-  .headerGroup {
-    gap: 2px;
-    padding: 0;
-  }
-
-  .headerPractice {
-    overflow: hidden;
-    min-width: 0;
-    flex: 0 1 auto;
-  }
-
-  .headerRight {
-    margin-left: auto;
-    z-index: 3;
-  }
-
-  .headerRight .fileButton,
-  .headerRight button {
-    font-size: 10px;
-  }
-
-  .headerRight .fileButton span,
-  .headerRight #audioImportButton,
-  .headerRight #toggleSidebarButton {
-    padding: 0 6px;
-    min-width: 40px;
-    min-height: 28px;
-  }
-
-  .headerPractice select {
-    font-size: 9px;
-    min-height: 26px;
-    padding: 0 4px;
-    min-width: 44px;
-    max-width: 80px;
-  }
-
-  .headerPractice input[type="range"] {
-    width: 90px;
-  }
-
-  .headerPractice #tempoValue {
-    font-size: 9px;
-  }
-
-  .headerPractice .modeHelp {
-    display: none;
-  }
-
-  /* ---- Transport controls: compact on narrow screens ---- */
-  .headerTransport {
-    gap: 1px;
-  }
-
-  .headerTransport .toggle {
-    min-height: 26px;
-    padding: 0 2px;
-    gap: 1px;
-  }
-
-  /* P24: Loop button stays icon-only square on narrow screens */
-  .headerTransport #loopSelect {
-    inline-size: 28px;
-    block-size: 28px;
-    min-height: 28px;
-    padding: 0;
-  }
-
-  .headerTransport .transportLabel,
-  .headerTransport .toggle span {
-    font-size: 9px;
-  }
-
-  .headerTransport .toggle input[type="checkbox"] {
-    width: 12px;
-    height: 12px;
-  }
-
-  /* ---- Dialogs: ensure they fit ---- */
-  #audioImportDialog {
-    width: min(540px, calc(100vw - 20px));
-    padding: var(--space-4);
-  }
-
-  #confirmDialog {
-    width: min(360px, calc(100vw - 24px));
-    padding: var(--space-4);
-  }
-
-  /* ---- Sidebar ---- */
-  .panel {
-    height: min(38vh, 360px);
-    padding: var(--space-4);
-    font-size: 11px;
-  }
-
-  /* ---- Stage overlays ---- */
-
-  .sessionSummaryBanner {
-    bottom: 80px;
-    left: 4px;
-    right: 4px;
-    padding: var(--space-2) var(--space-3);
-    font-size: 11px;
-  }
-
-
-
-
-  /* ---- Timeline: overlay on canvas (mobile) ---- */
-  .timelineBar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 5;
-    gap: var(--space-2);
-    padding: var(--space-1) 10px;
-    min-height: 38px;
-    font-size: 11px;
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    border-bottom: none;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-    pointer-events: auto;
-  }
-
-  .timelineTrack input {
-    pointer-events: auto;
-  }
-
-  /* Keyboard toggle removed — keyboard always visible */
-
-  /* ---- Keyboard ---- */
-  .keyboard {
-    --keyboard-height: 60px;
-  }
-
-  .key.white {
-    height: 60px;
-  }
-
-  .key.black {
-    height: 36px;
-  }
-
-  .keyLabel {
-    bottom: 5px;
-    font-size: 8px;
-    padding: 0 3px;
-  }
-}
-
-/* ---------------------------------------------------------------------------
- * P15: Responsive — Very narrow <=480px
- * ------------------------------------------------------------------------- */
-
-@media (max-width: 480px) {
-  /* ---- App Header ---- */
-  .appHeaderMain {
-    padding: 2px var(--space-1);
-    gap: 2px;
-    min-height: 36px;
-  }
-
-  .headerTitle {
-    font-size: 10px;
-  }
-
-  .headerSong #songMeta {
-    font-size: 9px;
-    max-width: 180px;
-  }
-
-  .headerRight .fileButton,
-  .headerRight button {
-    font-size: 9px;
-  }
-
-  .headerRight .fileButton span,
-  .headerRight #audioImportButton,
-  .headerRight #toggleSidebarButton {
-    padding: 0 6px;
-    min-width: 40px;
-    min-height: 28px;
-  }
-
-  .headerPractice select {
-    font-size: 9px;
-    min-height: 28px;
-    padding: 0 var(--space-1);
-    max-width: 68px;
-  }
-
-  #modeSelect {
-    max-width: 56px;
-  }
-
-  #chunkSelect {
-    min-width: 60px;
-    max-width: 100px;
-  }
-
-  .headerPractice input[type="range"] {
-    width: 100px;
-  }
-
-  .headerPractice #tempoValue {
-    font-size: 9px;
-  }
-
-  /* P30: Tighter right-group gap to prevent wrapping */
-  .headerRight {
-    gap: 2px;
-  }
-
-  /* Auth button removed */
-
-  /* ---- Transport controls: icon-only where possible ---- */
-  .headerTransport .toggle {
-    min-height: 28px;
-    padding: 0 2px;
-    gap: 1px;
-  }
-
-  /* P24: Loop button stays icon-only square on very narrow screens */
-  .headerTransport #loopSelect {
-    inline-size: 32px;
-    block-size: 32px;
-    min-height: 32px;
-    padding: 0;
-  }
-
-  .headerTransport .transportLabel,
-  .headerTransport .toggle span {
-    font-size: 9px;
-  }
-
-  .headerTransport .toggle input[type="checkbox"] {
-    width: 12px;
-    height: 12px;
-  }
-
-  .sessionSummaryBanner {
-    bottom: 60px;
-    left: 2px;
-    right: 2px;
-    padding: var(--space-1) var(--space-2);
-    font-size: 10px;
-  }
-
-
-
-
-  /* ---- Sidebar ---- */
-  .panel {
-    height: min(32vh, 300px);
-    padding: var(--space-3);
-    font-size: 10px;
-  }
-
-  /* P27: Sidebar controls remain tappable on narrow screens */
-  .panel button,
-  .panel select,
-  .panel .fileButton span {
-    min-height: 34px;
-  }
-
-  .panel h2 {
-    font-size: 10px;
-  }
-
-  .stats dt {
-    font-size: 9px;
-  }
-
-  .stats dd {
-    font-size: var(--text-xs);
-  }
-
-  /* ---- Sidebar sections: tighter spacing ---- */
-  .sidebarSection + .sidebarSection {
-    margin-top: var(--space-3);
-  }
-
-  .sidebarGroupLabel {
-    font-size: 7px;
-    padding: var(--space-3) 0 var(--space-1) 0;
-  }
-
-  /* ---- Dialog ---- */
-  #audioImportDialog {
-    padding: var(--space-3);
-  }
-
-  #confirmDialog {
-    padding: var(--space-3);
-  }
-
-  /* ---- Audio Import form ---- */
-  .audioImportOptions {
-    grid-template-columns: 1fr;
-  }
-
-  .audioImportField input {
-    min-height: 38px;
-    font-size: 11px;
-  }
-
-  .audioDropzone {
-    min-height: 120px;
-    padding: var(--space-4);
-  }
-
-  /* ---- Timeline ---- */
-  .timelineBar {
-    grid-template-columns: auto 1fr auto;
-    gap: var(--space-1);
-    padding: var(--space-1) 6px;
-    min-height: 32px;
-    font-size: 10px;
-  }
-
-  .timelineBar span:last-child {
-    font-size: 10px;
-  }
-
-  /* ---- Keyboard ---- */
-  .keyboard {
-    --keyboard-height: 50px;
-  }
-
-  .key.white {
-    height: 50px;
-  }
-
-  .key.black {
-    height: 30px;
-  }
-
-  .keyLabel {
-    bottom: 3px;
-    font-size: 7px;
-  }
-}
-
-/* ---------------------------------------------------------------------------
- * P30: Responsive — Ultra-narrow <=440px (covers iPhone 15/16/17 Pro Max portrait)
- * ------------------------------------------------------------------------- */
-
-@media (max-width: 440px) {
-  .appHeaderMain {
-    padding: 2px 2px;
-    gap: 1px;
-  }
-
-  /* P30: Hide tempo numeric value on ultra-narrow to prevent wrapping */
-  #tempoValue {
-    display: none;
-  }
-
-  /* P30: Ultra-compact MIDI and Import — same size */
-  .headerRight .fileButton,
-  .headerRight button {
-    font-size: 8px;
-  }
-
-  .headerRight .fileButton span,
-  .headerRight #audioImportButton,
-  .headerRight #toggleSidebarButton {
-    padding: 0 4px;
-    min-width: 36px;
-    min-height: 28px;
-  }
-
-  /* P30: Narrower selects */
-  .headerPractice select {
-    font-size: 8px;
-    padding: 0 2px;
-    min-width: 44px;
-    max-width: 80px;
-  }
-
-  #chunkSelect {
-    min-width: 52px;
-    max-width: 88px;
-  }
-
-  /* P30: Smaller transport toggle labels */
-  .headerTransport .toggle span {
-    font-size: 8px;
-  }
-
-  .headerTransport .transportLabel {
-    font-size: 8px;
-  }
-
-  /* P30: Even smaller tempo slider */
-  .headerPractice input[type="range"] {
-    width: 88px;
-  }
-}
-
-/* ---------------------------------------------------------------------------
- * P15: Responsive — Landscape mobile (phone rotated)
- * Keyboard starts collapsed, header ultra-compact
- * ------------------------------------------------------------------------- */
-
-@media (orientation: landscape) and (max-height: 520px) {
-
-  /* ---- Header: single row, ultra-compact ---- */
-  .appHeaderMain {
-    padding: 1px var(--space-1);
-    gap: 1px;
-    min-height: 30px;
-  }
-
-  /* Hide song meta (artist/BPM) — title only */
-  .headerSong #songMeta {
-    display: none;
-  }
-
-  .headerTitle {
-    font-size: 9px;
-  }
-
-  .headerRight .fileButton,
-  .headerRight button {
-    font-size: 8px;
-  }
-
-  .headerRight .fileButton span,
-  .headerRight #audioImportButton,
-  .headerRight #toggleSidebarButton {
-    padding: 0 4px;
-    min-width: 34px;
-    min-height: 24px;
-  }
-
-  /* ---- Practice controls: tiny ---- */
-  .headerPractice select {
-    font-size: 8px;
-    min-height: 22px;
-    padding: 0 1px;
-    min-width: 36px;
-    max-width: 80px;
-  }
-
-  #modeSelect {
-    max-width: 40px;
-  }
-
-  #chunkSelect {
-    min-width: 44px;
-    max-width: 80px;
-  }
-
-  .headerPractice input[type="range"] {
-    width: 90px;
-  }
-
-  .headerPractice #tempoValue {
-    font-size: 8px;
-    min-inline-size: 2.5ch;
-  }
-
-  .headerPractice .modeHelp {
-    display: none;
-  }
-
-  /* ---- Transport controls: minimal ---- */
-  .headerTransport .toggle,
-  .headerTransport #loopSelect {
-    min-height: 24px;
-  }
-
-  .headerTransport .toggleIconButton {
-    inline-size: 24px;
-    block-size: 24px;
-    min-height: 24px;
-  }
-
-  .headerTransport .transportLabel {
-    font-size: 8px;
-  }
-
-  .headerTransport .toggle span {
-    font-size: 8px;
-  }
-
-  .headerTransport .toggle input[type="checkbox"] {
-    width: 11px;
-    height: 11px;
-  }
-
-  /* ---- Sidebar: smaller ---- */
-  .panel {
-    height: min(30vh, 220px);
-    padding: var(--space-2);
-    font-size: 10px;
-  }
-
-  .panel button,
-  .panel select,
-  .panel .fileButton span {
-    min-height: 28px;
-  }
-
-  /* ---- Timeline: thinner ---- */
-  .timelineBar {
-    min-height: 28px;
-    font-size: 10px;
-    padding: 2px 8px;
-  }
-
-  /* ---- Session summary ---- */
-  .sessionSummaryBanner {
-    bottom: 28px;
-    padding: var(--space-1) var(--space-2);
-    font-size: 10px;
-  }
-
-  /* ---- Transport play/stop icons: smaller ---- */
-  .playIcon {
-    border-block-width: 6px;
-    border-inline-start-width: 10px;
-  }
-}
-
-/* Auth section removed */
-
-/* ==========================================================================
-   Accessibility: Skip Link
-   ========================================================================== */
-
-.skipLink {
-  position: absolute;
-  top: -100%;
-  left: 12px;
-  z-index: 1000;
-  padding: 10px 18px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--text);
-  font-weight: 600;
-  font-size: var(--text-sm);
-  text-decoration: none;
-  border: 2px solid var(--right);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.48);
-  transition: top 0s;
-}
-
-.skipLink:focus {
-  top: 12px;
-}
-
-/* ==========================================================================
-   Accessibility: Screen-Reader-Only
-   ========================================================================== */
+.fileButton { display: inline-flex; position: relative; flex: 0 0 auto; }
+.fileButton input { position: absolute; inset: 0 auto auto 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }
+.fileButton > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+.fileButton:focus-within > span { box-shadow: var(--focus-ring); }
+
+.buttonIcon { font-size: 15px; line-height: 1; }
 
 .srOnly {
   position: absolute;
@@ -2397,405 +211,256 @@ dialog {
   border: 0;
 }
 
-/* ==========================================================================
-   Accessibility: Canvas & Stage Focus
-   ========================================================================== */
-
-#rollCanvas:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--right) 48%, transparent),
-              0 0 0 1px var(--right);
-  border-radius: 0;
-}
-
-.stage:focus-within {
-  /* Visual indicator that stage area is active */
-}
-
-/* ==========================================================================
-   Accessibility: Header Button Focus
-   ========================================================================== */
-
-.appHeader button:focus-visible,
-.appHeader .fileButton:focus-within {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-color: color-mix(in srgb, var(--right) 55%, var(--line));
-}
-
-.appHeader label.toggle:focus-within {
-  outline: none;
-  box-shadow: var(--focus-ring);
-  border-radius: var(--radius-md);
-}
-
-/* ==========================================================================
-   Accessibility: Dialog Focus
-   ========================================================================== */
-
-dialog button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-/* Ensure dialog close buttons have clear focus rings */
-.dialogActions button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-/* ==========================================================================
-   Accessibility: Reduced Motion
-   ========================================================================== */
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  /* Disable shell grid transition specifically (grid-template-columns) */
-  .shell {
-    transition: none !important;
-  }
-
-  /* Disable spinner animation — show static spinner instead */
-  .projectLoading::before {
-    animation: none !important;
-    border-top-color: transparent;
-    border-right-color: var(--right);
-    opacity: 0.7;
-  }
-
-  /* Disable hint fade-in animation */
-
-  /* Disable sidebar collapsible icon rotation */
-  .sidebarCollapsible > summary::before {
-    transition: none !important;
-  }
-}
-
-/* ==========================================================================
-   P14: Progress-First UX — Timeline chunk progress indicators
-   ========================================================================== */
-
-/* Mastered — subtle green tint */
-.tl-chunk--mastered {
-  border-left: 3px solid color-mix(in srgb, var(--good) 72%, transparent);
-  background: color-mix(in srgb, var(--good) 10%, transparent) !important;
-}
-
-/* Good / improving — lighter green-yellow tint */
-.tl-chunk--good {
-  border-left: 3px solid color-mix(in srgb, var(--good) 48%, transparent);
-  background: color-mix(in srgb, var(--good) 6%, transparent) !important;
-}
-
-/* Needs practice — orange/red warning tint */
-.tl-chunk--needs-practice {
-  border-left: 3px solid color-mix(in srgb, var(--bad) 64%, transparent);
-  background: color-mix(in srgb, var(--bad) 8%, transparent) !important;
-}
-
-/* Unseen — keep the default even/odd styling, no indicator */
-
-/* ==========================================================================
-   P14: Session Summary Banner
-   ========================================================================== */
-
-.sessionSummaryBanner {
+.skipLink {
   position: absolute;
-  bottom: 80px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20;
+  top: -100%;
+  left: 12px;
+  z-index: 1000;
+  padding: 10px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  border: 2px solid var(--right);
+}
+.skipLink:focus { top: 12px; }
+
+kbd {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text);
+  font: 600 var(--text-xs)/1.4 var(--font-sans);
+  text-align: center;
+}
+
+/* ---- Transport icons --------------------------------------------------- */
+
+.transportButton { color: var(--text); }
+.transportButton:not(:disabled):hover { border-color: color-mix(in srgb, var(--good) 58%, var(--line)); }
+.toggleIconButton[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--good) 72%, var(--line));
+  background: color-mix(in srgb, var(--good) 22%, var(--surface-2));
+  color: var(--good);
+}
+.transportIcon { position: relative; display: block; inline-size: 16px; block-size: 16px; }
+.playIcon { inline-size: 0; block-size: 0; border-block: 8px solid transparent; border-inline-start: 13px solid currentColor; transform: translateX(2px); }
+.pauseIcon::before, .pauseIcon::after { content: ""; position: absolute; top: 1px; bottom: 1px; inline-size: 5px; border-radius: 1px; background: currentColor; }
+.pauseIcon::before { left: 2px; }
+.pauseIcon::after { right: 2px; }
+.stopIcon { inline-size: 13px; block-size: 13px; border-radius: 2px; background: currentColor; }
+.loopIcon { inline-size: 16px; block-size: 16px; border: 2px solid currentColor; border-inline-start-color: transparent; border-radius: 50%; transform: rotate(-34deg); }
+.loopIcon::after { content: ""; position: absolute; top: -4px; right: -1px; inline-size: 0; block-size: 0; border-block: 4px solid transparent; border-inline-start: 6px solid currentColor; transform: rotate(30deg); }
+
+/* ==========================================================================
+   Shell
+   ========================================================================== */
+
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.shell.sidebarCollapsed { grid-template-columns: minmax(0, 1fr) 0; }
+.shell.sidebarCollapsed .panel { display: none; }
+
+.workspace {
+  /* Header and practice bar adapt to the room they have, which changes
+     when the side panel opens — so they follow the workspace, not the
+     viewport. */
+  container: workspace / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ---- Header ----------------------------------------------------------- */
+
+.appHeader {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.appHeaderMain {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  min-height: 52px;
+}
+
+.headerGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.headerSong {
+  flex: 1 1 auto;
+  min-width: 0;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid color-mix(in srgb, var(--good) 36%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(12px);
+}
+
+.headerTitle {
+  flex: 0 0 auto;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   color: var(--text);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
-  max-width: calc(100% - 32px);
-  white-space: normal;
-  opacity: 0;
-  transition: opacity 0.35s var(--ease-out);
-  pointer-events: auto;
 }
 
-.sessionSummaryBanner--visible {
-  opacity: 1;
-}
-
-.sessionSummaryBanner[hidden] {
-  display: none;
-}
-
-.sessionSummaryText {
-  flex: 1;
+.headerSongText {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   line-height: var(--leading-snug);
 }
 
-.sessionSummaryDismiss {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  font-size: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.15s, background 0.15s;
-}
-
-.sessionSummaryDismiss:hover {
+.songTitle {
+  overflow: hidden;
   color: var(--text);
-  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.sessionSummaryDismiss:focus-visible {
-  box-shadow: var(--focus-ring);
+.songTitle:empty { display: none; }
+
+#songMeta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-/* ==========================================================================
-   Session Summary Banner — Reduced Motion
-   ========================================================================== */
+.headerTransport { gap: 4px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .sessionSummaryBanner {
-    transition: none !important;
-  }
+.controlLabel {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------------------
-   Phase 3 (D7): shared pitch window — zoom controls and playable keys
-   --------------------------------------------------------------------------- */
-
-.keyboardBar {
-  position: absolute;
-  flex-wrap: wrap;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--keyboard-height, 80px) + env(safe-area-inset-bottom, 0px));
-  z-index: 3;
+.tempoControl {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 6px;
-  background: color-mix(in srgb, var(--roll-bg, #15181b) 72%, transparent);
-  pointer-events: auto;
-}
-
-.zoomControls {
-  display: flex;
   gap: 4px;
 }
 
-.sidebarHint {
-  margin: 0;
-  color: var(--muted, #a9b1ba);
-  font: 500 12px/1.4 system-ui;
+.tempoControl input[type="range"] { width: 92px; }
+
+.stepButton {
+  inline-size: 28px;
+  min-height: 28px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
 }
 
-/* D7: mode, hands and MIDI stay visible at every width — the acceptance
-   criterion is that they can be found on a 390 px screen. */
-.practiceControls {
+.tempoValue {
+  min-inline-size: 4.2ch;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tempoPresets { display: inline-flex; gap: 2px; margin-inline-start: 2px; }
+
+.tempoPreset {
+  min-height: 28px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.tempoPreset[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--good) 60%, var(--line));
+  color: var(--good);
+}
+
+.chunkControl {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
   gap: 6px;
   min-width: 0;
 }
 
-/* Each control keeps its own width: shrinking them made the labels and the
-   selects overlap before the row ever wrapped. */
-.practiceControl,
-.practiceToggle,
-.midiStatusButton,
-.zoomButton {
-  flex: 0 0 auto;
-}
+.chunkControl select { max-width: 260px; min-width: 120px; }
 
-.practiceControl {
-  display: flex;
+.headerRight { margin-inline-start: auto; gap: 6px; }
+
+.importPill {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
+  gap: 8px;
+  border-color: color-mix(in srgb, var(--right) 55%, var(--line));
+  font-size: var(--text-xs);
 }
 
-.practiceControlLabel {
-  color: var(--muted, #a9b1ba);
-  font: 500 11px/1 system-ui;
+.importPill.ready {
+  border-color: color-mix(in srgb, var(--good) 70%, var(--line));
+  color: var(--good);
 }
 
-.practiceControls select {
-  min-height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #2a3038);
-  background: var(--panel, #1b1f24);
-  color: var(--text, #eef1f3);
-  font: 500 12px/1 system-ui;
-  padding: 2px 4px;
+.importPillBar {
+  position: relative;
+  display: block;
+  inline-size: 48px;
+  block-size: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
 }
 
-/* D7: count-in and the metronome live above the keys, so they are reachable
-   at phone width too — the header had no room for them below 480 px. */
-.practiceToggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  padding: 0 6px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #2a3038);
-  background: var(--panel, #1b1f24);
-  color: var(--muted, #a9b1ba);
-  font: 500 11px/1 system-ui;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.practiceToggle input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--right, #58c7f3);
-}
-
-.practiceToggle:has(input:checked) {
-  color: var(--text, #eef1f3);
-  border-color: color-mix(in srgb, var(--right, #58c7f3) 55%, transparent);
-}
-
-.practiceToggle:focus-within {
-  outline: 2px solid var(--right, #58c7f3);
-  outline-offset: 2px;
-}
-
-.midiStatusButton {
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #2a3038);
-  background: var(--panel, #1b1f24);
-  color: var(--muted, #a9b1ba);
-  font: 500 11px/1 system-ui;
-  cursor: pointer;
-}
-
-.midiStatusButton.connected {
-  color: var(--roll-playhead, #70d47b);
-  border-color: color-mix(in srgb, var(--roll-playhead, #70d47b) 55%, transparent);
-}
-
-.midiStatusButton:focus-visible,
-.practiceControls select:focus-visible {
-  outline: 2px solid var(--right, #58c7f3);
-  outline-offset: 2px;
-}
-
-@media (max-width: 430px) {
-  .practiceControlLabel {
-    display: none;
-  }
-
-  /* The toggle's own word is the only thing naming it, so it stays; the
-     range readout does not — the keys show the range themselves. */
-  .practiceToggle {
-    padding: 0 4px;
-    font-size: 10px;
-  }
-
-  .zoomValue {
-    display: none;
-  }
-
-  .keyboardBar {
-    gap: 4px;
-    padding: 2px 4px;
-    justify-content: center;
-  }
-
-  .practiceControls {
-    gap: 4px;
-  }
-}
-
-.zoomButton {
-  min-width: 34px;
-  min-height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #2a3038);
-  background: var(--panel, #1b1f24);
-  color: var(--text, #eef1f3);
-  font: 600 15px/1 system-ui;
-  cursor: pointer;
-}
-
-.zoomButton:hover {
-  background: var(--panel-hover, #232830);
-}
-
-.zoomButton:focus-visible {
-  outline: 2px solid var(--right, #58c7f3);
-  outline-offset: 2px;
-}
-
-.zoomValue {
-  color: var(--muted, #a9b1ba);
-  font: 500 12px/1 system-ui;
-  white-space: nowrap;
-}
-
-/* The keys are real buttons now (semantic input with managed focus), so the
-   button chrome has to go while the key look stays. */
-.keyboard .key {
-  appearance: none;
-  -webkit-appearance: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.keyboard .key:focus-visible {
-  outline: 2px solid var(--right, #58c7f3);
-  outline-offset: -2px;
-  z-index: 3;
-}
-
-/* Keys too small to play reliably: say so instead of pretending. */
-.keyboard.tooNarrow::after {
-  content: "Сузьте диапазон, чтобы играть по клавишам";
+#importPillFill {
   position: absolute;
-  inset-inline: 0;
-  bottom: 2px;
-  text-align: center;
-  color: var(--muted, #a9b1ba);
-  font: 500 11px/1.2 system-ui;
-  pointer-events: none;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--right);
+  transition: width 300ms var(--ease-out);
 }
 
-/* ---------------------------------------------------------------------------
-   Phase 4 (D8): controlled service-worker update
-   --------------------------------------------------------------------------- */
+.sidebarToggleIcon { font-size: 18px; line-height: 1; }
+
+/* Nothing open yet: the start screen is the page; song controls wait. */
+body.noDocument .headerTransport,
+body.noDocument .headerPractice,
+body.noDocument .timelineBar,
+body.noDocument .practiceBar {
+  display: none;
+}
+
+/* ---- Stage ------------------------------------------------------------- */
+
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--roll-bg);
+}
 
 .updateBanner {
   display: flex;
@@ -2804,41 +469,1036 @@ dialog button:focus-visible {
   gap: 8px;
   margin: 4px 6px;
   padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--right, #58c7f3) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--right) 45%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--panel, #1b1f24) 92%, var(--right, #58c7f3));
-  color: var(--text, #eef1f3);
-  font: 500 12px/1.3 system-ui;
+  background: color-mix(in srgb, var(--surface) 92%, var(--right));
+  color: var(--text);
+  font-size: var(--text-xs);
 }
 
-.updateBanner[hidden] {
+.updateBannerActions { display: flex; gap: 6px; }
+.updateApply, .updateDismiss { min-height: 30px; font-size: var(--text-xs); }
+.updateApply { border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--good); }
+
+/* ---- Timeline ---------------------------------------------------------- */
+
+.timelineBar {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 76%, var(--roll-bg));
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.timelineLabel { font-weight: 600; }
+
+.timelineTrack { position: relative; min-height: 28px; }
+.timelineTrack:not(.disabled) { cursor: pointer; }
+
+.timelineTrack input {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.timelineTrack::before {
+  content: "";
+  position: absolute;
+  inset: 13px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.timelineChunks, .timelineBars, .timelineSelection { position: absolute; inset: 0; pointer-events: none; }
+
+.timelinePlayhead {
+  position: absolute;
+  z-index: 4;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--good);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.timelineChunkBand { position: absolute; top: 5px; bottom: 5px; border-radius: 4px; }
+.timelineChunkBand.even { background: color-mix(in srgb, var(--muted) 9%, transparent); }
+.timelineChunkBand.odd { background: color-mix(in srgb, var(--muted) 15%, transparent); }
+.tl-chunk--mastered { border-left: 3px solid var(--good); background: color-mix(in srgb, var(--good) 22%, transparent) !important; }
+.tl-chunk--good { border-left: 3px solid color-mix(in srgb, var(--good) 55%, transparent); background: color-mix(in srgb, var(--good) 10%, transparent) !important; }
+.tl-chunk--needs-practice { border-left: 3px solid color-mix(in srgb, var(--bad) 70%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent) !important; }
+
+.timelineBarTick { position: absolute; top: 6px; bottom: 6px; width: 1px; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.timelineBarTick.strong { background: color-mix(in srgb, var(--text) 40%, transparent); }
+.timelineBarTick.chunk { z-index: 2; width: 2px; background: color-mix(in srgb, var(--good) 52%, transparent); }
+
+.timelineSelection {
+  z-index: 1;
+  top: 4px;
+  bottom: 4px;
+  border: 1px solid color-mix(in srgb, var(--good) 72%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--good) 26%, transparent);
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+.timelineSelection.active { opacity: 1; }
+
+.timelineValue {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+/* ---- Roll area ---------------------------------------------------------- */
+
+.rollArea {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#rollCanvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#rollCanvas:focus-visible { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--right) 48%, transparent); }
+
+body.neothesiaSkin .rollArea { box-shadow: inset 0 18px 60px rgba(54, 216, 255, 0.06); }
+
+/* ---- Keyboard ------------------------------------------------------------ */
+
+.keyboard {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: var(--keyboard-height);
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--roll-bg) 84%, black);
+}
+
+.keyboard .key {
+  appearance: none;
+  position: absolute;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--roll-bg) 70%, black);
+  border-radius: 0 0 5px 5px;
+  cursor: pointer;
+  transition: background 60ms linear;
+}
+
+.keyboard .key:active:not(:disabled) { transform: none; }
+.key.white { height: var(--keyboard-height); background: linear-gradient(180deg, #f8fbff 0%, #cdd5dc 100%); }
+.key.black { z-index: 2; height: 58%; background: linear-gradient(180deg, #1f2a38 0%, #060a0f 100%); border: 1px solid #0b1018; border-top: 0; }
+
+/* The key to press next — a soft glow in the hand's colour. */
+.key.expected.white { background: linear-gradient(180deg, #f8fbff 0%, color-mix(in srgb, var(--right) 55%, #cdd5dc) 100%); }
+.key.expected.black { background: linear-gradient(180deg, color-mix(in srgb, var(--right) 60%, #1f2a38) 0%, #060a0f 100%); }
+.key.expected.expectedLeft.white { background: linear-gradient(180deg, #f8fbff 0%, color-mix(in srgb, var(--left) 60%, #cdd5dc) 100%); }
+.key.expected.expectedLeft.black { background: linear-gradient(180deg, color-mix(in srgb, var(--left) 65%, #1f2a38) 0%, #060a0f 100%); }
+.key.waitTarget { animation: keyPulse 900ms ease-in-out infinite; }
+
+/* Pressed: neutral in Просмотр; green when right and red when wrong in practice. */
+.key.active { background: linear-gradient(180deg, #9fb6c8 0%, #5d7182 100%); }
+.key.correct { background: linear-gradient(180deg, var(--good) 0%, color-mix(in srgb, var(--good) 45%, #061008) 100%) !important; box-shadow: 0 -12px 30px color-mix(in srgb, var(--good) 50%, transparent); }
+.key.wrong { background: linear-gradient(180deg, var(--bad) 0%, color-mix(in srgb, var(--bad) 45%, #12060a) 100%) !important; box-shadow: 0 -12px 30px color-mix(in srgb, var(--bad) 45%, transparent); }
+
+@keyframes keyPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+
+.keyLabel {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  translate: -50% 0;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  color: #25303a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  pointer-events: none;
+  user-select: none;
+}
+
+.keyboard .key:focus-visible { outline: 2px solid var(--right); outline-offset: -2px; z-index: 3; box-shadow: none; }
+
+/* Shown just above the keys, so it never covers their labels. */
+.keyboard.tooNarrow::after {
+  content: "Клавиши мелковаты — нажмите «+», чтобы увеличить";
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface-3) 92%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* On the start screen the keys are decoration: no hints about them. */
+body.noDocument .keyboard.tooNarrow::after,
+body.noDocument .keyboard.tooNarrow .keyLabel,
+body.noDocument .rotateHint {
   display: none;
 }
 
-.updateBannerActions {
+/* ---- HUD, wait prompt and legend ----------------------------------------- */
+
+.practiceHud {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 5;
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface-3) 82%, transparent);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
 }
 
-.updateApply,
-.updateDismiss {
-  min-height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border, #2a3038);
-  background: var(--panel, #1b1f24);
-  color: var(--text, #eef1f3);
-  font: 600 12px/1 system-ui;
+.practiceHud > div { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.practiceHud small { color: var(--muted); font-size: var(--text-xs); }
+#hudAccuracy { color: var(--text); font-size: var(--text-xl); font-weight: 750; font-variant-numeric: tabular-nums; }
+#hudStreak { color: var(--warn); font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hudCounts { flex-direction: column; align-items: flex-start !important; gap: 2px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.hudHit { color: var(--good); }
+.hudMiss { color: var(--bad); }
+.hudExtra { color: var(--warn); }
+.practiceHud.flashGood { border-color: color-mix(in srgb, var(--good) 60%, transparent); }
+.practiceHud.flashBad { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+
+.waitPrompt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--keyboard-height) + 18px);
+  z-index: 5;
+  translate: -50% 0;
+  padding: 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--right) 55%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface-3) 88%, transparent);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.handLegend {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 4;
+  display: flex;
+  gap: 10px;
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.handLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface-3) 85%, transparent);
+  color: var(--muted);
+}
+.handLegend span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; }
+.legendLeft::before { background: var(--left); }
+.legendRight::before { background: var(--right); }
+
+/* ---- Start screen --------------------------------------------------------- */
+
+.startScreen {
+  position: absolute;
+  inset: 0 0 var(--keyboard-height) 0;
+  z-index: 6;
+  overflow: auto;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--right) 10%, var(--roll-bg)) 0%, var(--roll-bg) 60%);
+}
+
+.startInner {
+  display: grid;
+  gap: var(--space-4);
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: clamp(16px, 4vh, 40px) var(--space-4) var(--space-6);
+}
+
+.startInner h2 { color: var(--text); font-size: var(--text-2xl); font-weight: 750; letter-spacing: -0.02em; }
+.startLead { font-size: var(--text-base); }
+
+.startSubtitle {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.startActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.startCard {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: left;
   cursor: pointer;
 }
 
-.updateApply {
-  border-color: color-mix(in srgb, var(--roll-playhead, #70d47b) 60%, transparent);
-  color: var(--roll-playhead, #70d47b);
+.startCard.fileButton { display: block; }
+.startCard:hover { border-color: color-mix(in srgb, var(--right) 60%, var(--line)); }
+.startCard:focus-within, .startCard:focus-visible { box-shadow: var(--focus-ring); }
+
+.startCardBody,
+.startCard.fileButton > .startCardBody {
+  display: grid;
+  gap: 4px;
+  min-height: 0;
+  padding: var(--space-4);
+  border: 0;
+  background: none;
+  white-space: normal;
+  align-items: start;
+  justify-items: start;
 }
 
-.updateApply:focus-visible,
-.updateDismiss:focus-visible {
-  outline: 2px solid var(--right, #58c7f3);
-  outline-offset: 2px;
+.startCardBody strong { color: var(--text); font-size: var(--text-md); }
+.startCardBody small { color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-snug); }
+.startIcon { font-size: 26px; line-height: 1; }
+
+.exampleList, .recentList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exampleList button, .recentList button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--surface);
+}
+
+.exampleList strong, .recentList strong { color: var(--text); font-size: var(--text-sm); }
+.exampleList small, .recentList small { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-snug); }
+.exampleStars { color: var(--warn); letter-spacing: 1px; }
+
+.recentItem { position: relative; }
+.recentProgress { display: block; height: 4px; margin-top: 4px; border-radius: var(--radius-full); background: var(--surface-3); overflow: hidden; }
+.recentProgress > span { display: block; height: 100%; background: var(--good); }
+
+.recentForget {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border-color: transparent;
+  background: transparent !important;
+  color: var(--muted);
+  text-align: center !important;
+}
+
+.continueCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--good) 8%, var(--surface));
+}
+
+.continueCard > div { display: grid; gap: 2px; min-width: 0; }
+.continueLabel { color: var(--good); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+#continueTitle { overflow: hidden; color: var(--text); font-size: var(--text-md); white-space: nowrap; text-overflow: ellipsis; }
+.continueMeta { color: var(--muted); font-size: var(--text-sm); }
+
+.dropOverlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--right);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--roll-bg) 80%, transparent);
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  pointer-events: none;
+}
+
+/* ---- Result card ---------------------------------------------------------- */
+
+.resultCard {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - var(--keyboard-height) - 16px);
+  overflow: auto;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  translate: -50% calc(-50% - var(--keyboard-height) / 2);
+  border: 1px solid color-mix(in srgb, var(--good) 35%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  text-align: center;
+  animation: cardIn 260ms var(--ease-out);
+}
+
+@keyframes cardIn {
+  from { opacity: 0; scale: 0.96; }
+  to { opacity: 1; scale: 1; }
+}
+
+.resultClose {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 20px;
+}
+
+.resultStars { color: var(--warn); font-size: 28px; letter-spacing: 6px; }
+.resultStars .off { color: color-mix(in srgb, var(--muted) 35%, transparent); }
+.resultCard h2 { color: var(--text); font-size: var(--text-xl); font-weight: 750; }
+.resultAccuracy { color: var(--text); }
+#resultAccuracy { font-size: var(--text-2xl); font-weight: 800; font-variant-numeric: tabular-nums; }
+.resultAccuracy small { color: var(--muted); font-size: var(--text-sm); }
+.resultCounts { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.resultTempo, .resultWeak { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; color: var(--text); font-size: var(--text-sm); }
+.resultTip { font-size: var(--text-sm); line-height: var(--leading-snug); }
+.resultActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* ---- Note toolbar and guided review ------------------------------------- */
+
+.noteToolbar {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.noteToolbar button { min-height: 32px; padding: 0 9px; }
+.noteToolbarLabel { padding: 0 6px; color: var(--text); font-size: var(--text-xs); font-weight: 650; white-space: nowrap; }
+
+.reviewGuide {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--keyboard-height) + 12px);
+  z-index: 14;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(760px, calc(100% - 16px));
+  padding: 10px 12px;
+  translate: -50% 0;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.reviewGuideText { flex: 1 1 220px; color: var(--text); font-size: var(--text-sm); }
+
+.rotateHint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 6px 6px 6px 12px;
+  translate: -50% 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.rotateHint button { width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+
+/* ---- Practice bar ---------------------------------------------------------- */
+
+.practiceBar {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface-3);
+}
+
+.modeSegment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.modeSegment button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.modeSegment button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--good) 26%, var(--surface));
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.practiceSettingsButton { display: none; }
+
+.practiceExtras {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.handChips { display: inline-flex; gap: 4px; }
+
+.handChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--muted);
+}
+
+.handChip::before { content: ""; width: 10px; height: 10px; border-radius: 3px; opacity: 0.35; }
+.handChipLeft::before { background: var(--left); }
+.handChipRight::before { background: var(--right); }
+.handChip[aria-pressed="true"] { color: var(--text); }
+.handChip[aria-pressed="true"]::before { opacity: 1; }
+.handChipLeft[aria-pressed="true"] { border-color: color-mix(in srgb, var(--left) 55%, var(--line)); }
+.handChipRight[aria-pressed="true"] { border-color: color-mix(in srgb, var(--right) 55%, var(--line)); }
+
+.practiceToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.practiceToggle:has(input:checked) { color: var(--text); border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+.practiceToggle:focus-within { box-shadow: var(--focus-ring); }
+
+.midiStatusButton { min-height: 32px; white-space: nowrap; }
+.midiStatusButton.connected { color: var(--good); border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+
+.zoomControls { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.zoomButton { inline-size: 32px; min-height: 32px; padding: 0; font-size: 15px; font-weight: 650; }
+.zoomValue { min-width: 5ch; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+
+/* ==========================================================================
+   Side panel
+   ========================================================================== */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.panelTabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.panelTabs button { min-height: 34px; border-color: transparent; background: transparent; color: var(--muted); font-weight: 600; }
+.panelTabs button[aria-selected="true"] { border-color: var(--line); background: var(--surface-2); color: var(--text); }
+
+.tabPanel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5) var(--space-8);
+}
+
+.sidebarSection { display: grid; gap: var(--space-2); }
+.sidebarSection + .sidebarSection { margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+
+.sidebarSection h2 {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.sidebarSection h3 { color: var(--muted); font-size: var(--text-xs); font-weight: 700; margin-top: var(--space-2); }
+.sidebarHint { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-snug); }
+
+.stats { display: grid; gap: 0; margin: 0; }
+.stats div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.stats dt { font-size: var(--text-sm); }
+.stats dd { margin: 0; color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.stats dd.low { color: var(--bad); }
+.stats dd.medium { color: var(--left); }
+.stats dd.high { color: var(--good); }
+.stats dd.unknown { color: var(--muted); }
+
+.statsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.statsGrid div { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.statsGrid dd { font-size: var(--text-lg); text-align: left; }
+
+.practiceSummary, .tutorMessage, .editorStatus, .inputStatus { color: var(--text); font-size: var(--text-sm); line-height: var(--leading-snug); }
+
+.fragmentList { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+
+.fragmentList button {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  text-align: left;
+}
+
+.fragmentList button[aria-current="true"] { border-color: color-mix(in srgb, var(--right) 60%, var(--line)); background: color-mix(in srgb, var(--right) 10%, var(--surface-2)); }
+.fragmentMark { font-size: 12px; }
+.fragmentMark.mastered { color: var(--good); }
+.fragmentMark.good { color: color-mix(in srgb, var(--good) 70%, var(--warn)); }
+.fragmentMark.needs-practice { color: var(--bad); }
+.fragmentMark.unseen { color: var(--muted); }
+.fragmentScore { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.historySummary { color: var(--text); font-size: var(--text-sm); }
+
+.historyChart {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  align-items: end;
+  gap: 3px;
+  height: 64px;
+  padding-top: 4px;
+}
+
+.historyBar { position: relative; min-height: 3px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.historyBar.active { background: var(--good); }
+.historyBar.today { outline: 1px solid color-mix(in srgb, var(--text) 50%, transparent); outline-offset: 1px; }
+
+.fieldRow { display: grid; gap: 4px; }
+.fieldRow span { font-size: var(--text-xs); font-weight: 600; }
+
+.chordStrip { color: var(--text); font-size: var(--text-xs); line-height: 1.6; word-spacing: 2px; }
+
+.buttonColumn { display: grid; gap: 6px; }
+.buttonColumn > button, .buttonColumn > .fileButton > span { width: 100%; justify-content: center; }
+.buttonColumn > .fileButton { display: block; }
+.buttonGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: var(--space-2); }
+.buttonGrid button { min-height: 34px; font-size: var(--text-xs); }
+
+.chordEditGrid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-top: 6px; }
+
+.sidebarCollapsible > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+#exerciseList h3 { margin-bottom: 4px; }
+.exerciseItem { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.exerciseIcon { font-size: 18px; }
+.exerciseInfo { flex: 1 1 auto; min-width: 0; }
+.exerciseLabel { color: var(--text); font-size: var(--text-sm); font-weight: 600; }
+.exerciseDesc { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-snug); }
+.exerciseStartBtn { min-height: 30px; font-size: var(--text-xs); }
+
+.audioPreviewItem { display: grid; gap: 4px; margin-top: 6px; }
+.audioPreviewItem span { font-size: var(--text-xs); }
+
+/* ==========================================================================
+   Toasts
+   ========================================================================== */
+
+.toastRegion {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--keyboard-height) + 64px);
+  z-index: 200;
+  display: grid;
+  gap: 8px;
+  width: min(480px, calc(100vw - 24px));
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: var(--text-sm);
+  pointer-events: auto;
+  animation: cardIn 200ms var(--ease-out);
+}
+
+.toast.error { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.toast.success { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
+.toast .toastText { flex: 1 1 auto; line-height: var(--leading-snug); }
+.toast button { flex: 0 0 auto; min-height: 30px; }
+.toast .toastClose { width: 28px; padding: 0; border-color: transparent; background: transparent; }
+
+/* ==========================================================================
+   Dialogs
+   ========================================================================== */
+
+dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  overflow: auto;
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+}
+
+dialog::backdrop { background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(4px); }
+dialog h2 { color: var(--text); font-size: var(--text-lg); }
+
+#confirmDialog { width: min(420px, calc(100vw - 32px)); }
+#confirmDialogMessage { margin-top: var(--space-2); font-size: var(--text-sm); }
+
+.dialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.dialogHeader p { margin-top: var(--space-1); color: var(--muted); font-size: var(--text-sm); line-height: var(--leading-snug); }
+.dialogHeader > button { flex: 0 0 36px; width: 36px; padding: 0; font-size: 22px; line-height: 1; }
+
+.dialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+
+.shortcutList { display: grid; gap: 0; margin: var(--space-4) 0 0; }
+.shortcutList div { display: grid; grid-template-columns: minmax(150px, 42%) 1fr; gap: var(--space-3); padding: 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.shortcutList dt { color: var(--muted); font-size: var(--text-sm); }
+.shortcutList dd { margin: 0; color: var(--text); font-size: var(--text-sm); }
+
+.audioImportForm { display: grid; gap: var(--space-4); }
+.audioImportForm .dialogActions { margin-top: 0; }
+
+.audioImportOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+
+.audioImportOptions button { border-color: transparent; background: transparent; color: var(--muted); font-weight: 600; }
+.audioImportOptions button.active { border-color: var(--line); background: var(--surface-2); color: var(--text); }
+
+.audioImportField { display: grid; gap: var(--space-2); min-width: 0; }
+.audioImportField > span { font-size: var(--text-sm); font-weight: 600; }
+
+.audioImportField input,
+.clipFields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.audioImportField input:focus, .clipFields input:focus {
+  border-color: color-mix(in srgb, var(--right) 70%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--right) 24%, transparent);
+  outline: none;
+}
+
+.audioDropzone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: var(--space-1);
+  min-height: 130px;
+  padding: var(--space-5);
+  border: 2px dashed color-mix(in srgb, var(--right) 56%, var(--line));
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  cursor: pointer;
+  text-align: center;
+}
+
+.audioDropzone:hover { border-color: var(--right); }
+.audioDropzone input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+.audioDropzone span { color: var(--text); font-size: var(--text-sm); font-weight: 600; }
+.audioDropzone small { color: var(--muted); font-size: var(--text-xs); }
+
+.choiceGroup { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.choiceGroup legend { margin-bottom: var(--space-2); padding: 0; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+.choice:has(input:checked) { border-color: color-mix(in srgb, var(--good) 65%, var(--line)); background: color-mix(in srgb, var(--good) 8%, var(--surface-3)); }
+.choice:focus-within { box-shadow: var(--focus-ring); }
+.choice input { margin-top: 3px; }
+.choice span { display: grid; gap: 2px; }
+.choice strong { color: var(--text); font-size: var(--text-sm); }
+.choice small { color: var(--muted); font-size: var(--text-xs); line-height: var(--leading-snug); }
+
+.clipDetails summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.clipDetails[open] { display: grid; gap: var(--space-2); }
+.clipFields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.clipFields label { display: grid; gap: 4px; font-size: var(--text-xs); font-weight: 600; }
+
+.audioDisclaimer {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.audioImportProgress { display: grid; gap: var(--space-2); }
+.progressTrack { height: 8px; overflow: hidden; border-radius: var(--radius-full); background: #0f1113; }
+.progressTrack span { display: block; width: 0%; height: 100%; border-radius: inherit; background: var(--good); transition: width 200ms var(--ease-out); }
+#audioImportStatus { color: var(--text); font-size: var(--text-sm); }
+.audioImportElapsed { font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.audioImportError, .audioImportSuccess { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); line-height: var(--leading-snug); }
+.audioImportError { border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); background: color-mix(in srgb, var(--bad) 10%, var(--surface-3)); color: var(--bad); }
+.audioImportSuccess { border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); background: color-mix(in srgb, var(--good) 10%, var(--surface-3)); color: var(--good); }
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+
+@container workspace (max-width: 1250px) {
+  .tempoPresets { display: none; }
+  .headerTitle { display: none; }
+  #midiStatusText { display: none; }
+}
+
+@container workspace (max-width: 1100px) {
+  .tempoControl input[type="range"] { display: none; }
+  .chunkControl .controlLabel { display: none; }
+  .zoomValue { display: none; }
+  .headerRight .buttonText { display: none; }
+  .headerRight .buttonIcon { font-size: 17px; }
+}
+
+/* Too narrow for one row of practice settings: they move into a sheet
+   above the bar (phones, landscape phones, a narrow window). */
+@container workspace (max-width: 900px) {
+  .practiceSettingsButton { display: inline-flex; align-items: center; gap: 4px; }
+  .practiceExtras {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    display: none;
+    padding: 12px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+  }
+  .practiceBar.sheetOpen .practiceExtras { display: flex; }
+  .zoomControls { margin-inline-start: 0; }
+  #midiStatusText { display: inline; }
+  .zoomValue { display: inline; }
+}
+
+/* Phones: song line on top, transport and practice controls below. */
+@container workspace (max-width: 700px) {
+  .appHeaderMain { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .headerSong { order: 1; flex: 1 1 auto; }
+  .headerRight { order: 2; }
+  .headerTransport { order: 3; }
+  .headerPractice { order: 4; flex: 1 1 auto; justify-content: flex-end; gap: 6px; }
+  .headerPractice .controlLabel { display: none; }
+  .chunkControl { flex: 1 1 auto; }
+  .chunkControl select { width: 100%; max-width: none; min-width: 0; }
+  #shortcutsButton { display: none; }
+
+  .timelineBar { grid-template-columns: minmax(80px, 1fr) auto; gap: 8px; padding: 2px 10px; min-height: 34px; }
+  .timelineLabel { display: none; }
+
+  .practiceBar { padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .modeSegment { flex: 1 1 auto; }
+  .modeSegment button { flex: 1 1 0; padding: 0 6px; }
+  .practiceSettingsButton { margin-inline-start: auto; }
+
+  .startActions { grid-template-columns: 1fr; }
+  .practiceHud { top: 6px; right: 6px; gap: 10px; padding: 6px 10px; }
+  #hudAccuracy { font-size: var(--text-lg); }
+  .handLegend { display: none; }
+  .noteToolbar { flex-wrap: wrap; max-width: calc(100% - 16px); }
+}
+
+/* The side panel becomes a sheet over the workspace. */
+@media (max-width: 960px) {
+  .shell, .shell.sidebarCollapsed { grid-template-columns: minmax(0, 1fr); }
+  .panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    width: min(400px, 100vw);
+    box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@media (max-width: 700px) {
+  :root { --keyboard-height: 76px; }
+  .choiceGroup { grid-template-columns: 1fr; }
+  dialog { padding: var(--space-4); }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .rotateHint { display: flex; }
+  body.rotateHintDismissed .rotateHint { display: none; }
+}
+
+/* Short landscape phones: everything in one thin row each. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root { --keyboard-height: 64px; }
+  .appHeaderMain { min-height: 40px; padding: 2px 8px; }
+  .headerSongText #songMeta { display: none; }
+  .timelineBar { min-height: 28px; padding: 0 10px; }
+  .timelineLabel { display: none; }
+  .practiceBar { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom, 0px)); }
+  .modeSegment button { min-height: 26px; }
+  .practiceHud { top: 4px; padding: 4px 8px; }
+  #hudAccuracy { font-size: var(--text-md); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

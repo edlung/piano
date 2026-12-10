@@ -72,9 +72,11 @@ from workers.api.rate_limit import create_limit
 from workers.api.upload_intake import IntakeLimitExceeded, bounded_receive, stage_multipart, too_large, too_slow
 from workers.audio_analysis.audio_import import (
     AudioImportError,
+    ClipRange,
     UploadedAudioService,
     YouTubeAudioService,
     new_job_id,
+    normalize_clip,
 )
 
 router = APIRouter(prefix="/api")
@@ -136,7 +138,7 @@ def _validate_model(value: Any) -> str:
     return str(value)
 
 
-async def _read_youtube(receive: Receive) -> tuple[str, bool, str]:
+async def _read_youtube(receive: Receive) -> tuple[str, bool, str, ClipRange | None]:
     body = b""
     more_body = True
     while more_body:
@@ -147,7 +149,8 @@ async def _read_youtube(receive: Receive) -> tuple[str, bool, str]:
     if not isinstance(payload, dict) or payload.get("sourceType") != "youtube":
         raise AudioImportError("sourceType must be youtube.")
     url = youtube_audio_service.validate_url(str(payload.get("url", "")))
-    return url, bool(payload.get("runDemucs", False)), _validate_model(payload.get("backend", "auto"))
+    clip = normalize_clip(payload.get("clipStart"), payload.get("clipEnd"))
+    return url, bool(payload.get("runDemucs", False)), _validate_model(payload.get("backend", "auto")), clip
 
 
 @router.post("/audio-import/jobs")
@@ -210,7 +213,7 @@ async def prepare_audio_import_job(
     receive = bounded_receive(request.receive, receive_limit, deadline, size_limit=MAX_UPLOAD_BYTES)
     try:
         if is_json:
-            url, run_demucs, backend = await _read_youtube(receive)
+            url, run_demucs, backend, clip = await _read_youtube(receive)
             source_type, file_name, file_path, staged_bytes = "youtube", "youtube", url, 0
         else:
             await asyncio.to_thread(job_dir.mkdir, parents=True)
@@ -230,6 +233,7 @@ async def prepare_audio_import_job(
                 raise too_large(MAX_UPLOAD_BYTES)
             run_demucs = fields.get("runDemucs", "false").lower() == "true"
             backend = _validate_model(fields.get("backend", "auto"))
+            clip = normalize_clip(fields.get("clipStart"), fields.get("clipEnd"))
             source_type, file_path = "file", str(source_path)
         expires_at = await db_finish_intake(
             job_id,
@@ -240,6 +244,8 @@ async def prepare_audio_import_job(
             file_path=file_path,
             run_demucs=run_demucs,
             backend=backend,
+            clip_start=clip[0] if clip else None,
+            clip_end=clip[1] if clip else None,
         )
         if expires_at is None:
             raise too_slow()

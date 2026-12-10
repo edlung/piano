@@ -33,6 +33,7 @@ import { nextTutorChunk, tutorExercises, tutorMessage } from "./tutor.js";
  * @param {(enabled: boolean) => void} deps.setLoopEnabled
  * @param {() => Promise<void>} deps.startPlayback
  * @param {() => void} deps.draw
+ * @param {(chunk: object) => string} [deps.chunkDisplayName] how a fragment is named
  */
 export function createTutorPanel(deps) {
   const {
@@ -128,7 +129,7 @@ export function createTutorPanel(deps) {
   function update() {
     const chunks = doc.arrangement?.practiceChunks ?? [];
     const next = nextTutorChunk(chunks, practice.progress);
-    elements.tutorMessage.textContent = tutorMessage(chunks, practice.progress);
+    elements.tutorMessage.textContent = tutorMessage(chunks, practice.progress, deps.chunkDisplayName ?? null);
     elements.focusChunk.disabled = !next;
     updateExercises();
   }

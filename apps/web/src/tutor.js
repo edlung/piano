@@ -28,16 +28,19 @@ export function nextTutorChunk(chunks, progress) {
   return buildTutorPlan(chunks, progress)[0] ?? null;
 }
 
-export function tutorMessage(chunks, progress) {
+/** @param {(chunk: {id: string, name: string}) => string} [nameOf] display name of a chunk */
+export function tutorMessage(chunks, progress, nameOf = null) {
   const plan = buildTutorPlan(chunks, progress);
   if (chunks.length === 0) {
-    return "Загрузи песню, и я предложу следующий фрагмент.";
+    return "Откройте песню — я подскажу, с какого фрагмента начать.";
   }
   if (plan.length === 0) {
-    return "Все chunks освоены. Можно поднять темп или выбрать сложнее левую руку.";
+    return "Все фрагменты освоены! Поднимите темп или сыграйте песню целиком.";
   }
   const next = plan[0];
-  return `${next.name}: ${next.reason}`;
+  const chunk = chunks.find((candidate) => candidate.id === next.chunkId);
+  const name = nameOf && chunk ? nameOf(chunk) : next.name;
+  return `${name}: ${next.reason}.`;
 }
 
 export function tutorExercises(chunkId, progress, arrangement) {
@@ -65,14 +68,14 @@ function reasonFor(attempts, bestAccuracy, mastered) {
     return "освоено";
   }
   if (attempts === 0) {
-    return "новый фрагмент, начни медленно";
+    return "новый фрагмент — начните медленно";
   }
   if (bestAccuracy < 65) {
-    return "самое проблемное место, снизь темп";
+    return "самое трудное место — сыграйте медленнее";
   }
   if (bestAccuracy < 85) {
-    return "почти получается, закрепи ритм";
+    return "почти получается — закрепите ритм";
   }
-  return "доведи до 90% и отметь как освоенный";
+  return "доведите до 90 %, и фрагмент будет освоен";
 }
 

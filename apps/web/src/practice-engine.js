@@ -37,17 +37,17 @@ export function recommendTempo(tempoPercent, accuracy, extras) {
 
 function recommendationMessage(accuracy, extras, nextTempo, currentTempo) {
   if (accuracy >= 90 && extras <= 2 && nextTempo > currentTempo) {
-    return "Хорошо. Можно поднять темп.";
+    return "Хорошо — можно поднять темп.";
   }
   if (accuracy < 65) {
-    return "Снизь темп и повтори этот chunk.";
+    return "Сыграйте этот фрагмент ещё раз, медленнее.";
   }
   if (extras > 8) {
-    return "Сначала играй медленнее и чище, лишних нот многовато.";
+    return "Лишних нот многовато — сыграйте медленнее и аккуратнее.";
   }
   if (accuracy < 80) {
-    return "Почти. Повтори медленнее и удержи ритм.";
+    return "Почти получилось. Повторите медленнее, держите ритм.";
   }
-  return "Темп подходит. Закрепи еще одним повтором.";
+  return "Темп подходит — закрепите ещё одним повтором.";
 }
 

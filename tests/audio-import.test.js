@@ -24,8 +24,8 @@ assert.equal(
 assert.equal(validateAudioImportInput({ url: "https://www.youtube.com/watch?v=abc123", file: null }), "");
 assert.equal(validateAudioImportInput({ url: "", file: { name: "song.flac" } }), "");
 
-assert.equal(audioImportStageLabel("transcribing_melody"), "Транскрипция мелодии");
-assert.equal(audioImportStageLabel("building_timeline_track"), "Сборка таймлайна");
+assert.equal(audioImportStageLabel("transcribing_melody"), "Распознаём ноты");
+assert.equal(audioImportStageLabel("building_timeline_track"), "Собираем ноты");
 
 const song = timelineTrackToSong({
   id: "track_job",

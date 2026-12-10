@@ -46,7 +46,7 @@ class TempDatabase:
 
 
 class FakeUpload:
-    def prepare_upload(self, filename, content, job_dir, cancel_check=None):
+    def prepare_upload(self, filename, content, job_dir, cancel_check=None, clip=None):
         job_dir = Path(job_dir)
         job_dir.mkdir(parents=True, exist_ok=True)
         wav = job_dir / "input.wav"
@@ -58,7 +58,7 @@ class FakeYouTube:
     def __init__(self) -> None:
         self.urls: list[str] = []
 
-    def extract_audio(self, url, job_dir, cancel_check=None):
+    def extract_audio(self, url, job_dir, cancel_check=None, clip=None):
         self.urls.append(url)
         job_dir = Path(job_dir)
         job_dir.mkdir(parents=True, exist_ok=True)

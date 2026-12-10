@@ -1,6 +1,9 @@
 import {
+  AUDIO_IMPORT_STAGES,
   audioImportStageLabel,
   cancelImportDurably,
+  clipRange,
+  friendlyImportError,
   forgetImportHandle,
   getAudioImportResult,
   getAudioImportStatus,
@@ -13,8 +16,40 @@ import {
   validateAudioImportInput,
 } from "./audio-import.js";
 
+import { formatApproxDuration, formatClock } from "./ux-format.js";
+
 export const START_ATTEMPTS = 3;
 export const HANDLE_REFRESH_MS = 5000;
+export const IDLE_BUTTON_TEXT = "Сделать ноты";
+
+/**
+ * How long an import usually takes, from the Mac mini measurements in
+ * docs/MAC_MINI.md: about a third of the recording's length for the main
+ * model, a bit less for the alternative one, plus roughly as long again when
+ * the piano is first separated from a band.
+ */
+export function importEtaText({ runDemucs = false, backend = "piano_transcription", clip = null } = {}) {
+  const known = clip && clip.start !== undefined && Number.isFinite(clip.end) ? clip.end - (clip.start || 0) : null;
+  if (known) {
+    const rate = backend === "transkun" ? 0.25 : 0.32;
+    const seconds = 15 + known * rate + (runDemucs ? known * 0.6 + 30 : 0);
+    return `Обычно занимает ${formatApproxDuration(seconds)}.`;
+  }
+  return runDemucs
+    ? "Обычно 3–6 минут на 4-минутную песню."
+    : "Обычно 1–3 минуты на 4-минутную запись.";
+}
+
+/** A stage label in plain Russian; the server's English message only as a fallback. */
+function stageText(status) {
+  if (status.stage && AUDIO_IMPORT_STAGES[status.stage]) {
+    return AUDIO_IMPORT_STAGES[status.stage];
+  }
+  if (status.message && /[а-яё]/i.test(status.message)) {
+    return status.message;
+  }
+  return audioImportStageLabel(status.stage ?? status.status ?? "queued");
+}
 
 /**
  * Creates the audio import dialog controller.
@@ -52,6 +87,10 @@ export const HANDLE_REFRESH_MS = 5000;
  */
 export function createAudioImportUI(deps) {
   const { state, elements, loadAudioImportResult } = deps;
+  // Optional hooks for the background mode: the header pill and the toast
+  // that offers a finished result.  Tests and older callers may omit them.
+  const onBackground = deps.onBackground ?? (() => {});
+  const notify = deps.notify ?? null;
   const api = {
     cancelImportDurably,
     forgetImportHandle,
@@ -72,9 +111,89 @@ export function createAudioImportUI(deps) {
   let active = null;
   let resultRequest = null;
   let _unwatchJob = null;
+  // The dialog was closed with "Свернуть": the import keeps running and its
+  // result is offered, never applied on its own.
+  let minimized = false;
+  let lastStatus = null;
+  let elapsedTimer = null;
 
   function dialogOpen() {
-    return elements.audioImportDialog.open !== false;
+    return elements.audioImportDialog.open !== false || minimized;
+  }
+
+  function running() {
+    return Boolean(active && !active.abandoned && !active.terminal);
+  }
+
+  function setRunningUi(isRunning) {
+    if (elements.audioImportMinimize) {
+      elements.audioImportMinimize.hidden = !isRunning;
+    }
+    if (elements.audioImportCancel) {
+      elements.audioImportCancel.textContent = isRunning ? "Остановить" : "Отмена";
+    }
+    if (!isRunning) {
+      stopElapsed();
+    }
+  }
+
+  function startElapsed(owner, eta) {
+    stopElapsed();
+    owner.startedAt = Date.now();
+    const tick = () => {
+      const seconds = Math.round((Date.now() - owner.startedAt) / 1000);
+      if (elements.audioImportElapsed) {
+        elements.audioImportElapsed.textContent = `Прошло ${formatClock(seconds)}. ${eta}`;
+      }
+      if (minimized) {
+        onBackground({ ...(lastStatus ?? {}), elapsedSeconds: seconds });
+      }
+    };
+    tick();
+    // A display clock only — kept apart from api.setInterval, which owns the
+    // recovery-handle refresh and is what the lifecycle tests count.
+    elapsedTimer = setInterval(tick, 1000);
+    /** @type {any} */ (elapsedTimer).unref?.();
+  }
+
+  function stopElapsed() {
+    if (elapsedTimer !== null) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
+  }
+
+  /** Close the dialog and keep the import running; the header shows a pill. */
+  function minimizeAudioImport() {
+    if (!running()) {
+      closeAudioImportDialog();
+      return;
+    }
+    minimized = true;
+    if (elements.audioImportDialog.open) {
+      elements.audioImportDialog.close();
+    }
+    onBackground(lastStatus ?? { stage: "queued", progress: 0 });
+  }
+
+  /** Leave the background mode, if in it. */
+  function restoreFromBackground() {
+    if (!minimized) {
+      return false;
+    }
+    minimized = false;
+    onBackground(null);
+    return true;
+  }
+
+  /** Something went wrong while nobody was looking at the dialog. */
+  function reportInBackground(message) {
+    if (!minimized) {
+      return false;
+    }
+    restoreFromBackground();
+    notify?.({ type: "error", message });
+    return true;
   }
 
   function isCurrent(token, jobId) {
@@ -131,6 +250,8 @@ export function createAudioImportUI(deps) {
     }
     const previous = active;
     active = null;
+    setRunningUi(false);
+    restoreFromBackground();
     if (!previous || previous.abandoned) {
       return;
     }
@@ -153,6 +274,15 @@ export function createAudioImportUI(deps) {
   }
 
   function openAudioImportDialog() {
+    if (running()) {
+      // Coming back to an import that runs in the background.
+      restoreFromBackground();
+      if (!elements.audioImportDialog.open) {
+        elements.audioImportDialog.showModal();
+      }
+      return;
+    }
+    restoreFromBackground();
     resetAudioImportModal();
     elements.audioImportDialog.showModal();
     elements.youtubeUrlInput.focus();
@@ -167,14 +297,18 @@ export function createAudioImportUI(deps) {
 
   /** Native dialog close (Escape, backdrop, form method=dialog, script). */
   function handleDialogClosed() {
-    if (active) {
+    if (active && !minimized) {
       abandon();
     }
   }
 
-  /** A newer document (project, MIDI, arrangement) took over the workspace. */
+  /**
+   * A newer document (project, MIDI, arrangement) took over the workspace.
+   * A background import survives it: its result is only ever offered, so it
+   * cannot replace the document the user switched to.
+   */
   function invalidateForNewDocument() {
-    if (active) {
+    if (active && !minimized) {
       abandon();
     }
   }
@@ -228,9 +362,13 @@ export function createAudioImportUI(deps) {
     elements.audioImportError.hidden = true;
     elements.audioImportSuccess.hidden = true;
     elements.audioImportProgressBar.style.width = "0%";
-    elements.audioImportStatus.textContent = "Ожидание ввода";
+    elements.audioImportStatus.textContent = "В очереди";
+    if (elements.audioImportElapsed) {
+      elements.audioImportElapsed.textContent = "";
+    }
     elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
+    elements.audioImportGenerate.textContent = IDLE_BUTTON_TEXT;
+    setRunningUi(false);
     setAudioImportSource("youtube");
   }
 
@@ -286,15 +424,30 @@ export function createAudioImportUI(deps) {
   function failOwner(owner, message) {
     owner.terminal = true;
     releaseOwnership(owner);
+    setRunningUi(false);
     showAudioImportError(message);
     enableRetry();
+  }
+
+  /** What is on the recording and which model to use, from the radio cards. */
+  function importOptions() {
+    const runDemucs = elements.audioKindBand
+      ? Boolean(elements.audioKindBand.checked)
+      : (elements.audioImportDemucsToggle?.checked ?? false);
+    const backend = elements.audioModelAlt
+      ? (elements.audioModelAlt.checked ? "transkun" : "piano_transcription")
+      : (elements.audioImportModel?.value ?? "piano_transcription");
+    const clip = elements.audioClipStart || elements.audioClipEnd
+      ? clipRange(elements.audioClipStart?.value, elements.audioClipEnd?.value)
+      : { start: null, end: null };
+    return { runDemucs, backend, clip };
   }
 
   async function generateAudioImport() {
     const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
-    const runDemucs = elements.audioImportDemucsToggle?.checked ?? false;
-    const error = validateAudioImportInput({ url, file });
+    const { runDemucs, backend, clip } = importOptions();
+    const error = validateAudioImportInput({ url, file }) ?? clip.error ?? null;
     if (error) {
       showAudioImportError(error);
       return;
@@ -319,8 +472,10 @@ export function createAudioImportUI(deps) {
     active = owner;
     state.audioImportJobId = null;
     elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = runDemucs ? "Генерация (Demucs)..." : "Генерация...";
-    setAudioImportProgress({ stage: "queued", progress: 0, message: "Загрузка аудио на сервер…" });
+    elements.audioImportGenerate.textContent = "Распознаём…";
+    setAudioImportProgress({ stage: "receiving", progress: 0 });
+    setRunningUi(true);
+    startElapsed(owner, importEtaText({ runDemucs, backend, clip }));
     elements.audioImportProgress.hidden = false;
     elements.audioImportSuccess.hidden = true;
     elements.audioImportError.hidden = true;
@@ -329,12 +484,12 @@ export function createAudioImportUI(deps) {
     let prepared;
     try {
       prepared = await api.prepareAudioImport(
-        { url, file, runDemucs, backend: elements.audioImportModel?.value ?? "piano_transcription" },
+        { url, file, runDemucs, backend, clipStart: clip.start ?? null, clipEnd: clip.end ?? null },
         { signal: owner.controller.signal },
       );
     } catch (err) {
       if (isCurrent(token)) {
-        failOwner(owner, err.message || "Не удалось подготовить импорт.");
+        failOwner(owner, friendlyImportError(err.message || "Не удалось подготовить импорт."));
       }
       return;
     }
@@ -430,11 +585,12 @@ export function createAudioImportUI(deps) {
 
   function enableRetry() {
     elements.audioImportGenerate.disabled = false;
-    elements.audioImportGenerate.textContent = "Сгенерировать MIDI";
+    elements.audioImportGenerate.textContent = IDLE_BUTTON_TEXT;
   }
 
   function finishOwner(owner, jobId) {
     owner.terminal = true;
+    setRunningUi(false);
     releaseOwnership(owner);
     api.forgetImportHandle(jobId);
   }
@@ -457,7 +613,11 @@ export function createAudioImportUI(deps) {
         if (!isCurrent(token, jobId)) {
           return;
         }
-        showAudioImportError(err);
+        const message = friendlyImportError(err?.message ?? err);
+        setRunningUi(false);
+        if (!reportInBackground(message)) {
+          showAudioImportError(message);
+        }
         enableRetry();
       },
       // onComplete — branch on the terminal state
@@ -469,6 +629,7 @@ export function createAudioImportUI(deps) {
         if (status.status === "completed") {
           owner.terminal = true;
           releaseOwnership(owner);
+          setRunningUi(false);
           const controller = new AbortController();
           resultRequest = controller;
           try {
@@ -482,6 +643,16 @@ export function createAudioImportUI(deps) {
             if (result && result.jobId === jobId) {
               resultRequest = null;
               api.forgetImportHandle(jobId);
+              if (minimized && notify) {
+                // In the background the user may be playing something else:
+                // offer the result instead of swapping the song under them.
+                restoreFromBackground();
+                active = null;
+                enableRetry();
+                notify({ type: "ready", result, open: () => loadAudioImportResult(result) });
+                return;
+              }
+              restoreFromBackground();
               loadAudioImportResult(result);
               elements.audioImportSuccess.hidden = false;
               enableRetry();
@@ -493,7 +664,10 @@ export function createAudioImportUI(deps) {
             if (!isCurrent(token, jobId)) {
               return;
             }
-            showAudioImportError(err.message || "Не удалось загрузить результат.");
+            const message = friendlyImportError(err.message || "Не удалось загрузить результат.");
+            if (!reportInBackground(message)) {
+              showAudioImportError(message);
+            }
           } finally {
             if (resultRequest === controller) {
               resultRequest = null;
@@ -509,13 +683,21 @@ export function createAudioImportUI(deps) {
                 ? "Импорт отменён: обработка остановлена."
                 : "Запрос прерван. Задание не запускалось.";
           }
-          showAudioImportError(message);
+          if (!reportInBackground(message)) {
+            showAudioImportError(message);
+          }
         } else if (status.status === "interrupted") {
           finishOwner(owner, jobId);
-          showAudioImportError("Обработка прервалась на сервере. Попробуйте снова.");
+          const message = "Обработка прервалась на сервере. Попробуйте снова.";
+          if (!reportInBackground(message)) {
+            showAudioImportError(message);
+          }
         } else {
           finishOwner(owner, jobId);
-          showAudioImportError(status.error || status.message || "Транскрипция не удалась. Попробуйте снова.");
+          const message = friendlyImportError(status.error || status.message || "Распознавание не удалось. Попробуйте снова.");
+          if (!reportInBackground(message)) {
+            showAudioImportError(message);
+          }
         }
         enableRetry();
       },
@@ -536,11 +718,15 @@ export function createAudioImportUI(deps) {
 
   function setAudioImportProgress(status) {
     const progress = Math.max(0, Math.min(100, Number(status.progress) || 0));
+    lastStatus = { stage: status.stage, progress, text: stageText(status) };
     elements.audioImportProgress.hidden = false;
     elements.audioImportProgressBar.style.width = `${progress}%`;
     elements.audioImportStatus.textContent = status.cancelRequested
       ? "Отмена запрошена — ожидаем остановки обработки…"
-      : status.message || audioImportStageLabel(status.stage);
+      : lastStatus.text;
+    if (minimized) {
+      onBackground(lastStatus);
+    }
   }
 
   function showAudioImportError(message) {
@@ -552,6 +738,9 @@ export function createAudioImportUI(deps) {
   return {
     openAudioImportDialog,
     closeAudioImportDialog,
+    minimizeAudioImport,
+    isRunning: running,
+    isMinimized: () => minimized,
     handleDialogClosed,
     invalidateForNewDocument,
     cancelAudioImport,

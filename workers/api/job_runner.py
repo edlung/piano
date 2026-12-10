@@ -61,6 +61,7 @@ from workers.audio_analysis.audio_import import (
     AudioToMidiService,
     UploadedAudioService,
     YouTubeAudioService,
+    normalize_clip,
     timeline_track_to_dict,
 )
 from workers.audio_analysis.managed_process import JobCancelled, cancellation_scope
@@ -426,10 +427,11 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
     work_dir = attempt.attempt_dir
     work_dir.mkdir(parents=True, exist_ok=True)
 
+    clip = normalize_clip(job.get("clipStart"), job.get("clipEnd"))
     if job.get("sourceType") == "youtube":
         await attempt.stage("downloading_audio")
         wav_path = await attempt.run_blocking(
-            youtube_audio_service.extract_audio, job.get("filePath") or "", work_dir, cancel_check
+            youtube_audio_service.extract_audio, job.get("filePath") or "", work_dir, cancel_check, clip=clip
         )
     else:
         source_path = Path(job.get("filePath") or "")
@@ -441,6 +443,7 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
             content,
             work_dir,
             cancel_check,
+            clip=clip,
         )
 
     await attempt.stage("transcribing_melody")

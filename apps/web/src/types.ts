@@ -220,5 +220,19 @@ export interface AppState {
   /** Auto-dismiss timer for the session summary. */
   _sessionSummaryTimer?: number | null;
   _firstLoadHandled: boolean;
+  /** Notes in a row played right in this attempt (the HUD). */
+  streak: number;
+  /** performance.now() when the attempt started, for the practice diary. */
+  attemptStartedAt: number;
+  /** Keys briefly shown green or red after they were played. */
+  keyResults: Map<number, "correct" | "wrong">;
+  /** Which keys are lit as "play next"; the DOM is touched only on change. */
+  expectedKeySignature: string;
+  /** The last attempt's result card model (for its buttons). */
+  lastResult: any;
+  /** Recent-songs id of the open document. */
+  currentRecentId: string | null;
+  /** The step-by-step review of doubtful notes is running. */
+  reviewGuideActive: boolean;
 }
 
