@@ -299,6 +299,10 @@ async def _publish(
         success = "released"
     elif error is not None or published is None:
         message = _failure_message(kind, error)
+        # The client only sees a generic message for unexpected errors, so the
+        # traceback has to reach the server log or the failure is undiagnosable.
+        if error is not None and not isinstance(error, AudioImportError):
+            logger.error("Job %s attempt %s failed", job_id, number, exc_info=error)
         target, fields = JOB_STATUS_FAILED, {"stage": "failed", "progress": 100, "message": message, "error": message}
         success = JOB_STATUS_FAILED
     else:

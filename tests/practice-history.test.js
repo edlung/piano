@@ -10,13 +10,20 @@ import {
   todaySummary,
 } from "../apps/web/src/practice-history.js";
 
+/** @returns {Storage} an in-memory stand-in for localStorage */
 function memoryStorage() {
+  /** @type {Map<string, string>} */
   const map = new Map();
-  return {
-    getItem: (key) => (map.has(key) ? map.get(key) : null),
-    setItem: (key, value) => map.set(key, String(value)),
-    removeItem: (key) => map.delete(key),
+  const storage = {
+    getItem: (/** @type {string} */ key) => (map.has(key) ? map.get(key) ?? null : null),
+    setItem: (/** @type {string} */ key, /** @type {unknown} */ value) => {
+      map.set(key, String(value));
+    },
+    removeItem: (/** @type {string} */ key) => {
+      map.delete(key);
+    },
   };
+  return /** @type {Storage} */ (/** @type {unknown} */ (storage));
 }
 
 const now = new Date(2026, 11, 10, 18, 0, 0);
@@ -56,7 +63,10 @@ assert.equal(merged[0].title, "Старое", "sorted oldest first");
 assert.deepEqual(mergeHistory(storage, "not a list").length, 6);
 
 // Broken storage never throws.
-const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("full"); } };
+const broken = /** @type {Storage} */ (/** @type {unknown} */ ({
+  getItem: () => { throw new Error("blocked"); },
+  setItem: () => { throw new Error("full"); },
+}));
 assert.deepEqual(loadHistory(broken), []);
 recordSession(broken, { title: "x", accuracy: 1, tempo: 1 });
 const garbage = memoryStorage();
