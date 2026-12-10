@@ -22,7 +22,7 @@ celery>=5.3
 redis>=5.0
 
 # YouTube download
-yt-dlp>=2025.1
+yt-dlp[default]>=2026.12.6
 
 # Database migrations
 alembic>=1.18

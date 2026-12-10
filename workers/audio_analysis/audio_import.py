@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
 import subprocess
+import sys
 import uuid
 import wave
 from collections.abc import Callable
@@ -31,6 +33,9 @@ from workers.audio_analysis.song_transcriber import (
 )
 
 MAX_AUDIO_DURATION_SECONDS = 600
+# A clip of the recording to transcribe: (start, end) in seconds, either open.
+ClipRange = tuple[float | None, float | None]
+MIN_CLIP_SECONDS = 3.0
 MAX_AUDIO_SIZE_MB = 100
 TEMP_FILE_TTL_HOURS = 24
 # Default backends — overridable per job via run_demucs flag.
@@ -190,26 +195,39 @@ class YouTubeAudioService:
         url: str,
         job_dir: Path,
         cancel_check: Callable[[], bool] | None = None,
+        clip: ClipRange | None = None,
     ) -> Path:
         safe_url = self.validate_url(url)
         job_dir.mkdir(parents=True, exist_ok=True)
         output_template = job_dir / "youtube-source.%(ext)s"
         command = [
-            "yt-dlp",
-            "--no-playlist",
-            "--extract-audio",
-            "--audio-format",
-            "wav",
-            "--audio-quality",
-            "0",
-            "--max-filesize",
-            f"{self.max_size_mb}M",
-            "--match-filter",
-            f"duration <= {self.max_duration_seconds}",
-            "-o",
-            str(output_template),
-            safe_url,
+            sys.executable,
+            "-m",
+            "yt_dlp",
         ]
+        # Use this environment's downloader and its bundled challenge solver.
+        # Node is installed on the app host, but yt-dlp only enables Deno by
+        # default. Without a JS runtime YouTube can return unusable URLs (403).
+        node = shutil.which("node")
+        if node:
+            command.extend(["--js-runtimes", f"node:{node}"])
+        command.extend(
+            [
+                "--no-playlist",
+                "--extract-audio",
+                "--audio-format",
+                "wav",
+                "--audio-quality",
+                "0",
+                "--max-filesize",
+                f"{self.max_size_mb}M",
+                "--match-filter",
+                f"duration <= {self.max_duration_seconds}",
+                "-o",
+                str(output_template),
+                safe_url,
+            ]
+        )
         try:
             run_cancellable(command, runner=self.runner, cancel_check=cancel_check, timeout=YT_DLP_TIMEOUT_SECONDS)
         except FileNotFoundError as exc:
@@ -228,15 +246,16 @@ class YouTubeAudioService:
             raise AudioImportError("Could not download audio from this YouTube link.")
         source = candidates[0]
         self._validate_size(source)
-        return self.convert_to_wav(source, job_dir / "input.wav", cancel_check=cancel_check)
+        return self.convert_to_wav(source, job_dir / "input.wav", cancel_check=cancel_check, clip=clip)
 
     def convert_to_wav(
         self,
         source: Path,
         target: Path,
         cancel_check: Callable[[], bool] | None = None,
+        clip: ClipRange | None = None,
     ) -> Path:
-        return convert_to_wav(source, target, self.runner, cancel_check=cancel_check)
+        return convert_to_wav(source, target, self.runner, cancel_check=cancel_check, clip=clip)
 
     def _validate_size(self, path: Path) -> None:
         max_bytes = self.max_size_mb * 1024 * 1024
@@ -282,9 +301,10 @@ class UploadedAudioService:
         content: bytes,
         job_dir: Path,
         cancel_check: Callable[[], bool] | None = None,
+        clip: ClipRange | None = None,
     ) -> Path:
         source = self.save_temporary_file(filename, content, job_dir)
-        wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner, cancel_check=cancel_check)
+        wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner, cancel_check=cancel_check, clip=clip)
         duration = audio_duration_seconds(wav_path)
         if duration > self.max_duration_seconds:
             raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
@@ -307,13 +327,14 @@ class AudioToMidiService:
         output_dir: Path | None = None,
         run_demucs: bool = False,
         cancel_check: Callable[[], bool] | None = None,
+        backend: str = "auto",
     ) -> AudioToMidiResult:
         # The scope makes the check visible to checkpoints inside the
         # transcriber stages, DSP loops and managed subprocesses.
         if cancel_check is None:
-            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, None)
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, None, backend)
         with cancellation_scope(cancel_check):
-            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check)
+            return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check, backend)
 
     def _transcribe_to_midi(
         self,
@@ -322,9 +343,14 @@ class AudioToMidiService:
         output_dir: Path | None,
         run_demucs: bool,
         cancel_check: Callable[[], bool] | None,
+        backend: str = "auto",
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
-        primary = DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND
+        primary = (
+            backend
+            if backend != "auto"
+            else (DEMUCS_AUDIO_IMPORT_BACKEND if run_demucs else PRIMARY_AUDIO_IMPORT_BACKEND)
+        )
         try:
             _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, primary, run_demucs)
@@ -336,6 +362,8 @@ class AudioToMidiService:
         except AudioImportCancelled:
             raise
         except Exception:
+            if backend != "auto":
+                raise
             _raise_if_cancelled(cancel_check)
             result = self._transcribe(input_wav_path, output, FALLBACK_AUDIO_IMPORT_BACKEND, run_demucs)
             _raise_if_cancelled(cancel_check)
@@ -568,14 +596,44 @@ def run_cancellable(
     return run_managed(command, cancel_check=cancel_check, timeout=timeout)
 
 
+def normalize_clip(start: Any, end: Any) -> ClipRange | None:
+    """Validate an optional ``(start, end)`` clip in seconds.
+
+    Either bound may be missing (``None``/empty): the clip then runs from the
+    start or to the end of the recording.  Returns ``None`` when there is no
+    clip at all.
+    """
+
+    def parse(value: Any) -> float | None:
+        if value is None or value == "":
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError) as exc:
+            raise AudioImportError("Invalid clip range.") from exc
+        if not math.isfinite(number) or number < 0:
+            raise AudioImportError("Invalid clip range.")
+        return number
+
+    clip_start, clip_end = parse(start), parse(end)
+    if clip_start is not None and clip_start <= 0:
+        clip_start = None
+    if clip_start is None and clip_end is None:
+        return None
+    if clip_end is not None and clip_end - (clip_start or 0.0) < MIN_CLIP_SECONDS:
+        raise AudioImportError("Invalid clip range: the clip is shorter than 3 seconds.")
+    return (clip_start, clip_end)
+
+
 def convert_to_wav(
     source: Path,
     target: Path,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     cancel_check: Callable[[], bool] | None = None,
+    clip: ClipRange | None = None,
 ) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
-    if source.suffix.lower() == ".wav":
+    if clip is None and source.suffix.lower() == ".wav":
         try:
             duration = audio_duration_seconds(source)
             if duration <= MAX_AUDIO_DURATION_SECONDS:
@@ -589,6 +647,7 @@ def convert_to_wav(
         "-y",
         "-i",
         str(source),
+        *clip_arguments(clip),
         "-ac",
         "1",
         "-ar",
@@ -606,7 +665,22 @@ def convert_to_wav(
     duration = audio_duration_seconds(target)
     if duration > MAX_AUDIO_DURATION_SECONDS:
         raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
+    if clip is not None and duration < 1.0:
+        raise AudioImportError("Invalid clip range: the clip is outside the recording.")
     return target
+
+
+def clip_arguments(clip: ClipRange | None) -> list[str]:
+    """ffmpeg output options cutting ``clip`` (seeking after ``-i`` is exact)."""
+    if clip is None:
+        return []
+    clip_start, clip_end = clip
+    arguments: list[str] = []
+    if clip_start:
+        arguments += ["-ss", f"{clip_start:.3f}"]
+    if clip_end is not None:
+        arguments += ["-to", f"{clip_end:.3f}"]
+    return arguments
 
 
 def audio_duration_seconds(path: Path) -> float:

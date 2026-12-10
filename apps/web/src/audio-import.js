@@ -1,19 +1,94 @@
 import { getToken } from "./auth-client.js";
 
 export const AUDIO_IMPORT_STAGES = {
-  queued: "Ожидание ввода",
-  downloading_audio: "Загрузка аудио",
-  validating_audio: "Подготовка аудио",
-  converting_audio: "Подготовка аудио",
-  separating_stems: "Разделение дорожек",
-  detecting_tempo: "Определение темпа",
-  transcribing_melody: "Транскрипция мелодии",
-  detecting_chords: "Распознавание аккордов",
-  cleaning_midi: "Очистка MIDI",
-  building_timeline_track: "Сборка таймлайна",
+  receiving: "Загружаем запись на сервер",
+  prepared: "Запись принята, запускаем",
+  queued: "В очереди",
+  downloading_audio: "Скачиваем звук",
+  validating_audio: "Готовим запись",
+  converting_audio: "Готовим запись",
+  separating_stems: "Отделяем фортепиано от других инструментов",
+  detecting_tempo: "Определяем темп",
+  transcribing_melody: "Распознаём ноты",
+  detecting_chords: "Распознаём аккорды",
+  cleaning_midi: "Приводим ноты в порядок",
+  building_timeline_track: "Собираем ноты",
   completed: "Готово",
   failed: "Ошибка",
 };
+
+/**
+ * Server messages are written for logs, in English.  The person in front of
+ * the dialog gets the same fact in plain Russian and, where there is one, what
+ * to do about it.
+ */
+/** @type {[RegExp, string][]} */
+const IMPORT_ERROR_TEXT = [
+  [/too long\. Please use a file shorter/i, "Запись длиннее 10 минут. Выберите в «Только часть записи» отрывок покороче."],
+  [/clip/i, "Не получилось вырезать отрывок. Проверьте время начала и конца."],
+  [/Could not download audio from this YouTube/i, "Не удалось скачать звук по этой ссылке. Проверьте, что видео открывается без входа в аккаунт."],
+  [/Downloading audio from YouTube took too long/i, "YouTube отвечает слишком долго. Попробуйте ещё раз или загрузите аудиофайл."],
+  [/Invalid YouTube URL/i, "Это не похоже на ссылку на видео YouTube."],
+  [/yt-dlp is not installed/i, "На сервере не установлен загрузчик YouTube. Загрузите аудиофайл."],
+  [/ffmpeg is required/i, "На сервере не установлен ffmpeg — запись не подготовить."],
+  [/file is too large/i, "Файл слишком большой."],
+  [/file is empty/i, "Файл пустой."],
+  [/format is not supported/i, "Этот формат не поддерживается. Подойдут MP3, WAV, FLAC и M4A."],
+  [/Could not prepare this audio/i, "Не удалось прочитать этот аудиофайл."],
+  [/Preparing the audio took too long/i, "Подготовка записи заняла слишком много времени."],
+  [/No (musical events|usable notes) were detected/i, "В записи не нашлось нот. Возможно, она слишком тихая или в ней нет фортепиано."],
+  [/Transcription failed/i, "Распознавание не удалось. Попробуйте альтернативную модель."],
+  [/(time limit|took too long|longer than)/i, "Обработка заняла слишком много времени. Выберите отрывок покороче."],
+  [/Server is busy|Too many imports/i, "Сервер занят другими записями. Попробуйте через минуту."],
+  [/expired|cancelled or expired/i, "Задание устарело. Запустите импорт заново."],
+];
+
+export function friendlyImportError(message) {
+  const text = String(message ?? "").trim();
+  if (!text) {
+    return "Что-то пошло не так. Попробуйте ещё раз.";
+  }
+  if (/[а-яё]/i.test(text)) {
+    return text;
+  }
+  for (const [pattern, friendly] of IMPORT_ERROR_TEXT) {
+    if (pattern.test(text)) {
+      return friendly;
+    }
+  }
+  return `Не получилось: ${text}`;
+}
+
+/** Parse "1:23", "83" or "1:02:03" into seconds; null when empty or invalid. */
+export function parseClipTime(value) {
+  const text = String(value ?? "").trim();
+  if (!text) {
+    return null;
+  }
+  if (!/^\d+(:\d{1,2}){0,2}$/.test(text)) {
+    return Number.NaN;
+  }
+  return text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+/**
+ * Validate an optional clip.  Returns {start, end} in seconds (either may be
+ * null) or {error}.
+ */
+export function clipRange(startText, endText) {
+  const start = parseClipTime(startText);
+  const end = parseClipTime(endText);
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    return { error: "Время пишите как м:сс, например 1:05." };
+  }
+  if (start !== null && end !== null && end <= start) {
+    return { error: "Конец отрывка должен быть позже начала." };
+  }
+  if (start !== null && end !== null && end - start < 3) {
+    return { error: "Отрывок слишком короткий — нужно хотя бы 3 секунды." };
+  }
+  return { start: start || null, end };
+}
 
 // Recovery handles of imports this browser prepared/started:
 // { jobId, capability?, expiresAt?, state: "prepared"|"started"|"cancel_pending", aliveAt }.
@@ -226,10 +301,14 @@ async function requestJson(url, init = {}, { signal, timeoutMs } = {}) {
  * reservation that the server expires.
  */
 /**
- * @param {{url?: string, file?: File|null, runDemucs?: boolean}} input
+ * @param {{url?: string, file?: File|null, runDemucs?: boolean, backend?: string,
+ *   clipStart?: number|null, clipEnd?: number|null}} input
  * @param {{signal?: AbortSignal|null}} [options]
  */
-export async function prepareAudioImport({ url, file, runDemucs = false }, { signal } = {}) {
+export async function prepareAudioImport(
+  { url, file, runDemucs = false, backend = "piano_transcription", clipStart = null, clipEnd = null },
+  { signal } = {},
+) {
   const error = validateAudioImportInput({ url, file });
   if (error) {
     throw new Error(error);
@@ -238,7 +317,7 @@ export async function prepareAudioImport({ url, file, runDemucs = false }, { sig
     return file
       ? await requestJson(
           "/api/audio-import/jobs",
-          { method: "POST", body: fileImportBody(file, runDemucs) },
+          { method: "POST", body: fileImportBody(file, runDemucs, backend, { clipStart, clipEnd }) },
           { signal, timeoutMs: prepareTimeoutMs(file.size ?? 0) },
         )
       : await requestJson(
@@ -246,7 +325,7 @@ export async function prepareAudioImport({ url, file, runDemucs = false }, { sig
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sourceType: "youtube", url, runDemucs }),
+            body: JSON.stringify({ sourceType: "youtube", url, runDemucs, backend, ...clipFields({ clipStart, clipEnd }) }),
           },
           { signal, timeoutMs: prepareTimeoutMs(0) },
         );
@@ -272,11 +351,26 @@ export async function startAudioImport(jobId, { signal, timeoutMs = START_REQUES
   );
 }
 
-function fileImportBody(file, runDemucs) {
+function clipFields({ clipStart = null, clipEnd = null } = {}) {
+  const fields = {};
+  if (Number.isFinite(clipStart) && clipStart > 0) {
+    fields.clipStart = clipStart;
+  }
+  if (Number.isFinite(clipEnd) && clipEnd > 0) {
+    fields.clipEnd = clipEnd;
+  }
+  return fields;
+}
+
+function fileImportBody(file, runDemucs, backend, clip = {}) {
   const body = new FormData();
   body.append("sourceType", "file");
   body.append("file", file);
   body.append("runDemucs", String(runDemucs));
+  body.append("backend", backend);
+  for (const [name, value] of Object.entries(clipFields(clip))) {
+    body.append(name, String(value));
+  }
   return body;
 }
 

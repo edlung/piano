@@ -4,6 +4,11 @@ import math
 import tempfile
 import unittest
 from importlib.util import find_spec
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pretty_midi
 
 from workers.audio_analysis.transcription_backends import (
     AutocorrelationBackend,
@@ -246,10 +251,32 @@ class PianoTranscriptionBackendTest(unittest.TestCase):
         self.assertEqual(backend.transcribe_bass([], 44100, 120), [])
 
 
+class TranskunAdapterTest(unittest.TestCase):
+    def test_numpy_audio_runs_selected_model_and_preserves_both_hands(self):
+        def infer(command, **kwargs):
+            self.assertEqual(command[-3], "transkun")
+            self.assertTrue(Path(command[-2]).is_file())
+            midi = pretty_midi.PrettyMIDI()
+            instrument = pretty_midi.Instrument(0)
+            instrument.notes = [pretty_midi.Note(80, 36, 0, 0.5), pretty_midi.Note(92, 72, 0, 0.5)]
+            midi.instruments.append(instrument)
+            midi.write(command[-1])
+
+        with (
+            mock.patch("workers.audio_analysis.transcription_backends._TRANSKUN_AVAILABLE", True),
+            mock.patch("workers.audio_analysis.managed_process.run_managed", side_effect=infer),
+        ):
+            backend = resolve_backend("transkun")
+            events = backend.transcribe_melody(np.zeros(1600), 16000, 120)
+            self.assertEqual([e["pitch"] for e in events], [36, 72])
+            self.assertEqual([e["velocity"] for e in events], [80, 92])
+            self.assertEqual(backend.transcribe_bass([], 16000, 120), [])
+
+
 class ResolveBackendTest(unittest.TestCase):
     def test_auto_resolves(self):
         b = resolve_backend("auto")
-        self.assertIn(b.name, {"autocorr", "librosa", "basic_pitch"})
+        self.assertIn(b.name, {"autocorr", "librosa", "basic_pitch", "piano_transcription"})
 
     def test_autocorr_resolves(self):
         b = resolve_backend("autocorr")
@@ -266,7 +293,7 @@ class ResolveBackendTest(unittest.TestCase):
 
     def test_list_available(self):
         backends = list_available_backends()
-        self.assertEqual(len(backends), 4)
+        self.assertEqual(len(backends), 5)
         self.assertTrue(backends[0]["available"])  # autocorr always available
 
     def test_unknown_backend_raises(self):

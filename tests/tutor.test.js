@@ -17,8 +17,8 @@ const progress = {
 const plan = buildTutorPlan(chunks, progress);
 assert.deepEqual(plan.map((item) => item.chunkId), ["b", "c"]);
 assert.equal(nextTutorChunk(chunks, progress).chunkId, "b");
-assert.match(tutorMessage(chunks, progress), /проблемное/);
-assert.match(tutorMessage([{ id: "a", name: "A" }], { chunks: { a: { mastered: true } } }), /Все chunks/);
+assert.match(tutorMessage(chunks, progress), /трудное место/);
+assert.match(tutorMessage([{ id: "a", name: "A" }], { chunks: { a: { mastered: true } } }), /Все фрагменты/);
 
 console.log("Tutor plan tests passed.");
 

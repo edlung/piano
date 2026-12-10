@@ -61,6 +61,7 @@ from workers.audio_analysis.audio_import import (
     AudioToMidiService,
     UploadedAudioService,
     YouTubeAudioService,
+    normalize_clip,
     timeline_track_to_dict,
 )
 from workers.audio_analysis.managed_process import JobCancelled, cancellation_scope
@@ -298,6 +299,10 @@ async def _publish(
         success = "released"
     elif error is not None or published is None:
         message = _failure_message(kind, error)
+        # The client only sees a generic message for unexpected errors, so the
+        # traceback has to reach the server log or the failure is undiagnosable.
+        if error is not None and not isinstance(error, AudioImportError):
+            logger.error("Job %s attempt %s failed", job_id, number, exc_info=error)
         target, fields = JOB_STATUS_FAILED, {"stage": "failed", "progress": 100, "message": message, "error": message}
         success = JOB_STATUS_FAILED
     else:
@@ -426,10 +431,11 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
     work_dir = attempt.attempt_dir
     work_dir.mkdir(parents=True, exist_ok=True)
 
+    clip = normalize_clip(job.get("clipStart"), job.get("clipEnd"))
     if job.get("sourceType") == "youtube":
         await attempt.stage("downloading_audio")
         wav_path = await attempt.run_blocking(
-            youtube_audio_service.extract_audio, job.get("filePath") or "", work_dir, cancel_check
+            youtube_audio_service.extract_audio, job.get("filePath") or "", work_dir, cancel_check, clip=clip
         )
     else:
         source_path = Path(job.get("filePath") or "")
@@ -441,6 +447,7 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
             content,
             work_dir,
             cancel_check,
+            clip=clip,
         )
 
     await attempt.stage("transcribing_melody")
@@ -451,6 +458,7 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
         work_dir,
         bool(job.get("runDemucs")),
         cancel_check,
+        backend=job["backend"] if job.get("backend") in {"piano_transcription", "transkun"} else "auto",
     )
     await attempt.stage("cleaning_midi")
     output_midi = work_dir / "output.mid"

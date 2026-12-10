@@ -16,6 +16,7 @@
           navigator.serviceWorker
             .register("/sw.js", { updateViaCache: "none" })
             .then(function (registration) {
+              if (!registration) return;
               function offerUpdate(worker) {
                 if (!worker) return;
                 window.dispatchEvent(
@@ -53,45 +54,63 @@
     </script>
   </head>
   <body class="neothesiaSkin">
-    <a class="skipLink" href="#mainStage">Перейти к piano roll</a>
-    <a class="skipLink" href="#sidePanel">Перейти к панели инструментов</a>
+    <a class="skipLink" href="#mainStage">Перейти к нотам</a>
+    <a class="skipLink" href="#sidePanel">Перейти к панели прогресса</a>
     <main class="shell sidebarCollapsed">
       <section class="workspace">
         <header class="appHeader" aria-label="Основные элементы управления">
           <div class="appHeaderMain">
             <div class="headerGroup headerSong">
               <h1 class="headerTitle">Piano Trainer</h1>
-              <p id="songMeta" role="status" aria-live="polite">Загрузи MIDI, чтобы создать beginner piano roll.</p>
+              <div class="headerSongText">
+                <span id="songTitle" class="songTitle"></span>
+                <p id="songMeta" role="status" aria-live="polite">Откройте ноты или выберите пример</p>
+              </div>
             </div>
             <div class="headerGroup headerTransport">
-              <button id="playButton" class="iconButton transportButton" type="button" aria-label="Воспроизвести" title="Воспроизвести" disabled>
+              <button id="playButton" class="iconButton transportButton" type="button" aria-label="Воспроизвести" title="Воспроизвести (пробел)" disabled>
                 <span class="transportIcon playIcon" aria-hidden="true"></span>
               </button>
-              <button id="stopButton" class="iconButton transportButton" type="button" aria-label="Стоп" title="Стоп" disabled>
+              <button id="stopButton" class="iconButton transportButton" type="button" aria-label="Стоп" title="Стоп (Esc)" disabled>
                 <span class="transportIcon stopIcon" aria-hidden="true"></span>
               </button>
-              <button id="loopSelect" class="iconButton transportButton toggleIconButton" type="button" aria-label="Зациклить фрагмент" title="Зациклить фрагмент" aria-pressed="false">
+              <button id="loopSelect" class="iconButton transportButton toggleIconButton" type="button" aria-label="Повторять фрагмент" title="Повторять фрагмент (R)" aria-pressed="false">
                 <span class="transportIcon loopIcon" aria-hidden="true"></span>
-                <span class="transportLabel srOnly">Зациклить</span>
               </button>
             </div>
             <div class="headerGroup headerPractice">
               <span id="modeHelp" class="modeHelp srOnly" aria-live="polite"></span>
-              <label class="tempoControl" for="tempoSlider" title="Темп воспроизведения в процентах от оригинала">
-                <input id="tempoSlider" type="range" min="40" max="120" value="100">
-                <span id="tempoValue">100%</span>
-              </label>
-              <label for="chunkSelect" title="Выбор фрагмента для тренировки">
-                <select id="chunkSelect" disabled></select>
+              <div class="tempoControl" role="group" aria-labelledby="tempoLabel">
+                <span id="tempoLabel" class="controlLabel">Темп</span>
+                <button id="tempoDownButton" class="stepButton" type="button" aria-label="Медленнее на 5 %" title="Медленнее ([)">−</button>
+                <input id="tempoSlider" type="range" min="40" max="120" step="5" value="100" aria-label="Темп в процентах" aria-valuetext="100 %">
+                <button id="tempoUpButton" class="stepButton" type="button" aria-label="Быстрее на 5 %" title="Быстрее (])">+</button>
+                <span id="tempoValue" class="tempoValue">100 %</span>
+                <span class="tempoPresets" role="group" aria-label="Быстрый выбор темпа">
+                  <button type="button" class="tempoPreset" data-tempo="50">50</button>
+                  <button type="button" class="tempoPreset" data-tempo="75">75</button>
+                  <button type="button" class="tempoPreset" data-tempo="100">100</button>
+                </span>
+              </div>
+              <label class="chunkControl" for="chunkSelect">
+                <span class="controlLabel">Фрагмент</span>
+                <select id="chunkSelect" disabled title="Что тренировать: вся песня или один фрагмент"></select>
               </label>
             </div>
             <div class="headerGroup headerRight">
-              <label class="fileButton" for="midiFile" title="Загрузить MIDI-файл с компьютера">
-                <input id="midiFile" type="file" accept=".mid,.midi,audio/midi">
-                <span>MIDI</span>
+              <label class="fileButton primaryFileButton" for="midiFile" title="Открыть MIDI, проект или аранжировку с компьютера">
+                <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json">
+                <span><span class="buttonIcon" aria-hidden="true">📂</span><span class="buttonText">Открыть файл</span></span>
               </label>
-              <button id="audioImportButton" type="button" title="Импортировать аудио с YouTube или файла" aria-label="Импортировать аудио">Import</button>
-              <button id="toggleSidebarButton" class="iconButton sidebarToggleButton" type="button" aria-controls="sidePanel" aria-expanded="false" title="Открыть панель настроек и прогресса" aria-label="Открыть панель настроек и прогресса">
+              <button id="audioImportButton" type="button" title="Сделать ноты из записи: YouTube или аудиофайл">
+                <span class="buttonIcon" aria-hidden="true">🎧</span><span class="buttonText">Импорт аудио</span>
+              </button>
+              <button id="importProgressPill" class="importPill" type="button" hidden title="Импорт идёт в фоне — открыть">
+                <span class="importPillBar" aria-hidden="true"><span id="importPillFill"></span></span>
+                <span id="importPillText">Импорт…</span>
+              </button>
+              <button id="shortcutsButton" class="iconButton" type="button" aria-label="Горячие клавиши" title="Горячие клавиши (?)">?</button>
+              <button id="toggleSidebarButton" class="iconButton sidebarToggleButton" type="button" aria-controls="sidePanel" aria-expanded="false" title="Прогресс, настройки и файлы" aria-label="Открыть панель прогресса и настроек">
                 <span class="sidebarToggleIcon" aria-hidden="true">☰</span>
               </button>
             </div>
@@ -107,346 +126,454 @@
               <button id="updateDismissButton" type="button" class="updateDismiss" aria-label="Отложить обновление">Позже</button>
             </span>
           </div>
-          <div id="sessionSummaryBanner" class="sessionSummaryBanner" role="status" aria-live="polite" hidden>
-            <span id="sessionSummaryText" class="sessionSummaryText"></span>
-            <span class="sessionSummaryActions">
-              <button id="sessionSummaryDismiss" class="sessionSummaryDismiss" type="button" aria-label="Закрыть итог практики" title="Закрыть">×</button>
-            </span>
-          </div>
-<div class="timelineBar" aria-label="Таймлайн песни">
-            <span>Таймлайн</span>
-            <div class="timelineTrack" id="timelineTrack">
+          <div class="timelineBar" aria-label="Таймлайн песни">
+            <span class="timelineLabel">Песня</span>
+            <div class="timelineTrack disabled" id="timelineTrack" title="Нажмите или протяните, чтобы выбрать такты">
               <div class="timelineChunks" id="timelineChunks"></div>
               <div class="timelineBars" id="timelineBars"></div>
               <div class="timelineSelection" id="timelineSelection"></div>
               <div class="timelinePlayhead" id="timelinePlayhead"></div>
               <input id="timelineSlider" type="range" min="0" max="0" step="0.25" value="0" disabled aria-label="Позиция воспроизведения">
             </div>
-            <span id="timelineValue" aria-live="off">0 / 0 долей</span>
+            <span id="timelineValue" class="timelineValue" aria-live="off">0:00 / 0:00</span>
           </div>
-          <canvas id="rollCanvas" width="1100" height="680" aria-label="Нотный стан" tabindex="0"></canvas>
-          <div class="keyboardBar">
-            <div class="practiceControls" role="group" aria-label="Режим практики">
-              <label for="modeSelect" class="practiceControl" title="Режим воспроизведения">
-                <span class="practiceControlLabel">Режим</span>
-                <select id="modeSelect">
-                  <option value="demo">Просмотр</option>
-                  <option value="practice">Практика</option>
-                  <option value="wait">Ожидание</option>
-                </select>
-              </label>
-              <label for="handModeSelect" class="practiceControl" title="Выбор руки для тренировки">
-                <span class="practiceControlLabel">Руки</span>
-                <select id="handModeSelect">
-                  <option value="both">Обе</option>
-                  <option value="right">Правая</option>
-                  <option value="left">Левая</option>
-                </select>
-              </label>
-              <label class="practiceToggle" for="countInToggle" title="Отсчитывать такт перед началом">
+
+          <div class="rollArea" id="rollArea">
+            <canvas id="rollCanvas" width="1100" height="680" aria-label="Падающие ноты" tabindex="0"></canvas>
+
+            <div id="practiceHud" class="practiceHud" hidden aria-hidden="true">
+              <div class="hudAccuracy"><span id="hudAccuracy">—</span><small>точность</small></div>
+              <div class="hudStreak"><span id="hudStreak">0</span><small>подряд</small></div>
+              <div class="hudCounts">
+                <span class="hudHit" title="Верно">✓ <b id="hudHits">0</b></span>
+                <span class="hudMiss" title="Пропущено">✕ <b id="hudMisses">0</b></span>
+                <span class="hudExtra" title="Лишние">± <b id="hudExtras">0</b></span>
+              </div>
+            </div>
+            <div id="waitPrompt" class="waitPrompt" hidden role="status" aria-live="polite"></div>
+            <div id="handLegend" class="handLegend" hidden aria-hidden="true">
+              <span class="legendLeft">Левая</span><span class="legendRight">Правая</span>
+            </div>
+
+            <section id="startScreen" class="startScreen" aria-labelledby="startScreenTitle">
+              <div class="startInner">
+                <h2 id="startScreenTitle">С чего начнём?</h2>
+                <p class="startLead">Ноты падают сверху — нажимайте клавиши, когда нота доходит до зелёной линии.</p>
+                <div id="continueCard" class="continueCard" hidden>
+                  <div>
+                    <span class="continueLabel">Продолжить</span>
+                    <strong id="continueTitle"></strong>
+                    <span id="continueMeta" class="continueMeta"></span>
+                  </div>
+                  <button id="continueButton" type="button" class="primaryButton">Продолжить</button>
+                </div>
+                <div class="startActions">
+                  <label class="startCard fileButton" for="startMidiFile">
+                    <input id="startMidiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json">
+                    <span class="startCardBody">
+                      <span class="startIcon" aria-hidden="true">📂</span>
+                      <strong>Открыть файл</strong>
+                      <small>MIDI (.mid) или сохранённый проект. Можно перетащить сюда.</small>
+                    </span>
+                  </label>
+                  <button id="startImportButton" class="startCard" type="button">
+                    <span class="startCardBody">
+                      <span class="startIcon" aria-hidden="true">🎧</span>
+                      <strong>Из записи</strong>
+                      <small>Ссылка YouTube или аудиофайл — сделаем ноты автоматически.</small>
+                    </span>
+                  </button>
+                </div>
+                <h3 class="startSubtitle">Примеры</h3>
+                <ul id="exampleList" class="exampleList"></ul>
+                <div id="recentBlock" hidden>
+                  <h3 class="startSubtitle">Недавние</h3>
+                  <ul id="recentList" class="recentList"></ul>
+                </div>
+              </div>
+            </section>
+
+            <section id="resultCard" class="resultCard" hidden role="dialog" aria-modal="false" aria-labelledby="resultTitle">
+              <button id="resultCloseButton" class="resultClose" type="button" aria-label="Закрыть итог">×</button>
+              <div id="resultStars" class="resultStars" aria-hidden="true"></div>
+              <h2 id="resultTitle">Отлично!</h2>
+              <p class="resultAccuracy"><span id="resultAccuracy">0 %</span> <small>точность</small></p>
+              <p id="resultCounts" class="resultCounts"></p>
+              <p id="resultTempo" class="resultTempo" hidden>
+                <span id="resultTempoText"></span>
+                <button id="resultTempoUndo" type="button" class="linkButton">Вернуть прежний</button>
+              </p>
+              <p id="resultWeak" class="resultWeak" hidden>
+                <span id="resultWeakText"></span>
+                <button id="resultWeakButton" type="button" class="linkButton">Тренировать эти такты</button>
+              </p>
+              <p id="resultTip" class="resultTip"></p>
+              <div class="resultActions">
+                <button id="resultRetryButton" type="button">Ещё раз</button>
+                <button id="resultSlowerButton" type="button">Медленнее</button>
+                <button id="resultNextButton" type="button" class="primaryButton">Следующий фрагмент</button>
+              </div>
+            </section>
+
+            <div id="noteToolbar" class="noteToolbar" hidden role="toolbar" aria-label="Правка выбранной ноты">
+              <span id="noteToolbarLabel" class="noteToolbarLabel"></span>
+              <button id="pitchDownButton" type="button" title="Ниже на полутон (↓)" aria-label="Ниже на полутон" disabled>↓</button>
+              <button id="pitchUpButton" type="button" title="Выше на полутон (↑)" aria-label="Выше на полутон" disabled>↑</button>
+              <button id="timeBackButton" type="button" title="Раньше (←)" aria-label="Сдвинуть раньше" disabled>←</button>
+              <button id="timeForwardButton" type="button" title="Позже (→)" aria-label="Сдвинуть позже" disabled>→</button>
+              <button id="shorterButton" type="button" title="Короче (Shift+←)" disabled>Короче</button>
+              <button id="longerButton" type="button" title="Длиннее (Shift+→)" disabled>Длиннее</button>
+              <button id="deleteNoteButton" type="button" class="dangerGhost" title="Удалить (Delete)" disabled>Удалить</button>
+              <button id="noteToolbarClose" type="button" aria-label="Снять выделение" title="Снять выделение (Esc)">×</button>
+            </div>
+
+            <div id="reviewGuide" class="reviewGuide" hidden role="region" aria-label="Проверка распознанных нот">
+              <span id="reviewGuideText" class="reviewGuideText"></span>
+              <button id="reviewGuideListen" type="button">▶ Прослушать</button>
+              <button id="reviewGuideKeep" type="button" class="primaryButton">Оставить</button>
+              <button id="reviewGuideDelete" type="button" class="dangerGhost">Удалить</button>
+              <button id="reviewGuideSkip" type="button">Пропустить</button>
+              <button id="reviewGuideDone" type="button">Готово</button>
+            </div>
+
+            <div id="rotateHint" class="rotateHint">
+              <span aria-hidden="true">⟳</span> Поверните устройство — так помещается больше клавиш
+              <button id="rotateHintDismiss" type="button" aria-label="Скрыть подсказку">×</button>
+            </div>
+            <div id="dropOverlay" class="dropOverlay" hidden>Отпустите файл, чтобы открыть</div>
+
+            <div class="keyboard" id="keyboard" role="group" aria-label="Экранная клавиатура: стрелки — выбор клавиши, Enter — сыграть"></div>
+          </div>
+
+          <div class="practiceBar" id="practiceBar" role="group" aria-label="Режим практики">
+            <div class="modeSegment" id="modeSegment" role="radiogroup" aria-label="Режим">
+              <button type="button" role="radio" data-mode="demo" aria-checked="true" title="Слушать и смотреть, без оценки">Просмотр</button>
+              <button type="button" role="radio" data-mode="practice" aria-checked="false" title="Играть вместе с музыкой, ошибки считаются">Практика</button>
+              <button type="button" role="radio" data-mode="wait" aria-checked="false" title="Песня ждёт, пока вы нажмёте правильные клавиши">Ожидание</button>
+            </div>
+            <select id="modeSelect" hidden aria-hidden="true" tabindex="-1">
+              <option value="demo">Просмотр</option>
+              <option value="practice">Практика</option>
+              <option value="wait">Ожидание</option>
+            </select>
+            <button id="practiceSettingsButton" class="practiceSettingsButton" type="button" aria-expanded="false" aria-controls="practiceExtras" title="Руки, отсчёт, метроном, клавиатура">⚙ <span>Настройки</span></button>
+            <div class="practiceExtras" id="practiceExtras">
+              <div class="handChips" role="group" aria-label="Какими руками играть">
+                <button id="handLeftChip" type="button" class="handChip handChipLeft" aria-pressed="true" title="Левая рука — оранжевые ноты">Левая</button>
+                <button id="handRightChip" type="button" class="handChip handChipRight" aria-pressed="true" title="Правая рука — голубые ноты">Правая</button>
+              </div>
+              <select id="handModeSelect" hidden aria-hidden="true" tabindex="-1">
+                <option value="both">Обе</option>
+                <option value="right">Правая</option>
+                <option value="left">Левая</option>
+              </select>
+              <label class="practiceToggle" for="countInToggle" title="Отсчитать один такт перед началом">
                 <input id="countInToggle" type="checkbox">
                 <span>Отсчёт</span>
               </label>
-              <label class="practiceToggle" for="metronomeToggle" title="Включить метроном">
+              <label class="practiceToggle" for="metronomeToggle" title="Щелчки метронома (M)">
                 <input id="metronomeToggle" type="checkbox">
                 <span>Метроном</span>
               </label>
-              <button id="midiStatusButton" class="midiStatusButton" type="button" title="Подключить MIDI-клавиатуру">
-                <span id="midiStatusText">MIDI</span>
+              <button id="midiStatusButton" class="midiStatusButton" type="button" title="Подключить MIDI-клавиатуру по USB или Bluetooth">
+                <span aria-hidden="true">🎹</span> <span id="midiStatusText">Подключить клавиатуру</span>
               </button>
+              <div class="zoomControls" role="group" aria-label="Сколько клавиш показывать">
+                <button id="zoomOutButton" class="zoomButton" type="button" aria-label="Показать больше клавиш" title="Больше клавиш">−</button>
+                <button id="zoomFitButton" class="zoomButton" type="button" aria-label="Подогнать под песню" title="Подогнать под песню">⤢</button>
+                <button id="zoomInButton" class="zoomButton" type="button" aria-label="Показать меньше клавиш, крупнее" title="Крупнее">+</button>
+                <span id="zoomValue" class="zoomValue" aria-live="off"></span>
+              </div>
             </div>
-            <div class="zoomControls" role="group" aria-label="Диапазон клавиатуры">
-              <button id="zoomOutButton" class="zoomButton" type="button" aria-label="Расширить диапазон" title="Расширить диапазон (−)">−</button>
-              <button id="zoomFitButton" class="zoomButton" type="button" aria-label="Диапазон по пьесе" title="Диапазон по пьесе">⤢</button>
-              <button id="zoomInButton" class="zoomButton" type="button" aria-label="Сузить диапазон" title="Сузить диапазон (+)">+</button>
-            </div>
-            <span id="zoomValue" class="zoomValue" aria-live="off">A0–C8 · 7.3 окт.</span>
           </div>
-          <div class="keyboard" id="keyboard" role="group" aria-label="Экранная клавиатура: стрелки — выбор клавиши, Enter — сыграть"></div>
-
         </section>
       </section>
 
-      <aside class="panel" id="sidePanel" tabindex="-1">
-        <p class="sidebarSubtitle">Настройки, прогресс и экспорт</p>
-        <!-- Group: Song Info -->
-        <div class="sidebarGroupLabel" aria-hidden="true">Инфо</div>
+      <aside class="panel" id="sidePanel" tabindex="-1" aria-label="Прогресс, песня и файлы">
+        <div class="panelTabs" role="tablist" aria-label="Разделы панели">
+          <button id="tabPractice" type="button" role="tab" aria-selected="true" aria-controls="panelPractice">Практика</button>
+          <button id="tabSong" type="button" role="tab" aria-selected="false" aria-controls="panelSong" tabindex="-1">Песня</button>
+          <button id="tabFiles" type="button" role="tab" aria-selected="false" aria-controls="panelFiles" tabindex="-1">Файлы</button>
+        </div>
 
-        <section class="sidebarSection" data-group="info">
-          <h2>Аранжировка</h2>
-          <dl class="stats">
-            <div><dt>Нот справа</dt><dd id="rightCount">0</dd></div>
-            <div><dt>Нот слева</dt><dd id="leftCount">0</dd></div>
-            <div><dt>Фрагментов</dt><dd id="chunkCount">0</dd></div>
-            <div><dt>Сложность</dt><dd id="difficultyScore">0</dd></div>
-            <div><dt>Transpose</dt><dd id="transposeValue">0</dd></div>
-          </dl>
-        </section>
+        <div id="panelPractice" class="tabPanel" role="tabpanel" aria-labelledby="tabPractice">
+          <section class="sidebarSection">
+            <h2>Последняя попытка</h2>
+            <dl class="stats statsGrid">
+              <div><dt>Верно</dt><dd id="hitCount">0</dd></div>
+              <div><dt>Пропущено</dt><dd id="missCount">0</dd></div>
+              <div><dt>Лишние</dt><dd id="extraCount">0</dd></div>
+              <div><dt>Точность</dt><dd id="accuracyValue">0 %</dd></div>
+            </dl>
+            <p class="practiceSummary" id="practiceSummary" role="status">Выберите режим «Практика» и нажмите ▶.</p>
+          </section>
 
-        <section class="sidebarSection" data-group="info">
-          <h2>Гармония</h2>
-          <dl class="stats">
-            <div><dt>Тональность</dt><dd id="keyValue">-</dd></div>
-            <div><dt>Аккорд chunk</dt><dd id="chunkChordValue">-</dd></div>
-          </dl>
-          <p class="chordStrip" id="chordStrip">Аккорды появятся после загрузки MIDI.</p>
+          <section class="sidebarSection">
+            <h2>Совет</h2>
+            <p class="tutorMessage" id="tutorMessage">Откройте песню — я подскажу, с какого фрагмента начать.</p>
+            <button id="focusChunkButton" type="button" disabled>Перейти к этому фрагменту</button>
+            <div id="exerciseList" hidden>
+              <h3>Упражнения</h3>
+              <div id="exerciseItems"></div>
+            </div>
+          </section>
 
-        </section>
+          <section class="sidebarSection">
+            <h2>Фрагменты песни</h2>
+            <ul id="fragmentList" class="fragmentList"></ul>
+            <dl class="stats">
+              <div><dt>Освоено</dt><dd id="masteredCount">0 из 0</dd></div>
+              <div><dt>Всего попыток</dt><dd id="attemptCount">0</dd></div>
+              <div><dt>Лучший результат фрагмента</dt><dd id="bestChunkValue">—</dd></div>
+              <div><dt>Последний темп</dt><dd id="lastTempoValue">—</dd></div>
+            </dl>
+            <button id="resetProgressButton" type="button" class="dangerGhost" disabled>Сбросить прогресс песни</button>
+          </section>
 
-        <!-- Group: Audio -->
-        <div class="sidebarGroupLabel" aria-hidden="true">Аудио</div>
+          <section class="sidebarSection">
+            <h2>Мои занятия</h2>
+            <p id="historySummary" class="historySummary">Пока нет занятий — сыграйте первый фрагмент.</p>
+            <div id="historyChart" class="historyChart" role="img" aria-label="Занятия за две недели"></div>
+          </section>
 
-        <section class="sidebarSection" data-group="audio">
-          <h2>Аудио</h2>
-          <p class="audioJobStatus" id="audioJobStatus">Загрузи job JSON из worker-а.</p>
-          <div id="audioPreviewPanel" hidden>
-            <h3>Превью</h3>
-            <div id="audioPreviewList"></div>
-          </div>
-          <ol class="pipeline compactPipeline" id="audioJobStages"></ol>
-        </section>
+          <section class="sidebarSection">
+            <h2>Клавиатура</h2>
+            <p class="inputStatus" id="inputStatus">Играйте на MIDI-клавиатуре, экранных клавишах или буквах A W S E D F…</p>
+            <button id="midiButton" type="button">Подключить MIDI-клавиатуру</button>
+            <dl class="stats">
+              <div><dt>Задержка звука</dt><dd id="latencyValue">0 мс</dd></div>
+            </dl>
+            <button id="latencyButton" type="button" title="Если ноты засчитываются как поздние — откалибруйте">Калибровать задержку</button>
+          </section>
+        </div>
 
-        <!-- Group: Practice -->
-        <div class="sidebarGroupLabel sidebarGroupLabelPrimary" aria-hidden="true">Практика</div>
+        <div id="panelSong" class="tabPanel" role="tabpanel" aria-labelledby="tabSong" hidden>
+          <section class="sidebarSection">
+            <h2>Об аранжировке</h2>
+            <dl class="stats">
+              <div><dt>Нот в правой руке</dt><dd id="rightCount">0</dd></div>
+              <div><dt>Нот в левой руке</dt><dd id="leftCount">0</dd></div>
+              <div><dt>Фрагментов</dt><dd id="chunkCount">0</dd></div>
+              <div><dt>Сложность</dt><dd id="difficultyScore">—</dd></div>
+            </dl>
+            <p id="difficultyHint" class="sidebarHint"></p>
+          </section>
 
-        <section class="sidebarSection sidebarSectionPrimary" data-group="practice">
-          <h2>Оценка</h2>
-          <dl class="stats">
-            <div><dt>Правильно</dt><dd id="hitCount">0</dd></div>
-            <div><dt>Пропущено</dt><dd id="missCount">0</dd></div>
-            <div><dt>Лишние</dt><dd id="extraCount">0</dd></div>
-            <div><dt>Точность</dt><dd id="accuracyValue">0%</dd></div>
-          </dl>
-
-          <p class="practiceSummary" id="practiceSummary" role="status">Сыграй chunk в Practice mode.</p>
-        </section>
-
-        <section class="sidebarSection sidebarSectionPrimary" data-group="practice">
-          <h2>Прогресс</h2>
-          <dl class="stats">
-            <div><dt>Освоено</dt><dd id="masteredCount">0/0</dd></div>
-            <div><dt>Всего попыток</dt><dd id="attemptCount">0</dd></div>
-            <div><dt>Лучший chunk</dt><dd id="bestChunkValue">0%</dd></div>
-            <div><dt>Последний темп</dt><dd id="lastTempoValue">0%</dd></div>
-          </dl>
-          <button id="resetProgressButton" type="button" disabled>Сбросить</button>
-        </section>
-
-        <section class="sidebarSection sidebarSectionPrimary" data-group="practice">
-          <h2>Наставник</h2>
-          <p class="tutorMessage" id="tutorMessage">Загрузи песню, и я предложу следующий фрагмент.</p>
-          <button id="focusChunkButton" type="button" disabled>Фокус</button>
-          <div id="exerciseList" hidden>
-            <h3>Упражнения</h3>
-            <div id="exerciseItems"></div>
-          </div>
-        </section>
-
-        <section class="sidebarSection sidebarSectionPrimary" data-group="practice">
-          <h2>Режим, руки, транспозиция</h2>
-          <div class="sidebarControlList">
-            <p class="sidebarHint">Режим и руки — на панели над клавиатурой.</p>
-            <label for="transposeSelect" title="Транспонирование нот">
-              <span>Трансп.</span>
+          <section class="sidebarSection">
+            <h2>Тональность</h2>
+            <dl class="stats">
+              <div><dt>Тональность</dt><dd id="keyValue">—</dd></div>
+              <div><dt>Сдвиг</dt><dd id="transposeValue">0</dd></div>
+              <div><dt>Первый аккорд фрагмента</dt><dd id="chunkChordValue">—</dd></div>
+            </dl>
+            <label class="fieldRow" for="transposeSelect" title="Сдвинуть всю песню выше или ниже">
+              <span>Сдвинуть тональность</span>
               <select id="transposeSelect">
-                <option value="auto">Авто</option>
-                <option value="0" selected>Исход.</option>
-                <option value="-5">-5</option>
-                <option value="-4">-4</option>
-                <option value="-3">-3</option>
-                <option value="-2">-2</option>
-                <option value="-1">-1</option>
+                <option value="auto">Удобная (авто)</option>
+                <option value="0" selected>Как в оригинале</option>
+                <option value="-5">−5 полутонов</option>
+                <option value="-4">−4</option>
+                <option value="-3">−3</option>
+                <option value="-2">−2</option>
+                <option value="-1">−1</option>
                 <option value="1">+1</option>
                 <option value="2">+2</option>
                 <option value="3">+3</option>
                 <option value="4">+4</option>
-                <option value="5">+5</option>
+                <option value="5">+5 полутонов</option>
               </select>
             </label>
-          </div>
-        </section>
+            <p class="chordStrip" id="chordStrip">Аккорды появятся, когда вы откроете песню.</p>
+          </section>
 
-        <!-- Group: Tools -->
-        <div class="sidebarGroupLabel" aria-hidden="true">Инструменты</div>
+          <section class="sidebarSection" id="reviewSection" hidden>
+            <h2>Проверка распознавания</h2>
+            <p id="reviewIntro" class="sidebarHint">Ноты сделаны из записи автоматически. Проверьте места, в которых программа не уверена.</p>
+            <button id="startReviewButton" type="button" class="primaryButton">Проверить по шагам</button>
+            <details class="sidebarCollapsible">
+              <summary>Подробно</summary>
+              <dl class="stats">
+                <div><dt>Сомнительных нот</dt><dd id="lowConfidenceCount">0</dd></div>
+                <div><dt>Сомнительных аккордов</dt><dd id="lowChordCount">0</dd></div>
+                <div><dt>Средняя уверенность: ноты</dt><dd id="noteConfidenceAvg">—</dd></div>
+                <div><dt>Средняя уверенность: аккорды</dt><dd id="chordConfidenceAvg">—</dd></div>
+                <div><dt>Статус</dt><dd id="reviewStatusValue">—</dd></div>
+                <div><dt>Выбранная нота</dt><dd id="selectedConfidence">—</dd></div>
+                <div><dt>Выбранный аккорд</dt><dd id="selectedChordConfidence">—</dd></div>
+              </dl>
+              <div class="buttonGrid">
+                <button id="nextLowConfidenceButton" type="button" disabled>Следующая сомнительная нота</button>
+                <button id="nextLowChordButton" type="button" disabled>Следующий сомнительный аккорд</button>
+                <button id="acceptNoteButton" type="button" disabled>Принять ноту</button>
+                <button id="acceptChordButton" type="button" disabled>Принять аккорд</button>
+                <button id="acceptAllNotesButton" type="button" disabled>Принять все ноты</button>
+                <button id="acceptAllChordsButton" type="button" disabled>Принять все аккорды</button>
+                <button id="muteChordButton" type="button" disabled>Убрать аккорд</button>
+              </div>
+              <div class="chordEditGrid">
+                <select id="chordRootSelect" disabled aria-label="Основной тон аккорда">
+                  <option value="C">C</option>
+                  <option value="C#">C#</option>
+                  <option value="D">D</option>
+                  <option value="D#">D#</option>
+                  <option value="E">E</option>
+                  <option value="F">F</option>
+                  <option value="F#">F#</option>
+                  <option value="G">G</option>
+                  <option value="G#">G#</option>
+                  <option value="A">A</option>
+                  <option value="A#">A#</option>
+                  <option value="B">B</option>
+                </select>
+                <select id="chordQualitySelect" disabled aria-label="Тип аккорда">
+                  <option value="maj">мажор</option>
+                  <option value="min">минор</option>
+                  <option value="dim">уменьшённый</option>
+                  <option value="sus">sus</option>
+                </select>
+                <button id="applyChordButton" type="button" disabled>Применить</button>
+              </div>
+            </details>
+          </section>
 
-        <section class="sidebarSection" data-group="tools">
-          <h2>Ввод</h2>
-          <dl class="stats">
-            <div><dt>Задержка</dt><dd id="latencyValue">0 ms</dd></div>
-          </dl>
-          <p class="inputStatus" id="inputStatus">MIDI, экранные клавиши или A W S E D F...</p>
-          <button id="latencyButton" type="button">Калибровка</button>
-        </section>
+          <section class="sidebarSection">
+            <h2>Правка нот</h2>
+            <p class="editorStatus" id="editorStatus">Нажмите на ноту — рядом появится панель правки.</p>
+            <p class="sidebarHint">Клавиши: ↑ ↓ — высота, ← → — сдвиг, Shift + ← → — длительность, Delete — удалить, Ctrl+Z — отменить.</p>
+            <button id="undoButton" type="button" disabled>Отменить последнюю правку</button>
+          </section>
 
-        <details class="sidebarSection sidebarCollapsible" data-group="tools">
-          <summary><h2>Редактор</h2></summary>
-          <p class="editorStatus" id="editorStatus">Выберите ноту на piano roll.</p>
-          <div class="editorGrid">
-            <button id="pitchDownButton" type="button" disabled>-1</button>
-            <button id="pitchUpButton" type="button" disabled>+1</button>
-            <button id="timeBackButton" type="button" disabled>&lt;</button>
-            <button id="timeForwardButton" type="button" disabled>&gt;</button>
-            <button id="shorterButton" type="button" disabled>Короче</button>
-            <button id="longerButton" type="button" disabled>Длиннее</button>
-            <button id="undoButton" type="button" disabled>Отмена</button>
-            <button id="deleteNoteButton" type="button" disabled>Удалить</button>
-          </div>
-        </details>
+          <section class="sidebarSection" id="audioPreviewPanel" hidden>
+            <h2>Исходная запись</h2>
+            <div id="audioPreviewList"></div>
+          </section>
+        </div>
 
-        <details class="sidebarSection sidebarCollapsible" data-group="review" id="reviewSection" hidden>
-          <summary><h2>Проверка</h2></summary>
-          <dl class="stats">
-            <div><dt>Сомнительных</dt><dd id="lowConfidenceCount">0</dd></div>
-            <div><dt>Аккордов low</dt><dd id="lowChordCount">0</dd></div>
-            <div><dt>Ноты avg</dt><dd id="noteConfidenceAvg">n/a</dd></div>
-            <div><dt>Аккорды avg</dt><dd id="chordConfidenceAvg">n/a</dd></div>
-            <div><dt>Статус</dt><dd id="reviewStatusValue">n/a</dd></div>
-            <div><dt>Уверенность</dt><dd id="selectedConfidence">n/a</dd></div>
-            <div><dt>Аккорд</dt><dd id="selectedChordConfidence">n/a</dd></div>
-          </dl>
-          <button id="nextLowConfidenceButton" type="button" disabled>След. сомнительная</button>
-          <button id="nextLowChordButton" type="button" disabled>След. аккорд</button>
-          <button id="acceptNoteButton" type="button" disabled>Принять ноту</button>
-          <button id="acceptChordButton" type="button" disabled>Принять аккорд</button>
-          <button id="acceptAllNotesButton" type="button" disabled>Принять все ноты</button>
-          <button id="acceptAllChordsButton" type="button" disabled>Принять все аккорды</button>
-          <button id="muteChordButton" type="button" disabled>Заглушить</button>
-          <div class="chordEditGrid">
-            <select id="chordRootSelect" disabled>
-              <option value="C">C</option>
-              <option value="C#">C#</option>
-              <option value="D">D</option>
-              <option value="D#">D#</option>
-              <option value="E">E</option>
-              <option value="F">F</option>
-              <option value="F#">F#</option>
-              <option value="G">G</option>
-              <option value="G#">G#</option>
-              <option value="A">A</option>
-              <option value="A#">A#</option>
-              <option value="B">B</option>
-            </select>
-            <select id="chordQualitySelect" disabled>
-              <option value="maj">maj</option>
-              <option value="min">min</option>
-              <option value="dim">dim</option>
-              <option value="sus">sus</option>
-            </select>
-            <button id="applyChordButton" type="button" disabled>Применить</button>
-          </div>
-        </details>
-
-        <details class="sidebarSection sidebarCollapsible" data-group="meta">
-          <summary><h2>Пайплайн</h2></summary>
-          <ol class="pipeline">
-            <li class="done">MIDI parser</li>
-            <li class="done">Faithful MIDI mapping</li>
-            <li class="done">Falling notes</li>
-            <li class="done">Practice chunks</li>
-            <li class="done">MIDI evaluation</li>
-            <li class="done">Latency calibration</li>
-            <li class="done">MIDI export</li>
-            <li class="done">Manual editor</li>
-            <li class="done">Adaptive practice</li>
-            <li class="done">Progress tracking</li>
-            <li class="done">Harmony analysis</li>
-            <li class="done">Audio job import</li>
-            <li class="done">Audio upload command</li>
-            <li class="done">Local audio API</li>
-            <li class="done">Audio import modal</li>
-            <li class="done">Audio-to-MIDI API</li>
-            <li class="done">Confidence review</li>
-            <li class="done">Chord review editor</li>
-            <li class="done">Mock audio flow</li>
-            <li class="done">Review-aware JSON export</li>
-            <li class="done">Practice report</li>
-            <li class="done">Tutor focus</li>
-            <li class="done">Virtual keyboard</li>
-            <li class="done">Real audio transcription</li>
-            <li>Demucs models</li>
-          </ol>
-        </details>
-
-        <!-- Group: Файлы -->
-        <div class="sidebarGroupLabel" aria-hidden="true">Файлы</div>
-
-        <details class="sidebarSection sidebarCollapsible" data-group="files" open>
-          <summary><h2>Экспорт и проект</h2></summary>
-          <div class="sidebarControlList">
-            <button id="midiButton" type="button" title="Подключить MIDI-клавиатуру">MIDI-клавиатура</button>
-            <button id="exportMidiButton" type="button" disabled title="Скачать аранжировку как MIDI" aria-label="Скачать MIDI">Export MIDI</button>
-            <button id="openNeothesiaButton" type="button" disabled title="Открыть аранжировку в Neothesia" aria-label="Открыть в Neothesia">Open Neothesia</button>
-            <button id="exportJsonButton" type="button" disabled title="Скачать аранжировку как JSON" aria-label="Скачать JSON">Export JSON</button>
-            <button id="exportReportButton" type="button" disabled title="Скачать отчёт о практике" aria-label="Скачать отчёт">Report</button>
-            <button id="saveProjectButton" type="button" disabled title="Скачать проект в файл .piano.json (вход не нужен)" aria-label="Сохранить проект в файл">Save Project</button>
-            <button id="loadProjectButton" type="button" title="Открыть проект из файла .piano.json" aria-label="Открыть проект из файла">Open Project</button>
-          </div>
-        </details>
-
-        <!-- Group: Импорт -->
-        <div class="sidebarGroupLabel" aria-hidden="true">Импорт</div>
-
-        <details class="sidebarSection sidebarCollapsible" data-group="import">
-          <summary><h2>Импорт данных</h2></summary>
-          <div class="sidebarControlList">
-            <label class="fileButton sidebarFileButton" for="arrangementFile" title="Загрузить аранжировку из JSON-файла">
-              <input id="arrangementFile" type="file" accept=".json,application/json">
-              <span>Аранжировка JSON</span>
-            </label>
-          </div>
-        </details>
+        <div id="panelFiles" class="tabPanel" role="tabpanel" aria-labelledby="tabFiles" hidden>
+          <section class="sidebarSection">
+            <h2>Проект</h2>
+            <p class="sidebarHint">Проект хранит ноты, ваши правки и прогресс. Сохраните его, чтобы продолжить на другом компьютере.</p>
+            <div class="buttonColumn">
+              <button id="saveProjectButton" type="button" disabled>Сохранить проект</button>
+              <button id="loadProjectButton" type="button">Открыть проект</button>
+            </div>
+          </section>
+          <section class="sidebarSection">
+            <h2>Скачать</h2>
+            <div class="buttonColumn">
+              <button id="exportMidiButton" type="button" disabled>Скачать MIDI</button>
+              <button id="exportJsonButton" type="button" disabled>Скачать аранжировку (.json)</button>
+              <button id="exportReportButton" type="button" disabled>Скачать отчёт о практике</button>
+            </div>
+          </section>
+          <section class="sidebarSection">
+            <h2>Другие программы</h2>
+            <div class="buttonColumn">
+              <button id="openNeothesiaButton" type="button" disabled title="Открыть ноты в установленной программе Neothesia">Открыть в Neothesia</button>
+              <label class="fileButton sidebarFileButton" for="arrangementFile" title="Открыть ранее скачанную аранжировку">
+                <input id="arrangementFile" type="file" accept=".json,application/json">
+                <span>Открыть аранжировку (.json)</span>
+              </label>
+            </div>
+          </section>
+        </div>
       </aside>
     </main>
+
+    <div id="toastRegion" class="toastRegion" role="status" aria-live="polite"></div>
 
     <dialog id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
       <h2 id="confirmDialogTitle">Подтверждение</h2>
       <p id="confirmDialogMessage"></p>
       <div class="dialogActions">
-        <button id="confirmDialogCancel" type="button" aria-label="Отменить удаление">Отмена</button>
-        <button id="confirmDialogOk" type="button" class="dangerButton" aria-label="Подтвердить удаление">Удалить</button>
+        <button id="confirmDialogCancel" type="button">Отмена</button>
+        <button id="confirmDialogOk" type="button" class="dangerButton">Удалить</button>
       </div>
+    </dialog>
+
+    <dialog id="shortcutsDialog" class="shortcutsDialog" aria-labelledby="shortcutsTitle">
+      <header class="dialogHeader">
+        <h2 id="shortcutsTitle">Горячие клавиши</h2>
+        <button id="shortcutsCloseButton" type="button" aria-label="Закрыть" title="Закрыть">×</button>
+      </header>
+      <dl class="shortcutList">
+        <div><dt><kbd>Пробел</kbd></dt><dd>Играть / пауза</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Стоп, снять выделение</dd></div>
+        <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Темп медленнее / быстрее</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Повторять фрагмент</dd></div>
+        <div><dt><kbd>M</kbd></dt><dd>Метроном</dd></div>
+        <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Просмотр / Практика / Ожидание</dd></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Перемотка на долю (на холсте)</dd></div>
+        <div><dt><kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> …</dt><dd>Играть ноты с клавиатуры компьютера</dd></div>
+        <div><dt>Нота выбрана: <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Высота на полутон</dd></div>
+        <div><dt>Нота выбрана: <kbd>←</kbd> <kbd>→</kbd></dt><dd>Сдвиг на ¼ доли, с <kbd>Shift</kbd> — длительность</dd></div>
+        <div><dt><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Удалить ноту, отменить правку</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Эта справка</dd></div>
+      </dl>
     </dialog>
 
     <dialog id="audioImportDialog" class="audioImportDialog" aria-labelledby="audioImportDialogTitle" aria-describedby="audioImportDialogDesc">
       <form class="audioImportForm" onsubmit="return false">
         <header class="dialogHeader">
           <div>
-            <h2 id="audioImportDialogTitle">Импорт аудио</h2>
-            <p id="audioImportDialogDesc">Создайте MIDI для практики из ссылки или аудиофайла.</p>
+            <h2 id="audioImportDialogTitle">Ноты из записи</h2>
+            <p id="audioImportDialogDesc">Вставьте ссылку или загрузите файл — программа распознает ноты фортепиано.</p>
           </div>
-          <button id="audioImportCloseButton" type="button" aria-label="Закрыть импорт аудио" title="Закрыть">×</button>
+          <button id="audioImportCloseButton" type="button" aria-label="Закрыть импорт" title="Закрыть">×</button>
         </header>
-        <div class="audioImportOptions" role="tablist" aria-label="Источник аудио">
-          <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Вставить ссылку YouTube</button>
-          <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Загрузить аудиофайл</button>
+        <div class="audioImportOptions" role="tablist" aria-label="Источник записи">
+          <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Ссылка YouTube</button>
+          <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Аудиофайл</button>
         </div>
         <label class="audioImportField" id="youtubeImportPanel">
-          <span>Ссылка YouTube</span>
+          <span>Ссылка на видео</span>
           <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
         </label>
         <label class="audioDropzone" id="audioDropzone">
-          <input id="audioUploadInput" type="file" accept=".mp3,.wav,.flac,.m4a,audio/mpeg,audio/wav,audio/flac,audio/mp4" aria-label="Выберите аудиофайл для загрузки">
+          <input id="audioUploadInput" type="file" accept=".mp3,.wav,.flac,.m4a,audio/mpeg,audio/wav,audio/flac,audio/mp4" aria-label="Выберите аудиофайл">
           <span id="audioDropzoneText">Перетащите аудио сюда или выберите файл</span>
-          <small>MP3, WAV, FLAC, M4A</small>
+          <small>MP3, WAV, FLAC, M4A · до 10 минут</small>
         </label>
-        <p class="audioDisclaimer">Загружайте или указывайте только то аудио, которое вы имеете право обрабатывать. Сгенерированный MIDI — только для личной практики.</p>
-        <div class="audioImportMode">
-          <span>Режим транскрипции</span>
-          <label class="toggle transportToggle" title="Только фортепиано: быстрее, лучше для соло.  Полная песня: разделяет вокал/бас/ударные — медленнее, но лучше для записей групп.">
-            <input id="audioImportDemucsToggle" type="checkbox" role="switch" aria-label="Использовать Demucs для разделения источников">
-            <span>Использовать Demucs</span>
-            <small>Только пианино · Полная песня</small>
-          </label>
-        </div>
+
+        <fieldset class="choiceGroup">
+          <legend>Что на записи?</legend>
+          <label class="choice"><input type="radio" name="audioKind" id="audioKindSolo" value="solo" checked><span><strong>Только фортепиано</strong><small>Быстрее и точнее для сольной игры</small></span></label>
+          <label class="choice"><input type="radio" name="audioKind" id="audioKindBand" value="band"><span><strong>Песня с вокалом, группой</strong><small>Сначала отделим фортепиано — дольше на 2–4 мин</small></span></label>
+        </fieldset>
+        <input id="audioImportDemucsToggle" type="checkbox" hidden aria-hidden="true" tabindex="-1">
+
+        <fieldset class="choiceGroup">
+          <legend>Модель распознавания</legend>
+          <label class="choice"><input type="radio" name="audioModel" id="audioModelMain" value="piano_transcription" checked><span><strong>Основная</strong><small>Проверена на длинных записях</small></span></label>
+          <label class="choice"><input type="radio" name="audioModel" id="audioModelAlt" value="transkun"><span><strong>Альтернативная</strong><small>Попробуйте, если результат не понравился</small></span></label>
+        </fieldset>
+        <select id="audioImportModel" hidden aria-hidden="true" tabindex="-1">
+          <option value="piano_transcription">Piano Transcription Inference</option>
+          <option value="transkun">Transkun V2</option>
+        </select>
+
+        <details class="clipDetails" id="clipDetails">
+          <summary>Только часть записи</summary>
+          <p class="sidebarHint">Укажите начало и конец в формате м:сс — короткий отрывок обрабатывается быстрее.</p>
+          <div class="clipFields">
+            <label><span>С</span><input id="audioClipStart" type="text" inputmode="numeric" placeholder="0:00" autocomplete="off" pattern="[0-9:]*"></label>
+            <label><span>До</span><input id="audioClipEnd" type="text" inputmode="numeric" placeholder="конец" autocomplete="off" pattern="[0-9:]*"></label>
+          </div>
+        </details>
+
+        <p class="audioDisclaimer">Используйте только записи, которые вы имеете право обрабатывать. Получившиеся ноты — для личной практики.</p>
+
         <div class="audioImportProgress" id="audioImportProgress" hidden>
           <div class="progressTrack"><span id="audioImportProgressBar"></span></div>
-          <p id="audioImportStatus" role="status" aria-live="polite">Ожидание ввода</p>
+          <p id="audioImportStatus" role="status" aria-live="polite">В очереди</p>
+          <p id="audioImportElapsed" class="audioImportElapsed"></p>
         </div>
         <p class="audioImportError" id="audioImportError" hidden role="alert" aria-live="assertive"></p>
-        <p class="audioImportSuccess" id="audioImportSuccess" hidden role="status" aria-live="polite">MIDI-трек сгенерирован.</p>
+        <p class="audioImportSuccess" id="audioImportSuccess" hidden role="status" aria-live="polite">Ноты готовы.</p>
         <div class="dialogActions">
-          <button id="audioImportCancelButton" type="button" aria-label="Отменить импорт аудио">Отмена</button>
-          <button id="audioImportGenerateButton" type="button" disabled aria-label="Сгенерировать MIDI из аудио">Сгенерировать MIDI</button>
+          <button id="audioImportCancelButton" type="button">Отмена</button>
+          <button id="audioImportMinimizeButton" type="button" hidden title="Закрыть окно — импорт продолжится, мы сообщим, когда ноты будут готовы">Свернуть, ждать в фоне</button>
+          <button id="audioImportGenerateButton" type="button" class="primaryButton" disabled>Сделать ноты</button>
         </div>
       </form>
     </dialog>

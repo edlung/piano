@@ -70,14 +70,14 @@ assert.match(strong.message, /поднять темп/, "Message suggests raisin
 const weak = summarizePractice({ hits: 4, misses: 6, extras: 0 }, 10, 70);
 assert.equal(weak.accuracy, 40, "Accuracy 40%");
 assert.equal(weak.nextTempoPercent, 60, "Next tempo 60");
-assert.match(weak.message, /Снизь темп/, "Message suggests lowering tempo");
+assert.match(weak.message, /медленнее/, "Message suggests lowering tempo");
 
 // --- Messy timing ---
 
 const messy = summarizePractice({ hits: 5, misses: 5, extras: 5 }, 10, 70);
 assert.equal(messy.timingGrade, "messy", "Timing grade messy due to many extras");
 // accuracy < 65 takes priority in message
-assert.match(messy.message, /Снизь темп/, "Message suggests lowering tempo (accuracy < 65 priority)");
+assert.match(messy.message, /медленнее/, "Message suggests lowering tempo (accuracy < 65 priority)");
 
 // --- Unstable timing ---
 

@@ -12,6 +12,7 @@ import importlib.util
 import logging
 import math
 import os
+import sys
 import tempfile
 import warnings
 from pathlib import Path
@@ -573,6 +574,7 @@ class LibrosaBackend(TranscriptionBackend):
 # even when no transcription happens.  find_spec answers the only question
 # needed here, and the real import happens inside the backend that uses it.
 _BASIC_PITCH_AVAILABLE = importlib.util.find_spec("basic_pitch") is not None
+_TRANSKUN_AVAILABLE = importlib.util.find_spec("transkun") is not None
 _PIANO_TRANSCRIPTION_AVAILABLE = importlib.util.find_spec("piano_transcription_inference") is not None
 
 #: Sample rate the piano model expects; read from the package when it loads.
@@ -706,6 +708,19 @@ class PianoTranscriptionBackend(TranscriptionBackend):
         if _LIBROSA_AVAILABLE:
             return LibrosaBackend().recognize_chords(melody, bass, samples, sample_rate, bpm)
         return AutocorrelationBackend().recognize_chords(melody, bass, samples, sample_rate, bpm)
+
+
+class TranskunBackend(PianoTranscriptionBackend):
+    """Transkun V2 polyphonic piano transcription, including both hands."""
+
+    name = "transkun"
+
+    def __init__(self) -> None:
+        if not _TRANSKUN_AVAILABLE:
+            raise RuntimeError("Transkun V2 is not installed on the server.")
+
+    def transcribe_melody(self, samples, sample_rate, bpm, stems_dir=None):
+        return _neural_model_transcribe("transkun", samples, sample_rate, bpm)
 
 
 # ---------------------------------------------------------------------------
@@ -863,62 +878,33 @@ def _piano_transcription_transcribe(
     """Run a piano-specific model and return full-range piano note events."""
     if not _PIANO_TRANSCRIPTION_AVAILABLE:
         return None
+    return _neural_model_transcribe("piano_transcription", samples, sample_rate, bpm, max_events)
 
-    import contextlib
-    import io
 
-    import librosa as _librosa  # noqa: F811
-    import soundfile as sf  # noqa: F811
+def _neural_model_transcribe(backend, samples, sample_rate, bpm, max_events=20000):
+    import pretty_midi
+    import soundfile as sf
 
-    # The package is detected at module import but loaded here (it pulls in
-    # torch).  An installed-but-broken package behaves as it did before: the
-    # backend declines and the caller falls back.
-    try:
-        from piano_transcription_inference import PianoTranscription
-        from piano_transcription_inference import sample_rate as model_sample_rate
-    except Exception as exc:  # pragma: no cover - depends on the local install
-        LOGGER.warning("Piano transcription package failed to load; falling back: %s", exc)
-        return None
+    from workers.audio_analysis.managed_process import run_managed
 
-    audio = np.asarray(samples, dtype=np.float32)
-    if len(audio) == 0:
+    if len(samples) == 0:
         return []
-
-    model_dir = Path(os.environ.get("PIANO_TRANSCRIPTION_MODEL_DIR", "storage/models/piano_transcription"))
-    checkpoint_path = Path(
-        os.environ.get(
-            "PIANO_TRANSCRIPTION_CHECKPOINT_PATH",
-            str(model_dir / "note_F1=0.9677_pedal_F1=0.9186.pth"),
+    with tempfile.TemporaryDirectory(prefix=f"{backend}-") as tmp:
+        audio = Path(tmp) / "input.wav"
+        midi = Path(tmp) / "output.mid"
+        sf.write(audio, np.asarray(samples, dtype=np.float32), sample_rate)
+        run_managed(
+            [sys.executable, "-m", "workers.audio_analysis.neural_inference", backend, str(audio), str(midi)],
+            timeout=float(os.getenv("AUDIO_MODEL_TIMEOUT_SECONDS", "1100")),
         )
-    )
-
-    with tempfile.TemporaryDirectory(prefix="piano-transcription-") as tmp:
-        tmp_dir = Path(tmp)
-        source_wav = tmp_dir / "input.wav"
-        model_midi = tmp_dir / "model-output.mid"
-        sf.write(source_wav, audio, sample_rate)
-
-        try:
-            model_dir.mkdir(parents=True, exist_ok=True)
-            with contextlib.redirect_stdout(io.StringIO()):
-                piano_audio, _ = _librosa.load(str(source_wav), sr=model_sample_rate, mono=True)
-                transcriptor = PianoTranscription(
-                    checkpoint_path=str(checkpoint_path),
-                    segment_samples=model_sample_rate * 10,
-                    device="cpu",
-                )
-                transcribed = transcriptor.transcribe(piano_audio, str(model_midi))
-        except Exception as exc:  # pragma: no cover - depends on local model files
-            LOGGER.warning("Piano transcription backend failed; falling back: %s", exc)
-            return None
-
-    return _piano_note_events_to_notes(
-        transcribed.get("est_note_events", []),
-        bpm=bpm,
-        min_pitch=21,
-        max_pitch=108,
-        max_events=max_events,
-    )
+        parsed = pretty_midi.PrettyMIDI(str(midi))
+        events = [
+            {"midi_note": n.pitch, "onset_time": n.start, "offset_time": n.end, "velocity": n.velocity}
+            for instrument in parsed.instruments
+            if not instrument.is_drum
+            for n in instrument.notes
+        ]
+    return _piano_note_events_to_notes(events, bpm, max_events=max_events)
 
 
 def _piano_note_events_to_notes(
@@ -1190,8 +1176,10 @@ def resolve_backend(
         backend = _try_backend(LibrosaBackend, available=_LIBROSA_AVAILABLE) or AutocorrelationBackend()
     elif backend_name in {"basic_pitch"}:
         backend = _try_backend(BasicPitchBackend, available=_BASIC_PITCH_AVAILABLE) or _auto_backend()
+    elif backend_name == "transkun":
+        backend = TranskunBackend()
     elif backend_name in {"piano", "piano_transcription"}:
-        backend = _try_backend(PianoTranscriptionBackend, available=_PIANO_TRANSCRIPTION_AVAILABLE) or _auto_backend()
+        backend = PianoTranscriptionBackend()
     elif backend_name in {"auto"}:
         backend = _auto_backend()
     else:
@@ -1227,4 +1215,7 @@ def list_available_backends() -> list[dict[str, Any]]:
             "description": "Piano-specific Onsets-and-Frames/CRNN model for solo piano",
         },
     ]
+    backends.append(
+        {"name": "transkun", "available": _TRANSKUN_AVAILABLE, "description": "Transkun V2 piano transcription"}
+    )
     return backends

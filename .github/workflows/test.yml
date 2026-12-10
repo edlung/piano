@@ -96,6 +96,10 @@ jobs:
         run: pip install -r requirements.txt
       - name: Install Playwright browsers
         run: npx --no-install playwright install --with-deps chromium
+      # The import lifecycle test uploads a 22.05 kHz WAV, which the server
+      # resamples to 44.1 kHz with ffmpeg, as it does in production.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Vite build (the suite tests the build, not the source tree)
         run: npx vite build
       # Canvas snapshots are platform-specific (fonts and rasterisation differ

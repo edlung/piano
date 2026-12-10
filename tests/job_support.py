@@ -46,7 +46,7 @@ class TempDatabase:
 
 
 class FakeUpload:
-    def prepare_upload(self, filename, content, job_dir, cancel_check=None):
+    def prepare_upload(self, filename, content, job_dir, cancel_check=None, clip=None):
         job_dir = Path(job_dir)
         job_dir.mkdir(parents=True, exist_ok=True)
         wav = job_dir / "input.wav"
@@ -58,7 +58,7 @@ class FakeYouTube:
     def __init__(self) -> None:
         self.urls: list[str] = []
 
-    def extract_audio(self, url, job_dir, cancel_check=None):
+    def extract_audio(self, url, job_dir, cancel_check=None, clip=None):
         self.urls.append(url)
         job_dir = Path(job_dir)
         job_dir.mkdir(parents=True, exist_ok=True)
@@ -78,6 +78,7 @@ class FakeTranscriber:
     def __init__(self, mode: str = "ok") -> None:
         self.mode = mode
         self.calls = 0
+        self.backends = []
         self.active = 0
         self.max_active = 0
         self.entered = threading.Event()
@@ -85,9 +86,10 @@ class FakeTranscriber:
         self.exited = threading.Event()
         self._lock = threading.Lock()
 
-    def transcribe_to_midi(self, input_wav, job_id, output_dir, run_demucs=False, cancel_check=None):
+    def transcribe_to_midi(self, input_wav, job_id, output_dir, run_demucs=False, cancel_check=None, backend="auto"):
         with self._lock:
             self.calls += 1
+            self.backends.append(backend)
             self.active += 1
             self.max_active = max(self.max_active, self.active)
         self.entered.set()

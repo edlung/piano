@@ -49,6 +49,9 @@ export default defineConfig({
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: false,
     timeout: 90000,
+    // The API logs JSON lines to stdout; in CI they are the only record of
+    // why a server-side job failed, so show them there.
+    stdout: process.env.CI ? "pipe" : "ignore",
     env: {
       APP_ENV: "test",
       SECRET_KEY: "e2e-secret-not-for-production",

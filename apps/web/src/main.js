@@ -8,15 +8,12 @@ import {
 import { parseMidi } from "./midi.js";
 import { writeArrangementMidi } from "./midi-writer.js";
 import {
-  chunkLabel,
   chunkProgressMeta,
-  chunkProgressState,
   sessionRecommendation,
   summarizeProgress,
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
-import { audioJobStageSummary } from "./audio-job.js";
-import { confidenceLabel } from "./review.js";
+import { confidenceLabel, lowConfidenceNotes } from "./review.js";
 import { recommendTranspose } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
 import { createPracticeReport } from "./report.js";
@@ -30,6 +27,33 @@ import {
   restBetween,
 } from "./wait-mode.js";
 import { createDemoMidi } from "./demo-song.js";
+import { EXAMPLES, findExample } from "./examples.js";
+import { createRecentStore, browserAdapter, recentId, relativeDay } from "./recent-store.js";
+import { loadHistory, mergeHistory, recordSession } from "./practice-history.js";
+import {
+  WORDS,
+  attemptResultModel,
+  chordPrompt,
+  difficultyLabel,
+  formatClock,
+  fragmentName,
+  fragmentOptionLabel,
+  plural,
+  snapTempo,
+  songSummaryLine,
+  toggleHand,
+  weakSpotsFromMisses,
+} from "./ux-format.js";
+import {
+  createToasts,
+  initTabs,
+  renderExamples,
+  renderFragmentList,
+  renderHistory,
+  renderHud,
+  renderRecent,
+  renderResultCard,
+} from "./app-ui.js";
 import {
   authFetch,
 } from "./auth-client.js";
@@ -76,7 +100,6 @@ import {
   barSelectionLabel,
   beatToRollY,
   clampBeat,
-  formatBeat,
   formatSemitones,
   isBlackPitch,
   isFormControl,
@@ -142,10 +165,86 @@ const elements = {
   audioImportStatus: dom.el("#audioImportStatus"),
   audioImportError: dom.el("#audioImportError"),
   audioImportSuccess: dom.el("#audioImportSuccess"),
+  audioImportModel: dom.select("#audioImportModel"),
   audioImportDemucsToggle: dom.input("#audioImportDemucsToggle"),
+  audioImportMinimize: dom.button("#audioImportMinimizeButton"),
+  audioImportElapsed: dom.el("#audioImportElapsed"),
+  audioKindBand: dom.input("#audioKindBand"),
+  audioModelAlt: dom.input("#audioModelAlt"),
+  audioClipStart: dom.input("#audioClipStart"),
+  audioClipEnd: dom.input("#audioClipEnd"),
   arrangementFile: dom.input("#arrangementFile"),
-  demoSong: dom.el("#demoSongButton"),
+  songTitle: dom.el("#songTitle"),
   songMeta: dom.el("#songMeta"),
+  tempoDown: dom.button("#tempoDownButton"),
+  tempoUp: dom.button("#tempoUpButton"),
+  tempoPresets: /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll(".tempoPreset")]),
+  importPill: dom.button("#importProgressPill"),
+  importPillFill: dom.el("#importPillFill"),
+  importPillText: dom.el("#importPillText"),
+  shortcutsButton: dom.button("#shortcutsButton"),
+  shortcutsDialog: dom.dialog("#shortcutsDialog"),
+  shortcutsClose: dom.button("#shortcutsCloseButton"),
+  rollArea: dom.el("#rollArea"),
+  practiceHud: dom.el("#practiceHud"),
+  hudAccuracy: dom.el("#hudAccuracy"),
+  hudStreak: dom.el("#hudStreak"),
+  hudHits: dom.el("#hudHits"),
+  hudMisses: dom.el("#hudMisses"),
+  hudExtras: dom.el("#hudExtras"),
+  waitPrompt: dom.el("#waitPrompt"),
+  handLegend: dom.el("#handLegend"),
+  startScreen: dom.el("#startScreen"),
+  startMidiFile: dom.input("#startMidiFile"),
+  startImportButton: dom.button("#startImportButton"),
+  exampleList: dom.el("#exampleList"),
+  recentBlock: dom.el("#recentBlock"),
+  recentList: dom.el("#recentList"),
+  continueCard: dom.el("#continueCard"),
+  continueTitle: dom.el("#continueTitle"),
+  continueMeta: dom.el("#continueMeta"),
+  continueButton: dom.button("#continueButton"),
+  resultCard: dom.el("#resultCard"),
+  resultClose: dom.button("#resultCloseButton"),
+  resultStars: dom.el("#resultStars"),
+  resultTitle: dom.el("#resultTitle"),
+  resultAccuracy: dom.el("#resultAccuracy"),
+  resultCounts: dom.el("#resultCounts"),
+  resultTempo: dom.el("#resultTempo"),
+  resultTempoText: dom.el("#resultTempoText"),
+  resultTempoUndo: dom.button("#resultTempoUndo"),
+  resultWeak: dom.el("#resultWeak"),
+  resultWeakText: dom.el("#resultWeakText"),
+  resultWeakButton: dom.button("#resultWeakButton"),
+  resultTip: dom.el("#resultTip"),
+  resultRetryButton: dom.button("#resultRetryButton"),
+  resultSlowerButton: dom.button("#resultSlowerButton"),
+  resultNextButton: dom.button("#resultNextButton"),
+  noteToolbar: dom.el("#noteToolbar"),
+  noteToolbarLabel: dom.el("#noteToolbarLabel"),
+  noteToolbarClose: dom.button("#noteToolbarClose"),
+  reviewGuide: dom.el("#reviewGuide"),
+  reviewGuideText: dom.el("#reviewGuideText"),
+  reviewGuideListen: dom.button("#reviewGuideListen"),
+  reviewGuideKeep: dom.button("#reviewGuideKeep"),
+  reviewGuideDelete: dom.button("#reviewGuideDelete"),
+  reviewGuideSkip: dom.button("#reviewGuideSkip"),
+  reviewGuideDone: dom.button("#reviewGuideDone"),
+  startReview: dom.button("#startReviewButton"),
+  rotateHint: dom.el("#rotateHint"),
+  rotateHintDismiss: dom.button("#rotateHintDismiss"),
+  dropOverlay: dom.el("#dropOverlay"),
+  practiceBar: dom.el("#practiceBar"),
+  modeButtons: /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll("#modeSegment [data-mode]")]),
+  practiceSettingsButton: dom.button("#practiceSettingsButton"),
+  handLeftChip: dom.button("#handLeftChip"),
+  handRightChip: dom.button("#handRightChip"),
+  fragmentList: dom.el("#fragmentList"),
+  historySummary: dom.el("#historySummary"),
+  historyChart: dom.el("#historyChart"),
+  difficultyHint: dom.el("#difficultyHint"),
+  panelTabs: /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll(".panelTabs [role=tab]")]),
+  toastRegion: dom.el("#toastRegion"),
   play: dom.button("#playButton"),
   stop: dom.button("#stopButton"),
   modeSelect: dom.select("#modeSelect"),
@@ -190,8 +289,6 @@ const elements = {
   keyValue: dom.el("#keyValue"),
   chunkChordValue: dom.el("#chunkChordValue"),
   chordStrip: dom.el("#chordStrip"),
-  audioJobStatus: dom.el("#audioJobStatus"),
-  audioJobStages: dom.el("#audioJobStages"),
   hitCount: dom.el("#hitCount"),
   missCount: dom.el("#missCount"),
   extraCount: dom.el("#extraCount"),
@@ -250,11 +347,17 @@ const elements = {
   confirmDialogOk: dom.button("#confirmDialogOk"),
   // Accessibility live region
   practiceAnnouncement: dom.el("#practiceAnnouncement"),
-  // P14: progress-first UX elements
-  sessionSummaryBanner: dom.el("#sessionSummaryBanner"),
-  sessionSummaryText: dom.el("#sessionSummaryText"),
-  sessionSummaryDismiss: dom.button("#sessionSummaryDismiss"),
 };
+
+const toasts = createToasts(elements.toastRegion);
+
+/** A short message at the bottom of the screen (errors, saves, imports). */
+function notify(message, options = {}) {
+  return toasts.show(message, options);
+}
+
+// Recently opened songs (IndexedDB) and the practice diary (localStorage).
+const recent = createRecentStore(browserAdapter());
 
 /**
  * D1: the document and everything derived from it — the song, its time map,
@@ -313,6 +416,14 @@ const state = {
   latency: createLatencyProfile(),
   // P26: sidebar auto-expand removed; sidebar toggles only via manual button
   _firstLoadHandled: false,
+  // UX pass: what the player sees while and after playing.
+  streak: 0,
+  attemptStartedAt: 0,
+  keyResults: new Map(),
+  expectedKeySignature: "",
+  lastResult: null,
+  currentRecentId: null,
+  reviewGuideActive: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -329,7 +440,9 @@ const renderer = createRenderer({ canvas: elements.canvas, keyboard: elements.ke
 const showRenderProfile = new URLSearchParams(window.location.search).has("profile");
 
 /** Shown on the roll while no document is loaded. */
-const EMPTY_ROLL_TEXT = "Загрузи MIDI-файл, чтобы увидеть падающие ноты.";
+// The start screen covers the roll while nothing is open; the canvas only
+// paints its background.
+const EMPTY_ROLL_TEXT = "";
 
 /**
  * One place to read the measured numbers from the page: render percentiles,
@@ -418,6 +531,17 @@ const audioImport = createAudioImportUI({
   state,
   elements,
   loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
+  onBackground: updateImportPill,
+  notify: (notice) => {
+    if (notice.type === "ready") {
+      notify("Ноты из записи готовы.", {
+        type: "success",
+        action: { label: "Открыть", run: notice.open },
+      });
+    } else {
+      notify(notice.message, { type: "error", action: { label: "Импорт", run: () => audioImport.openAudioImportDialog() } });
+    }
+  },
 });
 
 // Re-export commonly used functions for event binding
@@ -472,6 +596,7 @@ const tutorPanel = createTutorPanel({
   setLoopEnabled,
   startPlayback,
   draw,
+  chunkDisplayName,
 });
 const {
   update: updateTutorUi,
@@ -489,6 +614,12 @@ const projectPanel = createProjectPanel({
   adoptSong,
   finishLoadingArrangement,
   downloadBlob,
+  notify,
+  exportHistory: () => loadHistory(localStorage),
+  importHistory: (entries) => {
+    mergeHistory(localStorage, entries);
+    renderHistoryUi();
+  },
 });
 const {
   save: handleSaveProject,
@@ -517,7 +648,7 @@ function closeDialogOnBackdrop(dialog) {
 }
 
 // Wire Escape + backdrop close for all dialogs
-[elements.audioImportDialog, elements.confirmDialog].forEach((dlg) => {
+[elements.audioImportDialog, elements.confirmDialog, elements.shortcutsDialog].forEach((dlg) => {
   if (!dlg) return;
   closeDialogOnEscape(dlg);
   closeDialogOnBackdrop(dlg);
@@ -564,6 +695,8 @@ function announce(message) {
 elements.canvas.addEventListener("keydown", (event) => {
   // Only handle when canvas is focused (not bubbling from children)
   if (event.target !== elements.canvas) return;
+  // With a note selected the arrows edit it (handled on window).
+  if (state.selectedNoteId && !state.playing && NOTE_EDIT_KEYS.has(event.key)) return;
 
   if (event.key === " " || event.code === "Space") {
     event.preventDefault();
@@ -571,11 +704,6 @@ elements.canvas.addEventListener("keydown", (event) => {
     if (doc.arrangement) {
       togglePlayback();
     }
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    stopPlayback();
-    // Return focus to a logical place after stopping
-    elements.canvas.focus();
   } else if (event.key === "ArrowLeft") {
     event.preventDefault();
     // Seek relative to where the playhead is now, not to where the attempt
@@ -642,8 +770,19 @@ updateModeHelp();
 elements.toggleSidebar.addEventListener("click", toggleSidebar);
 // P13: Sidebar skip-link — expand sidebar when target is hidden
 elements.file.addEventListener("change", handleFile);
+elements.startMidiFile.addEventListener("change", handleFile);
 elements.audioImportButton.addEventListener("click", openAudioImportDialog);
-elements.audioImportClose.addEventListener("click", closeAudioImportDialog);
+elements.startImportButton.addEventListener("click", openAudioImportDialog);
+elements.importPill.addEventListener("click", openAudioImportDialog);
+elements.audioImportMinimize.addEventListener("click", () => audioImport.minimizeAudioImport());
+elements.audioImportClose.addEventListener("click", () => {
+  // The cross keeps a running import going in the background; Cancel stops it.
+  if (audioImport.isRunning()) {
+    audioImport.minimizeAudioImport();
+  } else {
+    closeAudioImportDialog();
+  }
+});
 elements.audioImportCancel.addEventListener("click", cancelAudioImport);
 elements.audioImportGenerate.addEventListener("click", generateAudioImport);
 elements.audioImportYoutubeTab.addEventListener("click", () => setAudioImportSource("youtube"));
@@ -659,17 +798,90 @@ elements.audioUploadInput.addEventListener("change", handleAudioImportFile);
 elements.audioDropzone.addEventListener("dragover", handleAudioDropOver);
 elements.audioDropzone.addEventListener("drop", handleAudioDrop);
 elements.arrangementFile.addEventListener("change", handleArrangementFile);
-if (elements.demoSong) {
-  elements.demoSong.addEventListener("click", loadDemoSong);
-}
 elements.play.addEventListener("click", togglePlayback);
-elements.stop.addEventListener("click", stopPlayback);
+elements.stop.addEventListener("click", () => stopPlayback({ showPartial: true }));
 elements.loopSelect.addEventListener("click", toggleLoop);
 elements.tempoSlider.addEventListener("input", handleTempoInput);
+elements.tempoDown.addEventListener("click", () => setTempoPercent(snapTempo(state.tempoPercent - 5)));
+elements.tempoUp.addEventListener("click", () => setTempoPercent(snapTempo(state.tempoPercent + 5)));
+for (const preset of elements.tempoPresets) {
+  preset.addEventListener("click", () => setTempoPercent(Number(preset.dataset.tempo)));
+}
+for (const button of elements.modeButtons) {
+  button.addEventListener("click", () => setPracticeMode(button.dataset.mode));
+}
+elements.modeButtons[0]?.parentElement?.addEventListener("keydown", handleModeSegmentKeyDown);
+elements.handLeftChip.addEventListener("click", () => setHandMode(toggleHand(/** @type {any} */ (elements.handModeSelect.value), "left")));
+elements.handRightChip.addEventListener("click", () => setHandMode(toggleHand(/** @type {any} */ (elements.handModeSelect.value), "right")));
+elements.practiceSettingsButton.addEventListener("click", () => togglePracticeSheet());
+document.addEventListener("pointerdown", (event) => {
+  if (elements.practiceBar.classList.contains("sheetOpen") && !elements.practiceBar.contains(/** @type {Node} */ (event.target))) {
+    togglePracticeSheet(false);
+  }
+});
+elements.shortcutsButton.addEventListener("click", openShortcuts);
+elements.shortcutsClose.addEventListener("click", () => elements.shortcutsDialog.close());
+elements.continueButton.addEventListener("click", () => {
+  const id = elements.continueButton.dataset.recent;
+  if (id) {
+    openRecent(id);
+  }
+});
+elements.resultClose.addEventListener("click", hideResultCard);
+elements.resultRetryButton.addEventListener("click", () => retryFromResult());
+elements.resultSlowerButton.addEventListener("click", () => retryFromResult({ slower: true }));
+elements.resultNextButton.addEventListener("click", playNextFragment);
+elements.resultTempoUndo.addEventListener("click", () => {
+  const change = state.lastResult?.tempoChange;
+  if (change) {
+    setTempoPercent(change.from);
+    elements.resultTempo.hidden = true;
+  }
+});
+elements.resultWeakButton.addEventListener("click", () => {
+  const spot = state.lastResult?.weakSpots?.[0];
+  hideResultCard();
+  if (spot) {
+    selectBarRange(spot.firstBar, spot.lastBar);
+    setLoopEnabled(true);
+    notify(`Выбраны ${elements.chunkSelect.selectedOptions[0]?.textContent?.toLowerCase() ?? "такты"} — нажмите ▶, они будут повторяться.`);
+  }
+});
+elements.noteToolbarClose.addEventListener("click", clearNoteSelection);
+elements.startReview.addEventListener("click", startReviewGuide);
+elements.reviewGuideListen.addEventListener("click", listenToSelectedNote);
+elements.reviewGuideKeep.addEventListener("click", () => {
+  acceptSelectedNote();
+  advanceReviewGuide();
+});
+elements.reviewGuideDelete.addEventListener("click", () => {
+  deleteSelected();
+  advanceReviewGuide();
+});
+elements.reviewGuideSkip.addEventListener("click", advanceReviewGuide);
+elements.reviewGuideDone.addEventListener("click", endReviewGuide);
+elements.rotateHintDismiss.addEventListener("click", () => {
+  document.body.classList.add("rotateHintDismissed");
+  try {
+    localStorage.setItem("piano-trainer:rotate-hint-dismissed", "1");
+  } catch {
+    // only a convenience
+  }
+});
+try {
+  if (localStorage.getItem("piano-trainer:rotate-hint-dismissed")) {
+    document.body.classList.add("rotateHintDismissed");
+  }
+} catch {
+  // private mode: the hint just shows again
+}
+initDragAndDrop();
+initTabs(elements.panelTabs);
 elements.chunkSelect.addEventListener("change", () => {
   if (state._seekInProgress) {
     return;  // beatAtStart is set by seekToBeat
   }
+  hideResultCard();
   state.beatAtStart = selectedChunk().startBeat;
   if (transport.playing || transport.paused) {
     transport.setNotes(visibleNotes());
@@ -689,6 +901,7 @@ elements.handModeSelect.addEventListener("change", () => {
   }
   updateProgressUi();
   updateStats();
+  syncPracticeControls();
   draw();
 });
 elements.zoomIn.addEventListener("click", () => zoomPitch(0.6));
@@ -775,34 +988,109 @@ elements.modeSelect.addEventListener("change", () => {
   refreshProgressKey();
   updateProgressUi();
   updateModeHelp();
+  draw();
 });
-// P14: progress-first UX listeners
-elements.sessionSummaryDismiss.addEventListener("click", dismissSessionSummary);
 // Auth events removed
 window.addEventListener("keydown", handleComputerKeyDown);
 window.addEventListener("keyup", handleComputerKeyUp);
 
 async function handleFile(event) {
-  const file = event.target.files?.[0];
+  const input = event.target;
+  const file = input.files?.[0];
   if (!file) {
     return;
   }
-
   try {
+    await openAnyFile(file);
+  } finally {
+    // Choosing the same file again must fire `change` again.
+    input.value = "";
+  }
+}
+
+const AUDIO_FILE = /\.(mp3|wav|flac|m4a|ogg|aac)$/i;
+
+/**
+ * One "Открыть файл" for everything the app reads: MIDI, a saved project
+ * or an exported arrangement (both .json), and audio, which goes to the
+ * import dialog.
+ */
+async function openAnyFile(file) {
+  const name = file.name ?? "";
+  try {
+    if (AUDIO_FILE.test(name) || (file.type ?? "").startsWith("audio/") && !/midi/.test(file.type)) {
+      openAudioImportDialog();
+      audioImport.setAudioImportSource("file");
+      audioImport.setAudioImportFile(file);
+      return;
+    }
+    if (/\.json$/i.test(name) || file.type === "application/json") {
+      await openJsonText(await file.text(), name);
+      return;
+    }
     const buffer = await file.arrayBuffer();
-    loadMidiBuffer(buffer, file.name);
+    loadMidiBuffer(buffer, name);
+    rememberRecent("midi", buffer, buffer.slice(0));
   } catch (error) {
-    elements.songMeta.textContent = error.message;
+    console.error(error);
+    notify(fileErrorText(name, error), { type: "error" });
+  }
+}
+
+function fileErrorText(name, error) {
+  const message = String(error?.message ?? "");
+  if (/MThd|MIDI|header/i.test(message)) {
+    return `Файл «${name}» не похож на MIDI. Откройте файл .mid или .midi.`;
+  }
+  return `Не удалось открыть «${name}»: ${message || "неизвестная ошибка"}.`;
+}
+
+/** A .json file is a saved project or an exported arrangement. */
+async function openJsonText(text, name = "") {
+  const data = JSON.parse(text);
+  if (data && typeof data === "object" && data.song && (data.documentId || data.baseArrangement)) {
+    await projectPanel.loadObject(data);
+    rememberRecent("project", text, text);
+    return;
+  }
+  loadArrangementText(text);
+  rememberRecent("arrangement", text, text);
+  if (name) {
+    announce(`Открыта аранжировка ${name}`);
   }
 }
 
 function loadDemoSong() {
   try {
-    elements.songMeta.textContent = "Загружаю демо...";
     loadMidiBuffer(createDemoMidi().buffer, "beginner-demo.mid");
   } catch (error) {
     console.error(error);
-    elements.songMeta.textContent = `Ошибка демо: ${error.message}`;
+    notify(`Не удалось открыть пример: ${error.message}`, { type: "error" });
+  }
+}
+
+/** Open one of the built-in pieces from the start screen. */
+function loadExample(id) {
+  const example = findExample(id);
+  if (!example) {
+    return;
+  }
+  try {
+    const bytes = example.createMidi();
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    loadMidiBuffer(buffer, `${example.title}.mid`);
+    if (doc.song) {
+      doc.song.title = example.title;
+      updateUi();
+    }
+    // К Элизе is fast for a beginner: start it slower.
+    if (example.level >= 3) {
+      setTempoPercent(50);
+    }
+    rememberRecent("example", id, { exampleId: id }, example.title);
+  } catch (error) {
+    console.error(error);
+    notify(`Не удалось открыть пример: ${error.message}`, { type: "error" });
   }
 }
 
@@ -830,20 +1118,33 @@ function loadAudioImportResultImpl(result) {
   doc.beginDocument("audio_import");
   updateAudioJobUi();
   rebuildArrangement({ fromSource: true });
-  elements.songMeta.textContent = `${song.title} · MIDI сгенерирован`;
-  elements.inputStatus.textContent = "MIDI-трек создан из аудио-импорта.";
+  notify("Ноты из записи готовы. Распознавание не идеально — проверьте сомнительные места на вкладке «Песня».", { type: "success" });
+  rememberRecent("audio", result.jobId ?? song.title, result, song.title);
   // P31: Warm up audio samples after audio import so first Play is instant
   audio.warmupSamples().catch(() => {});
 }
 
 async function handleArrangementFile(event) {
-  const file = event.target.files?.[0];
+  const input = event.target;
+  const file = input.files?.[0];
   if (!file) {
     return;
   }
 
   try {
-    const parsed = parseArrangementFile(await file.text());
+    const text = await file.text();
+    loadArrangementText(text);
+    rememberRecent("arrangement", text, text);
+  } catch (error) {
+    notify(fileErrorText(file.name, error), { type: "error" });
+  } finally {
+    input.value = "";
+  }
+}
+
+function loadArrangementText(text) {
+  {
+    const parsed = parseArrangementFile(text);
     claimDocumentOwnership();
     stopPlayback();
     resetBarSelection();
@@ -853,8 +1154,6 @@ async function handleArrangementFile(event) {
     doc.adoptArrangement(parsed.arrangement);
     doc.beginDocument("arrangement");
     finishLoadingArrangement();
-  } catch (error) {
-    elements.songMeta.textContent = error.message;
   }
 }
 
@@ -1058,7 +1357,15 @@ function resetBarSelection() {
 function updateUi() {
   const song = doc.song;
   const arrangement = doc.arrangement;
-  elements.songMeta.textContent = `${song.title} · ${Math.round(song.durationBeats)} долей · ${song.tracks.length} дорожек`;
+  elements.songTitle.textContent = song.title;
+  elements.songMeta.textContent = songSummaryLine({
+    seconds: doc.timeMap.beatToSeconds(songEndBeat()),
+    bars: songBarCount(),
+    difficulty: arrangement.summary?.estimatedDifficulty ?? null,
+  });
+  document.title = `${song.title} — Piano Trainer`;
+  elements.startScreen.hidden = true;
+  document.body.classList.remove("noDocument");
   elements.play.disabled = false;
   elements.stop.disabled = false;
   elements.chunkSelect.disabled = false;
@@ -1073,7 +1380,7 @@ function updateUi() {
   // "Full song" option
   const fullOption = document.createElement("option");
   fullOption.value = "__full__";
-  fullOption.textContent = `Вся песня · ${Math.round(doc.song.durationBeats)} тактов`;
+  fullOption.textContent = `Вся песня · ${plural(songBarCount(), WORDS.bar)}`;
   elements.chunkSelect.append(fullOption);
   if (state.barSelection) {
     const barOption = document.createElement("option");
@@ -1084,7 +1391,7 @@ function updateUi() {
   for (const chunk of arrangement.practiceChunks) {
     const option = document.createElement("option");
     option.value = chunk.id;
-    option.textContent = chunkLabel(chunk, practice.progress);
+    option.textContent = fragmentOptionLabel(chunkDisplayName(chunk), practice.progress.chunks?.[chunk.id]);
     elements.chunkSelect.append(option);
   }
   if (currentChunkId && (
@@ -1099,7 +1406,9 @@ function updateUi() {
   elements.rightCount.textContent = String(arrangement.rightHand.length);
   elements.leftCount.textContent = String(arrangement.leftHand.length);
   elements.chunkCount.textContent = String(arrangement.practiceChunks.length);
-  elements.difficultyScore.textContent = `${arrangement.summary?.estimatedDifficulty ?? 0}/100`;
+  const difficulty = difficultyLabel(arrangement.summary?.estimatedDifficulty);
+  elements.difficultyScore.textContent = difficulty ? `${"★".repeat(difficulty.stars)}${"☆".repeat(3 - difficulty.stars)} ${difficulty.text}` : "—";
+  elements.difficultyHint.textContent = difficulty?.description ?? "";
   elements.transposeValue.textContent = formatSemitones(arrangement.summary?.transposeSemitones ?? 0);
   updateHarmonyUi();
   updateStats();
@@ -1125,7 +1434,7 @@ function disableSongControls() {
   elements.timelineSlider.value = "0";
   elements.timelineSlider.max = "0";
   elements.timelinePlayhead.style.display = "none";
-  elements.timelineValue.textContent = "0 / 0 долей";
+  elements.timelineValue.textContent = "0:00 / 0:00";
   elements.timelineTrack.classList.add("disabled");
   if (elements.timelineChunks) elements.timelineChunks.innerHTML = "";
   elements.timelineBars.innerHTML = "";
@@ -1133,7 +1442,7 @@ function disableSongControls() {
   elements.rightCount.textContent = "0";
   elements.leftCount.textContent = "0";
   elements.chunkCount.textContent = "0";
-  elements.difficultyScore.textContent = "0";
+  elements.difficultyScore.textContent = "—";
 }
 
 async function startPlayback() {
@@ -1178,7 +1487,11 @@ function setTempoPercent(value) {
   const max = Number(elements.tempoSlider.max);
   state.tempoPercent = Math.min(max, Math.max(min, Number(value) || min));
   elements.tempoSlider.value = String(state.tempoPercent);
-  elements.tempoValue.textContent = `${state.tempoPercent}%`;
+  elements.tempoValue.textContent = `${state.tempoPercent} %`;
+  elements.tempoSlider.setAttribute("aria-valuetext", `${state.tempoPercent} %`);
+  for (const preset of elements.tempoPresets) {
+    preset.setAttribute("aria-pressed", String(Number(preset.dataset.tempo) === state.tempoPercent));
+  }
 
   // The transport re-anchors on the beat it is at, so the musical position
   // survives a tempo change; events scheduled at the old rate are released.
@@ -1201,8 +1514,10 @@ async function beginChunkAttempt() {
   const chunk = selectedChunk();
   const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart, songEndBeat()) : chunk.startBeat;
   audio.resume().catch(() => {
-    elements.inputStatus.textContent = "Audio: нажми Play еще раз, если браузер заблокировал звук.";
+    notify("Браузер не дал включить звук — нажмите ▶ ещё раз.");
   });
+  hideResultCard();
+  togglePracticeSheet(false);
   // One bar of count-in, following the meter at the start beat: 4 beats in
   // 4/4, 3 in 6/8.
   const countInBeats = elements.countInToggle.checked ? doc.timeMap.barLengthAtBeat(startBeat) : 0;
@@ -1213,6 +1528,8 @@ async function beginChunkAttempt() {
   syncTransport(now);
   const generation = transport.start({ beat: startBeat, now, countInBeats });
   practice.beginAttempt();
+  state.streak = 0;
+  state.attemptStartedAt = performance.now();
   Object.assign(state, {
     playing: true,
     paused: false,
@@ -1226,7 +1543,9 @@ async function beginChunkAttempt() {
   });
   const status = loopStatus(state.currentRepeat, state.repeatCount);
   const hands = handModeLabel(elements.handModeSelect.value);
-  elements.practiceSummary.textContent = countInBeats > 0 ? `${status} · ${hands} · Отсчёт...` : `${status} · ${hands} · Играем.`;
+  elements.practiceSummary.textContent = countInBeats > 0 ? `${status} · ${hands} · Отсчёт…` : `${status} · ${hands} · Играем.`;
+  updateStats();
+  updatePracticeOverlay();
   updatePlaybackButtons();
   startPlaybackLoops();
 }
@@ -1301,7 +1620,12 @@ function seekToBeat(beat, options = {}) {
   scheduleDraw();
 }
 
-function stopPlayback() {
+/**
+ * Stop and rewind.  `showPartial` is for the user's own Stop: what was
+ * played so far is shown as an unfinished attempt (not recorded as progress).
+ */
+function stopPlayback({ showPartial = false } = {}) {
+  const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
   stopPlaybackLoops();
   clearFlashTimers();
   state.activePitches.clear();
@@ -1327,8 +1651,13 @@ function stopPlayback() {
   resetBarSelection();
   updateTimelineUi(0);
   updatePlaybackButtons();
+  clearExpectedKeys();
   updateKeyboard();
+  updatePracticeOverlay();
   draw();
+  if (partial) {
+    showAttemptResult(partial);
+  }
 }
 
 function togglePause() {
@@ -1351,7 +1680,7 @@ function togglePause() {
   // stays lit while the user inspects the paused position.
   clearFlashTimers();
   state.activeComputerKeys.clear();
-  elements.practiceSummary.textContent = "⏸ Пауза. Нажмите Воспроизвести, чтобы продолжить.";
+  elements.practiceSummary.textContent = "⏸ Пауза. Нажмите ▶ или пробел, чтобы продолжить.";
   updatePlaybackButtons();
   updateKeyboard();
   draw();
@@ -1387,7 +1716,7 @@ function updatePlaybackButtons() {
   const icon = elements.play.querySelector(".transportIcon");
   icon.className = `transportIcon ${pausedOrStopped ? "playIcon" : "pauseIcon"}`;
   elements.play.setAttribute("aria-label", pausedOrStopped ? "Воспроизвести" : "Пауза");
-  elements.play.title = pausedOrStopped ? "Воспроизвести" : "Пауза";
+  elements.play.title = pausedOrStopped ? "Воспроизвести (пробел)" : "Пауза (пробел)";
 }
 
 /**
@@ -1487,6 +1816,7 @@ function transportTick() {
   if (mode === "practice") {
     markMisses(beat);
   }
+  updateExpectedKeys(beat);
   if (beat >= chunk.endBeat) {
     state.playing = false;
     // Everything still queued belongs to this chunk (the scheduler never looks
@@ -1544,7 +1874,7 @@ function handleTransportAutoPause(result) {
   state.pausedBeat = result.beat;
   state.beatAtStart = result.beat;
   state.waitRest = null;
-  elements.practiceSummary.textContent = "⏸ Пауза: приложение отстало от звука. Нажмите Воспроизвести, чтобы продолжить.";
+  elements.practiceSummary.textContent = "⏸ Пауза: приложение отстало от звука. Нажмите ▶, чтобы продолжить.";
   announce("Воспроизведение приостановлено: приложение отстало от звука.");
   updatePlaybackButtons();
   updateKeyboard();
@@ -1572,6 +1902,8 @@ function markMisses(beat) {
   }
   const missed = practice.missesAt(visibleNotes(), beat);
   if (missed.length > 0) {
+    state.streak = 0;
+    flashHud("bad");
     updateStats();
   }
 }
@@ -1708,7 +2040,7 @@ function updateTimelineUi(beatOverride = null) {
     elements.timelineSlider.value = "0";
     elements.timelineSlider.removeAttribute("aria-valuetext");
     elements.timelinePlayhead.style.display = "none";
-    elements.timelineValue.textContent = "0 / 0 долей";
+    elements.timelineValue.textContent = "0:00 / 0:00";
     return;
   }
   const endBeat = songEndBeat();
@@ -1720,11 +2052,15 @@ function updateTimelineUi(beatOverride = null) {
   elements.timelineSlider.step = String(timelineStep(endBeat));
   elements.timelineSlider.value = String(beat);
   // P13: human-readable value for screen readers
-  elements.timelineSlider.setAttribute("aria-valuetext", `Позиция ${formatBeat(beat)} из ${formatBeat(endBeat)} долей`);
+  const scale = tempoScale();
+  const nowText = formatClock(doc.timeMap.beatToSeconds(beat) / scale);
+  const totalText = formatClock(doc.timeMap.beatToSeconds(endBeat) / scale);
+  const barText = `такт ${Math.min(songBarCount(), barIndexAtBeat(beat) + 1)} из ${songBarCount()}`;
+  elements.timelineSlider.setAttribute("aria-valuetext", `${nowText} из ${totalText}, ${barText}`);
   // Custom playhead — left percentage is relative to parent width
   elements.timelinePlayhead.style.display = "";
   elements.timelinePlayhead.style.left = `${pct}%`;
-  elements.timelineValue.textContent = `${formatBeat(beat)} / ${formatBeat(endBeat)} долей`;
+  elements.timelineValue.textContent = `${nowText} / ${totalText} · ${barText}`;
   renderTimelineChunks();
   renderTimelineBars();
   renderTimelineSelection();
@@ -1786,7 +2122,7 @@ function renderTimelineChunks() {
     const chunk = chunks[i];
     const left = (chunk.startBeat / endBeat) * 100;
     const width = ((chunk.endBeat - chunk.startBeat) / endBeat) * 100;
-    const meta = chunkProgressMeta(practice.progress, chunk.id, chunk.name);
+    const meta = chunkProgressMeta(practice.progress, chunk.id, chunkDisplayName(chunk));
     const band = document.createElement("span");
     band.className = `timelineChunkBand ${i % 2 === 0 ? "even" : "odd"} tl-chunk--${meta.state}`;
     band.style.left = `${left}%`;
@@ -1849,14 +2185,14 @@ async function openInNeothesia() {
   const fileName = `${safeFileName(doc.song.title)}-beginner.mid`;
   const bytes = writeArrangementMidi(doc.song, doc.arrangement);
   elements.openNeothesia.disabled = true;
-  elements.songMeta.textContent = `Открываю ${doc.song.title} в Neothesia...`;
+  notify(`Открываю «${doc.song.title}» в Neothesia…`);
   try {
     const result = await openMidiInNeothesia(bytes, fileName);
-    elements.songMeta.textContent = result.opened
-      ? `${doc.song.title} · Открыто в Neothesia`
-      : `${doc.song.title} · MIDI сохранён для Neothesia: ${result.midiPath}`;
+    notify(result.opened
+      ? "Открыто в Neothesia."
+      : `MIDI сохранён для Neothesia: ${result.midiPath}`, { type: "success" });
   } catch (error) {
-    elements.songMeta.textContent = `Neothesia недоступен: ${error.message}. Экспортируйте MIDI как запасной вариант.`;
+    notify(`Neothesia недоступна (${error.message}). Скачайте MIDI и откройте его вручную.`, { type: "error" });
   } finally {
     elements.openNeothesia.disabled = false;
   }
@@ -2023,7 +2359,7 @@ function selectNoteAtPointer(event) {
     // Play the note sound and highlight the corresponding keyboard key
     audio.playNote(hit.pitch, hit.durationBeats * secondsPerBeat(), hit.velocity);
     flashKey(hit.pitch);
-    elements.inputStatus.textContent = `Note click: ${pitchName(hit.pitch)}`;
+    elements.inputStatus.textContent = `Нота ${pitchName(hit.pitch)}`;
   }
   updateEditor();
   draw();
@@ -2110,8 +2446,8 @@ function toggleSidebar() {
     icon.textContent = collapsed ? "☰" : "✕";
   }
   if (collapsed) {
-    elements.toggleSidebar.title = "Открыть панель настроек и прогресса";
-    elements.toggleSidebar.setAttribute("aria-label", "Открыть панель настроек и прогресса");
+    elements.toggleSidebar.title = "Прогресс, настройки и файлы";
+    elements.toggleSidebar.setAttribute("aria-label", "Открыть панель прогресса и настроек");
   } else {
     elements.toggleSidebar.title = "Закрыть панель";
     elements.toggleSidebar.setAttribute("aria-label", "Закрыть панель");
@@ -2145,6 +2481,9 @@ function renderScene() {
     barsInRange: (from, to) => doc.timeMap.barsInRange(from, to),
     barSelection: state.barSelection,
     selectedNoteId: state.selectedNoteId,
+    judged: elements.modeSelect.value === "demo"
+      ? null
+      : { hit: practice.judgedNotes, missed: practice.evaluation.missedNoteIds },
     countIn: countInBeatsRemaining(),
     overlay: showRenderProfile ? profileOverlayText : null,
   };
@@ -2164,6 +2503,9 @@ function draw() {
     return;
   }
   renderer.drawScene(renderScene());
+  if (!elements.noteToolbar.hidden) {
+    positionNoteToolbar();
+  }
 }
 
 /** Dev readout for `?profile=1`: render percentiles and the sample budget. */
@@ -2293,8 +2635,9 @@ function initKeyboardToggle() {
 
 async function connectMidi() {
   if (!navigator.requestMIDIAccess) {
-    elements.midiButton.textContent = "MIDI недоступен";
-    setMidiStatus("MIDI нет", false, "Этот браузер не поддерживает Web MIDI");
+    elements.midiButton.textContent = "MIDI не поддерживается";
+    setMidiStatus("MIDI не поддерживается", false, "Этот браузер не умеет работать с MIDI-клавиатурами. Подойдут Chrome или Edge.");
+    notify("Этот браузер не умеет работать с MIDI-клавиатурами. Откройте приложение в Chrome или Edge.", { type: "error" });
     return;
   }
   try {
@@ -2302,16 +2645,21 @@ async function connectMidi() {
     for (const input of midi.inputs.values()) {
       input.onmidimessage = handleMidiMessage;
     }
-    elements.midiButton.textContent = `MIDI: ${midi.inputs.size}`;
     const connected = midi.inputs.size > 0;
+    const names = [...midi.inputs.values()].map((input) => input.name).filter(Boolean).join(", ");
+    elements.midiButton.textContent = connected ? "Клавиатура подключена" : "Искать клавиатуру снова";
     setMidiStatus(
-      connected ? `MIDI ${midi.inputs.size}` : "MIDI 0",
+      connected ? "Клавиатура подключена" : "Клавиатура не найдена",
       connected,
-      connected ? `Подключено устройств: ${midi.inputs.size}` : "MIDI-устройства не найдены",
+      connected ? `Подключено: ${names || midi.inputs.size}` : "Подключите клавиатуру по USB и нажмите ещё раз",
     );
+    if (!connected) {
+      notify("MIDI-клавиатура не найдена. Подключите её по USB или Bluetooth и нажмите кнопку ещё раз.");
+    }
   } catch (error) {
-    elements.midiButton.textContent = "MIDI отклонён";
-    setMidiStatus("MIDI ✕", false, `Доступ к MIDI не получен: ${error.message}`);
+    elements.midiButton.textContent = "Подключить MIDI-клавиатуру";
+    setMidiStatus("Нет доступа к MIDI", false, `Доступ к MIDI не получен: ${error.message}`);
+    notify("Браузер не дал доступ к MIDI. Разрешите его в настройках сайта и попробуйте снова.", { type: "error" });
   }
 }
 
@@ -2341,8 +2689,57 @@ function handleMidiMessage(message) {
   updateKeyboard();
 }
 
+/**
+ * The Latin letter of the physical key, so A W S E D F… play the same notes
+ * with a Russian layout (where they type Ф Ц Ы…).
+ */
+function physicalKeyName(event) {
+  if (/^Key[A-Z]$/.test(event.code ?? "")) {
+    return event.code.slice(3).toLowerCase();
+  }
+  if (event.code === "Semicolon") {
+    return ";";
+  }
+  return String(event.key ?? "").toLowerCase();
+}
+
+/** Fields where letters are typed rather than played. */
+function acceptsText(target) {
+  if (!target || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") {
+    return true;
+  }
+  if (target.tagName !== "INPUT") {
+    return false;
+  }
+  const type = /** @type {HTMLInputElement} */ (target).type;
+  return !["checkbox", "radio", "range", "button", "submit", "reset", "file", "color"].includes(type);
+}
+
+/** Keys that edit a selected note instead of scrolling or playing. */
+const NOTE_EDIT_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Delete", "Backspace", "Escape"]);
+
 function handleComputerKeyDown(event) {
+  // Already handled by a focused widget (the on-screen keys, the mode switch).
+  if (event.defaultPrevented) {
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z" && !isTypingControl(event.target)) {
+    if (doc.canUndo) {
+      event.preventDefault();
+      undoEdit();
+    }
+    return;
+  }
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+    return;
+  }
+  if (document.querySelector("dialog[open]")) {
+    return;
+  }
+  if (!acceptsText(event.target) && handleShortcut(event)) {
     return;
   }
   if (event.code === "Space" || event.key === " ") {
@@ -2353,28 +2750,32 @@ function handleComputerKeyDown(event) {
     togglePlayback();
     return;
   }
-  if (isFormControl(event.target)) {
+  // A focused button (say ▶ after a mouse click) does not take letters, so
+  // the computer keyboard keeps playing notes; only text fields do.
+  if (acceptsText(event.target)) {
     return;
   }
-  const pitch = keyboardKeyToPitch(event.key);
+  const keyName = physicalKeyName(event);
+  const pitch = keyboardKeyToPitch(keyName);
   if (pitch === null) {
     return;
   }
   event.preventDefault();
-  state.activeComputerKeys.add(event.key.toLowerCase());
+  state.activeComputerKeys.add(keyName);
   triggerInputPitch(pitch, 84);
-  elements.inputStatus.textContent = `Computer keyboard: ${pitchName(pitch)}`;
+  elements.inputStatus.textContent = `Клавиатура компьютера: ${pitchName(pitch)}`;
 }
 
 function handleComputerKeyUp(event) {
-  if (isFormControl(event.target)) {
+  if (acceptsText(event.target)) {
     return;
   }
-  const pitch = keyboardKeyToPitch(event.key);
+  const keyName = physicalKeyName(event);
+  const pitch = keyboardKeyToPitch(keyName);
   if (pitch === null) {
     return;
   }
-  state.activeComputerKeys.delete(event.key.toLowerCase());
+  state.activeComputerKeys.delete(keyName);
   state.activePitches.delete(pitch);
   updateKeyboard();
 }
@@ -2386,7 +2787,7 @@ function handleVirtualKeyDown(event) {
   }
   const pitch = Number(key.dataset.pitch);
   triggerInputPitch(pitch, 84);
-  elements.inputStatus.textContent = `Screen keyboard: ${pitchName(pitch)}`;
+  elements.inputStatus.textContent = `Экранная клавиатура: ${pitchName(pitch)}`;
 }
 
 function handleVirtualKeyUp(event) {
@@ -2422,9 +2823,16 @@ function evaluatePitch(pitch) {
     mode: elements.modeSelect.value,
   });
   if (result.type === "hit") {
+    state.streak += 1;
+    flashKeyResult(pitch, "correct");
     advanceWaitMode();
+  } else {
+    state.streak = 0;
+    flashKeyResult(pitch, "wrong");
+    flashHud("bad");
   }
   updateStats();
+  updateExpectedKeys(currentBeat());
 }
 
 function toggleLatencyCalibration() {
@@ -2435,7 +2843,7 @@ function toggleLatencyCalibration() {
     return;
   }
   state.latency = startLatencyCalibration(state.latency);
-  elements.inputStatus.textContent = "Задержка: нажмите Play и нажимайте клавиши под метроном 8 раз.";
+  elements.inputStatus.textContent = "Калибровка: нажмите ▶ и 8 раз нажмите любую клавишу точно на щелчок метронома.";
   updateLatencyUi();
 }
 
@@ -2444,7 +2852,7 @@ function handleLatencyTap() {
     return false;
   }
   if (!state.playing || transport.isCountingIn(clockSeconds)) {
-    elements.inputStatus.textContent = "Задержка: сначала нажмите Play, затем нажимайте клавиши под метроном.";
+    elements.inputStatus.textContent = "Калибровка: сначала нажмите ▶, затем нажимайте клавишу на каждый щелчок.";
     return true;
   }
   const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat(currentBeat()));
@@ -2496,7 +2904,11 @@ function flashKey(pitch) {
 function updateKeyboard() {
   for (const key of elements.keyboard.children) {
     const element = /** @type {HTMLElement} */ (key);
-    element.classList.toggle("active", state.activePitches.has(Number(element.dataset.pitch)));
+    const pitch = Number(element.dataset.pitch);
+    const result = state.keyResults.get(pitch);
+    element.classList.toggle("active", state.activePitches.has(pitch) && !result);
+    element.classList.toggle("correct", result === "correct");
+    element.classList.toggle("wrong", result === "wrong");
   }
 }
 
@@ -2506,44 +2918,17 @@ function updateStats() {
   elements.hitCount.textContent = String(practice.stats.hits);
   elements.missCount.textContent = String(practice.stats.misses);
   elements.extraCount.textContent = String(practice.stats.extras);
-  elements.accuracyValue.textContent = `${summary.accuracy}%`;
-}
-
-// ---------------------------------------------------------------------------
-// P14: Progress-First UX — session summary & next chunk recommendation
-// ---------------------------------------------------------------------------
-
-/**
- * Show a session summary banner after finishing practice/wait attempt.
- * Only called on the final repeat iteration, not on loop repeats.
- */
-function showSessionSummary(summary, chunkName) {
-  if (!elements.sessionSummaryBanner) return;
-
-  const rec = sessionRecommendation(summary, chunkName);
-  const tempoPart = summary.nextTempoPercent !== undefined ? ` · Темп ${summary.nextTempoPercent}%` : "";
-
-  elements.sessionSummaryText.textContent =
-    `П:${summary.hits} М:${summary.misses} Л:${summary.extras} · ${summary.accuracy}%${tempoPart} — ${rec.text}`;
-  elements.sessionSummaryBanner.hidden = false;
-  elements.sessionSummaryBanner.classList.add("sessionSummaryBanner--visible");
-
-  // Auto-hide after 12 seconds (long enough to read, not annoying)
-  if (state._sessionSummaryTimer) clearTimeout(state._sessionSummaryTimer);
-  state._sessionSummaryTimer = setTimeout(() => {
-    dismissSessionSummary();
-  }, 12000);
-}
-
-function dismissSessionSummary() {
-  if (state._sessionSummaryTimer) {
-    clearTimeout(state._sessionSummaryTimer);
-    state._sessionSummaryTimer = null;
-  }
-  if (elements.sessionSummaryBanner) {
-    elements.sessionSummaryBanner.classList.remove("sessionSummaryBanner--visible");
-    elements.sessionSummaryBanner.hidden = true;
-  }
+  elements.accuracyValue.textContent = `${summary.accuracy} %`;
+  renderHud(
+    {
+      hudAccuracy: elements.hudAccuracy,
+      hudStreak: elements.hudStreak,
+      hudHits: elements.hudHits,
+      hudMisses: elements.hudMisses,
+      hudExtras: elements.hudExtras,
+    },
+    { ...practice.stats, streak: state.streak },
+  );
 }
 
 function updateModeHelp() {
@@ -2554,6 +2939,8 @@ function updateModeHelp() {
     wait: "Песня ждёт правильные ноты.",
   };
   elements.modeHelp.textContent = texts[mode] || "";
+  syncPracticeControls();
+  updatePracticeOverlay();
   // Announce mode change to screen readers
   const modeLabels = { demo: "Режим Просмотр", practice: "Режим Практика", wait: "Режим Ожидание" };
   if (modeLabels[mode]) {
@@ -2569,7 +2956,7 @@ function handleFirstLoad() {
 
   // Announce song loaded
   if (doc.song) {
-    announce(`Загружена песня: ${doc.song.title}. ${doc.arrangement.practiceChunks.length} фрагментов для практики.`);
+    announce(`Открыта песня ${doc.song.title}: ${plural(doc.arrangement.practiceChunks.length, WORDS.fragment)}.`);
   }
 }
 
@@ -2589,21 +2976,22 @@ function finishPractice() {
   const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
   elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
   // Announce practice result (only final, not every repeat iteration)
-  if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
-    announce(`Практика завершена. Точность ${summary.accuracy}%. ${summary.message}`);
-    // P14: Show session summary banner on final repeat
-    const chunk = selectedChunk();
-    const chunkName = chunk.id === "__full__" ? "Вся песня" : (chunk.name || chunk.id);
-    showSessionSummary(summary, chunkName);
-  }
+  const playedTempo = Number(elements.tempoSlider.value);
+  const result = buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
   practice.recordResult({
     chunkId: selectedChunk().id,
     summary,
-    tempoPercent: Number(elements.tempoSlider.value),
+    tempoPercent: playedTempo,
     identity: progressIdentity(),
   });
+  recordHistory(summary, playedTempo);
   setTempoPercent(summary.nextTempoPercent);
   updateUi();
+  updateRecentProgress();
+  if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
+    announce(`Попытка завершена. Точность ${summary.accuracy} %. ${summary.message}`);
+    showAttemptResult(result);
+  }
   return shouldContinueLoop(state.currentRepeat, state.repeatCount);
 }
 
@@ -2623,8 +3011,11 @@ function advanceWaitMode() {
     state.waitRest = null;
     state.playing = false;
     state.audioGeneration = transport.stop();
+    stopPlaybackLoops();
+    clearExpectedKeys();
     updatePlaybackButtons();
     finishPractice();
+    updatePracticeOverlay();
     draw();
     return;
   }
@@ -2683,8 +3074,13 @@ function updateEditor() {
   }
   elements.undo.disabled = !doc.canUndo;
   elements.editorStatus.textContent = note
-    ? `${note.hand === "left" ? "Левая" : "Правая"} · ${pitchName(note.pitch)} · доля ${formatBeat(note.startBeat)} · ${formatBeat(note.durationBeats)} долей · увер. ${confidenceLabel(note.confidence)}`
-    : "Выберите ноту на piano roll.";
+    ? `${note.hand === "left" ? "Левая" : "Правая"} рука · ${pitchName(note.pitch)} · ${barRangeText(note.startBeat)} · уверенность ${confidenceLabel(note.confidence)}`
+    : "Нажмите на ноту — рядом появится панель правки.";
+  elements.noteToolbar.hidden = !note || state.playing;
+  if (note) {
+    elements.noteToolbarLabel.textContent = `${pitchName(note.pitch)} · ${note.hand === "left" ? "левая" : "правая"}`;
+    positionNoteToolbar();
+  }
   updateReviewUi();
 }
 
@@ -2693,19 +3089,39 @@ function updateProgressUi() {
   const summary = summarizeProgress(practice.progress, chunks);
   const selected = selectedChunk();
   const selectedProgress = selected.id === "__full__" ? null : practice.progress.chunks[selected.id];
-  elements.masteredCount.textContent = `${summary.mastered}/${summary.total}`;
+  elements.masteredCount.textContent = `${summary.mastered} из ${summary.total}`;
   elements.attemptCount.textContent = String(summary.attempts);
-  elements.bestChunkValue.textContent = selectedProgress ? `${selectedProgress.bestAccuracy ?? 0}%` : "-";
-  elements.lastTempoValue.textContent = selectedProgress ? `${selectedProgress.lastAttempt?.tempoPercent ?? 0}%` : "-";
+  elements.bestChunkValue.textContent = selectedProgress ? `${selectedProgress.bestAccuracy ?? 0} %` : "—";
+  elements.lastTempoValue.textContent = selectedProgress ? `${selectedProgress.lastAttempt?.tempoPercent ?? 0} %` : "—";
   elements.resetProgress.disabled = !practice.progressKey || summary.attempts === 0;
+  renderFragmentList(
+    elements.fragmentList,
+    chunks.map((chunk) => {
+      const meta = chunkProgressMeta(practice.progress, chunk.id, chunk.name);
+      const record = practice.progress.chunks?.[chunk.id];
+      return {
+        id: chunk.id,
+        name: chunkDisplayName(chunk),
+        state: meta.state,
+        best: record?.attempts ? (record.bestAccuracy ?? 0) : null,
+        current: chunk.id === selected.id,
+      };
+    }),
+    (id) => {
+      elements.chunkSelect.value = id;
+      elements.chunkSelect.dispatchEvent(new Event("change"));
+      updateProgressUi();
+    },
+  );
+  syncPracticeControls();
 }
 
 function updateHarmonyUi() {
   const harmony = doc.harmony;
   if (!harmony) {
-    elements.keyValue.textContent = "-";
-    elements.chunkChordValue.textContent = "-";
-    elements.chordStrip.textContent = "Аккорды появятся после загрузки MIDI.";
+    elements.keyValue.textContent = "—";
+    elements.chunkChordValue.textContent = "—";
+    elements.chordStrip.textContent = "Аккорды появятся, когда вы откроете песню.";
     return;
   }
   const key = harmony.key;
@@ -2714,25 +3130,17 @@ function updateHarmonyUi() {
   const chunkChords = isFull
     ? harmony.chords
     : harmony.chords.filter((chord) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
-  elements.keyValue.textContent = key ? `${key.tonic} ${key.mode}` : "-";
-  elements.chunkChordValue.textContent = chunkChords.length > 0 ? formatChord(chunkChords[0]) : "-";
-  elements.chordStrip.textContent = chunkChords.slice(0, 16).map(formatChord).join("  |  ") || "N.C.";
+  elements.keyValue.textContent = key ? `${key.tonic} ${key.mode === "minor" ? "минор" : key.mode === "major" ? "мажор" : key.mode}` : "—";
+  elements.chunkChordValue.textContent = chunkChords.length > 0 ? formatChord(chunkChords[0]) : "—";
+  elements.chordStrip.textContent = chunkChords.slice(0, 16).map(formatChord).join("  ·  ") || "Аккордов не найдено";
 }
 
+/**
+ * The developer-facing "job JSON" status panel is gone from the UI; the
+ * source recording of an imported song is still offered on the Song tab.
+ */
 function updateAudioJobUi() {
-  if (!state.audioJob) {
-    elements.audioJobStatus.textContent = "Загрузи job JSON из worker-а.";
-    elements.audioJobStages.innerHTML = "";
-    return;
-  }
-  elements.audioJobStatus.textContent = `Статус: ${state.audioJob.status ?? "неизвестно"}`;
-  elements.audioJobStages.innerHTML = "";
-  for (const stage of audioJobStageSummary(state.audioJob)) {
-    const item = document.createElement("li");
-    item.className = stage.status === "complete" ? "done" : "";
-    item.textContent = `${stage.name}: ${stage.status}`;
-    elements.audioJobStages.append(item);
-  }
+  updateAudioPreview();
 }
 
 function resetProgress() {
@@ -2820,7 +3228,7 @@ function updateAudioPreview() {
 
   // Original audio
   if (artifacts.normalizedAudio) {
-    sources.push({ label: "Нормализовано", path: artifacts.normalizedAudio });
+    sources.push({ label: "Запись (выровненная громкость)", path: artifacts.normalizedAudio });
   }
   if (state.audioJob.source?.path) {
     sources.push({ label: "Оригинал", path: state.audioJob.source.path });
@@ -2831,7 +3239,7 @@ function updateAudioPreview() {
   if (stems && typeof stems === "object") {
     for (const [name, path] of Object.entries(stems)) {
       if (path) {
-        sources.push({ label: `Дорожка: ${name}`, path: String(path) });
+        sources.push({ label: `Отдельно: ${STEM_NAMES[name] ?? name}`, path: String(path) });
       }
     }
   }
@@ -2889,8 +3297,603 @@ document.addEventListener("visibilitychange", () => {
 // -----------------------------------------------------------------------
 /** @type {any} */ (window).__PIANO_TRAINER_TEST__ = {
   loadDemoSong,
+  loadExample,
   // Used by the production E2E to load a real import result from the server
   // without driving the dialog, so the job lifecycle and the app's handling of
   // its result are tested separately.
   loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
 };
+
+// ===========================================================================
+// UX pass (2026-12): practice-first interface
+// ===========================================================================
+
+const STEM_NAMES = { piano: "фортепиано", vocals: "вокал", drums: "ударные", bass: "бас", other: "остальное" };
+
+/** "Фрагмент 2 · такты 9–16", from the bars the chunk covers. */
+function chunkDisplayName(chunk) {
+  const chunks = doc.arrangement?.practiceChunks ?? [];
+  const index = chunks.findIndex((candidate) => candidate.id === chunk.id);
+  if (index < 0) {
+    return chunk.name;
+  }
+  const firstBar = barIndexAtBeat(chunk.startBeat);
+  const lastBar = Math.max(firstBar, barIndexAtBeat(chunk.endBeat - 1e-6));
+  return fragmentName(index, firstBar, lastBar);
+}
+
+function barRangeText(beat) {
+  return `такт ${barIndexAtBeat(beat) + 1}`;
+}
+
+// --- practice bar: mode, hands, settings sheet ------------------------------
+
+function setPracticeMode(mode) {
+  if (!mode || elements.modeSelect.value === mode) {
+    return;
+  }
+  elements.modeSelect.value = mode;
+  elements.modeSelect.dispatchEvent(new Event("change"));
+}
+
+function setHandMode(mode) {
+  if (elements.handModeSelect.value === mode) {
+    return;
+  }
+  elements.handModeSelect.value = mode;
+  elements.handModeSelect.dispatchEvent(new Event("change"));
+}
+
+function handleModeSegmentKeyDown(event) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const buttons = elements.modeButtons;
+  const index = buttons.findIndex((button) => button.dataset.mode === elements.modeSelect.value);
+  const next = buttons[(index + step + buttons.length) % buttons.length];
+  setPracticeMode(next.dataset.mode);
+  next.focus();
+}
+
+/** The hidden selects hold the state; the visible controls follow them. */
+function syncPracticeControls() {
+  const mode = elements.modeSelect.value;
+  for (const button of elements.modeButtons) {
+    const checked = button.dataset.mode === mode;
+    button.setAttribute("aria-checked", String(checked));
+    button.tabIndex = checked ? 0 : -1;
+  }
+  const hands = elements.handModeSelect.value;
+  elements.handLeftChip.setAttribute("aria-pressed", String(hands !== "right"));
+  elements.handRightChip.setAttribute("aria-pressed", String(hands !== "left"));
+}
+
+function togglePracticeSheet(force) {
+  const open = force ?? !elements.practiceBar.classList.contains("sheetOpen");
+  elements.practiceBar.classList.toggle("sheetOpen", open);
+  elements.practiceSettingsButton.setAttribute("aria-expanded", String(open));
+}
+
+function openShortcuts() {
+  if (!elements.shortcutsDialog.open) {
+    elements.shortcutsDialog.showModal();
+  }
+}
+
+// --- keyboard shortcuts ------------------------------------------------------
+
+/** @returns {boolean} whether the key was a shortcut and is handled */
+function handleShortcut(event) {
+  if (event.defaultPrevented) {
+    return false;
+  }
+  if (event.key === "?" || (event.code === "Slash" && event.shiftKey)) {
+    event.preventDefault();
+    openShortcuts();
+    return true;
+  }
+  if (event.key === "Escape") {
+    if (!elements.resultCard.hidden) {
+      hideResultCard();
+    } else if (state.selectedNoteId) {
+      clearNoteSelection();
+    } else if (state.playing || state.paused) {
+      stopPlayback({ showPartial: true });
+    } else if (elements.practiceBar.classList.contains("sheetOpen")) {
+      togglePracticeSheet(false);
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  }
+  const target = /** @type {HTMLElement|null} */ (event.target);
+  const ownsArrows = Boolean(target && ["INPUT", "SELECT"].includes(target.tagName));
+  if (state.selectedNoteId && !state.playing && !ownsArrows && NOTE_EDIT_KEYS.has(event.key)) {
+    event.preventDefault();
+    const step = event.shiftKey ? 12 : 1;
+    switch (event.key) {
+      case "ArrowUp":
+        editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, step));
+        break;
+      case "ArrowDown":
+        editSelected((arrangement, noteId) => transposeArrangementNote(arrangement, noteId, -step));
+        break;
+      case "ArrowLeft":
+        editSelected((arrangement, noteId) => (event.shiftKey
+          ? resizeArrangementNote(arrangement, noteId, -0.25)
+          : moveArrangementNote(arrangement, noteId, -0.25)));
+        break;
+      case "ArrowRight":
+        editSelected((arrangement, noteId) => (event.shiftKey
+          ? resizeArrangementNote(arrangement, noteId, 0.25)
+          : moveArrangementNote(arrangement, noteId, 0.25)));
+        break;
+      default:
+        deleteSelected();
+    }
+    return true;
+  }
+  // Physical keys, so the shortcuts also work with a Russian layout.
+  switch (event.code) {
+    case "BracketLeft":
+      setTempoPercent(snapTempo(state.tempoPercent - 5));
+      break;
+    case "BracketRight":
+      setTempoPercent(snapTempo(state.tempoPercent + 5));
+      break;
+    case "KeyR":
+      toggleLoop();
+      announce(loopEnabled() ? "Повтор фрагмента включён" : "Повтор фрагмента выключен");
+      break;
+    case "KeyM":
+      elements.metronomeToggle.checked = !elements.metronomeToggle.checked;
+      announce(elements.metronomeToggle.checked ? "Метроном включён" : "Метроном выключен");
+      break;
+    case "Digit1":
+      setPracticeMode("demo");
+      break;
+    case "Digit2":
+      setPracticeMode("practice");
+      break;
+    case "Digit3":
+      setPracticeMode("wait");
+      break;
+    default:
+      return false;
+  }
+  event.preventDefault();
+  return true;
+}
+
+// --- what the player sees while playing --------------------------------------
+
+function updatePracticeOverlay() {
+  const mode = elements.modeSelect.value;
+  const active = state.playing || state.paused;
+  elements.practiceHud.hidden = !(active && mode !== "demo");
+  elements.handLegend.hidden = !doc.arrangement;
+  if (!(active && mode === "wait")) {
+    elements.waitPrompt.hidden = true;
+  }
+  if (state.playing) {
+    elements.noteToolbar.hidden = true;
+  }
+}
+
+function clearExpectedKeys() {
+  state.expectedKeySignature = "";
+  for (const key of elements.keyboard.children) {
+    key.classList.remove("expected", "expectedLeft", "waitTarget");
+  }
+  elements.waitPrompt.hidden = true;
+}
+
+/**
+ * Light up the keys to press next in the hand's colour; in Ожидание also say
+ * which notes the song is waiting for.  Runs on the transport tick, and only
+ * touches the DOM when the set of keys changes.
+ */
+function updateExpectedKeys(beat) {
+  const mode = elements.modeSelect.value;
+  if (!state.playing || mode === "demo" || !doc.arrangement || transport.isCountingIn(clockSeconds)) {
+    if (state.expectedKeySignature) {
+      clearExpectedKeys();
+    }
+    return;
+  }
+  const chunk = selectedChunk();
+  const judged = practice.judgedNotes;
+  let pending;
+  if (mode === "wait") {
+    pending = expectedNotesAtBeat(visibleNotes(), state.waitBeat).filter((note) => !judged.has(note.id));
+  } else {
+    pending = doc.notesIn(Math.max(chunk.startBeat, beat - 0.15), Math.min(chunk.endBeat, beat + 0.5), elements.handModeSelect.value)
+      .filter((note) => note.startBeat >= beat - 0.15 && !judged.has(note.id));
+  }
+  const signature = pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
+  if (signature === state.expectedKeySignature) {
+    return;
+  }
+  state.expectedKeySignature = signature;
+  const left = new Set(pending.filter((note) => note.hand === "left").map((note) => note.pitch));
+  const all = new Set(pending.map((note) => note.pitch));
+  for (const key of elements.keyboard.children) {
+    const pitch = Number(/** @type {HTMLElement} */ (key).dataset.pitch);
+    key.classList.toggle("expected", all.has(pitch));
+    key.classList.toggle("expectedLeft", left.has(pitch));
+    key.classList.toggle("waitTarget", mode === "wait" && all.has(pitch));
+  }
+  if (mode === "wait" && pending.length > 0) {
+    elements.waitPrompt.textContent = `Нажмите ${chordPrompt(pending.map((note) => note.pitch), pitchName)}`;
+    elements.waitPrompt.hidden = false;
+  } else {
+    elements.waitPrompt.hidden = true;
+  }
+}
+
+function flashKeyResult(pitch, result) {
+  state.keyResults.set(pitch, result);
+  updateKeyboard();
+  setTimeout(() => {
+    if (state.keyResults.get(pitch) === result) {
+      state.keyResults.delete(pitch);
+      updateKeyboard();
+    }
+  }, 260);
+}
+
+function flashHud(kind) {
+  const className = kind === "bad" ? "flashBad" : "flashGood";
+  elements.practiceHud.classList.add(className);
+  setTimeout(() => elements.practiceHud.classList.remove(className), 260);
+}
+
+// --- attempt result ----------------------------------------------------------
+
+function buildAttemptResult(summary, { partial, tempoPercent }) {
+  const missedIds = practice.evaluation.missedNoteIds;
+  const missedNotes = visibleNotes().filter((note) => missedIds.has(note.id));
+  const weakSpots = weakSpotsFromMisses(missedNotes, barIndexAtBeat);
+  const model = attemptResultModel({ summary, tempoPercent, partial, weakSpots });
+  return { ...model, weakSpots, summary, chunkId: selectedChunk().id };
+}
+
+/** What was played before Stop, as an unfinished attempt. */
+function partialAttemptSummary() {
+  if (elements.modeSelect.value === "demo") {
+    return null;
+  }
+  const { hits, misses, extras } = practice.stats;
+  if (hits + misses + extras === 0) {
+    return null;
+  }
+  const beat = currentBeat();
+  const expected = visibleNotes().filter((note) => note.startBeat < beat).length;
+  const tempo = Number(elements.tempoSlider.value);
+  const summary = practice.summarize(Math.max(expected, hits + misses), tempo);
+  recordHistory(summary, tempo, { partial: true });
+  return buildAttemptResult(summary, { partial: true, tempoPercent: tempo });
+}
+
+function showAttemptResult(result) {
+  state.lastResult = result;
+  const chunks = doc.arrangement?.practiceChunks ?? [];
+  const index = chunks.findIndex((chunk) => chunk.id === result.chunkId);
+  const hasNext = index >= 0 && index < chunks.length - 1;
+  const tip = result.partial
+    ? "Попытка не закончена, поэтому в прогресс не записана."
+    : result.summary.message ?? sessionRecommendation(result.summary, "").text;
+  renderResultCard(
+    {
+      resultCard: elements.resultCard,
+      resultStars: elements.resultStars,
+      resultTitle: elements.resultTitle,
+      resultAccuracy: elements.resultAccuracy,
+      resultCounts: elements.resultCounts,
+      resultTempo: elements.resultTempo,
+      resultTempoText: elements.resultTempoText,
+      resultWeak: elements.resultWeak,
+      resultWeakText: elements.resultWeakText,
+      resultTip: elements.resultTip,
+      resultNextButton: elements.resultNextButton,
+      resultSlowerButton: elements.resultSlowerButton,
+      resultRetryButton: elements.resultRetryButton,
+    },
+    result,
+    { tip, hasNext },
+  );
+  updatePracticeOverlay();
+}
+
+function hideResultCard() {
+  elements.resultCard.hidden = true;
+}
+
+function retryFromResult({ slower = false } = {}) {
+  hideResultCard();
+  if (slower) {
+    setTempoPercent(snapTempo(state.tempoPercent - 10));
+  }
+  startPlayback();
+}
+
+function playNextFragment() {
+  const chunks = doc.arrangement?.practiceChunks ?? [];
+  const index = chunks.findIndex((chunk) => chunk.id === state.lastResult?.chunkId);
+  const next = chunks[index + 1];
+  hideResultCard();
+  if (!next) {
+    return;
+  }
+  elements.chunkSelect.value = next.id;
+  elements.chunkSelect.dispatchEvent(new Event("change"));
+  startPlayback();
+}
+
+// --- practice diary and recent songs -----------------------------------------
+
+function recordHistory(summary, tempo, { partial = false } = {}) {
+  if (!doc.song) {
+    return;
+  }
+  const chunk = selectedChunk();
+  const seconds = state.attemptStartedAt ? Math.round((performance.now() - state.attemptStartedAt) / 1000) : 0;
+  recordSession(localStorage, {
+    title: doc.song.title,
+    accuracy: summary.accuracy,
+    tempo,
+    fragment: chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
+    seconds,
+    ...(partial ? { partial: true } : {}),
+  });
+  renderHistoryUi();
+}
+
+function renderHistoryUi() {
+  renderHistory({ summary: elements.historySummary, chart: elements.historyChart }, loadHistory(localStorage));
+}
+
+function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия") {
+  const id = recentId(kind, idSource);
+  state.currentRecentId = id;
+  recent.remember({ id, kind, title, payload })
+    .then(updateRecentProgress)
+    .catch((error) => console.warn("Недавние: не удалось сохранить", error));
+}
+
+function updateRecentProgress() {
+  if (!state.currentRecentId || !doc.arrangement) {
+    return;
+  }
+  const summary = summarizeProgress(practice.progress, doc.arrangement.practiceChunks);
+  recent.updateProgress(state.currentRecentId, { mastered: summary.mastered, total: summary.total }).catch(() => {});
+}
+
+async function openRecent(id) {
+  try {
+    const entry = (await recent.list()).find((candidate) => candidate.id === id);
+    if (!entry) {
+      notify("Этой песни больше нет в списке недавних.", { type: "error" });
+      renderStartScreen();
+      return;
+    }
+    switch (entry.kind) {
+      case "example":
+        loadExample(entry.payload?.exampleId);
+        return;
+      case "midi":
+        loadMidiBuffer(entry.payload.slice(0), entry.title);
+        if (doc.song) {
+          doc.song.title = entry.title;
+          updateUi();
+        }
+        rememberRecent("midi", entry.payload, entry.payload, entry.title);
+        return;
+      case "project":
+      case "arrangement":
+        await openJsonText(entry.payload);
+        return;
+      case "audio":
+        loadAudioImportResultImpl(entry.payload);
+        return;
+      default:
+        notify("Не получилось открыть эту запись.", { type: "error" });
+    }
+  } catch (error) {
+    console.error(error);
+    notify(`Не удалось открыть: ${error.message}`, { type: "error" });
+  }
+}
+
+function renderStartScreen() {
+  renderExamples(elements.exampleList, EXAMPLES, loadExample);
+  recent.list().then((entries) => {
+    const [latest, ...rest] = entries;
+    elements.continueCard.hidden = !latest;
+    if (latest) {
+      elements.continueTitle.textContent = latest.title;
+      const progress = latest.progress?.total ? ` · освоено ${latest.progress.mastered ?? 0} из ${latest.progress.total}` : "";
+      elements.continueMeta.textContent = `${relativeDay(latest.openedAt)}${progress}`;
+      elements.continueButton.dataset.recent = latest.id;
+    }
+    renderRecent({ block: elements.recentBlock, list: elements.recentList }, rest, {
+      onOpen: openRecent,
+      onForget: async (forgetId) => {
+        await recent.forget(forgetId);
+        renderStartScreen();
+      },
+    });
+  }).catch(() => {
+    elements.continueCard.hidden = true;
+    elements.recentBlock.hidden = true;
+  });
+}
+
+// --- note toolbar and guided review --------------------------------------------
+
+function clearNoteSelection() {
+  state.selectedNoteId = null;
+  updateEditor();
+  draw();
+}
+
+/** Keep the note toolbar next to the selected note, inside the roll. */
+function positionNoteToolbar() {
+  const note = doc.arrangement && state.selectedNoteId ? findArrangementNote(doc.arrangement, state.selectedNoteId) : null;
+  if (!note) {
+    return;
+  }
+  const { width, height, pxPerPitch, pxPerBeat, playheadOffset } = renderer.geometry(state.pitchWindow);
+  const y = beatToRollY(note.startBeat, currentBeat(), pxPerBeat, height, playheadOffset);
+  const top = y - noteVisualHeight(note, pxPerBeat);
+  const x = (note.pitch - state.pitchWindow.low) * pxPerPitch + pxPerPitch / 2;
+  const toolbar = elements.noteToolbar;
+  const w = toolbar.offsetWidth || 360;
+  const h = toolbar.offsetHeight || 44;
+  const left = Math.max(8, Math.min(width - w - 8, x - w / 2));
+  let toolbarTop = top - h - 10;
+  if (toolbarTop < 8) {
+    toolbarTop = y + 10;
+  }
+  toolbarTop = Math.max(8, Math.min(height - playheadOffset - h - 8, toolbarTop));
+  toolbar.style.left = `${left}px`;
+  toolbar.style.top = `${toolbarTop}px`;
+}
+
+function startReviewGuide() {
+  if (!doc.arrangement || lowConfidenceNotes(doc.arrangement).length === 0) {
+    notify("Сомнительных нот нет — всё распознано уверенно.", { type: "success" });
+    return;
+  }
+  stopPlayback();
+  state.reviewGuideActive = true;
+  state.selectedNoteId = null;
+  elements.reviewGuide.hidden = false;
+  advanceReviewGuide();
+}
+
+function advanceReviewGuide() {
+  if (!state.reviewGuideActive) {
+    return;
+  }
+  const left = lowConfidenceNotes(doc.arrangement).length;
+  if (left === 0) {
+    endReviewGuide();
+    notify("Проверка закончена — все сомнительные ноты просмотрены.", { type: "success" });
+    return;
+  }
+  selectNextLowConfidence();
+  const note = state.selectedNoteId ? findArrangementNote(doc.arrangement, state.selectedNoteId) : null;
+  if (!note) {
+    endReviewGuide();
+    return;
+  }
+  // Bring the note into view, a beat above the hit line.
+  state.beatAtStart = Math.max(selectedChunk().startBeat, note.startBeat - 1);
+  state.waitBeat = state.beatAtStart;
+  const confidence = Number.isFinite(note.confidence) ? ` Программа уверена на ${Math.round(note.confidence * 100)} %.` : "";
+  elements.reviewGuideText.textContent =
+    `Осталось проверить: ${left}. Нота ${pitchName(note.pitch)}, ${note.hand === "left" ? "левая" : "правая"} рука, ${barRangeText(note.startBeat)}.${confidence} Похоже на правду?`;
+  updateEditor();
+  draw();
+  listenToSelectedNote();
+}
+
+/** Play the selected note with a beat of music around it. */
+function listenToSelectedNote() {
+  const note = doc.arrangement && state.selectedNoteId ? findArrangementNote(doc.arrangement, state.selectedNoteId) : null;
+  if (!note) {
+    return;
+  }
+  audio.resume().catch(() => {});
+  const from = Math.max(0, note.startBeat - 1);
+  const spb = secondsPerBeat(note.startBeat);
+  for (const other of doc.notesIn(from, note.startBeat + 1, "both")) {
+    if (other.startBeat < from) {
+      continue;
+    }
+    const delay = (other.startBeat - from) * spb * 1000;
+    setTimeout(() => {
+      audio.playNote(other.pitch, Math.min(1.2, other.durationBeats * spb), other.id === note.id ? 110 : 60);
+      if (other.id === note.id) {
+        flashKey(other.pitch);
+      }
+    }, delay);
+  }
+}
+
+function endReviewGuide() {
+  state.reviewGuideActive = false;
+  elements.reviewGuide.hidden = true;
+}
+
+// --- drag & drop, background import pill -----------------------------------------
+
+function initDragAndDrop() {
+  let depth = 0;
+  const hasFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+  window.addEventListener("dragenter", (event) => {
+    if (!hasFiles(event) || elements.audioImportDialog.open) {
+      return;
+    }
+    depth += 1;
+    elements.dropOverlay.hidden = false;
+  });
+  window.addEventListener("dragleave", () => {
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) {
+      elements.dropOverlay.hidden = true;
+    }
+  });
+  window.addEventListener("dragover", (event) => {
+    if (hasFiles(event)) {
+      event.preventDefault();
+    }
+  });
+  window.addEventListener("drop", (event) => {
+    depth = 0;
+    elements.dropOverlay.hidden = true;
+    if (event.defaultPrevented || elements.audioImportDialog.open) {
+      return;
+    }
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) {
+      return;
+    }
+    event.preventDefault();
+    openAnyFile(file);
+  });
+}
+
+function updateImportPill(status) {
+  if (!status) {
+    elements.importPill.hidden = true;
+    return;
+  }
+  const progress = Math.max(0, Math.min(100, Math.round(Number(status.progress) || 0)));
+  elements.importPill.hidden = false;
+  elements.importPillFill.style.width = `${progress}%`;
+  elements.importPillText.textContent = `${status.text ?? "Распознаём ноты"} · ${progress} %`;
+}
+
+// --- start-up ---------------------------------------------------------------------
+
+document.body.classList.toggle("noDocument", !doc.arrangement);
+renderStartScreen();
+renderHistoryUi();
+// The roll follows its box, not only the window: opening the side panel or
+// the settings sheet changes it too.
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => {
+    renderer.invalidateLayout();
+    updateZoomUi();
+    draw();
+  }).observe(elements.rollArea);
+}
+syncPracticeControls();
+updatePracticeOverlay();
+setMidiStatus("Подключить клавиатуру", false, "Подключить MIDI-клавиатуру по USB или Bluetooth");

@@ -7,7 +7,7 @@
  * Run:  npx playwright test
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong, openSidebar } from "./helpers.js";
+import { loadDemoSong, openPanelTab, openPracticeSettings, openSidebar, setHands, setMode } from "./helpers.js";
 const SONG_META = "#songMeta";
 const CANVAS = "#rollCanvas";
 const PLAY_BUTTON = "#playButton";
@@ -68,7 +68,10 @@ test.describe("Initial page load", () => {
 
   test("initial empty state shows placeholder text", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(SONG_META)).toContainText("Загрузи MIDI");
+    await expect(page.locator(SONG_META)).toContainText("Откройте ноты или выберите пример");
+    // The start screen offers the ways in: a file, a recording, examples.
+    await expect(page.locator("#startScreen")).toBeVisible();
+    await expect(page.locator("#exampleList [data-example]")).not.toHaveCount(0);
   });
 
   test("transport controls start disabled", async ({ page }) => {
@@ -165,7 +168,7 @@ test.describe("Header layout (P29)", () => {
     await page.goto("/");
     // sidebarCollapsed is set in JS initially (or not — HTML no longer has it)
     // Just verify the toggle exists
-    await expect(page.locator("#toggleSidebarButton")).toHaveAttribute("title", "Открыть панель настроек и прогресса");
+    await expect(page.locator("#toggleSidebarButton")).toHaveAttribute("title", "Прогресс, настройки и файлы");
   });
 
   test("sidebar toggle stays visible at narrow viewport after demo", async ({ page }) => {
@@ -195,8 +198,8 @@ test.describe("Demo song", () => {
     await expect(page.locator(CHUNK_SELECT)).not.toBeDisabled();
 
     // Song metadata updates
-    await expect(page.locator(SONG_META)).toContainText("долей");
-    await expect(page.locator(SONG_META)).toContainText("дорожек");
+    // Song line: length, bars and difficulty in words.
+    await expect(page.locator(SONG_META)).toContainText(/\d+:\d\d · \d+ такт/);
 
     // Stats update
     await expect(page.locator(RIGHT_COUNT)).not.toHaveText("0");
@@ -266,7 +269,7 @@ test.describe("Playback controls", () => {
 
   test("mode select changes to practice", async ({ page }) => {
     // Switch to Practice mode
-    await page.locator(MODE_SELECT).selectOption("practice");
+    await setMode(page, "practice");
     const modeValue = await page.locator(MODE_SELECT).inputValue();
     expect(modeValue).toBe("practice");
 
@@ -285,7 +288,7 @@ test.describe("Playback controls", () => {
   });
 
   test("wait mode is selectable", async ({ page }) => {
-    await page.locator(MODE_SELECT).selectOption("wait");
+    await setMode(page, "wait");
     const value = await page.locator(MODE_SELECT).inputValue();
     expect(value).toBe("wait");
   });
@@ -309,13 +312,13 @@ test.describe("Hand modes", () => {
   });
 
   test("right hand only mode selectable", async ({ page }) => {
-    await page.locator(HAND_SELECT).selectOption("right");
+    await setHands(page, "right");
     const value = await page.locator(HAND_SELECT).inputValue();
     expect(value).toBe("right");
   });
 
   test("left hand only mode selectable", async ({ page }) => {
-    await page.locator(HAND_SELECT).selectOption("left");
+    await setHands(page, "left");
     const value = await page.locator(HAND_SELECT).inputValue();
     expect(value).toBe("left");
   });
@@ -327,24 +330,31 @@ test.describe("Hand modes", () => {
 test.describe("Tempo control", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
-    await openSidebar(page);
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
   });
 
   test("tempo slider changes value display", async ({ page }) => {
     await page.locator(TEMPO_SLIDER).fill("80");
-    await expect(page.locator(TEMPO_VALUE)).toContainText("80%");
+    await expect(page.locator(TEMPO_VALUE)).toContainText("80 %");
   });
 
   test("tempo slider at minimum", async ({ page }) => {
     await page.locator(TEMPO_SLIDER).fill("40");
-    await expect(page.locator(TEMPO_VALUE)).toContainText("40%");
+    await expect(page.locator(TEMPO_VALUE)).toContainText("40 %");
+  });
+
+  test("tempo − / + step by 5 and presets jump", async ({ page }) => {
+    await page.locator("#tempoDownButton").click();
+    await expect(page.locator(TEMPO_VALUE)).toContainText("95 %");
+    await page.locator('.tempoPreset[data-tempo="50"]').click();
+    await expect(page.locator(TEMPO_VALUE)).toContainText("50 %");
+    await expect(page.locator('.tempoPreset[data-tempo="50"]')).toHaveAttribute("aria-pressed", "true");
   });
 
   test("tempo slider at maximum", async ({ page }) => {
     await page.locator(TEMPO_SLIDER).fill("120");
-    await expect(page.locator(TEMPO_VALUE)).toContainText("120%");
+    await expect(page.locator(TEMPO_VALUE)).toContainText("120 %");
   });
 });
 
@@ -417,33 +427,33 @@ test.describe("Sidebar panel", () => {
     await toggle.click();
     await expect(panel).toBeHidden();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toHaveAttribute("title", "Открыть панель настроек и прогресса");
+    await expect(toggle).toHaveAttribute("title", "Прогресс, настройки и файлы");
   });
 
   test("hands are always reachable, transpose lives in the panel", async ({ page }) => {
     await page.goto("/");
+    await loadDemoSong(page);
 
     // D7: mode and hands are discoverable without opening anything.
-    await expect(page.locator(HAND_SELECT)).toBeVisible();
-    await expect(page.locator(MODE_SELECT)).toBeVisible();
+    await expect(page.locator("#handLeftChip")).toBeVisible();
+    await expect(page.locator("#handRightChip")).toBeVisible();
+    await expect(page.locator("#modeSegment")).toBeVisible();
 
-    // Transposition is a setting, so it is in the panel.
+    // Transposition is a setting of the song, so it is in the panel.
     await expect(page.locator("#transposeSelect")).toBeHidden();
-    await openSidebar(page);
+    await openPanelTab(page, "song");
     await expect(page.locator("#transposeSelect")).toBeVisible();
   });
 
-  test("export and project section is a collapsible details element", async ({ page }) => {
+  test("the panel has Практика, Песня and Файлы tabs", async ({ page }) => {
     await page.goto("/");
-    const details = page.locator('details[data-group="files"]');
-    await expect(details).toBeAttached();
-    await expect(details).toHaveAttribute("open", "");
-  });
-
-  test("import data section is a collapsible details element", async ({ page }) => {
-    await page.goto("/");
-    const details = page.locator('details[data-group="import"]');
-    await expect(details).toBeAttached();
+    await loadDemoSong(page);
+    await openPanelTab(page, "files");
+    await expect(page.locator("#panelFiles")).toBeVisible();
+    await expect(page.locator("#exportMidiButton")).toBeVisible();
+    await expect(page.locator("#panelPractice")).toBeHidden();
+    await openPanelTab(page, "practice");
+    await expect(page.locator("#panelPractice")).toBeVisible();
   });
 });
 
@@ -463,7 +473,7 @@ test.describe("Virtual keyboard", () => {
     await firstKey.dispatchEvent("pointerdown");
 
     // Input status updates to mention keyboard input
-    await expect(page.locator(INPUT_STATUS)).toContainText(/Screen keyboard|MIDI|Computer keyboard/, { timeout: 3000 });
+    await expect(page.locator(INPUT_STATUS)).toContainText(/Экранная клавиатура|MIDI|Клавиатура компьютера/, { timeout: 3000 });
 
     await firstKey.dispatchEvent("pointerup");
   });
@@ -474,7 +484,7 @@ test.describe("Virtual keyboard", () => {
     // Press down
     await firstKey.dispatchEvent("pointerdown");
     // Active class should appear (but may be very brief; we check input status instead)
-    await expect(page.locator(INPUT_STATUS)).toContainText(/Screen keyboard|MIDI|Computer keyboard/, { timeout: 2000 });
+    await expect(page.locator(INPUT_STATUS)).toContainText(/Экранная клавиатура|MIDI|Клавиатура компьютера/, { timeout: 2000 });
 
     // Release
     await firstKey.dispatchEvent("pointerup");
@@ -501,7 +511,7 @@ test.describe("Computer keyboard input", () => {
 
     await page.keyboard.down("a");
     // Check input status updated
-    await expect(page.locator(INPUT_STATUS)).toContainText(/Computer keyboard|Screen keyboard|MIDI/, { timeout: 2000 });
+    await expect(page.locator(INPUT_STATUS)).toContainText(/Клавиатура компьютера|Экранная клавиатура|MIDI/, { timeout: 2000 });
     await page.keyboard.up("a");
   });
 
@@ -524,8 +534,8 @@ test.describe("Computer keyboard input", () => {
 test.describe("MIDI export", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
-    await openSidebar(page);
     await loadDemoSong(page);
+    await openPanelTab(page, "files");
     await expect(page.locator(EXPORT_MIDI)).not.toBeDisabled({ timeout: 5000 });
     // Sidebar is always visible — export buttons are accessible
   });
@@ -678,6 +688,10 @@ test.describe("Transpose", () => {
     // Sidebar is always visible — transpose controls are accessible
   });
 
+  test.beforeEach(async ({ page }) => {
+    await openPanelTab(page, "song");
+  });
+
   test("transpose has 'Original' as default", async ({ page }) => {
     const value = await page.locator("#transposeSelect").inputValue();
     expect(value).toBe("0");
@@ -693,7 +707,7 @@ test.describe("Transpose", () => {
 
   test("transpose auto option exists", async ({ page }) => {
     const options = await page.locator("#transposeSelect option").allTextContents();
-    expect(options.some((t) => t.includes("Авто"))).toBe(true);
+    expect(options.some((t) => /авто/i.test(t))).toBe(true);
   });
 });
 
@@ -716,7 +730,8 @@ test.describe("Note editor", () => {
   });
 
   test("editor status shows instruction", async ({ page }) => {
-    await expect(page.locator("#editorStatus")).toContainText("Выберите ноту");
+    await openPanelTab(page, "song");
+    await expect(page.locator("#editorStatus")).toContainText("Нажмите на ноту");
   });
 
   test("clicking canvas selects note and enables editor", async ({ page }) => {
@@ -740,9 +755,10 @@ test.describe("Review section", () => {
     await openSidebar(page);
   });
 
-  test("review shows n/a before loading song", async ({ page }) => {
-    await expect(page.locator("#reviewStatusValue")).toContainText("n/a");
-    await expect(page.locator("#noteConfidenceAvg")).toContainText("n/a");
+  test("review shows a dash before loading song", async ({ page }) => {
+    await openPanelTab(page, "song");
+    await expect(page.locator("#reviewStatusValue")).toHaveText("—");
+    await expect(page.locator("#noteConfidenceAvg")).toHaveText("—");
   });
 
   test("review status updates after demo song", async ({ page }) => {
@@ -750,7 +766,8 @@ test.describe("Review section", () => {
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
     // Review confidence should be high for demo (MIDI source, no audio)
-    await expect(page.locator("#reviewStatusValue")).not.toContainText("n/a", { timeout: 3000 });
+    await openPanelTab(page, "song");
+    await expect(page.locator("#reviewStatusValue")).not.toHaveText("—", { timeout: 3000 });
   });
 });
 
@@ -766,6 +783,7 @@ test.describe("Stats display", () => {
   });
 
   test("stats show arrangement info", async ({ page }) => {
+    await openPanelTab(page, "song");
     // Right hand note count
     const rightText = await page.locator(RIGHT_COUNT).textContent();
     expect(Number(rightText)).toBeGreaterThan(0);
@@ -776,7 +794,7 @@ test.describe("Stats display", () => {
 
     // Difficulty
     const diffText = await page.locator(DIFFICULTY).textContent();
-    expect(diffText).toMatch(/\d+\/100/);
+    expect(diffText).toMatch(/★/);
   });
 
   test("practice stats initialize at zero", async ({ page }) => {
@@ -802,7 +820,7 @@ test.describe("Timeline", () => {
   });
 
   test("timeline value shows beat position", async ({ page }) => {
-    await expect(page.locator("#timelineValue")).toContainText("дол");
+    await expect(page.locator("#timelineValue")).toContainText(/0:00 \/ \d+:\d\d · такт 1 из \d+/);
   });
 
   test("timeline slider can be moved", async ({ page }) => {
@@ -828,7 +846,7 @@ test.describe("Full practice flow", () => {
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
     // Switch to practice mode
-    await page.locator(MODE_SELECT).selectOption("practice");
+    await setMode(page, "practice");
 
     // Select first chunk
     const options = page.locator(`${CHUNK_SELECT} option`);
@@ -846,7 +864,7 @@ test.describe("Full practice flow", () => {
 
     // Accuracy should be shown
     const accuracy = await page.locator(ACCURACY).textContent();
-    expect(accuracy).toMatch(/\d+%/);
+    expect(accuracy).toMatch(/\d+\s?%/);
   });
 });
 
@@ -968,6 +986,8 @@ test.describe("P30 narrow header layout", () => {
       // Count-in and the metronome used to be dropped below 480 px with no
       // other home, so a phone user could not turn them on.  They now live in
       // the practice row above the keys, at every width (D7).
+      // On a phone they sit in the settings sheet above the keys.
+      await openPracticeSettings(page);
       const countIn = page.locator('label[for="countInToggle"]');
       const metronome = page.locator('label[for="metronomeToggle"]');
       await expect(countIn).toBeVisible();
@@ -1141,12 +1161,12 @@ test.describe("P35 Main user flow", () => {
     await expect(page.locator("#demoSongButton")).not.toBeAttached();
 
     // 3. Assert mode select contains Просмотр, Практика, Ожидание
-    const modeOptions = await page.locator(`${MODE_SELECT} option`).allTextContents();
+    const modeOptions = await page.locator("#modeSegment [data-mode]").allTextContents();
     expect(modeOptions).toContain("Просмотр");
     expect(modeOptions).toContain("Практика");
     expect(modeOptions).toContain("Ожидание");
     // Verify internal values match expected
-    const demoOptionValue = await page.locator(`${MODE_SELECT} option[value="demo"]`).textContent();
+    const demoOptionValue = await page.locator('#modeSegment [data-mode="demo"]').textContent();
     expect(demoOptionValue).toBe("Просмотр");
 
     // 4. Assert sidebar toggle exists
@@ -1186,7 +1206,7 @@ test.describe("P35 Main user flow", () => {
     expect(await metronomeToggle.isChecked()).toBe(false);
 
     // 9. Switch to Практика mode
-    await page.locator(MODE_SELECT).selectOption("practice");
+    await setMode(page, "practice");
     expect(await page.locator(MODE_SELECT).inputValue()).toBe("practice");
     // Mode help updates to practice description
     await expect(page.locator("#modeHelp")).toContainText("Играйте вместе");
@@ -1212,7 +1232,12 @@ test.describe("P35 Main user flow", () => {
 
     // 11. Sidebar is always visible
     // 12. Assert hand mode / transpose / stats visible in sidebar
-    await expect(page.locator("#handModeSelect")).toBeVisible();
+    // A stopped attempt with notes judged shows its result card; close it.
+    if (await page.locator("#resultCard").isVisible()) {
+      await page.locator("#resultCloseButton").click();
+    }
+    await expect(page.locator("#handLeftChip")).toBeVisible();
+    await openPanelTab(page, "song");
     await expect(page.locator("#transposeSelect")).toBeVisible();
     // Stats should show non-zero values after demo load
     await expect(page.locator(RIGHT_COUNT)).not.toHaveText("0");
@@ -1239,12 +1264,12 @@ test.describe("P35 Main user flow", () => {
     expect(realErrors).toEqual([]);
 
     // Bonus: switch back to Просмотр and verify mode label is correct
-    await page.locator(MODE_SELECT).selectOption("demo");
+    await setMode(page, "demo");
     expect(await page.locator(MODE_SELECT).inputValue()).toBe("demo");
     await expect(page.locator("#modeHelp")).toContainText("Просмотр без оценки");
 
     // Verify Просмотр label is user-facing text, not "Демо"
-    const просмотрOption = page.locator(`${MODE_SELECT} option[value="demo"]`);
+    const просмотрOption = page.locator('#modeSegment [data-mode="demo"]');
     await expect(просмотрOption).toHaveText("Просмотр");
   });
 });

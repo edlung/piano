@@ -13,7 +13,7 @@
  * Run:  npx playwright test --config=playwright.config.js tests/e2e/ui-smoke.spec.js
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong, openSidebar } from "./helpers.js";
+import { loadDemoSong, openPanelTab, openSidebar, setMode } from "./helpers.js";
 const PLAY_BUTTON = "#playButton";
 const STOP_BUTTON = "#stopButton";
 const MODE_SELECT = "#modeSelect";
@@ -21,7 +21,6 @@ const CHUNK_SELECT = "#chunkSelect";
 const SIDEBAR_TOGGLE = "#toggleSidebarButton";
 const SIDE_PANEL = "#sidePanel";
 const PRACTICE_MINI_STATS = "#practiceMiniStats";
-const SESSION_SUMMARY = "#sessionSummaryBanner";
 const TIMELINE_SLIDER = "#timelineSlider";
 const AUTH_BUTTON = "#authButton";
 const AUTH_DIALOG = "#authDialog";
@@ -47,7 +46,7 @@ test.describe("Russian toolbar labels", () => {
   });
 
   test("audio import button has Russian label", async ({ page }) => {
-    await expect(page.locator(AUDIO_IMPORT_BTN)).toHaveText("Import");
+    await expect(page.locator(AUDIO_IMPORT_BTN)).toContainText("Импорт аудио");
   });
 
   test("transport buttons have Russian aria-labels", async ({ page }) => {
@@ -57,11 +56,11 @@ test.describe("Russian toolbar labels", () => {
 
   test("sidebar toggle has Russian aria-label", async ({ page }) => {
     // P27: updated aria-label to be more descriptive when collapsed
-    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-label", "Открыть панель настроек и прогресса");
+    await expect(page.locator(SIDEBAR_TOGGLE)).toHaveAttribute("aria-label", "Открыть панель прогресса и настроек");
   });
 
   test("empty state shows Russian placeholder", async ({ page }) => {
-    await expect(page.locator("#songMeta")).toContainText("Загрузи MIDI");
+    await expect(page.locator("#songMeta")).toContainText("Откройте ноты или выберите пример");
   });
 });
 
@@ -161,7 +160,7 @@ test.describe("Sidebar skip-link", () => {
     const sidebarLink = page.locator('a.skipLink[href="#sidePanel"]');
     await expect(sidebarLink).toBeVisible();
     // Verify Russian label
-    await expect(sidebarLink).toContainText("панели инструментов");
+    await expect(sidebarLink).toContainText("панели прогресса");
   });
 
   test("skip-link to main stage exists", async ({ page }) => {
@@ -170,7 +169,7 @@ test.describe("Sidebar skip-link", () => {
     const mainLink = page.locator('a.skipLink[href="#mainStage"]');
     await expect(mainLink).toBeAttached();
     // Verify Russian label
-    await expect(mainLink).toContainText("piano roll");
+    await expect(mainLink).toContainText("Перейти к нотам");
 
     // Force click the skip link (it may be out of viewport)
     await mainLink.dispatchEvent("click");
@@ -204,10 +203,10 @@ test.describe("No auth UI", () => {
     // Loading and practising a MIDI file needs no account at all.
     await loadDemoSong(page);
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled();
-    await expect(page.locator("#songMeta")).toContainText("demo");
+    await expect(page.locator("#songTitle")).not.toBeEmpty();
 
     // Export is a local file flow, and it is offered.
-    await openSidebar(page);
+    await openPanelTab(page, "files");
     await expect(page.locator("#exportMidiButton")).toBeEnabled();
     await expect(page.locator("#exportJsonButton")).toBeEnabled();
   });
@@ -221,7 +220,7 @@ test.describe("Open and save a project as a file (D5)", () => {
 
   test("Open Project asks for a file, not a cloud list", async ({ page }) => {
     await page.goto("/");
-    await openSidebar(page);
+    await openPanelTab(page, "files");
 
     const chooserPromise = page.waitForEvent("filechooser");
     await page.locator(PROJECT_OPEN_BTN).click();
@@ -235,7 +234,7 @@ test.describe("Open and save a project as a file (D5)", () => {
   test("a saved project opens again from the file it wrote", async ({ page }, testInfo) => {
     await page.goto("/");
     await loadDemoSong(page);
-    await openSidebar(page);
+    await openPanelTab(page, "files");
 
     // Save writes a file...
     const downloadPromise = page.waitForEvent("download");
@@ -244,23 +243,23 @@ test.describe("Open and save a project as a file (D5)", () => {
     expect(download.suggestedFilename()).toMatch(/\.piano\.json$/);
     const savedPath = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(savedPath);
-    await expect(page.locator("#songMeta")).toContainText("Сохранено локально");
+    await expect(page.locator("#toastRegion")).toContainText("Сохранено в файл");
 
     // ...and opening that file restores the document.
     await page.reload();
-    await openSidebar(page);
+    await openPanelTab(page, "files");
     const chooserPromise = page.waitForEvent("filechooser");
     await page.locator(PROJECT_OPEN_BTN).click();
     const chooser = await chooserPromise;
     await chooser.setFiles(savedPath);
 
-    await expect(page.locator("#songMeta")).toContainText("Загружено из проекта");
+    await expect(page.locator("#toastRegion")).toContainText("открыт");
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled();
   });
 
   test("a file that is not a project is reported, not swallowed", async ({ page }) => {
     await page.goto("/");
-    await openSidebar(page);
+    await openPanelTab(page, "files");
 
     const chooserPromise = page.waitForEvent("filechooser");
     await page.locator(PROJECT_OPEN_BTN).click();
@@ -271,7 +270,7 @@ test.describe("Open and save a project as a file (D5)", () => {
       buffer: Buffer.from(JSON.stringify({ hello: "world" })),
     });
 
-    await expect(page.locator("#songMeta")).toContainText("Ошибка открытия");
+    await expect(page.locator("#toastRegion")).toContainText("Не удалось открыть проект");
     // The document is untouched: a bad file must not clear what is loaded.
     await expect(page.locator(PLAY_BUTTON)).toBeDisabled();
   });
@@ -288,16 +287,16 @@ test.describe("Audio import dialog Russian labels", () => {
   });
 
   test("dialog has Russian title", async ({ page }) => {
-    await expect(page.locator("#audioImportDialogTitle")).toHaveText("Импорт аудио");
+    await expect(page.locator("#audioImportDialogTitle")).toHaveText("Ноты из записи");
   });
 
   test("dialog has Russian description", async ({ page }) => {
-    await expect(page.locator("#audioImportDialogDesc")).toContainText("Создайте MIDI");
+    await expect(page.locator("#audioImportDialogDesc")).toContainText("распознает ноты");
   });
 
   test("dialog close button has Russian aria-label", async ({ page }) => {
     // Close button uses "×" symbol with Russian aria-label
-    await expect(page.locator(AUDIO_IMPORT_CLOSE)).toHaveAttribute("aria-label", "Закрыть импорт аудио");
+    await expect(page.locator(AUDIO_IMPORT_CLOSE)).toHaveAttribute("aria-label", "Закрыть импорт");
   });
 
   test("dialog closes via Escape", async ({ page }) => {
@@ -309,7 +308,7 @@ test.describe("Audio import dialog Russian labels", () => {
     // YouTube tab: "Вставить ссылку YouTube"
     await expect(page.locator("#audioImportYoutubeTab")).toContainText("YouTube");
     // File tab: "Загрузить аудиофайл"
-    await expect(page.locator("#audioImportFileTab")).toContainText("аудиофайл");
+    await expect(page.locator("#audioImportFileTab")).toContainText("Аудиофайл");
   });
 });
 
@@ -333,8 +332,7 @@ test.describe("Timeline accessibility", () => {
     // After demo load, aria-valuetext should be set with beat position
     const valuetext = await page.locator(TIMELINE_SLIDER).getAttribute("aria-valuetext");
     expect(valuetext).toBeTruthy();
-    expect(valuetext).toContain("Позиция");
-    expect(valuetext).toContain("дол");
+    expect(valuetext).toMatch(/0:00 из \d+:\d\d, такт 1 из \d+/);
   });
 });
 
@@ -356,12 +354,12 @@ test.describe("Confirm dialog", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 10. Session summary banner
+// 10. Attempt result card
 // ---------------------------------------------------------------------------
 test.describe("Session summary", () => {
-  test("session summary hidden before practice", async ({ page }) => {
+  test("result card hidden before practice", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(SESSION_SUMMARY)).toBeHidden();
+    await expect(page.locator("#resultCard")).toBeHidden();
   });
 
   test("session summary appears after practice session stops", async ({ page }) => {
@@ -370,7 +368,7 @@ test.describe("Session summary", () => {
     await expect(page.locator(PLAY_BUTTON)).not.toBeDisabled({ timeout: 5000 });
 
     // Switch to practice mode, select a chunk
-    await page.locator(MODE_SELECT).selectOption("practice");
+    await setMode(page, "practice");
     const options = page.locator(`${CHUNK_SELECT} option`);
     const count = await options.count();
     if (count >= 2) {
@@ -382,16 +380,16 @@ test.describe("Session summary", () => {
     await page.waitForTimeout(1000);
     await page.locator(STOP_BUTTON).click();
 
-    // Session summary should appear (or at least accuracy is shown)
-    const visible = await page.locator(SESSION_SUMMARY).isVisible().catch(() => false);
+    // A stopped attempt with judged notes shows its result card.
+    const visible = await page.locator("#resultCard").isVisible().catch(() => false);
     if (visible) {
-      const text = await page.locator("#sessionSummaryText").textContent();
-      expect(text.length).toBeGreaterThan(0);
+      await expect(page.locator("#resultTitle")).not.toBeEmpty();
+      await page.locator("#resultCloseButton").click();
     }
     // If not visible, that's acceptable for very short sessions — check accuracy instead
     await openSidebar(page);
     const accuracy = await page.locator("#accuracyValue").textContent();
-    expect(accuracy).toMatch(/\d+%/);
+    expect(accuracy).toMatch(/\d+\s?%/);
   });
 });
 

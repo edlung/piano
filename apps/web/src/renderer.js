@@ -67,6 +67,9 @@ export const ALPHA_STEPS = 6;
  * @property {(from: number, to: number) => Iterable<{bar: number, beat: number}>} barsInRange
  * @property {{startBeat: number, endBeat: number}|null} [barSelection]
  * @property {string|null} [selectedNoteId]
+ * @property {{hit: Set<string>, missed: Set<string>}|null} [judged] notes the
+ *   player already played (`hit`: every judged note, drawn green) and the
+ *   ones among them that were missed (faded, red outline)
  * @property {number|null} [countIn] beats left in the count-in, if any
  * @property {(() => string|null)|null} [overlay] dev readout text
  */
@@ -223,6 +226,7 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
       playheadOffset: view.playheadOffset,
       pitchWindow: scene.pitchWindow,
       selectedNoteId: scene.selectedNoteId ?? null,
+      judged: scene.judged ?? null,
     });
 
     ctx.strokeStyle = themeColor("--roll-playhead", "#70d47b");
@@ -313,10 +317,10 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
     return layer;
   }
 
-  function rollBatch(key, hand, alpha, capacity) {
+  function rollBatch(key, hand, alpha, capacity, status = "open") {
     let batch = rollBatches.get(key);
     if (!batch) {
-      batch = { hand, alpha, count: 0, rects: new Float64Array(Math.max(64, capacity) * 4), labels: [] };
+      batch = { hand, alpha, status, count: 0, rects: new Float64Array(Math.max(64, capacity) * 4), labels: [] };
       rollBatches.set(key, batch);
     }
     if (batch.rects.length < capacity * 4) {
@@ -338,6 +342,7 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
     playheadOffset: offset,
     pitchWindow,
     selectedNoteId,
+    judged = null,
   }) {
     lastNoteCount = notes.length;
     const dense = notes.length > DENSE_ROLL_NOTES;
@@ -358,8 +363,13 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
       const x = (note.pitch - pitchWindow.low) * pxPerPitch + 1;
       const top = y - noteHeight;
       const hand = note.hand === "left" ? "left" : "right";
-      const alpha = Math.round(velocityAlpha(note.velocity) * ALPHA_STEPS) / ALPHA_STEPS;
-      const batch = rollBatch(`${hand}:${alpha}`, hand, alpha, notes.length);
+      // A judged note says how it went: green when hit, faded with a red
+      // outline when missed.  Both stay batched — one fill per status.
+      // `hit` is every judged note, so a miss is checked first.
+      const status = judged?.missed.has(note.id) ? "missed" : judged?.hit.has(note.id) ? "hit" : "open";
+      const baseAlpha = Math.round(velocityAlpha(note.velocity) * ALPHA_STEPS) / ALPHA_STEPS;
+      const alpha = status === "missed" ? 0.22 : status === "hit" ? 0.95 : baseAlpha;
+      const batch = rollBatch(`${hand}:${alpha}:${status}`, hand, alpha, notes.length, status);
       const batchOffset = batch.count * 4;
       batch.rects[batchOffset] = x;
       batch.rects[batchOffset + 1] = top;
@@ -381,15 +391,15 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
       if (batch.count === 0) {
         continue;
       }
-      const color = batch.hand === "left"
-        ? themeRgb("--left", [255, 159, 28])
-        : themeRgb("--right", [88, 199, 243]);
+      const color = batch.status === "hit"
+        ? themeRgb("--good", [112, 212, 123])
+        : batch.hand === "left"
+          ? themeRgb("--left", [255, 159, 28])
+          : themeRgb("--right", [88, 199, 243]);
       ctx.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${batch.alpha})`;
-      if (!dense) {
-        ctx.shadowColor = batch.hand === "left"
-          ? themeColor("--left", "#ff9f1c")
-          : themeColor("--right", "#58c7f3");
-        ctx.shadowBlur = 12;
+      if (!dense && batch.status !== "missed") {
+        ctx.shadowColor = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
+        ctx.shadowBlur = batch.status === "hit" ? 18 : 12;
       }
       ctx.beginPath();
       for (let index = 0; index < batch.count; index += 1) {
@@ -408,6 +418,11 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
       }
       ctx.fill();
       ctx.shadowBlur = 0;
+      if (batch.status === "missed") {
+        ctx.strokeStyle = themeColor("--bad", "#ff6b6b");
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
 
       for (let index = 0; index < batch.labels.length; index += 1) {
         const rectOffset = index * 4;

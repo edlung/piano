@@ -127,6 +127,9 @@ _JOB_COLUMN_DDL: dict[str, tuple[str, str]] = {
     "backend": ("TEXT", "TEXT"),
     "task_id": ("TEXT", "TEXT"),
     "run_demucs": ("INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+    # Optional part of the recording to transcribe, in seconds (NULL = open).
+    "clip_start": ("REAL", "DOUBLE PRECISION"),
+    "clip_end": ("REAL", "DOUBLE PRECISION"),
     "cancel_requested_at": (_TS, _TS),
     "attempts": ("INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
     "enqueued_at": (_TS, _TS),
@@ -156,6 +159,7 @@ _PROTECTED_COLUMNS = frozenset(
 
 _INTEGER_COLUMNS = frozenset({"progress", "run_demucs", "attempts"})
 _BIGINT_COLUMNS = frozenset({"staged_bytes"})
+_REAL_COLUMNS = frozenset({"clip_start", "clip_end"})
 
 
 def _pg_type(column: str) -> str:
@@ -165,6 +169,8 @@ def _pg_type(column: str) -> str:
         return "integer"
     if column in _BIGINT_COLUMNS:
         return "bigint"
+    if column in _REAL_COLUMNS:
+        return "double precision"
     return "text"
 
 
@@ -207,6 +213,14 @@ def _bind(column: str, value: Any) -> Any:
 
 def _bind_ts(value: datetime) -> Any:
     return value if _use_postgres() else _iso(value)
+
+
+def _row_value(row: Any, column: str) -> Any:
+    """A column that may be missing from rows read before it was added."""
+    try:
+        return row[column]
+    except (KeyError, IndexError):
+        return None
 
 
 def _ts_out(value: Any) -> str:
@@ -889,6 +903,8 @@ def _job_row_to_dict(row: Any) -> dict[str, Any]:
         "backend": row["backend"] or "unknown",
         "taskId": row["task_id"] or "",
         "runDemucs": bool(row["run_demucs"]),
+        "clipStart": _row_value(row, "clip_start"),
+        "clipEnd": _row_value(row, "clip_end"),
         "cancelRequestedAt": _ts_out(row["cancel_requested_at"]),
         "attempts": row["attempts"] or 0,
         "enqueuedAt": _ts_out(row["enqueued_at"]),
@@ -1089,6 +1105,9 @@ async def db_finish_intake(
     file_name: str,
     file_path: str,
     run_demucs: bool,
+    backend: str | None = None,
+    clip_start: float | None = None,
+    clip_end: float | None = None,
     now: datetime | None = None,
 ) -> datetime | None:
     """Turn a fully received ``receiving`` row into a startable reservation.
@@ -1107,8 +1126,10 @@ async def db_finish_intake(
             f"UPDATE audio_jobs SET stage = 'prepared', message = {sql.param('Prepared; waiting for start.')}, "
             f"staged_bytes = {sql.col('staged_bytes', staged_bytes)}, "
             f"prepared_expires_at = {sql.ts(expiry[-1])}, source_type = {sql.param(source_type)}, "
-            f"file_name = {sql.param(file_name)}, file_path = {sql.param(file_path)}, "
-            f"run_demucs = {sql.col('run_demucs', int(run_demucs))}, updated_at = {sql.ts(moment)} "
+            f"file_name = {sql.param(file_name)}, file_path = {sql.param(file_path)}, backend = {sql.param(backend)}, "
+            f"run_demucs = {sql.col('run_demucs', int(run_demucs))}, "
+            f"clip_start = {sql.col('clip_start', clip_start)}, clip_end = {sql.col('clip_end', clip_end)}, "
+            f"updated_at = {sql.ts(moment)} "
             f"WHERE id = {sql.param(job_id)} AND status = {sql.param(JOB_STATUS_PREPARED)} "
             f"AND stage = {sql.param(JOB_STAGE_RECEIVING)} AND prepared_expires_at > {sql.ts(moment)} "
             f"AND staged_bytes >= {sql.col('staged_bytes', staged_bytes)} RETURNING id"

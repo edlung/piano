@@ -13,7 +13,7 @@
  * Snapshots are stored in tests/e2e/__snapshots__/canvas-visual.spec.js-snapshots/
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong } from "./helpers.js";
+import { loadDemoSong, setMode } from "./helpers.js";
 const PLAY_BUTTON = "#playButton";
 const CANVAS = "#rollCanvas";
 const MODE_SELECT = "#modeSelect";
@@ -75,7 +75,7 @@ test("practice mode piano roll canvas", async ({ page }) => {
   await loadDemo(page);
 
   // Switch to Practice mode — canvas should still render the arrangement
-  await page.locator(MODE_SELECT).selectOption("practice");
+  await setMode(page, "practice");
 
   const canvas = page.locator(CANVAS);
   await expect(canvas).toHaveScreenshot("practice-canvas.png", {

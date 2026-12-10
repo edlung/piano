@@ -21,6 +21,7 @@ from workers.audio_analysis.audio_import import (
     build_timeline_track,
     convert_to_wav,
     dedupe_timeline_notes,
+    normalize_clip,
     preserve_transcribed_piano_notes,
     run_cancellable,
     select_piano_practice_notes,
@@ -220,11 +221,17 @@ class YouTubeServiceTest(unittest.TestCase):
 
     def test_extract_audio_end_to_end_with_injected_downloader(self):
         def fake_runner(command, **kwargs):
+            if "yt_dlp" in command:
+                self.assertEqual(command[:3], [sys.executable, "-m", "yt_dlp"])
+                self.assertEqual(command[command.index("--js-runtimes") + 1], "node:/usr/bin/node")
             output_template = Path(command[command.index("-o") + 1])
             _write_silent_wav(output_template.parent / "youtube-source.wav")
             return subprocess.CompletedProcess(command, 0, "", "")
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("workers.audio_analysis.audio_import.shutil.which", return_value="/usr/bin/node"),
+        ):
             wav = YouTubeAudioService(runner=fake_runner).extract_audio(
                 "https://www.youtube.com/watch?v=abc123", Path(tmp), cancel_check=lambda: False
             )
@@ -294,6 +301,39 @@ class TranscriberCheckpointTest(unittest.TestCase):
             result = convert_to_wav(source, target)
             self.assertTrue(result.exists())
             self.assertEqual(result.name, "target.wav")
+
+    def test_normalize_clip_accepts_open_and_closed_ranges(self):
+        self.assertIsNone(normalize_clip(None, None))
+        self.assertIsNone(normalize_clip("", ""))
+        self.assertIsNone(normalize_clip(0, None))
+        self.assertEqual(normalize_clip("12.5", None), (12.5, None))
+        self.assertEqual(normalize_clip(None, 30), (None, 30.0))
+        self.assertEqual(normalize_clip(10, 40), (10.0, 40.0))
+
+    def test_normalize_clip_rejects_bad_ranges(self):
+        for start, end in [("abc", None), (-1, None), (10, 11), (40, 10), (float("nan"), None)]:
+            with self.subTest(start=start, end=end), self.assertRaises(AudioImportError):
+                normalize_clip(start, end)
+
+    def test_convert_to_wav_passes_clip_to_ffmpeg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.wav"
+            target = Path(tmp) / "target.wav"
+            _write_silent_wav(source)
+            commands = []
+
+            def fake_runner(command, **_kwargs):
+                commands.append(command)
+                _write_silent_wav(Path(command[-1]))
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            convert_to_wav(source, target, runner=fake_runner, clip=(5.0, 20.0))
+            self.assertEqual(len(commands), 1, "a clipped WAV is cut by ffmpeg, never copied as is")
+            command = commands[0]
+            self.assertIn("-ss", command)
+            self.assertEqual(command[command.index("-ss") + 1], "5.000")
+            self.assertEqual(command[command.index("-to") + 1], "20.000")
+            self.assertGreater(command.index("-ss"), command.index("-i"), "seek after -i is sample-exact")
 
 
 def _fake_transcriber(input_file, config):

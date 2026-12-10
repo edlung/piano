@@ -89,7 +89,7 @@ async def health():
     """Database and server health check."""
     result = await db_health()
     # Check Celery/Redis availability (bounded: a stalled broker never blocks).
-    from kombu.utils.url import maybe_sanitize_url  # type: ignore[import-untyped]
+    from kombu.utils.url import maybe_sanitize_url  # type: ignore[import-untyped, unused-ignore]
 
     from workers.celery_app import app as celery_app
 

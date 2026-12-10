@@ -182,7 +182,7 @@ export function playheadY(height, offset = 1) {
 export function barSelectionLabel(selection, beatsPerBar = 4) {
   const startBar = selection.startBar ?? Math.floor(selection.startBeat / beatsPerBar);
   const endBar = selection.endBar ?? Math.max(startBar, Math.ceil(selection.endBeat / beatsPerBar) - 1);
-  return startBar === endBar ? `Bar ${startBar + 1}` : `Bars ${startBar + 1}-${endBar + 1}`;
+  return startBar === endBar ? `Такт ${startBar + 1}` : `Такты ${startBar + 1}–${endBar + 1}`;
 }
 
 /**

@@ -359,22 +359,22 @@ import {
 {
   assert.equal(
     barSelectionLabel({ startBeat: 0, endBeat: 4 }, 4),
-    "Bar 1",
+    "Такт 1",
     "First bar"
   );
   assert.equal(
     barSelectionLabel({ startBeat: 4, endBeat: 8 }, 4),
-    "Bar 2",
+    "Такт 2",
     "Second bar"
   );
   assert.equal(
     barSelectionLabel({ startBeat: 0, endBeat: 16 }, 4),
-    "Bars 1-4",
+    "Такты 1–4",
     "Multi-bar selection"
   );
   assert.equal(
     barSelectionLabel({ startBeat: 8, endBeat: 12 }, 4),
-    "Bar 3",
+    "Такт 3",
     "Single bar from beats 8-12"
   );
 }
@@ -383,12 +383,12 @@ import {
 {
   assert.equal(
     barSelectionLabel({ startBar: 0, endBar: 0 }, 4),
-    "Bar 1",
+    "Такт 1",
     "Explicit bar 0-0"
   );
   assert.equal(
     barSelectionLabel({ startBar: 2, endBar: 5 }, 4),
-    "Bars 3-6",
+    "Такты 3–6",
     "Explicit bars 2-5"
   );
 }
