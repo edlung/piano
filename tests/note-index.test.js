@@ -96,15 +96,62 @@ const windowNotes = big.intersecting(4000, 4016);
 assert.ok(windowNotes.some((note) => note.id === "pedal"), "the pedal note stays visible");
 assert.ok(windowNotes.length < 100, `a 16-beat window holds few notes, got ${windowNotes.length}`);
 
-// The index must be dramatically cheaper than the scan it replaced.  Both are
-// measured in this same run, so the assertion is a ratio and does not depend
-// on how loaded the machine is.
+// The index must be dramatically cheaper than the scan it replaced.  The
+// assertion counts work, not milliseconds: a wall-clock ratio flaked on shared
+// CI runners (JIT warm-up and noisy neighbours gave ~5x instead of the usual
+// 10x+), while the number of notes each query inspects is exact on any machine.
 const QUERIES = 4000;
 const SONG_BEATS = 30000 * 0.25;
 // Windows spread over the whole piece: practising bar 300 must cost what
 // practising bar 3 costs, which is the whole point of the index.
 const windowStart = (i) => (i / QUERIES) * SONG_BEATS;
 
+// Same notes, but every read of `startBeat` is counted.  Both the index and
+// the scan read it once or more for each note they inspect.
+let startBeatReads = 0;
+const counted = many.map((note) => ({
+  id: note.id,
+  pitch: note.pitch,
+  durationBeats: note.durationBeats,
+  get startBeat() {
+    startBeatReads += 1;
+    return note.startBeat;
+  },
+}));
+const countedIndex = createNoteIndex(counted);
+
+/** Average `startBeat` reads per query for one way of answering it. */
+function readsPerQuery(query) {
+  startBeatReads = 0;
+  for (let i = 0; i < QUERIES; i += 1) {
+    query(windowStart(i), windowStart(i) + 16);
+  }
+  return startBeatReads / QUERIES;
+}
+
+const indexedReads = readsPerQuery((from, to) => countedIndex.intersecting(from, to));
+const scanReads = readsPerQuery((from, to) => notesInBeatRange(countedIndex.notes, from, to));
+
+assert.ok(
+  indexedReads * 10 < scanReads,
+  `indexed ${indexedReads.toFixed(1)} vs scan ${scanReads.toFixed(1)} note reads per query — expected at least 10x fewer`,
+);
+// Cost must not grow with the window's position in the song.
+startBeatReads = 0;
+countedIndex.intersecting(16, 32);
+const earlyReads = startBeatReads;
+startBeatReads = 0;
+countedIndex.intersecting(SONG_BEATS - 32, SONG_BEATS - 16);
+assert.ok(
+  startBeatReads <= earlyReads * 2 + 10,
+  `a late window read ${startBeatReads} notes, an early one ${earlyReads}`,
+);
+
+// Timing is reported for information only, after a warm-up of both paths.
+for (let i = 0; i < 200; i += 1) {
+  big.intersecting(windowStart(i), windowStart(i) + 16);
+  notesInBeatRange(big.notes, windowStart(i), windowStart(i) + 16);
+}
 const indexedStart = process.hrtime.bigint();
 for (let i = 0; i < QUERIES; i += 1) {
   big.intersecting(windowStart(i), windowStart(i) + 16);
@@ -117,12 +164,7 @@ for (let i = 0; i < QUERIES; i += 1) {
 }
 const scanMs = Number(process.hrtime.bigint() - scanStart) / 1e6 / QUERIES;
 
-assert.ok(
-  indexedMs * 10 < scanMs,
-  `indexed ${indexedMs.toFixed(4)} ms vs scan ${scanMs.toFixed(4)} ms — expected at least 10x better`,
-);
-
 console.log(
-  `Note index tests passed (${indexedMs.toFixed(3)} ms indexed vs ${scanMs.toFixed(3)} ms scanned, `
-  + `16-beat window over 30k notes).`,
+  `Note index tests passed (${indexedReads.toFixed(0)} vs ${scanReads.toFixed(0)} note reads per query; `
+  + `${indexedMs.toFixed(3)} ms indexed vs ${scanMs.toFixed(3)} ms scanned, 16-beat window over 30k notes).`,
 );
