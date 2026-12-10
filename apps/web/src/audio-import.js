@@ -25,6 +25,9 @@ export const AUDIO_IMPORT_STAGES = {
 /** @type {[RegExp, string][]} */
 const IMPORT_ERROR_TEXT = [
   [/too long\. Please use a file shorter/i, "Запись длиннее 10 минут. Выберите в «Только часть записи» отрывок покороче."],
+  [/model took too long/i, "Модель распознавала слишком долго. Выберите в «Только часть записи» отрывок покороче."],
+  [/model failed on this recording/i, "Модель не смогла обработать эту запись. Попробуйте другую модель."],
+  [/model is not installed/i, "Эта модель не установлена на сервере. Выберите другую модель."],
   [/clip/i, "Не получилось вырезать отрывок. Проверьте время начала и конца."],
   [/Could not download audio from this YouTube/i, "Не удалось скачать звук по этой ссылке. Проверьте, что видео открывается без входа в аккаунт."],
   [/Downloading audio from YouTube took too long/i, "YouTube отвечает слишком долго. Попробуйте ещё раз или загрузите аудиофайл."],

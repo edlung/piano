@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import re
@@ -90,6 +91,35 @@ STAGE_MESSAGES = {
 
 class AudioImportError(ValueError):
     """User-safe audio import failure."""
+
+
+LOGGER = logging.getLogger(__name__)
+
+MODEL_TIMEOUT_MESSAGE = "The transcription model took too long on this recording. Please try a shorter part of it."
+MODEL_CRASHED_MESSAGE = "The transcription model failed on this recording. Please try the other model."
+
+
+def explain_transcription_error(error: BaseException) -> AudioImportError | None:
+    """Turn a known low-level transcription failure into a user-safe error.
+
+    Without this every one of them reached the user as "Transcription failed.",
+    which also suggested trying another model when the real fix was a shorter
+    clip (model timeout) or a server setup problem (missing model or ffmpeg).
+    Returns ``None`` for anything not recognised, which stays generic.
+    """
+    if isinstance(error, AudioImportError):
+        return None
+    if isinstance(error, subprocess.TimeoutExpired):
+        return AudioImportError(MODEL_TIMEOUT_MESSAGE)
+    if isinstance(error, subprocess.CalledProcessError):
+        return AudioImportError(MODEL_CRASHED_MESSAGE)
+    if isinstance(error, RuntimeError):
+        text = str(error)
+        if "ffmpeg is required" in text:
+            return AudioImportError("ffmpeg is required to prepare audio.")
+        if "is not installed" in text:
+            return AudioImportError(f"The selected transcription model is not installed on the server ({text})")
+    return None
 
 
 # Cancellation is one exception type across both pipeline contracts.
@@ -337,6 +367,31 @@ class AudioToMidiService:
             return self._transcribe_to_midi(input_wav_path, job_id, output_dir, run_demucs, cancel_check, backend)
 
     def _transcribe_to_midi(
+        self,
+        input_wav_path: str,
+        job_id: str,
+        output_dir: Path | None,
+        run_demucs: bool,
+        cancel_check: Callable[[], bool] | None,
+        backend: str = "auto",
+    ) -> AudioToMidiResult:
+        try:
+            return self._run_transcription(input_wav_path, job_id, output_dir, run_demucs, cancel_check, backend)
+        except Exception as exc:
+            explained = explain_transcription_error(exc)
+            if explained is None:
+                raise
+            stderr = getattr(exc, "stderr", None)
+            LOGGER.error(
+                "Transcription for job %s failed (%s)%s",
+                job_id,
+                explained,
+                f"; model stderr: {stderr[-2000:]}" if stderr else "",
+                exc_info=exc,
+            )
+            raise explained from exc
+
+    def _run_transcription(
         self,
         input_wav_path: str,
         job_id: str,

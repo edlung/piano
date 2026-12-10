@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   audioImportStageLabel,
+  friendlyImportError,
   isSupportedAudioFile,
   isValidYouTubeUrl,
   timelineTrackToSong,
@@ -77,5 +78,21 @@ assert.equal(confidenceSong.notes[0].velocity, 120);
 assert.equal(confidenceSong.notes[1].confidence, 0.9, "a quiet note keeps its high confidence");
 assert.equal(confidenceSong.notes[1].velocity, 20);
 assert.equal(confidenceSong.notes[2].confidence, null);
+
+// Server failures arrive in English and are shown in Russian, with advice
+// that matches the cause.
+assert.match(
+  friendlyImportError("The transcription model took too long on this recording. Please try a shorter part of it."),
+  /слишком долго.*покороче/,
+);
+assert.match(friendlyImportError("The transcription model failed on this recording. Please try the other model."), /другую модель/);
+assert.match(
+  friendlyImportError("The selected transcription model is not installed on the server (Transkun V2 is not installed on the server.)"),
+  /не установлена/,
+);
+assert.match(friendlyImportError("ffmpeg is required to prepare audio."), /ffmpeg/);
+assert.match(friendlyImportError("Invalid clip range: the clip is shorter than 3 seconds."), /вырезать отрывок/);
+assert.equal(friendlyImportError("Уже по-русски"), "Уже по-русски");
+assert.equal(friendlyImportError(""), "Что-то пошло не так. Попробуйте ещё раз.");
 
 console.log("Audio import frontend tests passed.");
