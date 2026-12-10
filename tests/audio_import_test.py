@@ -21,6 +21,7 @@ from workers.audio_analysis.audio_import import (
     build_timeline_track,
     convert_to_wav,
     dedupe_timeline_notes,
+    explain_transcription_error,
     normalize_clip,
     preserve_transcribed_piano_notes,
     run_cancellable,
@@ -125,6 +126,37 @@ class AudioImportTest(unittest.TestCase):
             self.assertEqual(result.analysis["backend"], PRIMARY_AUDIO_IMPORT_BACKEND)
             self.assertEqual(result.timeline_track.source, "audio_import")
             self.assertGreater(len(result.timeline_track.notes), 0)
+
+    def test_transcription_failures_reach_the_user_as_their_real_cause(self):
+        cases = [
+            (subprocess.TimeoutExpired(["model"], 1100), "took too long"),
+            (subprocess.CalledProcessError(1, ["model"], "", "Killed"), "failed on this recording"),
+            (RuntimeError("Transkun V2 is not installed on the server."), "model is not installed"),
+            (
+                RuntimeError("ffmpeg is required to import MP3/FLAC/M4A or resample WAV to 44.1 kHz."),
+                "ffmpeg is required",
+            ),
+        ]
+        for error, expected in cases:
+            explained = explain_transcription_error(error)
+            self.assertIsInstance(explained, AudioImportError, error)
+            self.assertIn(expected, str(explained))
+        # Unknown errors and errors that are already user-safe stay as they are.
+        self.assertIsNone(explain_transcription_error(ValueError("boom")))
+        self.assertIsNone(explain_transcription_error(AudioImportError("No usable notes were detected.")))
+
+        def timing_out(input_file, config):
+            raise subprocess.TimeoutExpired(["model"], 1100)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "input.wav"
+            _write_silent_wav(wav)
+            service = AudioToMidiService(transcriber=timing_out)
+            with (
+                self.assertLogs("workers.audio_analysis.audio_import", "ERROR"),
+                self.assertRaisesRegex(AudioImportError, "took too long"),
+            ):
+                service.transcribe_to_midi(str(wav), "job_slow", Path(tmp) / "out", backend="piano_transcription")
 
     def test_audio_to_midi_service_honours_cancellation_check(self):
         with tempfile.TemporaryDirectory() as tmp:
