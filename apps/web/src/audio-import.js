@@ -775,7 +775,7 @@ export function timelineTrackToSong(track) {
     ticksPerBeat: 480,
     durationBeats,
     timeSignature: { numerator: 4, denominator: 4 },
-    tempoEvents: [{ beat: 0, bpm: tempo }],
+    tempoEvents: track.analysis?.tempoEvents?.length ? track.analysis.tempoEvents : [{ beat: 0, bpm: tempo }],
     notes,
     tracks: [
       {

@@ -1,0 +1,156 @@
+import { scope } from "./import-cache.js";
+import { table } from "./storage.js";
+import { node,action } from "./elements.js";
+import { writeArrangementMidi } from "../midi-writer.js";
+
+const saved=table("performances");
+const clock=()=>performance.now()/1000;
+const channel=-741;
+
+export function compareTake(row) {
+  const played=row.notes.filter(n=>Number.isFinite(n.delta));
+  const extra=row.notes.length-played.length;
+  const missed=Math.max(0,row.reference.length-played.length);
+  const error=played.reduce((s,n)=>s+Math.abs(n.delta),0)/Math.max(1,played.length);
+  return {played:played.length,missed,extra,ms:Math.round(error*1000)};
+}
+
+export function takes(app) {
+  let take=null,last=null,armed=false,loading=0;
+  const held=new Map();
+  const {doc,state,audio,elements,notify}=app;
+  function begin(notes,start) {
+    finish();
+    if(!armed || elements.modeSelect.value!=="practice") return;
+    const factor=100/state.tempoPercent;
+    const elapsed=b=>(doc.timeMap.beatToSeconds(b)-doc.timeMap.beatToSeconds(start))*factor;
+    take={id:crypto.randomUUID(),owner:scope(),title:doc.song.title,document:doc.documentId,at:Date.now(),
+      start:clock(),offset:0,pause:null,notes:[],pedal:[],tempo:state.tempoPercent,
+      reference:notes.map(n=>({pitch:n.pitch,velocity:n.velocity,time:elapsed(n.startBeat),id:n.id,
+        length:elapsed(n.startBeat+n.durationBeats)-elapsed(n.startBeat)}))};
+    document.body.classList.add("recordingTake");
+  }
+  function at() {return Math.max(0,(take.pause??clock())-take.start-take.offset);}
+  function pause() {if(take && take.pause==null)take.pause=clock();}
+  function resume() {if(take && take.pause!=null){take.offset+=clock()-take.pause;take.pause=null;}}
+  function release(pitch) {
+    const n=held.get(pitch);
+    if(n && take) n.length=Math.max(.06,at()-n.time);
+    held.delete(pitch);
+  }
+  function note(pitch,velocity,beat,result) {
+    if(!take || take.pause!=null) return;
+    release(pitch);
+    const expected=result?.note;
+    const delta=expected ? (doc.timeMap.beatToSeconds(beat)-doc.timeMap.beatToSeconds(expected.startBeat))*100/take.tempo : null;
+    const n={pitch,velocity,time:at(),length:.2,delta};
+    take.notes.push(n);held.set(pitch,n);
+  }
+  function pedal(down) {
+    if(take && take.pause==null) take.pedal.push({beat:at()*2,value:down?127:0});
+  }
+  function finish(partial=false) {
+    if(!take) return;
+    for(const pitch of held.keys()) release(pitch);
+    if(take.pedal.at(-1)?.value)take.pedal.push({beat:at()*2,value:0});
+    const row=take;
+    if(partial) row.reference=row.reference.filter(n=>n.time<=at()+.1);
+    armed=false;
+    take=null;
+    document.body.classList.remove("recordingTake");
+    if(!row.notes.length) return;
+    last=row;
+    saved.put(row).then(async()=>{
+      const rows=(await saved.all()).filter(r=>r.owner===row.owner).sort((a,b)=>b.at-a.at);
+      for(const old of rows.slice(10)) await saved.remove(old.id);
+    }).catch(()=>notify("Дубль остался в памяти вкладки. Скачайте MIDI."));
+  }
+  function stopListening(){
+    clearInterval(loading);loading=0;
+    audio.releaseVoices({generation:channel});
+  }
+  function listen(row,reference) {
+    stopListening();
+    const events=reference?row.reference:row.notes;
+    audio.resume().catch(()=>notify("Браузер не разрешил звук."));
+    const start=audio.context.currentTime+.06;
+    let i=0;
+    const tick=()=>{
+      const now=audio.context.currentTime;
+      while(i<events.length && start+events[i].time<now+.24){
+        const n=events[i++];
+        if(start+n.time<now-.2) continue;
+        let length=n.length;
+        if(!reference){
+          const next=row.pedal.find(e=>e.beat>=(n.time+length)*2);
+          if(next?.value===0) length=Math.max(length,next.beat/2-n.time);
+        }
+        audio.scheduleNoteAt(n.pitch,{startTime:start+n.time,durationSec:length,velocity:n.velocity,generation:channel});
+      }
+      if(i>=events.length) clearInterval(loading);
+    };
+    loading=window.setInterval(tick,60);
+    tick();
+  }
+  function chart(row,block) {
+    const result=compareTake(row);
+    node("p",block,"Верно "+result.played+" · Пропущено "+result.missed+" · Лишних "+result.extra+
+      (result.played?" · Среднее отклонение "+result.ms+" мс":""));
+    const canvas=/** @type {HTMLCanvasElement} */(node("canvas",block,"","takeChart"));
+    canvas.width=960;canvas.height=224;
+    canvas.setAttribute("aria-label","Эталон и запись на общей временной шкале");
+    const c=canvas.getContext("2d");
+    const end=Math.max(1,...[...row.reference,...row.notes].map(n=>n.time+n.length));
+    for(const [idx,notes] of [row.reference,row.notes].entries()){
+      for(const n of notes) {
+        c.fillStyle=idx===0?"#beabff":n.delta==null?"#ff9d81":"#63e2cd";
+        c.fillRect(n.time/end*960,idx*112+108-n.pitch,Math.max(3,n.length/end*960),5);
+      }
+    }
+    node("small",block,"Вверху эталон, внизу ваш дубль. Коралловые ноты лишние.");
+  }
+  async function render(panel) {
+    const card=node("section",panel,"","studioBlock");
+    node("h3",card,"Записать исполнение");
+    node("p",card,"Сохраняем нажатия и педаль на этом устройстве. Храним 10 последних дублей. Звук микрофона не записывается.");
+    const start=action(card,"Записать с оценкой",()=>{
+      stopListening();
+      app.close();
+      app.hideResultCard();
+      const at=app.selectedChunk().startBeat;
+      if(state.playing || state.paused) app.stopPlayback({keepSelection:true});
+      app.setPracticeMode("practice");
+      app.seekToBeat(at);
+      armed=true;app.startPlayback();
+    },"primaryButton");
+    start.disabled=!doc.song || !app.selectedChunk() || !doc.allNotes().length;
+    app.disposeWithPanel(stopListening);
+    const rows=(await saved.all().catch(()=>[])).filter(r=>r.owner===scope());
+    if(last && last.owner===scope() && !rows.some(r=>r.id===last.id)) rows.push(last);
+    for(const row of rows.sort((a,b)=>b.at-a.at).slice(0,10)){
+      const block=node("section",panel,"","studioBlock");
+      node("h3",block,row.title);
+      node("small",block,new Date(row.at).toLocaleString("ru-RU")+" · "+row.tempo+" %");
+      chart(row,block);
+      const controls=node("div",block,"","labButtons");
+      action(controls,"Эталон",()=>listen(row,true));
+      action(controls,"Мой дубль",()=>listen(row,false));
+      action(controls,"Стоп",stopListening);
+      action(controls,"Скачать MIDI",()=>{
+        const rightHand=row.notes.map(n=>({pitch:n.pitch,velocity:n.velocity,startBeat:n.time*2,durationBeats:n.length*2}));
+        app.downloadBlob(writeArrangementMidi({pedalEvents:row.pedal},{rightHand,leftHand:[]}),"performance.mid","audio/midi");
+      });
+      action(controls,"Удалить дубль",async()=>{
+        if(!confirm("Удалить этот дубль с устройства?")) return;
+        stopListening();
+        try {
+          await saved.remove(row.id);
+          if(last?.id===row.id) last=null;
+          block.remove();
+        } catch {notify("Не удалось удалить запись.",{type:"error"});}
+      });
+    }
+  }
+  return {begin,note,release,pedal,pause,resume,finish,render,active:()=>!!take,
+    align(){if(take)take.start=clock();}};
+}

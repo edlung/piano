@@ -1,0 +1,62 @@
+import { performanceView } from "../motion/performance.js";
+import { accompaniment } from "./accompaniment.js";
+import { takes } from "./takes.js";
+import { microphone } from "./microphone.js";
+import { node,action } from "./elements.js";
+import { exportScore } from "./musicxml.js";
+
+export function studioTools(app) {
+  const {doc,state}=app;
+  const display=performanceView(app);
+  const recorder=takes(app);
+  const backing=accompaniment(app);
+  const mic=microphone(app,pitch=>{
+    if(!state.playing || app.elements.modeSelect.value==="demo") return;
+    app.triggerInputPitch(pitch,78,true);
+    app.elements.inputStatus.textContent="Микрофон · "+app.pitchName(pitch);
+  },pitch=>{
+    state.activePitches.delete(pitch);
+    recorder.release(pitch);
+    app.updateKeyboard();
+  });
+  action(document.body,"Выключить микрофон",mic.stop,"micOff");
+  action(document.body,"Остановить запись",()=>{
+    app.stopPlayback({showPartial:true,keepSelection:true});
+    app.open("takes");
+  },"stopTake");
+  action(document.body,"Выключить оригинал",backing.clear,"sourceOff");
+  function render(panel) {
+    const block=node("section",panel,"","studioBlock");
+    node("h3",block,"Игра и звук");
+    const row=node("div",block,"","labButtons");
+    action(row,"Записать исполнение",()=>app.open("takes"),"primaryButton");
+    action(row,"Аккорды и упражнения",()=>app.open("mentor"));
+    action(row,"Очередь записей",()=>app.open("batch"));
+    node("h3",block,"Вид занятия");
+    const controls=node("div",block,"","labButtons");
+    action(controls,display.staff.visible()?"Скрыть нотный стан":"Показать нотный стан",()=>{
+      display.staff.toggle();app.close();app.draw();
+    });
+    action(controls,display.active()?"Выйти из концерта":"Режим концерта",()=>{
+      app.close();display.concert(!display.active());
+    });
+    action(controls,"Скачать MusicXML",()=>{
+      if(doc.song) app.downloadBlob(exportScore(doc),"Piano.musicxml","application/vnd.recordare.musicxml+xml");
+    });
+    const sound=node("section",panel,"","studioBlock");
+    node("h3",sound,"Акустическое пианино");
+    node("p",sound,"Экспериментальный режим. Включите микрофон и сыграйте по одной ноте в наушниках. Звук анализируется на устройстве и не отправляется на сервер.");
+    action(sound,mic.active()?"Отключить микрофон":"Включить микрофон",async()=>{
+      if(mic.active()) {mic.stop();app.open("tools");return;}
+      app.disposeWithPanel(mic.stop);
+      await mic.start();
+      if(mic.active()){
+        app.disposeWithPanel(null);
+        app.prepare();app.setPracticeMode("wait");app.startPlayback();
+      }
+    });
+  }
+  return {display,recorder,backing,mic,render,
+    release:p=>recorder.release(p),pedal:down=>{recorder.pedal(down);display.tick(app.currentBeat());},
+    reset(){recorder.finish();backing.clear();mic.stop();display.concert(false);}};
+}

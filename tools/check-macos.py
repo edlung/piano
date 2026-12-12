@@ -51,6 +51,17 @@ def main() -> None:
             asset = name.lstrip("/")
             if (built / asset).read_bytes() != (ROOT / "storage/static" / asset).read_bytes():
                 raise SystemExit(f"Stale {asset}. Rebuild and stage storage/static.")
+        weights = Path(env.get("PIANO_TRANSCRIPTION_MODEL_DIR", ROOT / "storage/models/piano_transcription"))
+        if not (weights / "note_F1=0.9677_pedal_F1=0.9186.pth").is_file():
+            raise SystemExit("Missing local piano model for the release check")
+        run(
+            ".venv/bin/python",
+            "-m",
+            "tools.check_piano_quality",
+            PIANO_TRANSCRIPTION_MODEL_DIR=str(weights.resolve()),
+            AUDIO_MODEL_DEVICE="cpu",
+            AUDIO_MODEL_THREADS="4",
+        )
         run("node", "tests/run-all.mjs")
         run(
             ".venv/bin/python",

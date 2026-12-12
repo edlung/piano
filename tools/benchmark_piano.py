@@ -48,7 +48,18 @@ def render(reference, wav: Path) -> None:
 
 def measure(result, reference):
     bpm = result.timeline_track.analysis["tempo"]
-    notes = [(n.pitch, n.start * 60 / bpm) for n in result.timeline_track.notes]
+    tempo = result.timeline_track.analysis.get("tempoEvents") or [{"beat": 0, "bpm": bpm}]
+
+    def seconds(beat):
+        elapsed = 0.0
+        for index, point in enumerate(tempo):
+            end = min(beat, tempo[index + 1]["beat"]) if index + 1 < len(tempo) else beat
+            elapsed += (end - point["beat"]) * 60 / point["bpm"]
+            if end == beat:
+                break
+        return elapsed
+
+    notes = [(n.pitch, seconds(n.start)) for n in result.timeline_track.notes]
     remaining = set(range(len(notes)))
     for sec, pitch, _ in reference:
         match = min(((abs(notes[j][1] - sec), j) for j in remaining if notes[j][0] == pitch), default=None)

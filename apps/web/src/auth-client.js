@@ -40,6 +40,7 @@ function saveUser(user) {
 }
 
 function clearStorage() {
+  globalThis.navigator?.serviceWorker?.controller?.postMessage({type:"PIANO_SYNC_END"});
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }

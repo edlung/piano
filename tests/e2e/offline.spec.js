@@ -111,31 +111,41 @@ test.describe("offline shell", () => {
     // first (D8: a controlled migration, not a clean sweep).
     await page.evaluate(async () => {
       const foreign = await caches.open("some-other-app-v1");
-      await foreign.put("/foreign", new Response("keep me"));
+      const key = new Request(new URL("/foreign", location.origin));
+      await foreign.put(key, new Response("keep me"));
+      if (await (await foreign.match(key))?.text() !== "keep me") throw Error("Fixture not cached");
       const ours = await caches.open("piano-trainer-shell-v0-old");
       await ours.put("/stale", new Response("drop me"));
     });
 
-    // Re-register to run install and activate again.
+    // Exercise an in-place upgrade. WebKit ephemeral contexts can evict
+    // *all* cache entries during a navigation with no registered worker.
     await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      await registration?.unregister();
+      const ready = new Promise(resolve=>navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true}));
+      const registration = await navigator.serviceWorker.register("/sw.js?upgrade-test", {updateViaCache:"none"});
+      const next = registration.installing ?? registration.waiting;
+      if (!next) throw Error("Expected an updated worker");
+      next.postMessage({type:"SKIP_WAITING"});
+      await ready;
     });
-    await page.reload();
-    await waitForController(page);
 
+    await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==="activated");
     const caches_ = await page.evaluate(() => caches.keys());
     expect(caches_).toContain("some-other-app-v1");
     expect(caches_).not.toContain("piano-trainer-shell-v0-old");
 
     const foreignIntact = await page.evaluate(async () => {
       const cache = await caches.open("some-other-app-v1");
-      const response = await cache.match("/foreign");
+      const response = await cache.match(new Request(new URL("/foreign",location.origin)));
       return response ? await response.text() : null;
     });
     expect(foreignIntact).toBe("keep me");
 
-    await page.evaluate(() => caches.delete("some-other-app-v1"));
+    await page.evaluate(async () => {
+      await caches.delete("some-other-app-v1");
+      // Leave no alternate script URL behind for later WebKit contexts.
+      await (await navigator.serviceWorker.getRegistration())?.unregister();
+    });
   });
 
   test("a new worker waits for the user before taking over", async ({ page }) => {

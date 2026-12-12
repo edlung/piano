@@ -9,14 +9,17 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 import wave
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from workers.audio_analysis.ensemble import apply_tempo, consensus, write_timeline
 from workers.audio_analysis.managed_process import (
     JobCancelled,
     cancellation_scope,
@@ -27,6 +30,7 @@ from workers.audio_analysis.performance_analysis import capture_pedal, compare, 
 from workers.audio_analysis.song_transcriber import (
     BassNote,
     MelodyNote,
+    SharedPreparation,
     SongIR,
     TranscriptionConfig,
     TranscriptionResult,
@@ -378,7 +382,26 @@ class AudioToMidiService:
         backend: str = "auto",
     ) -> AudioToMidiResult:
         try:
-            return self._run_transcription(input_wav_path, job_id, output_dir, run_demucs, cancel_check, backend)
+            output = output_dir or Path(input_wav_path).parent
+            output.mkdir(exist_ok=True, parents=True)
+            # Only intermediates created by this invocation are temporary.
+            # The original upload, normalized input and final MIDI remain intact.
+            with tempfile.TemporaryDirectory(dir=output, prefix="inference-") as scratch:
+                result = self._run_transcription(
+                    input_wav_path, job_id, Path(scratch), run_demucs, cancel_check, backend
+                )
+                _raise_if_cancelled(cancel_check)
+                output_midi = output / "output.mid"
+                Path(result.midi_path).replace(output_midi)
+                result.midi_path = str(output_midi)
+            track = result.timeline_track
+            if backend in {"compare", "ensemble"}:
+                consensus(track, backend == "ensemble", TimelineMidiNote)
+            if backend in {"piano_transcription", "transkun", "compare", "ensemble"}:
+                apply_tempo(track)
+                if "tempoEvents" in track.analysis or backend == "ensemble":
+                    write_timeline(track, result.midi_path)
+            return result
         except Exception as exc:
             explained = explain_transcription_error(exc)
             if explained is None:
@@ -401,21 +424,25 @@ class AudioToMidiService:
         run_demucs: bool,
         cancel_check: Callable[[], bool] | None,
         backend: str = "auto",
+        preparation: SharedPreparation | None = None,
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
-        if backend == "compare":
+        if backend in {"compare", "ensemble"}:
             # Both passes share the same host reservation, timeout and cancellation scope.
+            preparation = SharedPreparation()
             first = self._run_transcription(
-                input_wav_path, job_id, output, run_demucs, cancel_check, "piano_transcription"
+                input_wav_path, job_id, output, run_demucs, cancel_check, "piano_transcription", preparation
             )
             _raise_if_cancelled(cancel_check)
             other = output / "transkun"
             other.mkdir(exist_ok=True, parents=True)
-            second = self._run_transcription(input_wav_path, job_id, other, run_demucs, cancel_check, "transkun")
+            second = self._run_transcription(
+                input_wav_path, job_id, other, run_demucs, cancel_check, "transkun", preparation
+            )
             _raise_if_cancelled(cancel_check)
             comparison = compare(first.timeline_track, second.timeline_track)
             first.timeline_track.analysis["comparison"] = comparison
-            first.analysis["backend"] = "compare"
+            first.analysis["backend"] = backend
             return first
         primary = (
             backend
@@ -424,7 +451,7 @@ class AudioToMidiService:
         )
         try:
             _raise_if_cancelled(cancel_check)
-            result = self._transcribe(input_wav_path, output, primary, run_demucs)
+            result = self._transcribe(input_wav_path, output, primary, run_demucs, preparation)
             _raise_if_cancelled(cancel_check)
             cleaned = cleanup_song_ir_for_timeline(result.song_ir)
             track = build_timeline_track(cleaned, job_id)
@@ -488,12 +515,20 @@ class AudioToMidiService:
             },
         )
 
-    def _transcribe(self, input_wav_path: str, output: Path, backend: str, run_demucs: bool) -> TranscriptionResult:
+    def _transcribe(
+        self,
+        input_wav_path: str,
+        output: Path,
+        backend: str,
+        run_demucs: bool,
+        preparation: SharedPreparation | None = None,
+    ) -> TranscriptionResult:
         with capture_pedal() as pedal:
             result = self.transcriber(
                 input_wav_path,
                 TranscriptionConfig(
                     work_dir=output / "work",
+                    preparation=preparation,
                     output_dir=output,
                     run_demucs=run_demucs,
                     backend=backend,
@@ -568,12 +603,15 @@ def select_piano_practice_notes(notes: list[MelodyNote | BassNote]) -> list[Melo
 
 def dedupe_song_notes(notes: list[MelodyNote], start_tolerance: float = 0.075) -> list[MelodyNote]:
     deduped: list[MelodyNote] = []
+    bins: dict[tuple[int, int], list[MelodyNote]] = defaultdict(list)
     for note in sorted(notes, key=lambda item: (item.pitch, -item.confidence)):
+        bucket = int(note.start / max(start_tolerance, 1e-8))
         duplicate = next(
             (
                 existing
-                for existing in deduped
-                if abs(existing.pitch - note.pitch) <= 0 and abs(existing.start - note.start) <= start_tolerance
+                for idx in (bucket - 1, bucket, bucket + 1)
+                for existing in bins.get((note.pitch, idx), ())
+                if abs(existing.start - note.start) <= start_tolerance
             ),
             None,
         )
@@ -582,6 +620,7 @@ def dedupe_song_notes(notes: list[MelodyNote], start_tolerance: float = 0.075) -
             duplicate.confidence = max(duplicate.confidence, note.confidence)
             duplicate.velocity = max(duplicate.velocity, note.velocity)
             continue
+        bins[note.pitch, bucket].append(note)
         deduped.append(note)
     return deduped
 
@@ -644,20 +683,17 @@ def build_timeline_track(song_ir: SongIR, job_id: str) -> TimelineMidiTrack:
 
 def dedupe_timeline_notes(notes: list[TimelineMidiNote]) -> list[TimelineMidiNote]:
     deduped: list[TimelineMidiNote] = []
+    latest: dict[int, TimelineMidiNote] = {}
     for note in sorted(notes, key=lambda item: (item.start, item.pitch, -item.velocity)):
-        duplicate = next(
-            (
-                existing
-                for existing in deduped
-                if existing.pitch == note.pitch and abs(existing.start - note.start) <= 0.025
-            ),
-            None,
-        )
+        duplicate = latest.get(note.pitch)
+        if duplicate and note.start - duplicate.start > 0.025:
+            duplicate = None
         if duplicate:
             duplicate.duration = max(duplicate.duration, note.duration)
             duplicate.velocity = max(duplicate.velocity, note.velocity)
             duplicate.hand = "left" if duplicate.pitch < 60 else "right"
             continue
+        latest[note.pitch] = note
         deduped.append(note)
     return sorted(deduped, key=lambda item: (item.start, item.pitch))
 

@@ -1,3 +1,6 @@
+import { renderMentor } from "./mentor.js";
+import { studioTools } from "./tools.js";
+import { createBatch } from "./batch.js";
 import { node,action } from "./elements.js";
 import { renderPlan } from "./plan.js";
 import { createLibrary } from "./library.js";
@@ -13,6 +16,8 @@ async function server(panel,app) {
       return response.json();
     }));
     message.textContent=ready.status==="ok"?"Можно загружать записи":"Обработка временно недоступна";
+    const host=perf.host || {};
+    const thermal=["Норма","Умеренный нагрев","Сильный нагрев","Критический нагрев"];
     const seconds=n=>n == null ? "—" : n+" с";
     for(const [name,value] of [
       ["Обрабатываются",ready.local?.active ?? "—"],
@@ -21,6 +26,9 @@ async function server(panel,app) {
       ["Последняя обработка",seconds(perf.imports.lastSeconds)],
       ["Среднее за "+perf.imports.count+" заданий",seconds(perf.imports.meanSeconds)],
       ["Нагрузка за минуту / логические ядра",(perf.load1 ?? "—")+" / "+perf.cores],
+      ["Доступно ОЗУ, оценка",host.totalMiB ? (host.availableMiB/1024).toFixed(1)+" из "+(host.totalMiB/1024).toFixed(1)+" ГиБ":"—"],
+      ["Нагрев по оценке macOS",thermal[host.thermal] ?? "Нет данных"],
+      [host.cpu?"Датчик процессора":"Датчик питания PMU",host.cpu || host.pmu ? (host.cpu??host.pmu)+" °C":"Нет данных"],
       ["Свободно на диске",ready.storage ? (ready.storage.freeMiB/1024).toFixed(1)+" ГиБ" : "—"],
     ]) {
       const line=node("div",card,"","studioLine");
@@ -48,17 +56,19 @@ export function createStudio(api) {
   function disposeWithPanel(fn) {cleanup=fn;}
   function release() {cleanup?.(); cleanup=null;}
   dialog.addEventListener("close",()=>{if (!dialog.open) release();});
-  const app={...api,close,open,run,listen,review,filter,disposeWithPanel};
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null};
+  const tools=app.tools=studioTools(app);
+  const batch=createBatch(app);
   const library=createLibrary(app);
-  const labels={plan:"Занятие",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
+  const pages={tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
     if (!Object.hasOwn(pages,id)) return;
     if (state.playing) api.togglePause();
     title.textContent=doc.song?.title || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===id));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch"].includes(id)?"tools":id)));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -123,5 +133,5 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  return {open,library};
+  return {open,close,library,tools};
 }

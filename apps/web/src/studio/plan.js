@@ -22,9 +22,10 @@ export function renderPlan(panel, app) {
   const row = node("div",block,"","studioLine");
   node("h3",row,"Сегодня");
   node("span",row, "Попытки · " + today.length + " · " + Math.round(today.reduce((n,r)=>n+(r.seconds||0),0)/60) + " мин","quiet");
+  node("small",block,"Задание засчитывается при точности от 80 % в заданном темпе.");
   for (const [i,task] of plan.entries()) {
     const done = today.some(s=>s.insight.first===task.first && s.insight.last===task.last &&
-      s.insight.hand===task.hand && s.insight.mode===task.mode && s.tempo>=task.tempo);
+      s.insight.hand===task.hand && s.insight.mode===task.mode && s.tempo>=task.tempo && s.accuracy>=80);
     const button = action(block,"",()=>app.run(task),"trainingStep");
     node("span",button,done ? "✓" : String(i+1),done ? "index done" : "index");
     const labels=node("span",button);
@@ -33,6 +34,7 @@ export function renderPlan(panel, app) {
     node("span",button,"▶","startStep");
   }
 
+  action(block,"Мои упражнения и отчёт за неделю",()=>app.open("mentor"));
   const stats=node("section",panel,"","studioBlock");
   node("h3",stats,"Динамика игры");
   if (!sessions.length) {

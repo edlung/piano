@@ -47,6 +47,7 @@ test("scored misses create a hand-specific exercise and a marked bar",async({pag
   await page.locator("#resultCloseButton").click();
   await open(page);
   await expect(dialog(page).locator(".errorMap .hot")).toHaveCount(1);
+  await expect(dialog(page).locator(".trainingStep .done")).toHaveCount(0);
   await expect(dialog(page).locator(".trainingStep").first()).toContainText("Правая");
 });
 test("pinned score opens from the shell without the server",async({page,context})=>{
@@ -116,9 +117,16 @@ test("server load and comparison controls are reachable", async({page})=>{
 });
 test("Web MIDI input handles notes, zero velocity and CC64 on another channel",async({page})=>{
   await page.addInitScript(()=>{
-    const port={name:"Test Piano",onmidimessage:null};
+    let port={name:"Test Piano",onmidimessage:null};
     const access={inputs:new Map([["usb",port]])};
     Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>access});
+    window.addEventListener("unplug",()=>{
+      access.inputs.clear();access.onstatechange();
+    });
+    window.addEventListener("plug",()=>{
+      port={name:"New Piano",onmidimessage:null};
+      access.inputs.set("usb",port);access.onstatechange();
+    });
     window.addEventListener("test-midi",e=>port.onmidimessage({data:/** @type {CustomEvent} */(e).detail}));
   });
   const send=(...data)=>page.evaluate(bytes=>window.dispatchEvent(new CustomEvent("test-midi",{detail:bytes})),data);
@@ -135,6 +143,13 @@ test("Web MIDI input handles notes, zero velocity and CC64 on another channel",a
   await send(0xb1,64,10);
   await expect(page.locator("body")).not.toHaveClass(/midiPedal/);
   await send(0x91,60,90);
+  await send(0xb1,64,127);
+  await page.evaluate(()=>window.dispatchEvent(new Event("unplug")));
+  await expect(key).not.toHaveClass(/active/);
+  await expect(page.locator("body")).not.toHaveClass(/midiPedal/);
+  await page.evaluate(()=>window.dispatchEvent(new Event("plug")));
+  await send(0x91,60,90);
+  await expect(key).toHaveClass(/active/);
   await send(0x81,60,64);
   await expect(key).not.toHaveClass(/active/);
 });

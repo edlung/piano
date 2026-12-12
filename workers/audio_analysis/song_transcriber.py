@@ -56,6 +56,7 @@ class TranscriptionConfig:
     max_bass_notes: int = 256
     chord_window_beats: float = 4.0
     force_rebuild: bool = False
+    preparation: SharedPreparation | None = None
 
 
 @dataclass(slots=True)
@@ -152,6 +153,13 @@ class TranscriptionResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(slots=True)
+class SharedPreparation:
+    """Owned by one comparison. Reuse normalization, stems and tempo only inside that job."""
+
+    ready: tuple[AudioMetadata, Stems, SongAnalysis] | None = None
+
+
 def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None = None) -> TranscriptionResult:
     """Run the full audio → SongIR → MIDI pipeline."""
 
@@ -173,11 +181,18 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
     # finish, but no later stage starts.
     LOGGER.info("Starting transcription for %s", source_path)
     checkpoint()
-    audio = import_audio(source_path, work_dir)
-    checkpoint()
-    stems = separate_audio(Path(audio.normalized_path), work_dir, run_demucs=cfg.run_demucs)
-    checkpoint()
-    analysis = analyze_song(Path(audio.normalized_path), cfg)
+    if cfg.preparation and cfg.preparation.ready:
+        audio, stems, analysis = cfg.preparation.ready
+        if Path(audio.path) != source_path:
+            raise ValueError("Prepared audio belongs to a different recording")
+    else:
+        audio = import_audio(source_path, work_dir)
+        checkpoint()
+        stems = separate_audio(Path(audio.normalized_path), work_dir, run_demucs=cfg.run_demucs)
+        checkpoint()
+        analysis = analyze_song(Path(audio.normalized_path), cfg)
+        if cfg.preparation is not None:
+            cfg.preparation.ready = (audio, stems, analysis)
     checkpoint()
     # When stems are just copies of the full mix (no Demucs), running both
     # melody AND bass transcription on the same audio creates duplicated
@@ -307,6 +322,12 @@ def separate_audio(input_audio: str | Path, work_dir: str | Path, run_demucs: bo
             metadata["error"] = str(exc)
     else:
         metadata["backend"] = "mix_fallback"
+
+    # Consumers read these files. Four byte-for-byte copies of the entire
+    # recording would serve no purpose when no separation ran.
+    if not found:
+        metadata["fallback_to_mix"] = True
+        return Stems(str(source), str(source), str(source), str(source), metadata)
 
     stem_paths: dict[str, Path] = {}
     for name in ("vocals", "bass", "drums", "other"):

@@ -1,9 +1,9 @@
-import { attachSource } from "./studio/source.js";
+import { createImportForm } from "./studio/import-form.js";
+import { fingerprint,cached,rememberImport,withSource } from "./studio/import-cache.js";
 import {
   AUDIO_IMPORT_STAGES,
   audioImportStageLabel,
   cancelImportDurably,
-  clipRange,
   friendlyImportError,
   forgetImportHandle,
   getAudioImportResult,
@@ -32,7 +32,7 @@ export const IDLE_BUTTON_TEXT = "Сделать ноты";
 export function importEtaText({ runDemucs = false, backend = "piano_transcription", clip = null } = {}) {
   const known = clip && clip.start !== undefined && Number.isFinite(clip.end) ? clip.end - (clip.start || 0) : null;
   if (known) {
-    const rate = backend === "compare" ? 0.57 : backend === "transkun" ? 0.25 : 0.32;
+    const rate = ["ensemble","compare"].includes(backend) ? 0.57 : backend === "transkun" ? 0.25 : 0.32;
     const seconds = 15 + known * rate + (runDemucs ? known * 0.6 + 30 : 0);
     return `Обычно занимает ${formatApproxDuration(seconds)}.`;
   }
@@ -351,78 +351,10 @@ export function createAudioImportUI(deps) {
     }
   }
 
-  function resetAudioImportModal() {
-    abandon();
-    state.audioImportJobId = null;
-    state.audioImportFile = null;
-    state.audioImportSource = "youtube";
-    elements.youtubeUrlInput.value = "";
-    elements.audioUploadInput.value = "";
-    elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
-    elements.audioImportProgress.hidden = true;
-    elements.audioImportError.hidden = true;
-    elements.audioImportSuccess.hidden = true;
-    elements.audioImportProgressBar.style.width = "0%";
-    elements.audioImportStatus.textContent = "В очереди";
-    if (elements.audioImportElapsed) {
-      elements.audioImportElapsed.textContent = "";
-    }
-    elements.audioImportGenerate.disabled = true;
-    elements.audioImportGenerate.textContent = IDLE_BUTTON_TEXT;
-    setRunningUi(false);
-    setAudioImportSource("youtube");
-  }
-
-  function setAudioImportSource(source) {
-    state.audioImportSource = source;
-    const isYoutube = source === "youtube";
-    elements.audioImportYoutubeTab.classList.toggle("active", isYoutube);
-    elements.audioImportFileTab.classList.toggle("active", !isYoutube);
-    elements.audioImportYoutubeTab.ariaSelected = String(isYoutube);
-    elements.audioImportFileTab.ariaSelected = String(!isYoutube);
-    elements.youtubeImportPanel.hidden = !isYoutube;
-    elements.audioDropzone.hidden = isYoutube;
-    if (isYoutube) {
-      state.audioImportFile = null;
-      elements.audioUploadInput.value = "";
-      elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
-    } else {
-      elements.youtubeUrlInput.value = "";
-    }
-    updateAudioImportForm();
-  }
-
-  function handleAudioImportFile(event) {
-    const file = event.target.files?.[0] ?? null;
-    setAudioImportFile(file);
-  }
-
-  function handleAudioDropOver(event) {
-    event.preventDefault();
-  }
-
-  function handleAudioDrop(event) {
-    event.preventDefault();
-    const file = event.dataTransfer?.files?.[0] ?? null;
-    if (file) {
-      setAudioImportSource("file");
-      setAudioImportFile(file);
-    }
-  }
-
-  function setAudioImportFile(file) {
-    state.audioImportFile = file;
-    elements.audioDropzoneText.textContent = file ? file.name : "Перетащите аудио сюда или выберите файл";
-    updateAudioImportForm();
-  }
-
-  function updateAudioImportForm() {
-    const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
-    const file = state.audioImportSource === "file" ? state.audioImportFile : null;
-    const error = validateAudioImportInput({ url, file });
-    elements.audioImportGenerate.disabled = Boolean(error);
-    elements.audioImportError.hidden = true;
-  }
+  const {
+    resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
+    handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
+  } = createImportForm({state,elements,abandon,setRunningUi,idleText:IDLE_BUTTON_TEXT});
 
   function failOwner(owner, message) {
     owner.terminal = true;
@@ -432,25 +364,27 @@ export function createAudioImportUI(deps) {
     enableRetry();
   }
 
-  /** What is on the recording and which model to use, from the radio cards. */
-  function importOptions() {
-    const runDemucs = elements.audioKindBand
-      ? Boolean(elements.audioKindBand.checked)
-      : (elements.audioImportDemucsToggle?.checked ?? false);
-    const backend = elements.audioModelCompare?.checked ? "compare" : elements.audioModelAlt
-      ? (elements.audioModelAlt.checked ? "transkun" : "piano_transcription")
-      : (elements.audioImportModel?.value ?? "piano_transcription");
-    const clip = elements.audioClipStart || elements.audioClipEnd
-      ? clipRange(elements.audioClipStart?.value, elements.audioClipEnd?.value)
-      : { start: null, end: null };
-    return { runDemucs, backend, clip };
+  function present(owner,result) {
+    withSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd);
+    const background = minimized && notify;
+    restoreFromBackground();
+    if (background) {
+      active = null;
+      enableRetry();
+      notify({type:"ready",result,open:()=>loadAudioImportResult(result)});
+      return;
+    }
+    loadAudioImportResult(result);
+    elements.audioImportSuccess.hidden = false;
+    enableRetry();
+    closeAudioImportDialog();
   }
 
   async function generateAudioImport() {
     const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
     const { runDemucs, backend, clip } = importOptions();
-    const error = validateAudioImportInput({ url, file }) ?? clip.error ?? null;
+    const error = validateAudioImportInput({ url, file }) || clip.error || null;
     if (error) {
       showAudioImportError(error);
       return;
@@ -484,6 +418,17 @@ export function createAudioImportUI(deps) {
     elements.audioImportSuccess.hidden = true;
     elements.audioImportError.hidden = true;
 
+    if (file?.arrayBuffer && typeof indexedDB!=="undefined") {
+      owner.cacheKey = await fingerprint(file,backend,runDemucs,clip.start,clip.end);
+      const hit = await cached(owner.cacheKey);
+      if (!isCurrent(token)) return;
+      if (hit) {
+        owner.terminal=true;
+        setRunningUi(false);
+        present(owner,hit);
+        return;
+      }
+    }
     // 1. Prepare (owned, bounded; nothing runs on the server yet).
     let prepared;
     try {
@@ -647,25 +592,8 @@ export function createAudioImportUI(deps) {
             if (result && result.jobId === jobId) {
               resultRequest = null;
               api.forgetImportHandle(jobId);
-              if (owner.sourceFile?.name && result.timelineTrack?.name==="Generated MIDI") {
-                const title=owner.sourceFile.name.replace(/\.[^.]+$/,"").trim();
-                if (title) result.timelineTrack.name=title;
-              }
-              attachSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd);
-              if (minimized && notify) {
-                // In the background the user may be playing something else:
-                // offer the result instead of swapping the song under them.
-                restoreFromBackground();
-                active = null;
-                enableRetry();
-                notify({ type: "ready", result, open: () => loadAudioImportResult(result) });
-                return;
-              }
-              restoreFromBackground();
-              loadAudioImportResult(result);
-              elements.audioImportSuccess.hidden = false;
-              enableRetry();
-              closeAudioImportDialog();
+              void rememberImport(owner.cacheKey,result);
+              present(owner,result);
               return;
             }
             throw new Error("Пустой результат транскрипции.");

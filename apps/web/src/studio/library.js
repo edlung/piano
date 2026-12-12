@@ -1,5 +1,6 @@
+import { createSync } from "./sync.js";
 import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
-import { listProjects, saveProject, updateProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
+import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
 import { loadHistory, mergeHistory } from "../practice-history.js";
 import { pins } from "./offline.js";
 import { node, action } from "./elements.js";
@@ -46,74 +47,41 @@ function credentials(panel, done, message) {
 
 export function createLibrary(app) {
   const {doc,drafts,practice,notify} = app;
-  let link = null, syncing = false, queued = false, conflict = false;
-  let timer = 0;
-  function cancelTimer() {
-    clearTimeout(timer);
-    timer=0;
-  }
-
+  const sync=createSync({app,owner,snapshot});
+  const {linked,detach:unbind,schedule}=sync;
   function snapshot() {
     const project = buildProjectSnapshot({...doc.snapshotFields(),progress:practice.progress});
     project.song.tracks ??= [];
     project.provenance.lesson = {
       position:drafts.position(),
-      sessions:loadHistory(localStorage).filter(s=>s.documentId===doc.documentId).slice(-24),
+      sessions:loadHistory(localStorage).filter(s=>s.documentId===doc.documentId).slice(-24).map(row=>({...row,localRecent:undefined})),
     };
     return project;
   }
-  function linked() {
-    return link && link.owner===owner() && link.song===doc.song;
-  }
-  function unbind() {
-    link=null;
-    conflict=false;
-    queued=false;
-    cancelTimer();
-  }
-  async function save(copy=false,quiet=false) {
-    if (!owner() || !doc.song || (quiet && (!linked() || conflict))) return;
-    if (syncing) { queued=true; return; }
-    cancelTimer();
-    syncing=true;
-    const prior = !copy && linked() ? link : null;
-    const song = doc.song, user = owner();
+  async function save(copy=false) {
+    const user=owner(),song=doc.song;
+    if(!user || !song) return;
     try {
-      const data = snapshot();
-      // The server accepts strictly increasing revisions. Advance by exactly
-      // one from the version this tab read, never from a shared local cache.
-      data.revision = prior ? prior.revision+1 : 1;
-      if (copy) data.documentId = createProjectDocumentId();
-      else if (prior) data.documentId = prior.documentId;
-      const result = prior ? await updateProject(prior.id,data) : await saveProject(data);
-      if (!result.ok || !result.id) throw Error("Не удалось записать проект");
-      if (user===owner() && song===doc.song && (!prior || prior===link)) {
-        link = {owner:user,id:result.id,documentId:data.documentId,song,revision:data.revision};
-        conflict=false;
-        if (!quiet) notify("Пьеса сохранена на Mac mini");
+      const prior=linked();
+      if(prior && !copy) {
+        if(await schedule(true)) notify("Пьеса сохранена на Mac mini");
+        return;
       }
-    } catch (error) {
-      if (song!==doc.song || user!==owner() || (prior && link!==prior)) return;
-      if (error.status===409) {
-        conflict=true;
-        notify("Есть более новая версия. В «Моих пьесах» можно сохранить отдельную копию.",{type:"error"});
-      } else {
-        notify("Нет записи на Mac mini. Черновик доступен на устройстве. Повторите синхронизацию.",{type:"error"});
-      }
-    } finally {
-      syncing=false;
-      if (queued) { queued=false; schedule(); }
+      drafts.started();
+      await drafts.snapshot();
+      const data=snapshot();
+      data.revision=1;
+      if(copy) data.documentId=createProjectDocumentId();
+      const result=await saveProject(data);
+      if(!result.ok || !result.id) throw Error();
+      if(user!==owner() || song!==doc.song) return;
+      if(copy && prior) await sync.discard(prior.writer);
+      sync.bind(result.id,data.documentId,1);
+      notify("Пьеса сохранена на Mac mini");
+    } catch {
+      notify("Не удалось сохранить на Mac mini. Черновик остался на устройстве.",{type:"error"});
     }
   }
-  function schedule() {
-    if (!linked() || conflict) return;
-    clearTimeout(timer);
-    timer=window.setTimeout(()=>{timer=0; save(false,true);},1100);
-  }
-  window.addEventListener("online", schedule);
-  document.addEventListener("visibilitychange",()=>{
-    if (document.hidden && (timer || app.state.playing)) save(false,true);
-  });
 
   async function resume(project,remote) {
     if (!project?.song || !await drafts.allowChange()) return;
@@ -128,12 +96,12 @@ export function createLibrary(app) {
     await drafts.restore(id,{project:payload,position:pos,dirty:false},app.seekToBeat,app.selectBarRange);
     const rows = lesson?.sessions;
     if (Array.isArray(rows)) {
-      mergeHistory(localStorage,rows.filter(row=>row?.title===doc.song.title).map(row=>({...row,documentId:doc.documentId})));
+      mergeHistory(localStorage,rows.filter(row=>row?.title===doc.song.title).map(row=>({...row,documentId:doc.documentId,localRecent:id})));
       app.renderHistoryUi();
     }
     await app.recent.remember({id,kind:"project",title:doc.song.title,payload:JSON.stringify(payload)});
     await drafts.snapshot();
-    if (remote) link={owner:owner(),id:project.id,documentId:project.documentId,song:doc.song,revision:project.revision};
+    if (remote) sync.bind(project.id,project.documentId,project.revision);
     app.updateUi();
     app.close();
   }
@@ -156,22 +124,38 @@ export function createLibrary(app) {
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock");
     node("h3",cloud,"Личная библиотека на Mac mini");
-    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. Передаются ноты, позиция и до 24 занятий этой пьесы. Исходное аудио остаётся отдельно.");
+    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция и до 24 занятий этой пьесы. Исходное аудио остаётся отдельно.");
     const account = owner();
-    if (!account) credentials(cloud,refresh,message);
+    if (!account) credentials(cloud,()=>{sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {
       const row = node("div",cloud,"","studioLine");
       node("strong",row,getStoredUser()?.username);
       action(row,"Выйти",()=>{ unbind(); logout(); refresh(); });
-      if (linked() && conflict) node("p",cloud,"Конфликт версий. Сохраните свои правки как копию или откройте серверную версию.","notice");
-      const copy = !!(linked() && conflict);
+      if (linked()?.conflict) node("p",cloud,"Конфликт версий. Сохраните свои правки как копию или откройте серверную версию.","notice");
+      const copy = !!(linked()?.conflict);
       const send = action(cloud,copy ? "Сохранить отдельную копию" : linked() ? "Синхронизировать сейчас" : "Добавить текущую пьесу",async()=>{
         send.disabled=true;
         await save(copy);
         refresh();
       },"primaryButton");
       send.disabled=!doc.song;
-      if (linked()) action(cloud,"Отключить автозапись",()=>{unbind(); refresh();});
+      if (linked()) action(cloud,"Отключить автозапись",async()=>{await sync.disconnect(); refresh();});
+      const pending=node("div",cloud,"","scoreRows");
+      sync.list().then(rows=>{
+        if(!rows.length || owner()!==account) return;
+        node("small",pending,"В очереди на этом устройстве · "+rows.length);
+        for(const row of rows) if(row.paused || (row.conflict && row.id!==linked()?.writer)) {
+          action(pending,"Сохранить копию · "+row.data.song.title,async()=>{
+            if(owner()!==account) return;
+            try {
+              const result=await saveProject({...row.data,documentId:createProjectDocumentId(),revision:1});
+              if(!result.ok) throw Error();
+              await sync.discard(row.id);
+              refresh();
+            } catch {message.textContent="Копия осталась в очереди.";}
+          });
+        }
+      }).catch(()=>{message.textContent="Очередь синхронизации недоступна.";});
       const list = node("div",cloud,"","scoreRows");
       listProjects().then(rows=>{
         if (owner()!==account) return;
@@ -197,5 +181,5 @@ export function createLibrary(app) {
       }
     } catch { message.textContent="В этом браузере локальные копии недоступны."; }
   }
-  return {render,schedule,unbind};
+  return {render,schedule,unbind,restore:sync.restore,flush:sync.flush};
 }

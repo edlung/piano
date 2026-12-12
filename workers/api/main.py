@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from workers.api.db import close_db, db_health, db_queue_snapshot, init_db
 from workers.api.host_capacity import capacity
+from workers.api.host_metrics import snapshot
 from workers.api.job_dispatch import JOB_EXECUTOR, celery_available, local_target, recovery_enqueue, uses_local_executor
 from workers.api.job_runner import default_worker_id, run_job
 from workers.api.local_executor import local_executor
@@ -100,6 +101,7 @@ async def performance():
     return {
         "load1": round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None,
         "cores": os.cpu_count(),
+        "host": await asyncio.to_thread(snapshot),
         "imports": await db_processing_times(),
     }
 

@@ -90,6 +90,8 @@ export function createSheets(app, controls) {
     }
     action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
     action(icon("chart")+" План на сегодня и карта ошибок",()=>app.studio.open("plan"));
+    action("Запись исполнения, микрофон и нотный стан",()=>app.studio.open("tools"));
+    action("Упражнения и аккорды",()=>app.studio.open("mentor"));
     if(app.doc.song?.analysis?.waveform) action("Сравнить запись с MIDI",()=>app.studio.open("compare"));
   }
   function library() {
@@ -110,8 +112,9 @@ export function createSheets(app, controls) {
         run,
         "importChoice",
       );
-    item("upload", "MIDI или проект", "Файлы MID, MIDI и JSON", () => el.file.click());
+    item("upload", "MIDI или проект", "MIDI, MusicXML, MXL и JSON", () => el.file.click());
     item("music", "Аудиофайл", "Распознать ноты из своей записи", () => audio("file"));
+    item("books","Очередь записей","Распознать несколько файлов по очереди",()=>app.studio.open("batch"));
     item("play", "Ссылка YouTube", "Открыть форму распознавания", () => audio("youtube"));
     function audio(source) {
       app.openAudioImportDialog();

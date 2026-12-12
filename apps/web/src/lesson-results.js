@@ -1,3 +1,4 @@
+import { technique } from "./studio/mentor.js";
 import { loopStatus, shouldContinueLoop } from "./loop-practice.js";
 import { attemptResultModel, weakSpotsFromMisses, snapTempo } from "./ux-format.js";
 import { renderHistory, renderResultCard } from "./app-ui.js";
@@ -9,9 +10,10 @@ import { recordSession, loadHistory } from "./practice-history.js";
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult,
 }) {
   function finishPractice() {
+    onFinish();
     state.attempt.pause();
     if (elements.modeSelect.value === "demo") {
       updateStats();
@@ -72,7 +74,7 @@ export function createLessonResults({
     const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
     const goalTempo = state.lessonGoal?.song===doc.song ? state.lessonGoal.tempo : undefined;
     state.lessonGoal = null;
-    return {...summary,insight:{...insight,first,last,goalTempo,hand:elements.handModeSelect.value},
+    return {...summary,insight:{...insight,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,goalTempo,hand:elements.handModeSelect.value},
       nextTempoPercent:guide.next,message:guide.tip};
   }
 
@@ -128,6 +130,7 @@ export function createLessonResults({
       result,
       { tip, hasNext },
     );
+    onResult(result.summary);
     const metrics = document.getElementById("resultMetrics");
     const data = result.summary.insight;
     metrics.hidden = !data;
@@ -182,6 +185,7 @@ export function createLessonResults({
     recordSession(localStorage, {
       title: doc.song.title,
       documentId: doc.documentId,
+      localRecent:state.currentRecentId,
       ...(summary.insight ? {insight:summary.insight} : {}),
       accuracy: summary.accuracy,
       tempo,

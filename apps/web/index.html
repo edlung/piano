@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="./src/motion/responsive.css">
     <link rel="stylesheet" href="./src/motion/lesson.css">
     <link rel="stylesheet" href="./src/studio/panel.css">
+    <link rel="stylesheet" href="./src/studio/performance.css">
     <link rel="icon" href="./src/motion/art/mark.svg">
     <script>
       // Service worker registration with a controlled update (D8): a new
@@ -24,7 +25,8 @@
             .then(function (registration) {
               if (!registration) return;
               function offerUpdate(worker) {
-                if (!worker) return;
+                if (!worker || worker === navigator.serviceWorker.controller ||
+                    worker === registration.active || worker.state !== "installed") return;
                 window.dispatchEvent(
                   new CustomEvent("piano:update-ready", { detail: { worker: worker } })
                 );
@@ -37,7 +39,8 @@
                 if (!installing) return;
                 installing.addEventListener("statechange", function () {
                   if (installing.state === "installed" && navigator.serviceWorker.controller) {
-                    offerUpdate(registration.waiting || installing);
+                    // Avoid offering the first worker as an update to itself.
+                    setTimeout(() => offerUpdate(registration.waiting), 0);
                   }
                 });
               });
@@ -104,8 +107,8 @@
               </label>
             </div>
             <div class="headerGroup headerRight">
-              <label class="fileButton primaryFileButton" for="midiFile" title="Открыть MIDI, проект или аранжировку с компьютера">
-                <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json">
+              <label class="fileButton primaryFileButton" for="midiFile" title="Открыть MIDI, MusicXML, проект или аранжировку с компьютера">
+                <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json,.musicxml,.xml,.mxl">
                 <span><span class="buttonIcon" aria-hidden="true">📂</span><span class="buttonText">Открыть файл</span></span>
               </label>
               <button id="audioImportButton" type="button" title="Сделать ноты из записи: YouTube или аудиофайл">
@@ -175,7 +178,7 @@
                 </div>
                 <div class="startActions">
                   <label class="startCard fileButton" for="startMidiFile">
-                    <input id="startMidiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json">
+                    <input id="startMidiFile" type="file" accept=".mid,.midi,audio/midi,.json,application/json,.musicxml,.xml,.mxl">
                     <span class="startCardBody">
                       <span class="startIcon" aria-hidden="true">📂</span>
                       <strong>Открыть файл</strong>
@@ -562,6 +565,7 @@
           <label class="choice"><input type="radio" name="audioModel" id="audioModelMain" value="piano_transcription" checked><span><strong>Основная</strong><small>Проверена на длинных записях</small></span></label>
           <label class="choice"><input type="radio" name="audioModel" id="audioModelAlt" value="transkun"><span><strong>Альтернативная</strong><small>Transkun V2</small></span></label>
           <label class="choice"><input type="radio" name="audioModel" id="audioModelCompare" value="compare"><span><strong>Сравнить обе</strong><small>Дольше, с картой расхождений и возможных обертонов</small></span></label>
+          <label class="choice"><input type="radio" name="audioModel" id="audioModelMerge" value="ensemble"><span><strong>Объединить модели</strong><small>Дополнить ноты из Transkun и отсеять вероятные обертоны</small></span></label>
         </fieldset>
         <select id="audioImportModel" hidden aria-hidden="true" tabindex="-1">
           <option value="piano_transcription">Piano Transcription Inference</option>

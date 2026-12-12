@@ -1,0 +1,43 @@
+.studioTabs {white-space:nowrap;}
+.studioTabs button {min-width:0;}
+.studioPanel [hidden] {display:none!important;}
+.studioPanel input[type=checkbox] {accent-color:#79e6cb;flex:0 0 22px;width:22px;height:22px;cursor:pointer;}
+.studioPanel input[type=file],.studioPanel select {color:#edeaff;font:inherit;background:#171827;border-radius:10px;padding:9px;width:100%;border:1px solid #ffffff29;box-sizing:border-box;}
+.studioPanel input[type=file]::file-selector-button {padding:9px;border-radius:7px;background:#433b64;color:#fff;border:0;}
+.studioPanel .takeChart {width:100%;border-radius:10px;background:linear-gradient(#14131f 49.6%,#353848 49.6% 50.4%,#14131f 50.4%);}
+.weekChart {display:grid;grid-template-columns:repeat(7,1fr);align-items:end;gap:6px;}
+.weekChart>div {display:grid;justify-items:center;gap:4px;font-size:12px;color:#cbc9dd;}
+.weekChart i {width:78%;border-radius:5px;background:linear-gradient(#73e7cf,#509aac);}
+.weekChart>div:last-child i {background:var(--lilac);}
+.labButtons {display:flex;flex-wrap:wrap;gap:7px;}
+.labButtons button {flex:1 1 auto;}
+.micOff,.endConcert,.stopTake,.sourceOff {display:none;position:fixed;z-index:51;right:12px;top:calc(env(safe-area-inset-top,0px) + 66px);font:600 12px system-ui;min-height:36px;padding:7px 11px;border-radius:14px;
+  color:#edebff;background:#24243df5;border:1px solid #b898ff75;box-shadow:0 6px 18px #05051944;cursor:pointer;}
+.micOff,.stopTake {color:#ffd0c0;border-color:#ff916a80;}
+.batchList .studioLine>div {min-width:0;overflow-wrap:anywhere;}
+.batchList .studioLine {gap:.6rem;padding:.5rem 0;}
+.batchList .studioLine p {margin:0;}
+.batchList .studioLine button {flex:none;}
+.recordingTake .stopTake,.listening .micOff,.withSource .sourceOff,.concertMode .endConcert {display:block;}
+.endConcert {top:max(8px,env(safe-area-inset-top,0px));}
+.micOff {top:calc(106px + env(safe-area-inset-top,0px));}
+.sourceOff {top:calc(146px + env(safe-area-inset-top,0px));}
+.motion.concertMode :is(#motionTop,#motionMeta,#motionDeck .extras,#motionDeck .tempo,#motionDeck .scrub) {visibility:hidden;pointer-events:none;}
+.motion.concertMode #motionDeck .transport {opacity:.65;}
+.motion.hasStaff #motionMeta {visibility:hidden;}
+.liveStaff {position:absolute;left:50%;transform:translateX(-50%);top:3%;width:min(94%,840px);max-height:32%;
+  background:#0f1021f2;border:1px solid #ddd8ff38;box-shadow:0 10px 22px #03011944;z-index:4;border-radius:14px;pointer-events:none;}
+.sustainMeter:not([hidden]) {position:absolute;bottom:calc(var(--keyboard-height,110px) + 12px);right:12px;width:90px;height:19px;
+  border-radius:10px;z-index:6;overflow:hidden;background:#16142c;pointer-events:none;}
+.sustainMeter::before {content:"";position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--pedal));background:#7861b7;}
+.sustainMeter::after {content:"ПЕДАЛЬ";position:absolute;inset:0;font:700 10px/19px system-ui;letter-spacing:.11em;text-align:center;color:white;}
+.motion:not(.reduced) .key {transform-origin:50% 0;transition:transform .16s cubic-bezier(.15,1.6,.4,1);}
+.motion:not(.reduced) .key:is(.lit,.active,:active) {transform:perspective(550px) rotateX(-6deg) translateY(3px) scaleY(.967);transition:transform .055s ease-out;}
+.motion:not(.reduced) .key.black:is(.lit,.active,:active) {transform:perspective(370px) rotateX(-6deg) translateY(2px) scaleY(.968);}
+.motion:not(.reduced) .key.active .keyLabel::before {content:"";position:absolute;bottom:105%;width:3px;height:38px;left:45%;border-radius:3px;background:#fff;transform-origin:bottom;animation:holdTime 2s linear both;}
+@keyframes holdTime {from{transform:scaleY(.02);}to{transform:scaleY(1);}}
+.noteFlare {position:absolute;pointer-events:none;z-index:8;height:5px;width:5px;border-radius:50%;background:#d8fff5;box-shadow:0 0 9px 2px #92dfd9;}
+.noteFlare.ripple {width:110px;height:50px;translate:-50% -50%;border-radius:50%;border:2px solid #c3f2ff;background:none;}
+.motion #resultCard:not([hidden]) {background:radial-gradient(95% 100% at 50% -32%,#4b4068,transparent),#161724;border-color:#dac7ff30;}
+@media(max-width:380px) {.studioTabs button{font-size:11px;letter-spacing:-.02em;} .studioTabs{gap:5px;overflow-x:auto;}}
+@media(prefers-reduced-motion:reduce) {.motion .key {transition:none!important;} .motion .key .keyLabel::before{animation:none!important;}}
