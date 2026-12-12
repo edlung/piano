@@ -4,14 +4,24 @@
  * Per-fragment progress (progress-store.js) answers "how am I doing on this
  * song?".  This log answers "am I practising?": one small entry per finished
  * attempt, kept for a few months, summarised into days and a streak for the
- * "Мой прогресс" block.  It travels inside a saved project too, so changing
- * browsers does not wipe it.
+ * "Мой прогресс" block. Only an explicit personal backup carries this log.
  *
  * @module practice-history
  */
 
 export const HISTORY_KEY = "piano-trainer:history:v1";
 const MAX_ENTRIES = 600;
+
+/** @type {WeakMap<Storage, HistoryEntry[]>} */
+const pending = new WeakMap();
+
+export function hasPendingHistory(storage) {
+  return pending.has(storage);
+}
+
+export function retryHistory(storage) {
+  if (pending.has(storage)) saveHistory(storage, loadHistory(storage));
+}
 
 /**
  * @typedef {object} HistoryEntry
@@ -25,12 +35,14 @@ const MAX_ENTRIES = 600;
 
 /** @param {Storage|null|undefined} storage @returns {HistoryEntry[]} */
 export function loadHistory(storage) {
+  const buffered = pending.get(storage);
   try {
     const raw = storage?.getItem(HISTORY_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+    const entries = Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+    return buffered ? combine(entries, buffered) : entries;
   } catch {
-    return [];
+    return buffered ?? [];
   }
 }
 
@@ -38,8 +50,9 @@ export function loadHistory(storage) {
 export function saveHistory(storage, entries) {
   try {
     storage?.setItem(HISTORY_KEY, JSON.stringify(entries.slice(-MAX_ENTRIES)));
+    if (storage) pending.delete(storage);
   } catch {
-    // Storage full or blocked: history is a convenience, practice goes on.
+    if (storage) pending.set(storage, entries.slice(-MAX_ENTRIES));
   }
 }
 
@@ -63,7 +76,12 @@ export function mergeHistory(storage, incoming) {
   if (!Array.isArray(incoming)) {
     return loadHistory(storage);
   }
-  const local = loadHistory(storage);
+  const merged = combine(loadHistory(storage), incoming);
+  saveHistory(storage, merged);
+  return merged;
+}
+
+function combine(local, incoming) {
   const seen = new Set(local.map(entryKey));
   const merged = [...local];
   for (const entry of incoming) {
@@ -73,7 +91,6 @@ export function mergeHistory(storage, incoming) {
     }
   }
   merged.sort((a, b) => a.at.localeCompare(b.at));
-  saveHistory(storage, merged);
   return merged.slice(-MAX_ENTRIES);
 }
 

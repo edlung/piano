@@ -1,4 +1,7 @@
 import { defineConfig } from "vite";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * Emit the list the service worker precaches (D8).
@@ -11,6 +14,20 @@ function precacheManifest() {
   return {
     name: "piano-precache-manifest",
     apply: "build",
+    writeBundle({ dir }) {
+      // Both the worker bytes and the manifest identify this exact bundle.
+      const file = join(dir, "precache-manifest.json");
+      const manifest = JSON.parse(readFileSync(file, "utf8"));
+      const worker = join(dir, "sw.js");
+      const template = readFileSync(join(process.cwd(), "apps/web/assets/sw.js"), "utf8");
+      const hash = createHash("sha256").update(template);
+      for (const path of manifest.files) {
+        if (path !== "/") hash.update(path).update(readFileSync(join(dir, path.slice(1))));
+      }
+      manifest.version = hash.digest("hex").slice(0, 24);
+      writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+      writeFileSync(worker, template.replace("__PIANO_BUILD__", manifest.version));
+    },
     generateBundle(_options, bundle) {
       // The navigation and the shell, then every emitted asset the shell
       // needs.  Source maps, the build's own manifests and the sample pack
@@ -31,7 +48,7 @@ function precacheManifest() {
       this.emitFile({
         type: "asset",
         fileName: "precache-manifest.json",
-        source: `${JSON.stringify({ version: new Date().toISOString(), files }, null, 2)}\n`,
+        source: `${JSON.stringify({ version: "pending", files }, null, 2)}\n`,
       });
     },
   };

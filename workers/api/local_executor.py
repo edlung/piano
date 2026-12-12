@@ -52,7 +52,15 @@ class LocalJobExecutor:
 
     @property
     def running(self) -> bool:
-        return bool(self._workers) and not self.stop_event.is_set()
+        return any(not worker.done() for worker in self._workers) and not self.stop_event.is_set()
+
+    def status(self) -> dict[str, int | bool]:
+        return {
+            "running": self.running,
+            "workers": sum(not worker.done() for worker in self._workers),
+            "waiting": len(self._pending),
+            "active": len(self._running_ids),
+        }
 
     def configure(self, run_job: JobRunner, worker_id: str | None = None) -> None:
         """Set the runner coroutine ``run_job(job_id, *, worker_id, stop_event)``."""

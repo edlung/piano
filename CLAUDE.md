@@ -2,25 +2,9 @@
 
 ## Запуск
 
-Два терминала:
+Основная разработка ведётся на Mac mini в `~/piano-trainer-dev`. Службы launchd собирают DEV в `storage/dev-static` и обслуживают 127.0.0.1 на порту 4174 с базой `storage/piano-dev.db`. Vite на 5173 проксирует запросы в DEV. Рабочая установка в `~/piano-trainer` использует 4173, `storage/static` и собственную SQLite.
 
-```sh
-# Терминал 1: FastAPI бэкенд на порту 4173
-npm start
-
-# Терминал 2: Vite dev server на порту 5173
-npm run dev
-```
-
-- **Фронтенд**: http://localhost:5173/apps/web/
-- **Бэкенд**: http://localhost:4173 (API, статика)
-- Vite проксирует `/api/*` и `/ws` на 4173 — бэкенд должен быть запущен для Save Project, Open Neothesia, Audio Import.
-
-Если бэкенд не нужен (только MIDI-загрузка / Demo / Practice / экспорт), можно запустить только `npm run dev` и открыть http://localhost:5173/apps/web/.
-
-Если Node.js не установлен, можно открыть статику через `python3 -m http.server 4173` → http://localhost:4173/apps/web/.
-
-Для Audio Import нужны `yt-dlp`, `ffmpeg` и Python venv с `pip install -r requirements.txt`.
+См. [адреса Tailscale и процесс выпуска](docs/MAC_MINI.md), [тестирование интерфейса](docs/UI_REGRESSION_CHECKLIST.md) и [проверку восстановления DEV](docs/BACKUP_RESTORE.md). В DEV проверяйте индекс через `.venv/bin/python tools/check-macos.py`. Рабочую версию обновляйте только после согласования и проверки отсутствия активных импортов.
 
 ## Структура
 

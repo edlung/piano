@@ -60,6 +60,7 @@ from workers.api.db import (
     db_transition_job,
     utcnow,
 )
+from workers.api.host_capacity import capacity
 from workers.api.job_dispatch import enqueue_job, revoke_queued_task
 from workers.api.job_lifecycle import (
     guest_capability_expiry,
@@ -184,6 +185,8 @@ async def prepare_audio_import_job(
         raise HTTPException(status_code=413, detail=too_large(MAX_UPLOAD_BYTES).detail)
     receive_limit = body_limit if declared is None else declared
     charge = 0 if is_json else receive_limit
+    if not capacity(STORAGE_DIR, charge)["available"]:
+        raise HTTPException(status_code=507, detail="Недостаточно места для записи. Попробуйте позже.")
 
     job_id = new_job_id()
     job_dir = (STORAGE_DIR / job_id).resolve()

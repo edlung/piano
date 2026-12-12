@@ -70,7 +70,7 @@ function clampToInstrumentRange(arr) {
   return { ...arr, rightHand, leftHand };
 }
 
-export function createDocumentController() {
+export function createDocumentController(onEdit = () => {}) {
   /** @type {import('./types.ts').Song|null} */
   let song = null;
   let timeMap = createTimeMap({});
@@ -213,6 +213,7 @@ export function createDocumentController() {
     patchChords(patch) {
       harmony = patch(harmony);
       baseHarmony = patch(baseHarmony);
+      onEdit();
     },
 
     /**
@@ -279,6 +280,7 @@ export function createDocumentController() {
       undoStack.push(cloneArrangement(baseArrangement));
       baseArrangement = transform(baseArrangement);
       derive();
+      onEdit();
       return true;
     },
 
@@ -290,6 +292,7 @@ export function createDocumentController() {
       }
       baseArrangement = previous;
       derive();
+      onEdit();
       return true;
     },
 

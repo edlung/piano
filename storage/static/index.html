@@ -52,8 +52,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-8oXhw14p.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CVgrlkpq.css">
+    <script type="module" crossorigin src="/assets/index-C41y1tOj.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BPXU1zRJ.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
@@ -152,7 +152,7 @@
                 <span class="hudExtra" title="Лишние">± <b id="hudExtras">0</b></span>
               </div>
             </div>
-            <div id="waitPrompt" class="waitPrompt" hidden role="status" aria-live="polite"></div>
+            <button type="button" id="waitPrompt" class="waitPrompt" title="Показать аккорд" hidden aria-live="polite"></button>
             <div id="handLegend" class="handLegend" hidden aria-hidden="true">
               <span class="legendLeft">Левая</span><span class="legendRight">Правая</span>
             </div>
@@ -205,11 +205,14 @@
                 <span id="resultTempoText"></span>
                 <button id="resultTempoUndo" type="button" class="linkButton">Вернуть прежний</button>
               </p>
-              <p id="resultWeak" class="resultWeak" hidden>
-                <span id="resultWeakText"></span>
-                <button id="resultWeakButton" type="button" class="linkButton">Тренировать эти такты</button>
-              </p>
-              <p id="resultTip" class="resultTip"></p>
+              <details class="resultDetails">
+                <summary>Подробности и рекомендации</summary>
+                <p id="resultWeak" class="resultWeak" hidden>
+                  <span id="resultWeakText"></span>
+                  <button id="resultWeakButton" type="button" class="linkButton">Тренировать эти такты</button>
+                </p>
+                <p id="resultTip" class="resultTip"></p>
+              </details>
               <div class="resultActions">
                 <button id="resultRetryButton" type="button">Ещё раз</button>
                 <button id="resultSlowerButton" type="button">Медленнее</button>
@@ -455,9 +458,11 @@
         <div id="panelFiles" class="tabPanel" role="tabpanel" aria-labelledby="tabFiles" hidden>
           <section class="sidebarSection">
             <h2>Проект</h2>
-            <p class="sidebarHint">Проект хранит ноты, ваши правки и прогресс. Сохраните его, чтобы продолжить на другом компьютере.</p>
+            <p class="sidebarHint">Черновики хранятся в этом браузере. Проект переносит ноты, правки и прогресс пьесы. Для обмена выберите копию без оценок.</p>
             <div class="buttonColumn">
               <button id="saveProjectButton" type="button" disabled>Сохранить проект</button>
+              <button id="shareCopy" type="button">Поделиться пьесой без оценок</button>
+              <button id="personalCopy" type="button">Личная копия с дневником всех пьес</button>
               <button id="loadProjectButton" type="button">Открыть проект</button>
             </div>
           </section>
@@ -581,5 +586,19 @@
       </form>
     </dialog>
 
+  <dialog id="unsavedDialog" aria-labelledby="unsavedTitle">
+      <form method="dialog" class="buttonColumn">
+        <h2 id="unsavedTitle">Сохранить правки?</h2>
+        <p>Черновик останется в этом браузере. Для переноса на другое устройство сохраните файл.</p>
+        <button type="submit" value="keep" class="primaryButton" autofocus>Сохранить черновик и перейти</button>
+        <button type="submit" value="download">Сохранить в файл и перейти</button>
+        <button type="submit" value="cancel">Остаться</button>
+        <button type="submit" value="discard" class="dangerButton">Отбросить правки</button>
+      </form>
+    </dialog>
+    <aside id="saveWarning" role="alert" hidden>Часть данных занятия осталась в памяти. Освободите место или сохраните личную копию с дневником.
+      <button type="button" id="retrySave">Повторить запись</button>
+      <button type="button" id="backupNow">Личная копия с дневником</button>
+    </aside>
   </body>
 </html>

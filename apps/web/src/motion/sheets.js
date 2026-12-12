@@ -58,11 +58,37 @@ export function createSheets(app, controls) {
       if (name === "volume") controls.volume(Number(input.value));
       else {
         prefs[name] = input.checked;
+        if (name === "reduced") prefs.motionOverride = input.checked;
+        if (name === "economy") app.applyAudioPolicy();
         controls.apply();
       }
     };
     label.append(input, title);
     body.append(label);
+  }
+  function lesson() {
+    const choose = (mode, beginning = false) => {
+      const cursor = beginning ? 0 : app.currentBeat();
+      if (app.state.playing || app.state.paused) app.stopPlayback({ keepSelection: !beginning });
+      app.setPracticeMode(mode);
+      if (beginning) {
+        app.selectBarRange(0, 1);
+        app.setLoopEnabled(false);
+        el.chunkSelect.dispatchEvent(new Event("change"));
+      }
+      app.seekToBeat(cursor);
+      app.startPlayback();
+    };
+    for (const [id, name, tip] of [
+      ["demo", "Послушать", "Послушайте пьесу без оценки"],
+      ["wait", "Разобрать", "Музыка ждёт, пока вы сыграете нужные ноты"],
+      ["practice", "Сыграть с оценкой", "Следуйте ритму и получите результат"],
+    ]) {
+      action(icon(id === "demo" ? "play" : id === "wait" ? "learn" : "chart") +
+        "<span><b>" + name + "</b><small>" + tip + "</small></span>", () => choose(id), "importChoice");
+      body.lastElementChild.setAttribute("aria-pressed",String(el.modeSelect.value === id));
+    }
+    action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
   }
   function library() {
     app.renderStartScreen();
@@ -99,7 +125,18 @@ export function createSheets(app, controls) {
     option("names", "Названия нот");
     option("bg", "Ночной пейзаж");
     option("sparks", "Искры");
+    option("economy", "Экономить трафик аудио");
     option("reduced", "Уменьшить движение");
+    const system = document.createElement("button");
+    system.textContent = "Движение как в системе";
+    system.setAttribute("aria-pressed", String(prefs.motionOverride == null));
+    system.onclick = () => {
+      prefs.motionOverride = null;
+      prefs.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      controls.apply();
+      open("settings");
+    };
+    body.append(system);
     action(icon("midi") + " MIDI-клавиатура", app.connectMidi);
     const row = document.createElement("div");
     row.className = "fileActions";
@@ -114,11 +151,12 @@ export function createSheets(app, controls) {
     close();
     body.replaceChildren();
     document.getElementById("motionHeading").textContent = {
+      lesson: "Как заниматься",
       settings: "Настройки",
       library: "Библиотека",
       import: "Импорт",
     }[name];
-    ({ settings, library, import: importChoices })[name]();
+    ({ lesson, settings, library, import: importChoices })[name]();
     dialog.showModal();
     dialog.scrollTop = 0;
   }

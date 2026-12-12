@@ -476,7 +476,13 @@ def cleanup_notes(
             merged[-1].end = max(merged[-1].end, note.end)
             merged[-1].confidence = max(merged[-1].confidence, note.confidence)
             continue
-        if merged and abs(merged[-1].pitch - note.pitch) <= 1 and note.end - note.start < 0.16:
+        # A short attack after a rest is a distinct note, even on the same key.
+        if (
+            merged
+            and abs(merged[-1].pitch - note.pitch) == 1
+            and note.end - note.start < 0.16
+            and 0 <= note.start - merged[-1].end <= cfg.merge_gap_seconds
+        ):
             merged[-1].end = max(merged[-1].end, note.end)
             merged[-1].confidence = max(merged[-1].confidence, note.confidence * 0.95)
             continue
@@ -922,11 +928,7 @@ def _append_chord_track(midi_file: Any, song_ir: SongIR, ticks_per_beat: int) ->
     events: list[tuple[int, int, Any]] = []
     for chord in song_ir.chords:
         start = round(_seconds_to_beats(chord.start, song_ir.tempo) * ticks_per_beat)
-        end = max(start + 1, round(_seconds_to_beats(chord.end, song_ir.tempo) * ticks_per_beat))
         events.append((start, 2, mido.MetaMessage("text", text=chord.name, time=0)))
-        for pitch in _chord_pitches(chord):
-            events.append((start, 1, mido.Message("note_on", note=pitch, velocity=46, channel=2, time=0)))
-            events.append((end, 0, mido.Message("note_off", note=pitch, velocity=0, channel=2, time=0)))
     _write_delta_events(track, events)
 
 
@@ -984,11 +986,7 @@ def _stdlib_chord_track(song_ir: SongIR, ticks_per_beat: int) -> bytes:
     events: list[tuple[int, int, bytes]] = [(0, 2, _meta_text(0x03, "Chord Guide", include_delta=False))]
     for chord in song_ir.chords:
         start = round(_seconds_to_beats(chord.start, song_ir.tempo) * ticks_per_beat)
-        end = max(start + 1, round(_seconds_to_beats(chord.end, song_ir.tempo) * ticks_per_beat))
         events.append((start, 2, _meta_text(0x01, chord.name, include_delta=False)))
-        for pitch in _chord_pitches(chord):
-            events.append((start, 1, bytes([0x92, pitch, 46])))
-            events.append((end, 0, bytes([0x82, pitch, 0])))
     return _stdlib_events_to_track(events)
 
 

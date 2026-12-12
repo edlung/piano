@@ -1,0 +1,69 @@
+.ms #practice .chooseMode svg { width: 14px; height: 14px; }
+.ms #practice { gap: 7px; }
+#motionBody .importChoice[aria-pressed=true] {
+  background: #b89aff14;
+  border-color: #b89aff75;
+}
+.hasEdits #title::after { content: " •"; color: var(--aqua); }
+#unsavedDialog { max-width: min(90vw, 410px); padding: 24px; }
+#unsavedDialog p { margin: 8px 0 15px; line-height: 1.5; }
+#unsavedDialog button { min-height: 40px; }
+#saveWarning {
+  position: fixed;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom));
+  z-index: 101;
+  background: #292033;
+  color: #fff;
+  border: 1px solid #ffd695;
+  padding: 14px;
+  width: min(95vw, 500px);
+  margin: auto;
+  border-radius: 14px;
+}
+#saveWarning button { margin: 6px 4px 0; }
+.motion .waitPrompt { pointer-events: auto; cursor: pointer; min-height: 30px; }
+.motion .waitPrompt::after { content: " ⤢"; color: var(--accent); }
+#motionBody .fileActions button, #motionBody .option { min-height: 38px; }
+@media(max-width:660px) {
+  .ms #practice .chooseMode svg { display: block; width: 12px; height: 12px; }
+  .ms #practice { gap: 0; }
+}
+@media(max-height:515px) and (max-width:660px) {
+  .ms nav button span { display:none; }
+  .ms nav button > i:not(.chooseMode) svg { display:block; }
+  .ms nav button { width:32px; }
+}
+@media (min-width: 376px) and (max-width: 660px) {
+  .ms #practice { width: auto; min-width: 68px; gap: 3px; }
+  .ms #practice span { display: inline; font-size: 12px; }
+  .ms #practice i:first-child { display: none; }
+  .ms nav { gap: 7px; }
+}
+@media(max-height:650px), (max-width:370px) {
+  .resultCard {
+    gap: 6px;
+    padding: 12px;
+    grid-template-columns: minmax(0,1fr);
+    grid-auto-rows: min-content;
+    overscroll-behavior: contain;
+  }
+  .resultCard .resultStars { display:none; }
+  .resultCard .resultAccuracy { grid-row: 1; }
+  .resultCard #resultAccuracy { font-size: 21px; }
+  .resultCard .resultCounts { grid-row: 2; font-size: 12px; }
+  .resultCard .resultActions { grid-row: 3; margin: 0; gap: 6px; }
+  .resultCard .resultActions button { min-height: 34px; font-size: 13px; padding: 5px 10px; }
+  .resultCard h2 { font-size: 15px; }
+}
+@media(max-height:400px) {
+  .resultCard {
+    position: fixed;
+    top: 50%;
+    translate: -50% -50%;
+    width: min(440px, 94vw);
+    max-height: 92dvh;
+    padding: 15px;
+    z-index: 30;
+  }
+  .resultCard .resultActions { padding: 3px 0; }
+}

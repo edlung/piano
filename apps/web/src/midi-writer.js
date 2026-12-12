@@ -2,7 +2,7 @@ const DEFAULT_TICKS_PER_BEAT = 480;
 
 export function writeArrangementMidi(song, arrangement, options = {}) {
   const ticksPerBeat = options.ticksPerBeat ?? song.ticksPerBeat ?? DEFAULT_TICKS_PER_BEAT;
-  const bpm = Math.round(options.bpm ?? song.tempoEvents?.[0]?.bpm ?? 120);
+  const bpm = options.bpm ?? song.tempoEvents?.find((event) => event.beat === 0)?.bpm ?? 120;
   const timeSignature = song.timeSignature ?? { numerator: 4, denominator: 4 };
   const rightHand = arrangement.rightHand.map((note) => ({ ...note, channel: 0 }));
   const leftHand = arrangement.leftHand.map((note) => ({ ...note, channel: 1 }));
@@ -15,12 +15,28 @@ export function writeArrangementMidi(song, arrangement, options = {}) {
     ...u16(ticksPerBeat),
   ];
 
-  const tempoTrack = makeTrack([
-    ...metaText(0x03, "Tempo"),
-    ...tempoEvent(bpm),
-    ...timeSignatureEvent(timeSignature),
-    ...endOfTrack(),
-  ]);
+  const controls = new Map();
+  function add(beat, bytes) {
+    const tick = Math.max(0, Math.round(beat * ticksPerBeat));
+    controls.set(tick + "/" + bytes[2], { tick, bytes });
+  }
+  add(0, tempoEvent(bpm));
+  add(0, timeSignatureEvent(timeSignature));
+  if (options.bpm == null) {
+    for (const event of song.tempoEvents ?? []) {
+      if (Number.isFinite(event.beat) && event.bpm > 0) add(event.beat, tempoEvent(event.bpm));
+    }
+  }
+  for (const event of song.meterEvents ?? []) {
+    if (Number.isFinite(event.beat)) add(event.beat, timeSignatureEvent(event));
+  }
+  const metadata = metaText(0x03, "Tempo");
+  let last = 0;
+  for (const { tick, bytes } of [...controls.values()].sort((a, b) => a.tick - b.tick)) {
+    metadata.push(...varInt(tick - last), ...bytes.slice(1));
+    last = tick;
+  }
+  const tempoTrack = makeTrack([...metadata, ...endOfTrack()]);
 
   const rightTrack = makeNoteTrack("Right Hand", rightHand, ticksPerBeat, 0);
   const leftTrack = makeNoteTrack("Left Hand", leftHand, ticksPerBeat, 1);

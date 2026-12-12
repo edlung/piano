@@ -17,12 +17,13 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from workers.api.db import close_db, db_health, init_db
-from workers.api.job_dispatch import local_target, probe_broker, recovery_enqueue, uses_local_executor
+from workers.api.db import close_db, db_health, db_queue_snapshot, init_db
+from workers.api.host_capacity import capacity
+from workers.api.job_dispatch import JOB_EXECUTOR, celery_available, local_target, recovery_enqueue, uses_local_executor
 from workers.api.job_runner import default_worker_id, run_job
 from workers.api.local_executor import local_executor
 from workers.api.logging_config import setup_logging
@@ -42,9 +43,7 @@ CORS_ORIGINS = [o.strip() for o in _cors_raw.split(",") if o.strip()] if _cors_r
 async def lifespan(app: FastAPI):
     setup_logging()
     await init_db()
-    # JOB_EXECUTOR policy (job_dispatch): production runs jobs only on Celery
-    # workers; development may use the bounded in-process executor.  The
-    # recovery loop runs in every API process for both executors.
+    # Each Mac agent runs a bounded local executor. Recovery belongs to the API.
     if uses_local_executor():
         local_executor.configure(run_job, worker_id=default_worker_id())
         await local_executor.start()
@@ -88,17 +87,37 @@ app.include_router(visualizers_router)
 async def health():
     """Database and server health check."""
     result = await db_health()
-    # Check Celery/Redis availability (bounded: a stalled broker never blocks).
-    from kombu.utils.url import maybe_sanitize_url  # type: ignore[import-untyped, unused-ignore]
-
-    from workers.celery_app import app as celery_app
-
-    broker = maybe_sanitize_url(celery_app.conf.broker_url)
-    if await probe_broker():
-        result["celery"] = {"status": "ok", "broker": broker}
-    else:
-        result["celery"] = {"status": "unavailable", "broker": broker}
+    result["executor"] = JOB_EXECUTOR
+    result["celery"] = {"status": "disabled" if JOB_EXECUTOR == "local" else "check readiness"}
     return result
+
+
+@app.get("/api/live")
+async def live():
+    return {"status": "ok"}
+
+
+@app.get("/api/ready")
+async def ready(response: Response):
+    """A real query plus capacity and the configured execution path only."""
+    try:
+        queue = await asyncio.wait_for(db_queue_snapshot(), timeout=2)
+        disk = await asyncio.to_thread(capacity)
+    except Exception:
+        response.status_code = 503
+        return {"status": "unavailable", "reason": "storage"}
+    local = local_executor.status() if uses_local_executor() else None
+    broker = await celery_available() if JOB_EXECUTOR != "local" else False
+    available = bool(disk["available"] and (broker or (local and local["running"])))
+    response.status_code = 200 if available else 503
+    return {
+        "status": "ok" if available else "unavailable",
+        "executor": JOB_EXECUTOR,
+        "local": local,
+        "queue": queue,
+        "storage": disk,
+        "celery": "disabled" if JOB_EXECUTOR == "local" else ("ok" if broker else "unavailable"),
+    }
 
 
 # Serve the frontend — prefer Vite production build, fall back to raw sources

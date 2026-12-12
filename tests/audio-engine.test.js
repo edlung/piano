@@ -224,9 +224,8 @@ async function waitForFullLoad(engine) {
     assert.equal(layers.length, 4, `pitch ${pitch} should have 4 velocity layers after full load`);
   }
 
-  // Total fetch count = starter (3) + remaining full (12) = 15
-  // manifestNoteCount starter samples + manifestNoteCount*4 full samples
-  const expectedTotal = manifestNoteCount + manifestNoteCount * 4;
+  // The background pass reuses the already pinned layer.
+  const expectedTotal = manifestNoteCount * 4;
   assert.equal(fetchSampleCount, expectedTotal,
     `total fetches should be ${expectedTotal} (starter + full), got ${fetchSampleCount}`);
 
@@ -834,8 +833,8 @@ async function waitForFullLoad(engine) {
   assert.equal(fetchSampleCount, manifestNoteCount, "starter set first");
 
   await waitForFullLoad(engine);
-  // 3 starter (v7 of 60/61/62) + 4 layers of 60 + v7 of 61/62 re-fetched.
-  assert.equal(fetchSampleCount, manifestNoteCount + 4 + 2);
+  // 3 starter + only the missing layers of 60.
+  assert.equal(fetchSampleCount, manifestNoteCount + 3);
   assert.equal(engine.samples.get(60).length, 4, "the needed pitch has every layer");
   assert.equal(engine.samples.get(61).length, 1, "the rest keep only the starter layer");
 

@@ -1,0 +1,178 @@
+import { buildProjectSnapshot } from "./project-store.js";
+
+const lastKey = "piano-trainer:last-session:1";
+const positionKey = (id) => "piano-trainer:position:1:" + id;
+
+// Positions are tiny synchronous writes on pagehide. Notes and revisions
+// live in IndexedDB. A transaction completing is the durability boundary.
+function openDrafts() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("piano-lesson-drafts", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("drafts");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = request.onblocked = () => reject(request.error);
+  });
+}
+
+export function createLessonDrafts({ doc, state, practice, controls, currentBeat, panel, notify, registerPreview }) {
+  let database;
+  let dirty = false;
+  let durable = true;
+  let revision = 0;
+  let switching = false;
+  let writes = Promise.resolve(true);
+
+  async function transact(mode, run) {
+    const db = await (database ??= openDrafts());
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("drafts", mode);
+      const req = run(tx.objectStore("drafts"));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = tx.onerror = () => reject(tx.error);
+    });
+  }
+  function position() {
+    return {
+      beat: Math.max(0, currentBeat()), tempo: state.tempoPercent,
+      hand: controls.handModeSelect.value, mode: controls.modeSelect.value,
+      chunk: controls.chunkSelect.value, range: state.barSelection, dirty,
+    };
+  }
+  // An explicit re-import of the same bytes must not overwrite a kept edit.
+  // Reopening from the library keeps the existing id instead.
+  function newId(id) {
+    try {
+      if (!JSON.parse(localStorage.getItem(positionKey(id)) ?? "null")?.dirty) return id;
+    } catch { /* avoid replacing the stored entry if the index is inaccessible */ }
+    return id + "-" + crypto.randomUUID();
+  }
+  function bookmark() {
+    const id = state.currentRecentId;
+    if (!id || !doc.arrangement) return;
+    try {
+      localStorage.setItem(positionKey(id), JSON.stringify(position()));
+      localStorage.setItem(lastKey, id);
+    } catch { /* The snapshot includes its own last position. */ }
+  }
+  function snapshot() {
+    const id = state.currentRecentId;
+    if (!id || !doc.arrangement) return Promise.resolve(false);
+    bookmark();
+    const data = {
+      project: { ...buildProjectSnapshot({ ...doc.snapshotFields(), progress: practice.progress }), revision: doc.revision },
+      dirty, position: position(),
+    };
+    const current = ++revision;
+    if (dirty) durable = false;
+    writes = writes.then(async () => {
+      try {
+        await transact("readwrite", store => store.put(data, id));
+        if (current === revision) durable = true;
+        return true;
+      } catch {
+        if (current === revision) {
+          durable = false;
+          notify("Черновик не записан. Сохраните проект в файл.", { type: "error" });
+        }
+        return false;
+      }
+    });
+    return writes;
+  }
+  function edited() {
+    dirty = true;
+    if (!state.currentRecentId) registerPreview();
+    else snapshot();
+  }
+  function start() {
+    state.currentRecentId = null;
+    dirty = false;
+    durable = true;
+    revision++;
+    document.body.classList.remove("hasEdits");
+  }
+  function saved() {
+    dirty = false;
+    document.body.classList.remove("hasEdits");
+    snapshot();
+  }
+  function last() {
+    try { return localStorage.getItem(lastKey); } catch { return null; }
+  }
+  async function forget(id) {
+    await writes;
+    await transact("readwrite", store => store.delete(id));
+    try {
+      localStorage.removeItem(positionKey(id));
+      if (last() === id) localStorage.removeItem(lastKey);
+    } catch { /* optional */ }
+  }
+  async function allowChange() {
+    if (!dirty) return true;
+    if (switching) return false;
+    switching = true;
+    try {
+      const dlg = /** @type {HTMLDialogElement} */ (document.getElementById("unsavedDialog"));
+      const action = await new Promise(resolve => {
+        dlg.returnValue = "";
+        dlg.addEventListener("close", () => resolve(dlg.returnValue), {once:true});
+        dlg.showModal();
+      });
+      if (action === "discard") {
+        await forget(state.currentRecentId);
+        dirty = false;
+        return true;
+      }
+      if (action === "download") return Boolean(panel.save());
+      if (action !== "keep") return false;
+      if (!await snapshot()) return false;
+      return true;
+    } catch {
+      notify("Не удалось сменить пьесу. Сохраните проект в файл.", {type:"error"});
+      return false;
+    } finally { switching = false; }
+  }
+  async function read(id) {
+    await writes;
+    let draft;
+    try { draft = await transact("readonly", store => store.get(id)); } catch { return null; }
+    if (!draft?.project) return null;
+    try {
+      draft.position = JSON.parse(localStorage.getItem(positionKey(id)) ?? "null") || draft.position;
+    } catch { /* use stored position */ }
+    return draft;
+  }
+  async function prune(id) {
+    const draft = await read(id);
+    if (draft?.dirty) return false;
+    await forget(id);
+    return true;
+  }
+  async function restore(id, draft, seek, bars) {
+    const pos = draft.position;
+    if (["left","right","both"].includes(pos.hand)) controls.handModeSelect.value = pos.hand;
+    if (["wait","demo","practice"].includes(pos.mode)) controls.modeSelect.value = pos.mode;
+    const identity = draft.project.progress?.identity;
+    const differentMode = identity && (identity.handMode !== pos.hand || identity.evaluationMode !== pos.mode);
+    await panel.loadObject(draft.project, { reloadProgress: !!differentMode });
+    state.currentRecentId = id;
+    dirty = !!draft.dirty;
+    document.body.classList.toggle("hasEdits", dirty);
+    controls.tempoSlider.value = String(pos.tempo);
+    controls.tempoSlider.dispatchEvent(new Event("input"));
+    if (pos.chunk === "__bars__" && pos.range) bars(pos.range.startBar, pos.range.endBar);
+    else if ([...controls.chunkSelect.options].some(o => o.value === pos.chunk)) controls.chunkSelect.value = pos.chunk;
+    controls.chunkSelect.dispatchEvent(new Event("change"));
+    seek(pos.beat);
+    bookmark();
+  }
+  window.addEventListener("pagehide", bookmark);
+  window.addEventListener("beforeunload", e => {
+    if (dirty && !durable) { e.preventDefault(); e.returnValue = true; }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) bookmark(); });
+  return { start, saved, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
+    started() { if (!state.currentRecentId) registerPreview(); },
+    edited() { document.body.classList.add("hasEdits"); edited(); },
+  };
+}

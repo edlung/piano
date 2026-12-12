@@ -31,6 +31,7 @@ from workers.api.db import (
     db_transition_job,
     legacy_status,
 )
+from workers.api.host_capacity import capacity
 from workers.api.job_dispatch import enqueue_job
 from workers.api.models import AudioJobResponse, ErrorResponse
 from workers.api.rate_limit import create_limit
@@ -81,7 +82,9 @@ async def create_audio_job_endpoint(
         # Demucs runs only in the durable, queued real-transcription job.
         return ErrorResponse(error="Demucs separation is available only with realTranscription=1 (queued job).")
 
-    content = await audio.read()
+    if not capacity(UPLOAD_DIR, MAX_UPLOAD_BYTES)["available"]:
+        return ErrorResponse(error="Недостаточно места на сервере.")
+    content = await audio.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
         return ErrorResponse(error=f"File too large. Maximum size is {max_mb} MB.")

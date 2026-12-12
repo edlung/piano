@@ -1,5 +1,9 @@
+import { createLessonResults } from "./lesson-results.js";
+import { createLessonDrafts } from "./lesson-drafts.js";
+import { createAttemptWindow, progressRange } from "./attempt-window.js";
 import { installMotion } from "./motion/studio.js";
 import { readPreferences } from "./motion/preferences.js";
+import { chordWindow } from "./motion/chord-window.js";
 import { lanes, waitOnset } from "./motion/geometry.js";
 import {
   deleteArrangementNote,
@@ -12,7 +16,6 @@ import { parseMidi } from "./midi.js";
 import { writeArrangementMidi } from "./midi-writer.js";
 import {
   chunkProgressMeta,
-  sessionRecommendation,
   summarizeProgress,
 } from "./progress-store.js";
 import { analyzeHarmony, formatChord } from "./harmonic-analysis.js";
@@ -32,10 +35,9 @@ import {
 import { createDemoMidi } from "./demo-song.js";
 import { EXAMPLES, findExample } from "./examples.js";
 import { createRecentStore, browserAdapter, recentId, relativeDay } from "./recent-store.js";
-import { loadHistory, mergeHistory, recordSession } from "./practice-history.js";
+import { loadHistory, mergeHistory, hasPendingHistory, retryHistory } from "./practice-history.js";
 import {
   WORDS,
-  attemptResultModel,
   chordPrompt,
   difficultyLabel,
   formatClock,
@@ -45,17 +47,14 @@ import {
   snapTempo,
   songSummaryLine,
   toggleHand,
-  weakSpotsFromMisses,
 } from "./ux-format.js";
 import {
   createToasts,
   initTabs,
   renderExamples,
   renderFragmentList,
-  renderHistory,
   renderHud,
   renderRecent,
-  renderResultCard,
 } from "./app-ui.js";
 import {
   authFetch,
@@ -360,7 +359,7 @@ function notify(message, options = {}) {
 }
 
 // Recently opened songs (IndexedDB) and the practice diary (localStorage).
-const recent = createRecentStore(browserAdapter());
+const recent = createRecentStore(browserAdapter(), { canPrune: id => drafts.prune(id) });
 
 /**
  * D1: the document and everything derived from it — the song, its time map,
@@ -368,7 +367,7 @@ const recent = createRecentStore(browserAdapter());
  * owner with explicit commands.  What is left in `state` below is the
  * application's own session: playback, selection, input and progress.
  */
-const doc = createDocumentController();
+const doc = createDocumentController(() => drafts.edited());
 
 /**
  * D1: the attempt being played and the progress it is recorded against have
@@ -421,7 +420,7 @@ const state = {
   _firstLoadHandled: false,
   // UX pass: what the player sees while and after playing.
   streak: 0,
-  attemptStartedAt: 0,
+  attempt: createAttemptWindow(),
   keyResults: new Map(),
   expectedKeySignature: "",
   lastResult: null,
@@ -535,7 +534,12 @@ function clearFlashTimers() {
 const audioImport = createAudioImportUI({
   state,
   elements,
-  loadAudioImportResult: (result) => loadAudioImportResultImpl(result),
+  loadAudioImportResult: async (result) => {
+    if (await drafts.allowChange()) loadAudioImportResultImpl(result);
+    else notify("Импорт готов. Текущие правки сохранены на экране.", {
+      action: { label: "Открыть", run: async () => { if (await drafts.allowChange()) loadAudioImportResultImpl(result); } },
+    });
+  },
   onBackground: updateImportPill,
   notify: (notice) => {
     if (notice.type === "ready") {
@@ -620,6 +624,17 @@ const projectPanel = createProjectPanel({
   finishLoadingArrangement,
   downloadBlob,
   notify,
+  allowChange: () => drafts.allowChange(),
+  onOpenFile: text => rememberRecent("project", text, text),
+  saved: () => {
+    practice.useDocument({song:doc.song, arrangement:doc.arrangement, identity:progressIdentity(), progress:practice.progress});
+    drafts.saved();
+  },
+  allowDiary: async count => {
+    elements.confirmDialogOk.textContent = "Добавить записи";
+    elements.confirmDialogCancel.textContent = "Только пьеса";
+    return Boolean(await showConfirmDialog("Объединить дневники?", "Записей в файле — " + count + ". Они могут относиться к другим песням. Пьеса откроется в любом случае."));
+  },
   exportHistory: () => loadHistory(localStorage),
   importHistory: (entries) => {
     mergeHistory(localStorage, entries);
@@ -630,6 +645,19 @@ const {
   save: handleSaveProject,
   openDialog: handleOpenProjectDialog,
 } = projectPanel;
+
+const drafts = createLessonDrafts({
+  doc, state, practice, controls: elements, currentBeat, panel: projectPanel, notify,
+  registerPreview: () => rememberRecent("example", "clair", { exampleId: "clair" }),
+});
+
+const {
+  buildAttemptResult, partialAttemptSummary, showAttemptResult, hideResultCard,
+  retryFromResult, playNextFragment, recordHistory, renderHistoryUi,
+} = createLessonResults({
+  doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
+  currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
+});
 
 // ---------------------------------------------------------------------------
 // Dialog keyboard & backdrop helpers
@@ -733,7 +761,7 @@ function showConfirmDialog(title, message) {
     }
     elements.confirmDialogTitle.textContent = title;
     elements.confirmDialogMessage.textContent = message;
-    elements.confirmDialogOk.focus();
+    elements.confirmDialogCancel.focus();
 
     const cleanup = () => {
       elements.confirmDialog.removeEventListener("close", onClose);
@@ -760,6 +788,7 @@ function showConfirmDialog(title, message) {
     elements.confirmDialogOk.addEventListener("click", onOk);
     elements.confirmDialog.addEventListener("close", onClose, { once: true });
     elements.confirmDialog.showModal();
+    elements.confirmDialogCancel.focus();
   });
 }
 
@@ -891,6 +920,8 @@ elements.chunkSelect.addEventListener("change", () => {
   state.beatAtStart = elements.modeSelect.value === "wait" ? waitOnset(visibleNotes(), start) : start;
   state.waitBeat = state.beatAtStart;
   if (state.paused) state.pausedBeat = state.beatAtStart;
+  if (state.paused || state.playing) resetActiveAttempt(state.beatAtStart);
+  else state.attempt.clear();
   updateTimelineUi();
   if (transport.playing || transport.paused) {
     transport.setNotes(visibleNotes());
@@ -902,6 +933,8 @@ elements.chunkSelect.addEventListener("change", () => {
   draw();
 });
 elements.handModeSelect.addEventListener("change", () => {
+  if (state.playing || state.paused) resetActiveAttempt(currentBeat());
+  else state.attempt.clear();
   // Hands are part of the progress identity, and of what the transport plays.
   refreshProgressKey();
   if (transport.playing || transport.paused) {
@@ -945,11 +978,12 @@ window.addEventListener("piano:update-ready", (event) => {
   announce("Доступна новая версия приложения.");
 });
 
-elements.updateApply.addEventListener("click", () => {
+elements.updateApply.addEventListener("click", async () => {
   if (!waitingWorker) {
     elements.updateBanner.hidden = true;
     return;
   }
+  if (!await drafts.allowChange()) return;
   // Stop first: the switch reloads the page, and playback should not be cut
   // off mid-note by a reload the user just asked for.
   stopPlayback();
@@ -994,11 +1028,19 @@ elements.acceptAllChords.addEventListener("click", acceptAllChords);
 elements.muteChord.addEventListener("click", muteSelectedChord);
 elements.applyChord.addEventListener("click", applySelectedChordEdit);
 elements.focusChunk.addEventListener("click", selectTutorFocus);
-elements.saveProject.addEventListener("click", handleSaveProject);
+elements.saveProject.addEventListener("click", () => handleSaveProject());
+document.getElementById("personalCopy").onclick = () => handleSaveProject("personal");
+document.getElementById("shareCopy").onclick = () => handleSaveProject("share");
+if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
+  elements.openNeothesia.textContent = "Скачать MIDI для Neothesia";
+  elements.openNeothesia.title = "Откройте скачанный файл в программе на своём устройстве";
+}
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
 elements.modeSelect.addEventListener("change", () => {
   clearExpectedKeys();
-  if (state.paused) seekToBeat(state.pausedBeat);
+  if (state.playing || state.paused) {
+    seekToBeat(state.paused ? state.pausedBeat : currentBeat());
+  } else state.attempt.clear();
   // The evaluation mode is part of the progress identity.
   refreshProgressKey();
   updateProgressUi();
@@ -1040,10 +1082,12 @@ async function openAnyFile(file) {
       return;
     }
     if (/\.json$/i.test(name) || file.type === "application/json") {
-      await openJsonText(await file.text(), name);
+      const text = await file.text();
+      if (await drafts.allowChange()) await openJsonText(text, name);
       return;
     }
     const buffer = await file.arrayBuffer();
+    if (!await drafts.allowChange()) return;
     loadMidiBuffer(buffer, name);
     rememberRecent("midi", buffer, buffer.slice(0));
   } catch (error) {
@@ -1077,7 +1121,9 @@ async function openJsonText(text, name = "") {
 
 function loadDemoSong() {
   try {
-    loadMidiBuffer(createDemoMidi().buffer, "beginner-demo.mid");
+    const bytes = createDemoMidi().buffer;
+    loadMidiBuffer(bytes, "beginner-demo.mid");
+    rememberRecent("midi", bytes, bytes.slice(0));
   } catch (error) {
     console.error(error);
     notify(`Не удалось открыть пример: ${error.message}`, { type: "error" });
@@ -1148,6 +1194,7 @@ async function handleArrangementFile(event) {
 
   try {
     const text = await file.text();
+    if (!await drafts.allowChange()) return;
     loadArrangementText(text);
     rememberRecent("arrangement", text, text);
   } catch (error) {
@@ -1178,6 +1225,7 @@ function loadArrangementText(text) {
  */
 function adoptSong(rawSong) {
   const { song, report, timeMap } = doc.adopt(rawSong);
+  drafts.start();
   transport.setTimeMap(timeMap, audioNow());
   const message = describeReport(report);
   if (message) {
@@ -1473,8 +1521,10 @@ async function startPlayback() {
     resumePlayback();
     return;
   }
+  drafts.started();
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : 1);
+  enablePerformanceSamples();
   await beginChunkAttempt();
 }
 
@@ -1554,7 +1604,7 @@ async function beginChunkAttempt() {
   const generation = transport.start({ beat: startBeat, now, countInBeats });
   practice.beginAttempt();
   state.streak = 0;
-  state.attemptStartedAt = performance.now();
+  state.attempt.begin(visibleNotes(), chunk, startBeat);
   Object.assign(state, {
     playing: true,
     paused: false,
@@ -1624,6 +1674,7 @@ function seekToBeat(beat, options = {}) {
     state._seekInProgress = false;
   }
 
+  if (state.playing || state.paused) partialAttemptSummary();
   const cursor = clampBeat(beat, songEndBeat());
   const nextBeat = elements.modeSelect.value === "wait" && (state.paused || state.playing)
     ? waitOnset(visibleNotes(), cursor) : cursor;
@@ -1637,7 +1688,7 @@ function seekToBeat(beat, options = {}) {
   releaseScheduledAudio();
   state.waitRest = null;
   if (state.playing || state.paused) {
-    practice.clearJudged();
+    resetActiveAttempt(nextBeat);
     state.lastMetronomeBeat = null;
   }
   updateHarmonyUi();
@@ -1660,6 +1711,7 @@ function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
   state.audioGeneration = transport.stop();
   releaseScheduledAudio();
   practice.beginAttempt();
+  state.attempt.clear();
   Object.assign(state, {
     playing: false,
     paused: false,
@@ -1694,6 +1746,8 @@ function togglePause() {
   // Wait mode holds its own beat; otherwise the audio clock decides where the
   // music actually was when the pause landed.
   const inWaitMode = elements.modeSelect.value === "wait";
+  state.attempt.pause();
+  drafts.bookmark();
   const paused = transport.pause(audioNow());
   releaseScheduledAudio();
   state.audioGeneration = paused.generation;
@@ -1714,6 +1768,7 @@ function togglePause() {
 }
 
 function resumePlayback() {
+  state.attempt.resume();
   const startBeat = elements.modeSelect.value === "wait"
     ? waitOnset(visibleNotes(), state.pausedBeat) : state.pausedBeat;
   // Clear any highlights held over from the paused state
@@ -1929,7 +1984,7 @@ function markMisses(beat) {
   if (transport.isCountingIn(clockSeconds)) {
     return;
   }
-  const missed = practice.missesAt(visibleNotes(), beat);
+  const missed = practice.missesAt(targetNotes(), beat);
   if (missed.length > 0) {
     state.streak = 0;
     flashHud("bad");
@@ -2005,10 +2060,12 @@ function selectBarRange(startBar, endBar, { seek = true } = {}) {
   state.selectedNoteId = null;
   ensureBarOption();
   elements.chunkSelect.value = "__bars__";
-  if (state.playing && seek) {
+  if ((state.playing || state.paused) && seek) {
+    if (state.paused) state.pausedBeat = startBeat;
+    transport.setNotes(visibleNotes());
     state.audioGeneration = transport.seek(startBeat, audioNow());
     releaseScheduledAudio();
-    practice.clearJudged();
+    resetActiveAttempt(startBeat);
     state.lastMetronomeBeat = null;
     state.waitRest = null;
   }
@@ -2180,6 +2237,17 @@ function renderTimelineSelection() {
   elements.timelineSelection.classList.add("active");
 }
 
+function resetActiveAttempt(beat) {
+  practice.beginAttempt();
+  state.streak = 0;
+  state.attempt.begin(visibleNotes(), selectedChunk(), beat, state.paused);
+  updateStats();
+}
+
+function targetNotes() {
+  return state.attempt.notes ?? visibleNotes();
+}
+
 function visibleNotes() {
   const chunk = selectedChunk();
   return doc.onsetsIn(chunk.startBeat, chunk.endBeat, elements.handModeSelect.value);
@@ -2212,6 +2280,7 @@ function exportMidi() {
 }
 
 async function openInNeothesia() {
+  if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) return exportMidi();
   if (!doc.song || !doc.arrangement) {
     return;
   }
@@ -2766,6 +2835,9 @@ function handleComputerKeyDown(event) {
   if (event.defaultPrevented) {
     return;
   }
+  if (document.querySelector("dialog[open]")) return;
+  if ((event.key === " " || event.code === "Space") && event.target instanceof Element &&
+    event.target.closest("button, a, [role=button], [contenteditable=true]")) return;
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z" && !isTypingControl(event.target)) {
     if (doc.canUndo) {
       event.preventDefault();
@@ -2774,9 +2846,6 @@ function handleComputerKeyDown(event) {
     return;
   }
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
-    return;
-  }
-  if (document.querySelector("dialog[open]")) {
     return;
   }
   if (!acceptsText(event.target) && handleShortcut(event)) {
@@ -2840,6 +2909,7 @@ function handleVirtualKeyUp(event) {
 }
 
 function triggerInputPitch(pitch, velocity) {
+  if (layersDeferred) enablePerformanceSamples();
   state.activePitches.add(pitch);
   const calibrating = handleLatencyTap();
   if (calibrating) {
@@ -2857,7 +2927,7 @@ function evaluatePitch(pitch) {
     return;
   }
   const beat = applyLatencyCorrection(currentBeat(), state.latency.latencyMs, secondsPerBeat(currentBeat()));
-  const result = practice.noteOn(visibleNotes(), {
+  const result = practice.noteOn(targetNotes(), {
     pitch,
     beat,
     mode: elements.modeSelect.value,
@@ -2953,7 +3023,7 @@ function updateKeyboard() {
 }
 
 function updateStats() {
-  const expected = visibleNotes().length;
+  const expected = targetNotes().length;
   const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
   elements.hitCount.textContent = String(practice.stats.hits);
   elements.missCount.textContent = String(practice.stats.misses);
@@ -3001,6 +3071,7 @@ function handleFirstLoad() {
 }
 
 function finishPractice() {
+  state.attempt.pause();
   if (elements.modeSelect.value === "demo") {
     updateStats();
     const msg = shouldContinueLoop(state.currentRepeat, state.repeatCount)
@@ -3010,24 +3081,38 @@ function finishPractice() {
     announce("Просмотр завершён.");
     return shouldContinueLoop(state.currentRepeat, state.repeatCount);
   }
-  const expected = visibleNotes().length;
+  const expected = targetNotes().length;
   const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
   updateStats();
   const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
   elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
   // Announce practice result (only final, not every repeat iteration)
   const playedTempo = Number(elements.tempoSlider.value);
+  if (state.attempt.shortened) {
+    if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
+    const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
+    result.title = expected ? "Участок пройден" : "Здесь нет нот";
+    result.countsText = "Верно " + summary.hits + " из " + expected + " · Лишние " + summary.extras;
+    result.segment = true;
+    result.start = state.attempt.start;
+    elements.practiceSummary.textContent = result.countsText;
+    if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
+    showAttemptResult(result);
+    return false;
+  }
   const result = buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
   practice.recordResult({
-    chunkId: selectedChunk().id,
+    chunkId: progressRange(selectedChunk()),
     summary,
     tempoPercent: playedTempo,
     identity: progressIdentity(),
   });
+  updateSaveWarning();
   recordHistory(summary, playedTempo);
   setTempoPercent(summary.nextTempoPercent);
   updateUi();
   updateRecentProgress();
+  drafts.snapshot();
   if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
     announce(`Попытка завершена. Точность ${summary.accuracy} %. ${summary.message}`);
     showAttemptResult(result);
@@ -3132,7 +3217,7 @@ function updateProgressUi() {
   const chunks = doc.arrangement?.practiceChunks ?? [];
   const summary = summarizeProgress(practice.progress, chunks);
   const selected = selectedChunk();
-  const selectedProgress = selected.id === "__full__" ? null : practice.progress.chunks[selected.id];
+  const selectedProgress = practice.progress.chunks[progressRange(selected)];
   elements.masteredCount.textContent = `${summary.mastered} из ${summary.total}`;
   elements.attemptCount.textContent = String(summary.attempts);
   elements.bestChunkValue.textContent = selectedProgress ? `${selectedProgress.bestAccuracy ?? 0} %` : "—";
@@ -3187,14 +3272,35 @@ function updateAudioJobUi() {
   updateAudioPreview();
 }
 
+function updateSaveWarning() {
+  document.getElementById("saveWarning").hidden = !practice.unsaved && !hasPendingHistory(localStorage);
+}
+document.getElementById("retrySave").onclick = () => {
+  practice.retrySave();
+  retryHistory(localStorage);
+  updateSaveWarning();
+};
+document.getElementById("backupNow").onclick = () => handleSaveProject("personal");
+
 function resetProgress() {
   if (!practice.clearProgress()) {
     return;
   }
+  updateSaveWarning();
+  drafts.snapshot();
   updateUi();
 }
 
 const audio = new AudioEngine();
+let layersDeferred = true;
+function applyAudioPolicy() {
+  audio.setSamplePolicy({defer: layersDeferred, economy: motion.economy});
+}
+function enablePerformanceSamples() {
+  layersDeferred = false;
+  applyAudioPolicy();
+}
+applyAudioPolicy();
 
 // -----------------------------------------------------------------------
 // P32: Page-load sample preload
@@ -3543,6 +3649,13 @@ function clearExpectedKeys() {
  * which notes the song is waiting for.  Runs on the transport tick, and only
  * touches the DOM when the set of keys changes.
  */
+function fitWaitChord(force = false) {
+  if (!motion.enabled || !doc.arrangement || elements.modeSelect.value !== "wait" || state.activePitches.size > 0) return;
+  const chord = expectedNotesAtBeat(visibleNotes(), state.waitBeat);
+  setPitchWindow(chordWindow(state.pitchWindow, chord, elements.keyboard.clientWidth, force));
+}
+elements.waitPrompt.addEventListener("click", () => fitWaitChord(true));
+
 function updateExpectedKeys(beat) {
   const mode = elements.modeSelect.value;
   if (!state.playing || mode === "demo" || !doc.arrangement || transport.isCountingIn(clockSeconds)) {
@@ -3555,6 +3668,7 @@ function updateExpectedKeys(beat) {
   const judged = practice.judgedNotes;
   let pending;
   if (mode === "wait") {
+    fitWaitChord();
     pending = expectedNotesAtBeat(visibleNotes(), state.waitBeat).filter((note) => !judged.has(note.id));
   } else {
     pending = doc.notesIn(Math.max(chunk.startBeat, beat - 0.15), Math.min(chunk.endBeat, beat + 0.5), elements.handModeSelect.value)
@@ -3598,114 +3712,10 @@ function flashHud(kind) {
   setTimeout(() => elements.practiceHud.classList.remove(className), 260);
 }
 
-// --- attempt result ----------------------------------------------------------
-
-function buildAttemptResult(summary, { partial, tempoPercent }) {
-  const missedIds = practice.evaluation.missedNoteIds;
-  const missedNotes = visibleNotes().filter((note) => missedIds.has(note.id));
-  const weakSpots = weakSpotsFromMisses(missedNotes, barIndexAtBeat);
-  const model = attemptResultModel({ summary, tempoPercent, partial, weakSpots });
-  return { ...model, weakSpots, summary, chunkId: selectedChunk().id };
-}
-
-/** What was played before Stop, as an unfinished attempt. */
-function partialAttemptSummary() {
-  if (elements.modeSelect.value === "demo") {
-    return null;
-  }
-  const { hits, misses, extras } = practice.stats;
-  if (hits + misses + extras === 0) {
-    return null;
-  }
-  const beat = currentBeat();
-  const expected = visibleNotes().filter((note) => note.startBeat < beat).length;
-  const tempo = Number(elements.tempoSlider.value);
-  const summary = practice.summarize(Math.max(expected, hits + misses), tempo);
-  recordHistory(summary, tempo, { partial: true });
-  return buildAttemptResult(summary, { partial: true, tempoPercent: tempo });
-}
-
-function showAttemptResult(result) {
-  state.lastResult = result;
-  const chunks = doc.arrangement?.practiceChunks ?? [];
-  const index = chunks.findIndex((chunk) => chunk.id === result.chunkId);
-  const hasNext = index >= 0 && index < chunks.length - 1;
-  const tip = result.partial
-    ? "Попытка не закончена, поэтому в прогресс не записана."
-    : result.summary.message ?? sessionRecommendation(result.summary, "").text;
-  renderResultCard(
-    {
-      resultCard: elements.resultCard,
-      resultStars: elements.resultStars,
-      resultTitle: elements.resultTitle,
-      resultAccuracy: elements.resultAccuracy,
-      resultCounts: elements.resultCounts,
-      resultTempo: elements.resultTempo,
-      resultTempoText: elements.resultTempoText,
-      resultWeak: elements.resultWeak,
-      resultWeakText: elements.resultWeakText,
-      resultTip: elements.resultTip,
-      resultNextButton: elements.resultNextButton,
-      resultSlowerButton: elements.resultSlowerButton,
-      resultRetryButton: elements.resultRetryButton,
-    },
-    result,
-    { tip, hasNext },
-  );
-  updatePracticeOverlay();
-}
-
-function hideResultCard() {
-  elements.resultCard.hidden = true;
-}
-
-function retryFromResult({ slower = false } = {}) {
-  hideResultCard();
-  if (slower) {
-    setTempoPercent(snapTempo(state.tempoPercent - 10));
-  }
-  startPlayback();
-}
-
-function playNextFragment() {
-  const chunks = doc.arrangement?.practiceChunks ?? [];
-  const index = chunks.findIndex((chunk) => chunk.id === state.lastResult?.chunkId);
-  const next = chunks[index + 1];
-  hideResultCard();
-  if (!next) {
-    return;
-  }
-  elements.chunkSelect.value = next.id;
-  elements.chunkSelect.dispatchEvent(new Event("change"));
-  startPlayback();
-}
-
-// --- practice diary and recent songs -----------------------------------------
-
-function recordHistory(summary, tempo, { partial = false } = {}) {
-  if (!doc.song) {
-    return;
-  }
-  const chunk = selectedChunk();
-  const seconds = state.attemptStartedAt ? Math.round((performance.now() - state.attemptStartedAt) / 1000) : 0;
-  recordSession(localStorage, {
-    title: doc.song.title,
-    accuracy: summary.accuracy,
-    tempo,
-    fragment: chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
-    seconds,
-    ...(partial ? { partial: true } : {}),
-  });
-  renderHistoryUi();
-}
-
-function renderHistoryUi() {
-  renderHistory({ summary: elements.historySummary, chart: elements.historyChart }, loadHistory(localStorage));
-}
-
 function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия") {
-  const id = recentId(kind, idSource);
+  const id = drafts.newId(recentId(kind, idSource));
   state.currentRecentId = id;
+  drafts.snapshot();
   recent.remember({ id, kind, title, payload })
     .then(updateRecentProgress)
     .catch((error) => console.warn("Недавние: не удалось сохранить", error));
@@ -3725,6 +3735,15 @@ async function openRecent(id) {
     if (!entry) {
       notify("Этой песни больше нет в списке недавних.", { type: "error" });
       renderStartScreen();
+      return;
+    }
+    if (!await drafts.allowChange()) return;
+    const draft = await drafts.read(id);
+    if (draft) {
+      await drafts.restore(id, draft, seekToBeat, selectBarRange);
+      await recent.remember(entry);
+      updateModeHelp();
+      updateUi();
       return;
     }
     switch (entry.kind) {
@@ -3757,7 +3776,9 @@ async function openRecent(id) {
 
 function renderStartScreen() {
   const examples = motion.enabled ? EXAMPLES : EXAMPLES.filter(example => example.id !== "clair");
-  renderExamples(elements.exampleList, examples, loadExample);
+  renderExamples(elements.exampleList, examples, async id => {
+    if (await drafts.allowChange()) loadExample(id);
+  });
   recent.list().then((entries) => {
     const [latest, ...rest] = entries;
     elements.continueCard.hidden = !latest;
@@ -3770,6 +3791,12 @@ function renderStartScreen() {
     renderRecent({ block: elements.recentBlock, list: elements.recentList }, rest, {
       onOpen: openRecent,
       onForget: async (forgetId) => {
+        if ((await drafts.read(forgetId))?.dirty) {
+          elements.confirmDialogOk.textContent = "Удалить черновик";
+          elements.confirmDialogCancel.textContent = "Отмена";
+          if (!await showConfirmDialog("Удалить правки?", "Эта пьеса содержит локальные изменения. Черновик будет удалён с устройства.")) return;
+        }
+        await drafts.forget(forgetId);
         await recent.forget(forgetId);
         renderStartScreen();
       },
@@ -3938,6 +3965,7 @@ renderHistoryUi();
 if (typeof ResizeObserver === "function") {
   new ResizeObserver(() => {
     renderer.invalidateLayout();
+    if (state.playing) fitWaitChord();
     updateZoomUi();
     draw();
   }).observe(elements.rollArea);
@@ -3948,7 +3976,7 @@ setMidiStatus("Подключить клавиатуру", false, "Подклю�
 
 // The two layouts share the same document, audio clock and practice session.
 view = installMotion({
-  prefs: motion, elements, doc, state, audio, renderer, draw, currentBeat, seekToBeat,
+  prefs: motion, elements, doc, state, audio, renderer, draw, currentBeat, seekToBeat, applyAudioPolicy,
   songEndBeat, togglePlayback, togglePause, stopPlayback, startPlayback, setPracticeMode, buildKeyboard,
   selectBarRange, resetBarSelection, setLoopEnabled, loopEnabled, selectedChunk,
   barIndexAtBeat, setTempoPercent, toggleSidebar, renderStartScreen,
@@ -3963,3 +3991,13 @@ view = installMotion({
   },
 });
 view.start();
+if (motion.enabled && drafts.last()) {
+  const preview = doc.song;
+  const resumeId = drafts.last();
+  drafts.read(resumeId).then(async draft => {
+    if (!draft || preview !== doc.song || state.playing || state.currentRecentId || document.querySelector("dialog[open]")) return;
+    await drafts.restore(resumeId, draft, seekToBeat, selectBarRange);
+    updateModeHelp();
+    updateUi();
+  }).catch(() => notify("Черновик не открылся. Выберите пьесу в библиотеке.", {type:"error"}));
+}

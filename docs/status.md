@@ -1,6 +1,10 @@
 # Project status
 
-## Current stage
+## Mac mini deployment, 12 December 2026
+
+Motion is the default. Production and DEV use separate SQLite stores and local workers on the same Mac mini, with a shared transcription slot. See [operations](MAC_MINI.md), [release checks](RELEASE_CHECKLIST.md), [DEV restore](BACKUP_RESTORE.md) and the [improvement report](../reports/IMPROVEMENTS_2026-12-12.md).
+
+## Previous architecture milestones
 
 The project is working through
 [reports/ARCHITECTURE_CONSENSUS_2026-10-11.md](../reports/ARCHITECTURE_CONSENSUS_2026-10-11.md)
@@ -121,9 +125,8 @@ Or `--list-backends` to see what's available.
 ## Not done yet
 
 - Public song catalog with proper licensing.
-- First production deploy.
 
-## Release state
+## Container and CI background
 
 Docker production image and compose stack are ready, and CI runs JS, Python,
 E2E, Docker and production-smoke jobs.  As of phase 4 every check gates: no

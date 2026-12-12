@@ -40,6 +40,16 @@ export class AudioEngine {
     // cache owns admission, accounting and eviction.
     this.cache = createSampleCache({ limitBytes: DEFAULT_LIMIT_BYTES });
     this.neededRange = null;
+    this.deferLayers = false;
+    this.economy = false;
+  }
+
+  setSamplePolicy({ defer = false, economy = false } = {}) {
+    this.deferLayers = defer;
+    this.economy = economy;
+    if (!defer && !economy && this.samples && this.preloadStatus === "partial") {
+      this._scheduleBackgroundLoad();
+    }
   }
 
   /** Current decoded-cache accounting, for diagnostics and tests. */
@@ -523,6 +533,7 @@ export class AudioEngine {
    * Failures are caught; starter samples remain usable.
    */
   _scheduleBackgroundLoad() {
+    if (this.deferLayers || this.economy) return Promise.resolve();
     if (this._fullLoadPromise) {
       return this._fullLoadPromise;
     }
@@ -698,11 +709,16 @@ export class AudioEngine {
 
     // Flat-load all note × velocity combinations
     const all = [];
+    const reused = [];
     for (const note of manifest.notes) {
       for (const [velLayer, fileName] of Object.entries(note.files)) {
         const entry = { pitch: note.pitch, name: note.name, velocityLayer: Number(velLayer), file: fileName };
         if (!subset || subset(entry)) {
-          all.push(entry);
+          const key = sampleKey(entry.pitch, entry.velocityLayer);
+          const existing = this.cache.entry(key);
+          if (concurrency && existing?.pins > 0) {
+            reused.push({ key, pitch: entry.pitch, name: entry.name, velocityLayer: entry.velocityLayer, buffer: existing.buffer });
+          } else all.push(entry);
         }
       }
     }
@@ -745,7 +761,7 @@ export class AudioEngine {
 
     // Decode sequentially — parallel decodeAudioData calls can overwhelm
     // the browser's decoder thread, causing EncodingError with large sets.
-    const loaded = [];
+    const loaded = reused;
     // True when the decoded-sample budget stopped this set short, so callers
     // do not report a partial set as "ready".
     let truncated = false;

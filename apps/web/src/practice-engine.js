@@ -4,7 +4,7 @@ export function summarizePractice(stats, expectedCount, tempoPercent) {
   const misses = Math.max(0, stats.misses ?? 0);
   const extras = Math.max(0, stats.extras ?? 0);
   const attempted = hits + misses;
-  const accuracy = totalExpected === 0 ? 0 : Math.round((hits / totalExpected) * 100);
+  const accuracy = totalExpected === 0 ? 0 : Math.min(100, Math.round((hits / totalExpected) * 100));
   const timingGrade = extras > hits * 0.35 ? "messy" : misses > hits * 0.25 ? "unstable" : "steady";
   const nextTempoPercent = recommendTempo(tempoPercent, accuracy, extras);
 

@@ -17,7 +17,7 @@ export function shouldContinueLoop(currentRepeat, repeatCount) {
 export function loopStatus(currentRepeat, repeatCount) {
   const total = normalizeRepeatCount(repeatCount);
   if (total === Infinity) {
-    return `Loop ${currentRepeat}/∞`;
+    return `Цикл ${currentRepeat}/∞`;
   }
-  return total <= 1 ? "Single pass" : `Repeat ${currentRepeat}/${total}`;
+  return total <= 1 ? "Один проход" : `Повтор ${currentRepeat}/${total}`;
 }

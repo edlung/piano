@@ -882,57 +882,6 @@ body.noDocument .rotateHint {
   pointer-events: none;
 }
 
-/* ---- Result card ---------------------------------------------------------- */
-
-.resultCard {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 20;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  width: min(420px, calc(100% - 24px));
-  max-height: calc(100% - var(--keyboard-height) - 16px);
-  overflow: auto;
-  padding: var(--space-5) var(--space-5) var(--space-4);
-  translate: -50% calc(-50% - var(--keyboard-height) / 2);
-  border: 1px solid color-mix(in srgb, var(--good) 35%, var(--line));
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
-  text-align: center;
-  animation: cardIn 260ms var(--ease-out);
-}
-
-@keyframes cardIn {
-  from { opacity: 0; scale: 0.96; }
-  to { opacity: 1; scale: 1; }
-}
-
-.resultClose {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  font-size: 20px;
-}
-
-.resultStars { color: var(--warn); font-size: 28px; letter-spacing: 6px; }
-.resultStars .off { color: color-mix(in srgb, var(--muted) 35%, transparent); }
-.resultCard h2 { color: var(--text); font-size: var(--text-xl); font-weight: 750; }
-.resultAccuracy { color: var(--text); }
-#resultAccuracy { font-size: var(--text-2xl); font-weight: 800; font-variant-numeric: tabular-nums; }
-.resultAccuracy small { color: var(--muted); font-size: var(--text-sm); }
-.resultCounts { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.resultTempo, .resultWeak { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; color: var(--text); font-size: var(--text-sm); }
-.resultTip { font-size: var(--text-sm); line-height: var(--leading-snug); }
-.resultActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
-
 /* ---- Note toolbar and guided review ------------------------------------- */
 
 .noteToolbar {

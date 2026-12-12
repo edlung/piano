@@ -66,6 +66,13 @@ export function installMotion(app) {
   let oldVolume = prefs.volume || 70;
   let lastSong;
   let focus = false;
+  let sidebarOpener = null;
+  const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  systemMotion.addEventListener("change", () => {
+    if (prefs.motionOverride != null) return;
+    prefs.reduced = systemMotion.matches;
+    apply();
+  });
   function apply() {
     document.body.classList.toggle("motion", prefs.enabled);
     document.body.classList.toggle("plain", !prefs.bg);
@@ -111,7 +118,7 @@ export function installMotion(app) {
     if (!prefs.enabled || !doc.song) return;
     const example = app.examples.find((item) => item.title === doc.song.title);
     $("title").textContent = doc.song.title;
-    $("composer").textContent = example?.author || el.songMeta.textContent;
+    $("composer").textContent = example?.id === "clair" ? "Учебная обработка" : example?.author || el.songMeta.textContent;
     const pic = /** @type {HTMLElement} */ (document.querySelector(".ms .cover"));
     pic.style.filter = "hue-rotate(" + (example?.id === "clair" ? 0 : doc.song.title.length * 19) + "deg)";
     if (doc.song !== lastSong) {
@@ -134,7 +141,14 @@ export function installMotion(app) {
     $("learn").setAttribute("aria-pressed", String(el.modeSelect.value === "wait"));
     $("loop").setAttribute("aria-pressed", String(app.loopEnabled()));
     $("speed").querySelector("span").textContent = speedText(state.tempoPercent);
-    $("learn").querySelector("span").textContent = el.modeSelect.value === "practice" ? "Практика" : "Разбор";
+    const wait = el.modeSelect.value === "wait";
+    const mode = {demo:"Слушаю", wait:"Разбор", practice:"С оценкой"}[el.modeSelect.value];
+    $("practice").querySelector("span").textContent = mode;
+    $("practice").setAttribute("aria-label", "Режим занятия · " + mode);
+    $("practice").title = "Выбрать режим занятия";
+    $("learn").querySelector("span").textContent = wait ? "Слушать" : "Разбор";
+    $("learn").title = wait ? "Послушать без оценки" : "Разбор по нотам";
+    $("learn").setAttribute("aria-label", $("learn").title);
   }
   function changeView(enabled) {
     if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
@@ -154,7 +168,10 @@ export function installMotion(app) {
   }
   function sidebar(id) {
     const shown = !el.shell.classList.contains("sidebarCollapsed");
-    if (!shown) app.toggleSidebar();
+    if (!shown) {
+      sidebarOpener = document.activeElement;
+      app.toggleSidebar();
+    }
     if (id) $(id).click();
     $("motionClose").focus();
   }
@@ -240,15 +257,16 @@ export function installMotion(app) {
     }
     $("motionClose").onclick = () => {
       app.toggleSidebar();
-      $("practice").focus();
+      (sidebarOpener?.isConnected && sidebarOpener.offsetWidth ? sidebarOpener : $("practice")).focus({preventScroll:true});
     };
     $("home").onclick = (e) => {
       e.preventDefault();
-      $("practice").click();
+      if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
+      el.canvas.focus();
     };
     $("practice").onclick = () => {
       if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
-      el.canvas.focus();
+      sheets.open("lesson");
     };
     $("switchToMotion").onclick = () => changeView(true);
     $("play").onclick = app.togglePlayback;
@@ -293,7 +311,7 @@ export function installMotion(app) {
       if (!prefs.enabled || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && !el.shell.classList.contains("sidebarCollapsed")) {
         e.preventDefault();
-        app.toggleSidebar();
+        $("motionClose").click();
         return;
       }
       if (e.key === "Escape" && focus) {

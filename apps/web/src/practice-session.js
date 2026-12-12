@@ -56,10 +56,23 @@ export function createPracticeSession({ storage = null } = {}) {
     judged = evaluation.judgedNoteIds;
   }
 
+  // Keep failed writes keyed by document until retry. Never re-score on retry.
+  const pending = new Map();
   function save() {
-    if (storage && progressKey) {
-      saveProgress(storage, progressKey, progress);
+    if (!storage || !progressKey) return;
+    pending.set(progressKey, progress);
+    flush();
+  }
+  function flush() {
+    for (const [key, value] of pending) {
+      try {
+        saveProgress(storage, key, value);
+        pending.delete(key);
+      } catch {
+        return false;
+      }
     }
+    return true;
   }
 
   return {
@@ -77,9 +90,11 @@ export function createPracticeSession({ storage = null } = {}) {
       judged = new Set();
     },
 
-    /** Forget what was judged while keeping the attempt open (a seek). */
+    retrySave: flush,
+    get unsaved() { return pending.size > 0; },
     clearJudged() {
-      judged.clear();
+      Object.assign(evaluation, createEvaluationSession());
+      sync();
     },
 
     /**
@@ -138,7 +153,7 @@ export function createPracticeSession({ storage = null } = {}) {
         return false;
       }
       progressKey = key;
-      progress = key && storage ? loadProgress(storage, key) : emptyProgress();
+      progress = pending.get(key) ?? (key && storage ? loadProgress(storage, key) : emptyProgress());
       return true;
     },
 

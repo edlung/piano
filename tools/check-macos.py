@@ -42,10 +42,10 @@ def main() -> None:
 
         run("npm", "run", "typecheck")
         run("npm", "run", "build")
-        # The manifest timestamp changes every time. Check the actual payload.
+        # The deterministic manifest and all listed assets must match the staged build.
         built = work / "storage/static"
         files = json.loads((built / "precache-manifest.json").read_text())["files"]
-        for name in [*files, "sw.js"]:
+        for name in [*files, "sw.js", "precache-manifest.json"]:
             if name == "/":
                 continue
             asset = name.lstrip("/")

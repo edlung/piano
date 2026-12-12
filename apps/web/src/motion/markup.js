@@ -23,7 +23,7 @@ export function installMarkup() {
     `<header class="top">
     <a href="#" id="home" class="wordmark" aria-label="Piano — практика"><img width="39" height="39" src="${mark}" alt="">Piano</a>
     <nav aria-label="Основное меню">
-      <button id="practice" class="current" aria-current="page" aria-label="Практика"><i data-icon="piano"></i><span>Практика</span></button>
+      <button id="practice" class="current" aria-haspopup="dialog" aria-label="Режим занятия"><i data-icon="piano"></i><span>Слушаю</span><i class="chooseMode" data-icon="down"></i></button>
       <button data-panel="library" aria-label="Библиотека"><i data-icon="books"></i><span>Библиотека</span></button>
       <button data-panel="progress" aria-label="Прогресс"><i data-icon="chart"></i><span>Прогресс</span></button>
     </nav>

@@ -54,6 +54,7 @@ from workers.api.db import (
     db_renew_lease,
     db_transition_job,
 )
+from workers.api.host_capacity import capacity, model_slot
 from workers.audio_analysis.audio_import import (
     STAGE_MESSAGES,
     STAGE_PROGRESS,
@@ -244,7 +245,10 @@ async def run_job(
     error: BaseException | None = None
     cancelled_by_caller = False
     try:
-        published = await executor(attempt)
+        async with model_slot(attempt.control.is_set):
+            if not capacity(Path(claimed["jobDir"]))["available"]:
+                raise AudioImportError("Недостаточно места на сервере для обработки записи.")
+            published = await executor(attempt)
     except JobCancelled:
         pass
     except asyncio.CancelledError:

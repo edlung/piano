@@ -8,8 +8,8 @@ assert.equal(normalizeRepeatCount("infinite"), Infinity);
 assert.equal(shouldContinueLoop(1, 3), true);
 assert.equal(shouldContinueLoop(3, 3), false);
 assert.equal(shouldContinueLoop(99, Infinity), true);
-assert.equal(loopStatus(1, 1), "Single pass");
-assert.equal(loopStatus(2, 5), "Repeat 2/5");
-assert.equal(loopStatus(7, Infinity), "Loop 7/∞");
+assert.equal(loopStatus(1, 1), "Один проход");
+assert.equal(loopStatus(2, 5), "Повтор 2/5");
+assert.equal(loopStatus(7, Infinity), "Цикл 7/∞");
 
 console.log("Loop practice tests passed.");

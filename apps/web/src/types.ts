@@ -223,7 +223,7 @@ export interface AppState {
   /** Notes in a row played right in this attempt (the HUD). */
   streak: number;
   /** performance.now() when the attempt started, for the practice diary. */
-  attemptStartedAt: number;
+  attempt: ReturnType<typeof import("./attempt-window.js").createAttemptWindow>;
   /** Keys briefly shown green or red after they were played. */
   keyResults: Map<number, "correct" | "wrong">;
   /** Which keys are lit as "play next"; the DOM is touched only on change. */

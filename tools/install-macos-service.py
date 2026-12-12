@@ -20,6 +20,7 @@ def main() -> None:
             "PATH": f"{root / '.venv/bin'}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "APP_ENV": "production",
             "JOB_EXECUTOR": "local",
+            "RATE_LIMIT_ENABLED": "1",
             "AUDIO_MODEL_THREADS": "4",
             "AUDIO_MODEL_DEVICE": "cpu",
             "OMP_NUM_THREADS": "4",

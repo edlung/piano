@@ -109,9 +109,9 @@ export function browserAdapter() {
 
 /**
  * @param {RecentAdapter} [adapter]
- * @param {{now?: () => Date}} [options]
+ * @param {{now?: () => Date, canPrune?: (id:string) => Promise<boolean>}} [options]
  */
-export function createRecentStore(adapter = browserAdapter(), { now = () => new Date() } = {}) {
+export function createRecentStore(adapter = browserAdapter(), { now = () => new Date(), canPrune = null } = {}) {
   async function list() {
     const rows = await adapter.getAll();
     return rows
@@ -122,7 +122,7 @@ export function createRecentStore(adapter = browserAdapter(), { now = () => new 
   async function prune() {
     const rows = await list();
     for (const row of rows.slice(MAX_RECENT)) {
-      await adapter.remove(row.id);
+      if (!canPrune || await canPrune(row.id)) await adapter.remove(row.id);
     }
   }
 
