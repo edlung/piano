@@ -675,7 +675,12 @@ const {
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
   updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary: () => studio?.library.schedule(),
   onFinish:()=>{studio?.tools.recorder.finish();studio?.tools.backing.pause();},
-  onResult:summary=>{studio?.tools.display.celebrate(summary);studio?.drill.update();},
+  onResult:summary=>{
+    studio?.tools.display.celebrate(summary);
+    studio?.drill.update();
+    studio?.guide.result(summary);
+  },
+  gradeLesson:(first,last,mode,hand)=>studio?.guide.grade(first,last,mode,hand),
   onDismiss:()=>studio?.drill.update(),
   onScore:(result,tempo)=>studio?.drill.score(result,tempo),
 });
@@ -936,7 +941,7 @@ elements.chunkSelect.addEventListener("change", () => {
   if (state._seekInProgress) {
     return;  // beatAtStart is set by seekToBeat
   }
-  studio?.drill.clear();
+  studio?.resetLesson();
   hideResultCard();
   const start = selectedChunk().startBeat;
   state.beatAtStart = elements.modeSelect.value === "wait" ? waitOnset(visibleNotes(), start) : start;
@@ -955,7 +960,7 @@ elements.chunkSelect.addEventListener("change", () => {
   draw();
 });
 elements.handModeSelect.addEventListener("change", () => {
-  studio?.drill.clear();
+  studio?.resetLesson();
   if (state.playing || state.paused) resetActiveAttempt(currentBeat());
   else state.attempt.clear();
   // Hands are part of the progress identity, and of what the transport plays.
@@ -1064,7 +1069,7 @@ if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
 }
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
 elements.modeSelect.addEventListener("change", () => {
-  studio?.drill.clear();
+  studio?.resetLesson();
   clearExpectedKeys();
   if (state.playing || state.paused) {
     seekToBeat(state.paused ? state.pausedBeat : currentBeat());
@@ -1262,7 +1267,7 @@ function loadArrangementText(text) {
 function adoptSong(rawSong) {
   const { song, report, timeMap } = doc.adopt(rawSong);
   studio?.library.unbind();
-  studio?.drill.clear();
+  studio?.resetLesson();
   state.lastResult=null;
   studio?.tools.reset();
   drafts.start();
@@ -1372,7 +1377,7 @@ function finishLoadingArrangement({ progress } = {}) {
  * the document itself.
  */
 function afterArrangementChanged() {
-  studio?.drill.clear();
+  studio?.resetLesson();
   if (!doc.arrangement) {
     audio.setNeededRange(null);
     return;
@@ -1566,7 +1571,7 @@ async function startPlayback({passes=1,leadIn=undefined}={}) {
   drafts.started();
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : passes);
-  state.passCountIn = leadIn;
+  state.passCountIn = leadIn ?? studio?.guide.leadIn();
   enablePerformanceSamples();
   await beginChunkAttempt();
 }
@@ -1588,7 +1593,7 @@ function loopEnabled() {
 }
 
 function setLoopEnabled(enabled) {
-  studio?.drill.clear();
+  studio?.resetLesson();
   if (state.playing || state.paused) state.repeatCount = normalizeRepeatCount(enabled ? "infinite" : 1);
   elements.loopSelect.setAttribute("aria-pressed", enabled ? "true" : "false");
   view?.sync();
@@ -1650,7 +1655,7 @@ async function beginChunkAttempt() {
   const generation = transport.start({ beat: startBeat, now, countInBeats });
   practice.beginAttempt();
   state.streak = 0;
-  state.attempt.begin(visibleNotes(), chunk, startBeat);
+  state.attempt.begin(visibleNotes(), chunk, startBeat, countInBeats > 0);
   state.attempt.tempo(doc.timeMap,startBeat,state.tempoPercent);
   studio?.tools.recorder.begin(targetNotes());
   Object.assign(state, {
@@ -1712,7 +1717,7 @@ function seekToBeat(beat, options = {}) {
   if (!doc.arrangement) {
     return;
   }
-  studio?.drill.clear();
+  studio?.resetLesson();
   // Suppress the chunkSelect change handler so it doesn't reset beatAtStart
   state._seekInProgress = true;
   try {
@@ -1752,6 +1757,7 @@ function seekToBeat(beat, options = {}) {
  * played so far is shown as an unfinished attempt (not recorded as progress).
  */
 function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
+  studio?.guide.clear();
   studio?.tools.recorder.finish(true);
   studio?.tools.backing.pause();
   const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
@@ -1823,7 +1829,7 @@ function togglePause() {
 
 function resumePlayback() {
   studio?.tools.recorder.resume();
-  state.attempt.resume();
+  if (!state.countingIn) state.attempt.resume();
   const startBeat = elements.modeSelect.value === "wait"
     ? waitOnset(visibleNotes(), state.pausedBeat) : state.pausedBeat;
   // Clear any highlights held over from the paused state
@@ -1947,6 +1953,7 @@ function transportTick() {
   if (state.countingIn && !transport.isCountingIn(clockSeconds)) {
     // The count-in bar is over — say so instead of leaving "Отсчёт..." up.
     state.countingIn = false;
+    state.attempt.resume();
     studio?.tools.recorder.align();
     const status = loopStatus(state.currentRepeat, state.repeatCount);
     elements.practiceSummary.textContent = `${status} · ${handModeLabel(elements.handModeSelect.value)} · Играем.`;
@@ -2096,7 +2103,7 @@ function selectedChunk() {
 }
 
 function selectBarRange(startBar, endBar, { seek = true } = {}) {
-  studio?.drill.clear();
+  studio?.resetLesson();
   if (!doc.arrangement) {
     return;
   }
@@ -2659,6 +2666,7 @@ function buildKeyboard() {
     }
     key.addEventListener("pointerdown", handleVirtualKeyDown);
     key.addEventListener("pointerup", handleVirtualKeyUp);
+    key.addEventListener("pointercancel", handleVirtualKeyUp);
     key.addEventListener("pointerleave", handleVirtualKeyUp);
     key.addEventListener("focus", () => {
       state.focusedKeyPitch = pitch;
@@ -2828,7 +2836,11 @@ function handleVirtualKeyDown(event) {
     return;
   }
   const pitch = Number(key.dataset.pitch);
+  const wasPlaying = state.playing;
   triggerInputPitch(pitch, 84);
+  // A final note can open the result during pointerdown. The piano key's
+  // default mouse focus must not take focus back from the next action.
+  if (wasPlaying && !elements.resultCard.hidden) event.preventDefault();
   elements.inputStatus.textContent = `Экранная клавиатура: ${pitchName(pitch)}`;
 }
 
@@ -3540,7 +3552,7 @@ function clearExpectedKeys() {
 function fitWaitChord(force = false) {
   if (!motion.enabled || !doc.arrangement || elements.modeSelect.value !== "wait" || state.activePitches.size > 0) return;
   const chord = expectedNotesAtBeat(visibleNotes(), state.waitBeat);
-  aids.move(chordWindow(state.pitchWindow, chord, elements.keyboard.clientWidth, force));
+  aids.move(chordWindow(state.pitchWindow, chord, elements.keyboard.clientWidth, force),{chord:true});
 }
 elements.waitPrompt.addEventListener("click", () => fitWaitChord(true));
 

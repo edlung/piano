@@ -1,4 +1,5 @@
 import { createSync } from "./sync.js";
+import { shelfSessions } from "./lesson-path.js";
 import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
 import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
 import { loadHistory, mergeHistory } from "../practice-history.js";
@@ -54,7 +55,7 @@ export function createLibrary(app) {
     project.song.tracks ??= [];
     project.provenance.lesson = {
       position:drafts.position(),
-      sessions:loadHistory(localStorage).filter(s=>s.documentId===doc.documentId).slice(-24).map(row=>({...row,localRecent:undefined})),
+      sessions:shelfSessions(doc,loadHistory(localStorage)).map(row=>({...row,localRecent:undefined})),
     };
     return project;
   }

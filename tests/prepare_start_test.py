@@ -8,7 +8,7 @@ import asyncio
 import json
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from audio_jobs_api_test import ApiTestCase, _bearer, _wav_bytes
@@ -125,16 +125,22 @@ class PrepareStartFlowTest(ApiTestCase):
         self.assertEqual(self.transcriber.calls, 0)
 
     def test_sweep_expires_reservations_and_removes_files(self):
-        prepared = [_prepare(self)["jobId"] for _ in range(3)]
-        for job_id in prepared:
-            self._expire_now(job_id)
-        actions = asyncio.run(prepared_storage.sweep_prepared(routes_audio_import.STORAGE_DIR))
+        reservations = [_prepare(self) for _ in range(3)]
+        prepared = [item["jobId"] for item in reservations]
+        # Advance only the sweep under test. Backdating the shared DB rows
+        # lets the app's periodic recovery loop win the same expirations.
+        expiry = [datetime.fromisoformat(item["expiresAt"]) for item in reservations]
+        root = routes_audio_import.STORAGE_DIR
+        before = min(expiry) - timedelta(microseconds=1)
+        self.assertEqual(asyncio.run(prepared_storage.sweep_prepared(root, now=before)), [])
+        actions = asyncio.run(prepared_storage.sweep_prepared(root, now=max(expiry)))
         self.assertEqual(sorted(job_id for job_id, action in actions if action == "expired"), sorted(prepared))
         for job_id in prepared:
             job = asyncio.run(db_module.db_get_job(job_id))
             self.assertEqual((job["status"], job["stage"], job["stagedBytes"]), ("cancelled", "expired", 0))
             self.assertFalse(Path(job["jobDir"]).exists())
         self.assertEqual(asyncio.run(db_module.db_staging_usage()), (0, 0))
+        self.assertEqual(asyncio.run(prepared_storage.sweep_prepared(root, now=max(expiry))), [])
 
     def test_reservation_and_handle_survive_restart_then_expire(self):
         prepared = _prepare(self)

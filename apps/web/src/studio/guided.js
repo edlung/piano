@@ -1,0 +1,91 @@
+import { dayKey,loadHistory } from "../practice-history.js";
+import { buildLesson,layoutFor,lessonStamp,progressFor,qualifying,tasksFor,validChoice } from "./lesson-path.js";
+import { action,node } from "./elements.js";
+
+const SETTINGS="piano-trainer:lesson-goals:v1";
+function preferences() {
+  try {
+    const rows=JSON.parse(localStorage.getItem(SETTINGS)||"[]");
+    return Array.isArray(rows)?rows.filter(r=>r && r.day===dayKey(new Date())):[];
+  } catch {return [];}
+}
+
+export function guidedLesson(app) {
+  const {doc,state,elements}=app;
+  const card=elements.resultCard;
+  const control=action(card,"",advance,"lessonContinue");
+  card.querySelector(".resultStudy").before(control);
+  const line=node("small",control);
+  const label=node("strong",control);
+  const chevron=node("span",control,"›");
+  chevron.setAttribute("aria-hidden","true");
+  let active=null,follow=null,local=null;
+  clear();
+
+  function clear() {
+    control.hidden=true;
+    active=null;follow=null;
+  }
+  function current() {
+    const preference=preferences().find(r=>r.document===doc.documentId);
+    const saved=local?.document===doc.documentId && (!preference || local.changed>preference.changed) ? local : preference;
+    return buildLesson(doc,loadHistory(localStorage),state.tempoPercent,saved);
+  }
+  function select(choice) {
+    if(!validChoice(choice,layoutFor(doc))) return;
+    local={...choice,document:doc.documentId,custom:true,changed:Date.now(),day:dayKey(new Date())};
+    try {
+      const others=preferences().filter(row=>row.document!==doc.documentId);
+      localStorage.setItem(SETTINGS,JSON.stringify([local,...others].slice(0,32)));
+    } catch {
+      app.notify("Настройки занятия сохранятся до закрытия вкладки.");
+    }
+    app.open("plan");
+  }
+  function start(task) {
+    clear();
+    if(!task.choice) return;
+    active={task,song:doc.song,version:doc.version,day:dayKey(new Date())};
+  }
+  function valid() {
+    return active && active.song===doc.song && active.version===doc.version && active.day===dayKey(new Date());
+  }
+  function leadIn() {
+    return valid() ? active.task.mode==="practice" && active.task.choice.leadIn : undefined;
+  }
+  function grade(first,last,mode,hand) {
+    const score=layoutFor(doc).score;
+    if(!valid() || state.attempt.shortened) return {score};
+    const task=active.task;
+    if(task.first!==first || task.last!==last || task.hand!==hand || task.mode!==mode) return {score};
+    const lesson=lessonStamp(task,state.attempt.minimumTempo);
+    return {score,lesson,goalTempo:task.goalTempo};
+  }
+  function result(summary) {
+    control.hidden=true;
+    if(!valid() || !summary.insight?.lesson) return;
+    const {task}=active;
+    const {today,layout}=current();
+    const {next,completed}=progressFor(tasksFor(task.choice,layout),today);
+    const passed=qualifying(summary,task);
+    const number=task.step+1;
+    if(passed) {
+      line.textContent="Шаг "+number+" пройден · Готово "+completed+" из 3";
+      label.textContent=next?"Шаг "+(next.step+1)+" · "+next.title:"Занятие завершено · Итоги";
+      follow=next;
+    } else {
+      const tooSlow=task.mode==="practice" && summary.insight.lesson.minimum<task.tempo;
+      line.textContent=tooSlow?"Держите темп от "+task.tempo+" % весь проход":"Цель · точность от 80 %";
+      label.textContent="Повторить шаг "+number+" · "+task.tempo+" %";
+      follow=task;
+    }
+    control.classList.toggle("reached",passed);
+    control.hidden=false;
+    elements.resultRetryButton.classList.remove("primaryButton");
+  }
+  function advance() {
+    if(!valid() || !follow) return app.open("plan");
+    app.run(follow);
+  }
+  return {clear,current,select,start,leadIn,grade,result};
+}

@@ -11,7 +11,7 @@ import { recordSession, loadHistory } from "./practice-history.js";
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson,
 }) {
   function finishPractice() {
     onFinish();
@@ -78,9 +78,9 @@ export function createLessonResults({
     const guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
     const first = barIndexAtBeat(chunk.startBeat);
     const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
-    const goalTempo = state.lessonGoal?.song===doc.song ? state.lessonGoal.tempo : undefined;
-    state.lessonGoal = null;
-    return {...summary,insight:{...insight,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,goalTempo,hand:elements.handModeSelect.value},
+    const hand=elements.handModeSelect.value;
+    const lesson=gradeLesson(first,last,insight.mode,hand);
+    return {...summary,insight:{...insight,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
       nextTempoPercent:guide.next,message:guide.tip};
   }
 
@@ -149,7 +149,8 @@ export function createLessonResults({
     const details = elements.resultCard.querySelector("details");
     details.open = Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
     elements.resultCard.scrollTop = 0;
-    elements.resultRetryButton.focus({preventScroll:true});
+    const primary=elements.resultCard.querySelector(".lessonContinue:not([hidden])");
+    (primary??elements.resultRetryButton).focus({preventScroll:true});
     updatePracticeOverlay();
   }
 

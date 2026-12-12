@@ -47,11 +47,15 @@ export function playingAids({state,motion,elements,doc,setPitchWindow}) {
   let fingers = new Map(),version=-1;
   let previous=0;
   const keys = elements.keyboard;
-  function move(next) {
+  function move(next,{chord=false}={}) {
     const old=state.pitchWindow;
     if (old.low===next.low && old.high===next.high) return;
-    if (state.activePitches.size || keys.contains(document.activeElement)) return;
+    // A tap leaves its button focused after pointerup. In wait mode the
+    // next chord must remain playable even when it crosses the visible range.
+    const focused=keys.contains(document.activeElement);
+    if (state.activePitches.size || (focused && !chord)) return;
     setPitchWindow(next);
+    if(focused) keys.querySelector('.key[tabindex="0"]')?.focus({preventScroll:true});
     state.expectedKeySignature="";
     if (motion.reduced || !keys.animate) return;
     const offset=Math.max(-25,Math.min(25,(next.low-old.low)*100/old.span));

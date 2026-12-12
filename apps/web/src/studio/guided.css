@@ -1,0 +1,109 @@
+.training {
+  --violet:#cab7ff;
+  background:radial-gradient(ellipse at 5% 0%,#9980fa18,transparent 62%),#ffffff03;
+  gap:10px;
+}
+.lessonHeader {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:13px;}
+.lessonHeader h3 {font-size:19px;letter-spacing:-.03em;}
+.lessonHeader small {font-variant-numeric:tabular-nums;}
+.lessonRing {
+  width:56px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;
+  background:conic-gradient(var(--mint) var(--amount),#c1a9ff29 0);
+}
+.lessonRing b {display:grid;place-items:center;width:calc(100% - 9px);aspect-ratio:1;
+  border-radius:50%;background:#242437;font-weight:650;letter-spacing:.01em;}
+.lessonHeader .lessonToggle {font-size:13px;color:var(--violet);font-weight:600;}
+.lessonTarget {display:flex;align-items:center;gap:11px;color:#d4c8ee;font-size:13px;padding-block:2px;}
+.lessonTarget span+span {border-left:1px solid #ffffff26;padding-left:11px;}
+.lessonSteps {display:grid;gap:6px;}
+.lessonSteps button.trainingStep {padding:10px 13px;line-height:1.3;}
+.lessonSteps button.trainingStep[aria-current] {
+  background:linear-gradient(110deg,#ac8cff2b,#b695ff0d);
+  border-color:#c3a9ff97;
+}
+.trainingStep[aria-current] .index {color:#221932;background:var(--violet);}
+.trainingStep .stepMark {display:flex;align-items:center;gap:14px;margin-left:auto;}
+.stepMark b {font-size:14px;font-variant-numeric:tabular-nums;color:#ffce95;white-space:nowrap;}
+.trainingStep:has(.done) .stepMark b {color:var(--mint);}
+.training .lessonTip {line-height:1.45;}
+.lessonEditor:not([hidden]) {display:grid;gap:10px;}
+.lessonEditor {
+  border:1px solid #ffffff14;background:#12132191;border-radius:13px;padding:13px;
+  accent-color:var(--violet);color:#ded9f1;font-size:14px;
+}
+.lessonFields,.lessonSave {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.lessonFields label {display:grid;gap:6px;}
+.lessonFields :is(input,select) {color:inherit;background:#202132;width:100%;min-width:0;
+  height:42px;padding:6px 10px;font-size:16px;border:1px solid #ffffff26;border-radius:9px;color-scheme:dark;}
+.lessonFields input[aria-invalid=true] {border-color:#ffac98;}
+.lessonEditor :is(input,select):focus-visible {outline:2px solid var(--mint);outline-offset:2px;}
+.lessonSpeed input {min-width:40px;flex:1;height:34px;margin:0 4px;}
+.lessonSpeed strong {min-width:90px;font-variant-numeric:tabular-nums;}
+.lessonCount {display:flex;align-items:center;gap:8px;cursor:pointer;min-height:35px;}
+.lessonCount input {width:17px;height:17px;margin:0;flex:none;}
+.lessonEditor .lessonWarning {color:#ffd299;}
+.resultCard button.lessonContinue {
+  width:100%;text-align:left;padding:9px 15px;border-radius:13px;border:1px solid #c2a6ff4a;
+  color:#e8defb;background:#b39bf820;cursor:pointer;
+}
+.lessonContinue:not([hidden]) {display:grid;align-items:center;grid-template-columns:1fr auto;gap:3px 12px;}
+.lessonContinue[hidden],.lessonEditor[hidden],.lessonEditor button[hidden] {display:none!important;}
+.resultCard button.lessonContinue.reached {color:#18292c;background:linear-gradient(108deg,#8fefdc,#c5dafa);}
+.lessonContinue small {font-size:12px;color:inherit;opacity:.86;}
+.lessonContinue strong {font-size:15px;font-weight:650;}
+.lessonContinue span {grid-column:2;grid-row:1/3;font-size:24px;}
+.lessonContinue:focus-visible {outline:2px solid #8cf2e5;outline-offset:2px;}
+.lessonContinue:hover {filter:brightness(1.08);}
+.resultCard:has(.lessonContinue:not([hidden])) .resultStars {display:none;}
+@media(max-width:520px) {
+  .training {gap:8px;}
+  .lessonHeader {gap:9px;}
+  .lessonHeader h3 {font-size:16px;line-height:1.2;}
+  .lessonHeader small {font-size:11px;}
+  .lessonRing {width:45px;font-size:13px;}
+  .lessonHeader .lessonToggle {font-size:12px;padding:6px 8px;}
+  .lessonTarget {gap:7px;font-size:12px;}
+  .lessonTarget span+span {padding-left:7px;}
+  .lessonSteps .stepMark {gap:7px;}
+  .stepMark b {font-size:12px;}
+  .lessonEditor {padding:10px;}
+  .lessonSave button {font-size:13px;padding:6px;}
+  .training .lessonTip {font-size:12px;}
+  .lessonContinue strong {font-size:14px;}
+}
+@media(max-width:360px) {
+  .lessonRing {width:39px;font-size:12px;}
+  .lessonHeader h3 {font-size:14px;}
+  .lessonHeader small {font-size:10px;line-height:1.3;display:block;}
+  .lessonTarget {font-size:11px;flex-wrap:wrap;}
+  .stepMark b+span {display:none;}
+}
+@media(max-height:650px),(max-width:370px) {
+  .resultCard .lessonContinue {grid-row:4;}
+  .resultCard:has(.lessonContinue:not([hidden])) h2 {display:none;}
+  .resultCard:has(.lessonContinue:not([hidden])) .resultStudy {grid-row:5;}
+  .resultCard button.lessonContinue {padding:6px 10px;}
+  .lessonContinue small {font-size:11px;}
+}
+@media(max-height:420px) and (min-width:530px) {
+  .motion .rollArea .resultCard {
+    position:absolute;top:50%;translate:-50% -50%;max-height:calc(100% - 8px);
+    padding:7px 12px;gap:4px;
+  }
+  .motion .resultCard:has(.lessonContinue:not([hidden])) {
+    width:min(620px,96%);grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:center;padding:12px 40px 12px 12px;gap:5px 14px;
+  }
+  .resultCard:has(.lessonContinue:not([hidden])) :is(.resultAccuracy,.resultCounts,.resultActions,#resultMetrics,.resultTempo) {grid-column:1;}
+  .resultCard:has(.lessonContinue:not([hidden])) .lessonContinue {grid-column:2;grid-row:1/3;}
+  .resultCard:has(.lessonContinue:not([hidden])) .resultStudy {grid-column:2;grid-row:3;}
+  .resultCard:has(.lessonContinue:not([hidden])) .resultDetails {grid-column:2;grid-row:4/6;}
+  .resultCard:has(.lessonContinue:not([hidden])) .resultDetails[open] {grid-column:1/3;grid-row:6;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .lessonSteps button {animation:lessonStepIn .22s ease-out backwards;}
+  .motion:not(.reduced) .lessonSteps button:nth-child(2) {animation-delay:45ms;}
+  .motion:not(.reduced) .lessonSteps button:nth-child(3) {animation-delay:90ms;}
+  .motion:not(.reduced) .lessonContinue.reached {animation:lessonStepIn .22s ease-out;}
+  @keyframes lessonStepIn {from {opacity:.35;transform:translateY(5px);}to {opacity:1;transform:none;}}
+}

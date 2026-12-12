@@ -66,12 +66,16 @@ export function dailyPlan(sessions, count, tempo, firstBar = 0) {
   const target = troubleSpots(sessions).find(s=>s.weight>.04 && s.index>=firstBar && s.index<count);
   const i = target?.index ?? firstBar;
   const side = target?.left>target?.right ? "left" : target?.right>0 ? "right" : "both";
+  return stepsFor(i,side,tempo,firstBar,count,Boolean(target));
+}
+
+export function stepsFor(i,side,tempo,firstBar,count,weak=false) {
   const slow = Math.max(40,Math.min(90,tempo-20));
   const step = (title,first,last,mode,hand,speed)=>({
     title,goalTempo:tempo,first:Math.max(firstBar,first),last:Math.min(count-1,last),mode,hand,tempo:speed,
   });
   return [
-    step(target ? "Разберите сложное место" : "Разминка по нотам",i,i+1,"wait",side,slow),
+    step(weak ? "Разберите сложное место" : "Разминка по нотам",i,i+1,"wait",side,slow),
     step("Соедините обе руки",i-1,i+1,"practice","both",Math.min(tempo,slow+10)),
     step("Проверьте себя в темпе",i-2,i+2,"practice","both",tempo),
   ];

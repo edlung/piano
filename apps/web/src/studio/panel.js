@@ -1,3 +1,4 @@
+import { guidedLesson } from "./guided.js";
 import { drillController } from "./drill.js";
 import { renderPhrase } from "./phrase.js";
 import { renderMentor } from "./mentor.js";
@@ -63,8 +64,9 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,openReview};
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,openReview};
   const drill=app.drill=drillController(app);
+  const guide=app.guide=guidedLesson(app);
   let inspection=null;
   function openReview(row=state.lastResult?.review) {
     if(!row) return;
@@ -93,8 +95,12 @@ export function createStudio(api) {
     if (!dialog.open) dialog.showModal();
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
-  function prepare() {
+  function resetLesson() {
     drill.clear();
+    guide.clear();
+  }
+  function prepare() {
+    resetLesson();
     close();
     api.hideResultCard();
     if (!elements.shell.classList.contains("sidebarCollapsed") && api.motion.enabled) api.toggleSidebar();
@@ -109,9 +115,9 @@ export function createStudio(api) {
     api.setHandMode(task.hand);
     api.selectBarRange(task.first,task.last);
     api.setLoopEnabled(Boolean(task.repeat));
-    state.lessonGoal = {song:doc.song,tempo:task.goalTempo};
     api.setTempoPercent(task.tempo);
     elements.chunkSelect.dispatchEvent(new Event("change"));
+    guide.start(task);
     api.startPlayback();
   }
   function listen(beat) {
@@ -151,5 +157,5 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  return {open,close,library,tools,drill};
+  return {open,close,library,tools,drill,guide,resetLesson};
 }

@@ -42,6 +42,10 @@ export function createAttemptWindow(now = () => performance.now()) {
       const anchor=rates[lo];
       return anchor.time+(source-anchor.source)*100/anchor.percent;
     },
+    // Use every speed played, not just the final value of the slider.
+    get minimumTempo() {
+      return rates.reduce((slowest,rate)=>Math.min(slowest,rate.percent),Infinity);
+    },
     get start() { return start; },
     get shortened() { return shortened; },
     get notes() { return target; },
