@@ -143,6 +143,8 @@ for (const mode of ["headers", "body"]) {
   const cancelled = [];
   const recovered = await api.recoverPersistedImports({
     now,
+    // This case exercises heartbeat fallback, even on Node with Web Locks.
+    liveImports: async () => null,
     cancel: async (jobId) => {
       cancelled.push(jobId);
       return true;

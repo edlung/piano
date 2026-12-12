@@ -9,6 +9,7 @@
  * @module examples
  */
 
+import { nocturne } from "./motion/nocturne.js";
 import { writeArrangementMidi } from "./midi-writer.js";
 
 const NOTE_OFFSETS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -161,6 +162,7 @@ export const EXAMPLES = [
   piece("scale-c", "Гамма до мажор", "Упражнение", 1, "Вверх и вниз правой рукой, бас — целыми нотами.", {
     bpm: 80, right: scaleRight, left: scaleLeft,
   }),
+  nocturne,
   piece("twinkle", "Ах, скажу я вам, мама", "Французская народная", 1, "Мелодия на пяти нотах и простой бас.", {
     bpm: 90, right: twinkleRight, left: twinkleLeft,
   }),

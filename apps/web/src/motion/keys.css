@@ -1,0 +1,139 @@
+body.motion {
+  #keyboard {
+    height: var(--keyboard-height);
+    border-top: 0;
+    position: absolute;
+    isolation: isolate;
+    touch-action: none;
+    background: #070711;
+    border-bottom: 3px solid #080912;
+  }
+  #keyboard:before {
+    content: "";
+    position: absolute;
+    z-index: 4;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #c4afffe3;
+    box-shadow:
+      0 0 5px #bb91ffcb,
+      0 -2px 16px #9867ffba;
+    pointer-events: none;
+  }
+  .key {
+    position: absolute;
+    top: 0;
+    cursor: pointer;
+    display: block;
+    touch-action: none;
+    background: linear-gradient(#aaaab9, #e8e8f2 9%, #f8f8ff 69%, #eeeefa 98%, #b7b8ca 100%);
+    height: 100%;
+    border-radius: 0 0 5px 5px;
+    border: 1px solid #171721;
+    border-top: 0;
+    box-shadow:
+      inset 0 -4px 0 #b4b4c4,
+      inset 0 -5px 1px white,
+      inset 0 4px 10px #19183733;
+    color: #68687f;
+    transition: transform 0.12s var(--ease);
+  }
+  .key:focus-visible {
+    outline-offset: -4px;
+  }
+  .key.black {
+    z-index: 1;
+    height: 62%;
+    border: 1px solid #040409;
+    border-top: 0;
+    border-bottom-width: 3px;
+    border-radius: 0 0 4px 4px;
+    background: linear-gradient(92deg, #090913, #272733 10%, #12121d 22%, #0b0b14 84%, #242332 97%, #06060b);
+    box-shadow:
+      0 4px 4px #11112355,
+      0 7px 10px #11112736,
+      inset 0 -6px 0 #0b0b15;
+    color: #bdbed3;
+  }
+  .key.black:before {
+    content: "";
+    position: absolute;
+    inset: 0 7% 6%;
+    border-radius: 0 0 3px 3px;
+    pointer-events: none;
+    background: linear-gradient(#0d0d17 5%, #1c1c28 85%, #272734);
+    border-bottom: 2px solid #3d3c49;
+  }
+  .key:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--glow), var(--fill) 69%, var(--base));
+    box-shadow:
+      inset 0 0 8px #ffffff8c,
+      inset 0 -5px 0 #37315835,
+      0 -8px 24px var(--light);
+    transition: opacity 0.24s ease-out;
+  }
+  .key,
+  .key[data-hand="right"] {
+    --fill: #b797ff;
+    --glow: #e6d8ff;
+    --base: #9d70ff;
+    --light: #b782ffcd;
+  }
+  .key:is([data-hand="left"], .expectedLeft) {
+    --fill: #65eddd;
+    --glow: #ccfff8;
+    --base: #31ceb9;
+    --light: #57ffe2cc;
+  }
+  .key.lit {
+    transform: translateY(2px);
+  }
+  .key:is(.lit, .expected, .active, .wrong, .correct):after {
+    opacity: 1;
+    transition: opacity 0.035s;
+  }
+  .key:active:not(:disabled) {
+    transform: translateY(2px);
+  }
+  @media (hover: hover) {
+    .key:hover:not(.lit):after {
+      opacity: 0.25;
+    }
+  }
+
+  .keyboard .keyLabel {
+    bottom: 10%;
+    font:
+      600 clamp(9px, 1.1vw, 13px) system-ui,
+      sans-serif;
+    background: transparent;
+    color: #616177;
+    padding: 0;
+    z-index: 1;
+  }
+  .key.lit .keyLabel,
+  .key.expected .keyLabel {
+    color: #17162e;
+  }
+  .key.correct:after {
+    background: #65ecc3;
+  }
+  .key.wrong:after {
+    background: #ff919a;
+  }
+  .keyboard .key.active:after {
+    opacity: 1;
+  }
+  .keyboard.tooNarrow:after,
+  .rotateHint {
+    display: none;
+  }
+}

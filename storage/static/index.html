@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Piano Trainer</title>
     <link rel="manifest" href="/assets/manifest-DQPW41pu.json">
-    <meta name="theme-color" content="#16213e">
+    <meta name="theme-color" content="#0c0d15">
+    <link rel="icon" href="/assets/mark-DoHYX2dl.svg">
     <script>
       // Service worker registration with a controlled update (D8): a new
       // worker installs and waits; the page offers the switch and only then
@@ -51,8 +52,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-B7uV6k-U.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CKD35Tp0.css">
+    <script type="module" crossorigin src="/assets/index-8oXhw14p.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CVgrlkpq.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
@@ -291,6 +292,7 @@
       </section>
 
       <aside class="panel" id="sidePanel" tabindex="-1" aria-label="Прогресс, песня и файлы">
+        <button type="button" id="switchToMotion">Вернуться в новый интерфейс</button>
         <div class="panelTabs" role="tablist" aria-label="Разделы панели">
           <button id="tabPractice" type="button" role="tab" aria-selected="true" aria-controls="panelPractice">Практика</button>
           <button id="tabSong" type="button" role="tab" aria-selected="false" aria-controls="panelSong" tabindex="-1">Песня</button>

@@ -15,7 +15,7 @@
 // out from under a practice session.  Activation deletes only this app's own
 // caches and only the entries that are no longer in the manifest.
 
-const CACHE_NAME = "piano-trainer-shell-v1";
+const CACHE_NAME = "piano-trainer-shell-motion-v2";
 const OWN_CACHE_PREFIX = "piano-trainer-";
 const PRECACHE_MANIFEST_URL = "/precache-manifest.json";
 const MANIFEST_SENTINEL = "/__piano_precache__";

@@ -1,0 +1,126 @@
+import { icon } from "./icons.js";
+
+/**
+ * Borrow the application's actual controls. Their listeners, form values and
+ * focus semantics survive switching between the studio and classic workspace.
+ */
+export function createSheets(app, controls) {
+  const { elements: el, prefs } = app;
+  const dialog = document.createElement("dialog");
+  dialog.className = "motionDialog";
+  dialog.setAttribute("aria-labelledby", "motionHeading");
+  dialog.innerHTML =
+    '<header><h2 id="motionHeading"></h2><button aria-label="Закрыть">' +
+    icon("close") +
+    '</button></header><div id="motionBody"></div>';
+  document.body.append(dialog);
+  const body = document.getElementById("motionBody");
+  const pending = [];
+  function restore() {
+    while (pending.length) pending.pop()();
+  }
+  function borrow(selector) {
+    const node = document.querySelector(selector);
+    const marker = document.createComment(selector);
+    node.before(marker);
+    body.append(node);
+    pending.push(() => marker.replaceWith(node));
+  }
+  function close() {
+    restore();
+    if (dialog.open) dialog.close();
+  }
+  dialog.querySelector("button").onclick = close;
+  dialog.addEventListener("cancel", restore);
+  dialog.addEventListener("click", (e) => {
+    if (e.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) close();
+  });
+  function action(title, run, style = "", parent = body) {
+    const button = document.createElement("button");
+    button.className = style;
+    button.innerHTML = title;
+    button.onclick = () => {
+      close();
+      run();
+    };
+    parent.append(button);
+  }
+  function option(name, title) {
+    const label = document.createElement("label");
+    label.className = "option";
+    const input = document.createElement("input");
+    input.type = name === "volume" ? "range" : "checkbox";
+    input.checked = !!prefs[name];
+    if (input.type === "range") input.value = String(prefs.volume);
+    input.oninput = () => {
+      if (name === "volume") controls.volume(Number(input.value));
+      else {
+        prefs[name] = input.checked;
+        controls.apply();
+      }
+    };
+    label.append(input, title);
+    body.append(label);
+  }
+  function library() {
+    app.renderStartScreen();
+    borrow(".startInner");
+    action(icon("plus") + " Импортировать", () => open("import"), "primaryButton");
+    action("Мои файлы и экспорт", () => controls.sidebar("tabFiles"));
+  }
+  body.addEventListener("click", (event) => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (target.closest("[data-example], #continueButton, #recentList button:not(.recentForget)")) close();
+  });
+  function importChoices() {
+    const item = (symbol, title, description, run) =>
+      action(
+        icon(symbol) + "<span><b>" + title + "</b><small>" + description + "</small></span>",
+        run,
+        "importChoice",
+      );
+    item("upload", "MIDI или проект", "Файлы MID, MIDI и JSON", () => el.file.click());
+    item("music", "Аудиофайл", "Распознать ноты из своей записи", () => audio("file"));
+    item("play", "Ссылка YouTube", "Открыть форму распознавания", () => audio("youtube"));
+    function audio(source) {
+      app.openAudioImportDialog();
+      if (!app.importRunning()) app.setAudioImportSource(source);
+    }
+  }
+  function settings() {
+    borrow("#modeSegment");
+    borrow(".chunkControl");
+    borrow(".tempoControl");
+    borrow(".zoomControls");
+    borrow('label[for="countInToggle"]');
+    option("volume", "Громкость");
+    option("names", "Названия нот");
+    option("bg", "Ночной пейзаж");
+    option("sparks", "Искры");
+    option("reduced", "Уменьшить движение");
+    action(icon("midi") + " MIDI-клавиатура", app.connectMidi);
+    const row = document.createElement("div");
+    row.className = "fileActions";
+    body.append(row);
+    action("Песня и редактор", () => controls.sidebar("tabSong"), "", row);
+    action("Файлы и экспорт", () => controls.sidebar("tabFiles"), "", row);
+    action("Горячие клавиши", app.openShortcuts);
+    action("Классический интерфейс", () => controls.changeView(false));
+  }
+  function open(name) {
+    if (app.state.playing) app.togglePause();
+    close();
+    body.replaceChildren();
+    document.getElementById("motionHeading").textContent = {
+      settings: "Настройки",
+      library: "Библиотека",
+      import: "Импорт",
+    }[name];
+    ({ settings, library, import: importChoices })[name]();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  return { open, close };
+}

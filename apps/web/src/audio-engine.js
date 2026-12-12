@@ -18,6 +18,8 @@ const BACKGROUND_FETCH_CONCURRENCY = 6;
 export class AudioEngine {
   constructor() {
     this.context = null;
+    this.volume = 1;
+    this.master = null;
     this.sampleManifestUrl = PIANO_SAMPLE_MANIFEST;
     this.samples = null;          // Map: pitch → [{velocityLayer, buffer}]
     this.velocityRanges = null;   // Upper bounds for each velocity layer
@@ -139,6 +141,25 @@ export class AudioEngine {
       return this.context;
     } catch {
       return null;
+    }
+  }
+
+  /** Connect every voice, including the metronome, to the live context. */
+  output() {
+    if (!this.master || this.master.context !== this.context) {
+      this.master = this.context.createGain();
+      this.master.gain.value = this.volume;
+      this.master.connect(this.context.destination);
+    }
+    return this.master;
+  }
+
+  setVolume(value) {
+    this.volume = Math.max(0, Math.min(1, value));
+    if (this.context?.state === "running") {
+      this.output().gain.setTargetAtTime(this.volume, this.context.currentTime, .014);
+    } else if (this.master) {
+      this.master.gain.value = this.volume;
     }
   }
 
@@ -817,7 +838,7 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(velocityGain, now + 0.008);
     gain.gain.setValueAtTime(velocityGain, now + noteLength);
     gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-    source.connect(gain).connect(this.context.destination);
+    source.connect(gain).connect(this.output());
     source.start(now);
     source.stop(stopAt + 0.05);
 
@@ -852,7 +873,7 @@ export class AudioEngine {
     toneFilter.frequency.setValueAtTime(Math.max(1400, 3600 + normalizedVelocity * 3200 - pitch * 18), now);
     toneFilter.Q.setValueAtTime(0.7, now);
     output.gain.setValueAtTime(0.85, now);
-    output.connect(this.context.destination);
+    output.connect(this.output());
     toneFilter.connect(output);
 
     const sources = [this.playHammerNoise(now, velocityGain, output)].filter(Boolean);
@@ -944,7 +965,7 @@ export class AudioEngine {
     oscillator.frequency.value = accent ? 1320 : 880;
     gain.gain.setValueAtTime(accent ? 0.16 : 0.09, time);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
-    oscillator.connect(gain).connect(this.context.destination);
+    oscillator.connect(gain).connect(this.output());
     oscillator.start(time);
     oscillator.stop(time + 0.05);
   }

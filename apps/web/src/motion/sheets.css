@@ -1,0 +1,246 @@
+.motion dialog {
+  border: 1px solid #ffffff24;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #202132, #131420 85%);
+  box-shadow: 0 16px 70px #01010b85;
+  color: #f7f6ff;
+}
+.motion dialog[open] {
+  animation: open-sheet 0.25s var(--ease);
+}
+.motion dialog::backdrop {
+  background: #03040da6;
+  backdrop-filter: blur(9px);
+}
+@keyframes open-sheet {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+.motionDialog {
+  width: min(490px, 94vw);
+  padding: 0;
+  max-height: min(90dvh, 810px);
+  overflow: auto;
+}
+.motionDialog > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 23px 16px;
+  background: #1c1d2e;
+}
+.motionDialog h2 {
+  font-size: 22px;
+  letter-spacing: -0.6px;
+}
+.motionDialog > header button {
+  width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.motionDialog svg {
+  height: 20px;
+  width: 20px;
+}
+#motionBody {
+  padding: 7px 23px 23px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#motionBody > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#motionBody .startScreen,
+#motionBody .startInner {
+  position: static;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  background: transparent;
+  padding: 0;
+  border: none;
+  overflow: visible;
+  text-align: left;
+}
+#motionBody :is(#startScreenTitle, .startLead, .startActions) {
+  display: none;
+}
+#motionBody .exampleList {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+#motionBody .exampleList button {
+  display: grid;
+  padding: 10px 10px 10px 62px;
+  position: relative;
+  background: transparent;
+  border: 0;
+  border-radius: 11px;
+  text-align: left;
+  gap: 4px;
+  align-content: center;
+  min-height: 60px;
+  width: 100%;
+}
+#motionBody .exampleList button:hover {
+  background: #ffffff0d;
+}
+#motionBody .exampleList button:before {
+  content: "";
+  width: 41px;
+  height: 41px;
+  border-radius: 9px;
+  background: url("./art/moon.svg") center/cover;
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  translate: 0 -50%;
+}
+#motionBody li:nth-child(3n + 1) button:before {
+  filter: hue-rotate(145deg);
+}
+#motionBody li:nth-child(3n) button:before {
+  filter: hue-rotate(58deg);
+}
+#motionBody .exampleList small:last-child {
+  display: none;
+}
+#motionBody .exampleList strong {
+  font-size: 15px;
+  font-weight: 580;
+}
+#motionBody .exampleList small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#motionBody .exampleStars {
+  color: var(--accent);
+  font-size: 11px;
+}
+#motionBody .startSubtitle {
+  color: var(--muted);
+  margin: 8px 0;
+  font-size: 14px;
+}
+#motionBody .continueCard {
+  margin: 0 0 15px;
+  background: #b693ff14;
+  border-color: #bcabff44;
+}
+#motionBody .primaryButton {
+  background: var(--accent);
+  border: 0;
+  color: #1f1630;
+  font-weight: 600;
+}
+#motionBody .fileActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+#motionBody .fileActions button {
+  min-height: 52px;
+  border-radius: 12px;
+}
+#motionBody > button {
+  padding-block: 9px;
+}
+#motionBody .modeSegment,
+#motionBody .chunkControl,
+#motionBody .zoomControls,
+#motionBody .tempoControl,
+#motionBody .tempoPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#motionBody .chunkControl select {
+  max-width: 100%;
+  flex: 1;
+  width: 0;
+  min-width: 150px;
+}
+#motionBody .modeSegment button {
+  flex: 1;
+  padding-inline: 5px;
+}
+#motionBody .tempoControl,
+#motionBody .zoomControls {
+  align-items: center;
+  justify-content: center;
+}
+#motionBody .tempoControl .tempoPresets {
+  flex-basis: 100%;
+  justify-content: center;
+}
+#motionBody .tempoControl .tempoPreset {
+  min-height: 32px;
+  padding: 0 20px;
+}
+#motionBody .controlLabel {
+  display: inline;
+  color: var(--muted);
+  font-size: 13px;
+}
+#motionBody .option,
+#motionBody .practiceToggle {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  padding: 9px 0;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  cursor: pointer;
+}
+#motionBody :is(input[type="checkbox"], input[type="range"]) {
+  accent-color: var(--accent);
+}
+#motionBody .option input[type="range"] {
+  width: 45%;
+}
+#motionBody .intro {
+  font-size: 14px;
+  line-height: 1.5;
+}
+#motionBody .importChoice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  text-align: left;
+  padding: 13px 16px;
+  border-radius: 13px;
+  min-height: 64px;
+}
+#motionBody .importChoice svg {
+  flex: none;
+  color: var(--accent);
+  width: 24px;
+  height: 24px;
+}
+#motionBody b,
+#motionBody small {
+  display: block;
+}
+#motionBody small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.motion .audioImportDialog :is(input, select) {
+  max-width: 100%;
+}

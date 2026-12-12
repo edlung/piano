@@ -1,0 +1,166 @@
+@import "./controls.css";
+@import "./transport.css";
+@import "./keys.css";
+@import "./sheets.css";
+
+body:not(.motion) .ms,
+body:not(.motion) #motionClose,
+body.motion :is(.appHeader, .practiceBar, .timelineBar, #switchToMotion, #handLegend) {
+  display: none;
+}
+body.motion {
+  --ink: #0e0f17;
+  --line: #ffffff1c;
+  --surface: #141520;
+  --surface-2: #20212f;
+  --surface-3: #10111b;
+  --muted: #b4b4c6;
+  --secondary: #a8a9bc;
+  --good: #67e5d5;
+  --right: #b89aff;
+  --left: #53e3d5;
+  --roll-selection: #b897ff0d;
+  --roll-selection-line: #c7afff55;
+  --accent: #bb9bff;
+  --aqua: #5aebd9;
+  --edge: clamp(24px, 3.05vw, 64px);
+  --head: clamp(66px, 8.65vh, 84px);
+  --key-height: clamp(122px, min(12.9vw, 20vh), 204px);
+  --keyboard-height: var(--key-height);
+  --deck: clamp(134px, 17.8vh, 175px);
+  --ease: cubic-bezier(0.2, 0.75, 0.15, 1);
+  background: var(--ink);
+}
+#motionTop {
+  flex: 0 0 var(--head);
+  height: var(--head);
+  z-index: 3;
+}
+#motionDeck {
+  flex: 0 0 var(--deck);
+  height: var(--deck);
+  z-index: 10;
+}
+#motionMeta {
+  position: absolute;
+  inset: 0 0 var(--keyboard-height);
+  pointer-events: none;
+  z-index: 3;
+}
+body.motion.focus #motionTop {
+  display: none;
+}
+body.motion .rollArea {
+  isolation: isolate;
+  background: linear-gradient(#090b17, #101429 62%, #0b0c17);
+  box-shadow: none;
+}
+.motion .rollArea::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--keyboard-height);
+  height: clamp(calc((100% - var(--keyboard-height)) * 0.62), 51vw, calc(100% - var(--keyboard-height)));
+  background:
+    linear-gradient(180deg, #0a0b17a6 0%, #0a0b1718 31%, #090b1a12 68%, #07091548 100%),
+    url("./art/nocturne.webp") center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent, black 24%);
+  transition: opacity 0.6s;
+}
+body.motion.plain .rollArea::before {
+  opacity: 0;
+}
+.motion #motionClose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: 34px;
+  color: #cacbe0;
+}
+#motionClose svg {
+  width: 18px;
+  height: 18px;
+}
+.motion .panelTabs {
+  grid-template-columns: repeat(3, 1fr) auto;
+}
+.motion .panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(400px, 100vw);
+  z-index: 95;
+  box-shadow: -24px 0 76px #0007;
+  animation: drawer 0.3s var(--ease);
+}
+.motion .shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+.motion .practiceHud {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  top: 18px;
+}
+.motion .waitPrompt {
+  bottom: auto;
+  top: 20px;
+  width: max-content;
+  max-width: 82%;
+  white-space: normal;
+  text-align: center;
+}
+.motion:has(.waitPrompt:not([hidden])) .practiceHud {
+  display: none;
+}
+.motion #importProgressPill {
+  position: absolute;
+  top: calc(var(--head) + 112px);
+  right: var(--edge);
+  z-index: 9;
+  padding: 0 15px;
+  pointer-events: auto;
+  background: #211d37;
+  color: #d5c1ff;
+  border: 1px solid #aa98ee44;
+}
+.motion .headerGroup {
+  min-width: 0;
+}
+.motion .noteToolbar {
+  z-index: 6;
+}
+.motion .ms button {
+  -webkit-tap-highlight-color: transparent;
+}
+#switchToMotion {
+  margin: 10px 12px 4px;
+}
+@keyframes drawer {
+  from {
+    translate: 100%;
+  }
+}
+body.motion.reduced *,
+body.motion.reduced *:after,
+body.motion.reduced *:before,
+body.motion.reduced dialog::backdrop {
+  transition: none !important;
+  animation: none !important;
+}
+@media (max-width: 900px) {
+  .motion .practiceHud,
+  .motion .waitPrompt {
+    top: 86px;
+  }
+  .motion #importProgressPill {
+    top: calc(var(--head) + 84px);
+  }
+}
+@media (max-height: 515px) {
+  .motion .practiceHud,
+  .motion .waitPrompt {
+    top: 6px;
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+}

@@ -12,6 +12,8 @@
  * @module renderer
  */
 
+import { createPainter } from "./motion/paint.js";
+import { lookAhead } from "./motion/geometry.js";
 import { createRenderProfile } from "./render-profile.js";
 import {
   beatToRollY,
@@ -61,6 +63,7 @@ export const ALPHA_STEPS = 6;
 
 /**
  * @typedef {object} RenderScene
+ * @property {boolean} [waiting] only light up the chord being requested
  * @property {number} nowBeat — beat at the playhead
  * @property {PitchWindow} pitchWindow
  * @property {NoteSource} notes — the notes in the window, or a function of the geometry
@@ -79,8 +82,9 @@ export const ALPHA_STEPS = 6;
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.keyboard — measured for the playhead offset
  * @param {ReturnType<typeof createRenderProfile>} [options.profile]
+ * @param {{enabled: boolean}} [options.motion]
  */
-export function createRenderer({ canvas, keyboard, profile = createRenderProfile() }) {
+export function createRenderer({ canvas, keyboard, profile = createRenderProfile(), motion = null }) {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("renderer: canvas 2D context unavailable");
@@ -90,6 +94,7 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
   // style recalculation, and the roll used to ask for a colour once per note
   // per frame.  Read each variable once and keep it until the canvas resizes.
   const themeColors = new Map();
+  const painter = motion ? createPainter(ctx, keyboard, motion) : null;
 
   // The background and the 88 pitch lines do not move with the playhead, so
   // they are drawn once into an offscreen layer and blitted per frame (D6:
@@ -164,12 +169,13 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
   function geometry(pitchWindow) {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    const visibleBeats = visibleBeatsForSize(width, height);
+    const rollHeight = motion?.enabled ? Math.max(1, height - playheadOffset) : height;
+    const visibleBeats = motion?.enabled ? lookAhead(rollHeight) : visibleBeatsForSize(width, height);
     return {
       width,
       height,
       pxPerPitch: width / pitchWindow.span,
-      pxPerBeat: height / visibleBeats,
+      pxPerBeat: rollHeight / visibleBeats,
       visibleBeats,
       playheadOffset,
     };
@@ -212,6 +218,17 @@ export function createRenderer({ canvas, keyboard, profile = createRenderProfile
     const { width, height, pxPerPitch, pxPerBeat } = view;
     const nowBeat = scene.nowBeat;
 
+    if (motion?.enabled) {
+      const notes = typeof scene.notes === "function" ? scene.notes(view) : scene.notes;
+      lastNoteCount = notes.length;
+      painter.paint(scene, view, notes);
+      drawBarSelection(scene, view);
+      drawCountIn(scene, width, height);
+      const label = scene.overlay?.();
+      if (label) drawOverlay(label, width);
+      return;
+    }
+    painter?.clear();
     // The background and pitch lines arrive together in the cached layer.
     drawGrid(scene, view);
     drawBarSelection(scene, view);

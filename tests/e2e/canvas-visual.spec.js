@@ -13,7 +13,10 @@
  * Snapshots are stored in tests/e2e/__snapshots__/canvas-visual.spec.js-snapshots/
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong, setMode } from "./helpers.js";
+import { classicWorkspace, loadDemoSong, setMode } from "./helpers.js";
+
+test.beforeEach(classicWorkspace);
+
 const PLAY_BUTTON = "#playButton";
 const CANVAS = "#rollCanvas";
 const MODE_SELECT = "#modeSelect";

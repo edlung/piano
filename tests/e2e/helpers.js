@@ -118,3 +118,10 @@ export async function openPanelTab(page, tab) {
   await page.locator(id).click();
   await expect(page.locator(id)).toHaveAttribute("aria-selected", "true");
 }
+
+/** The legacy toolbar and canvas snapshots belong to the classic workspace. */
+export async function classicWorkspace({ page }) {
+  await page.addInitScript(() => {
+    localStorage.setItem("piano-trainer:motion", JSON.stringify({ enabled: false }));
+  });
+}

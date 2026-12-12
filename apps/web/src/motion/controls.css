@@ -1,0 +1,317 @@
+.ms {
+  font:
+    15px/normal -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  color: #f7f7ff;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@scope (.ms) {
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button {
+    min-height: 0;
+    line-height: normal;
+    background: none;
+    border: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 9px;
+    cursor: pointer;
+    font-weight: 500;
+    border-radius: 10px;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      box-shadow 0.25s,
+      transform 0.28s var(--ease),
+      border-color 0.2s;
+  }
+  button:focus-visible,
+  input:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  i {
+    display: inline-flex;
+    font-style: normal;
+  }
+  svg {
+    width: 21px;
+    height: 21px;
+    display: block;
+    flex: none;
+  }
+  [data-icon="down"] svg {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.24s var(--ease);
+  }
+  [aria-expanded="true"] [data-icon="down"] svg {
+    transform: rotate(180deg);
+  }
+  .square {
+    width: 40px;
+    height: 40px;
+    color: #d1d1e0;
+  }
+  .square:hover,
+  .text-button:hover {
+    background-color: #ffffff0c;
+    color: white;
+  }
+  button[aria-pressed="true"]:not(.key) {
+    color: var(--accent);
+  }
+  .top,
+  nav,
+  .wordmark,
+  .tools,
+  .deck,
+  .tempo,
+  .transport,
+  .extras,
+  .volume,
+  .hands {
+    display: flex;
+    align-items: center;
+  }
+  .top {
+    height: 100%;
+    padding: 0 var(--edge);
+    gap: clamp(45px, 5.3vw, 96px);
+    border-bottom: 1px solid #ffffff13;
+    background: #0c0d15;
+    z-index: 3;
+  }
+  .wordmark {
+    text-decoration: none;
+    color: #fcfbff;
+    gap: 9px;
+    font-size: 25px;
+    font-weight: 680;
+    letter-spacing: -1.15px;
+  }
+  .wordmark img {
+    margin-left: -3px;
+    transition: transform 0.45s var(--ease);
+  }
+  .wordmark:hover img {
+    transform: rotate(-9deg) scale(1.06);
+  }
+  nav {
+    height: 100%;
+    gap: clamp(24px, 2.6vw, 50px);
+  }
+  nav button {
+    position: relative;
+    height: 100%;
+    border-radius: 0;
+    color: #a8a9ba;
+    letter-spacing: -0.18px;
+    gap: 10px;
+  }
+  nav button:after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: #bb9eff;
+    box-shadow: 0 -2px 14px #ac89ff44;
+    transform: scaleX(0);
+    transition: transform 0.4s var(--ease);
+  }
+  nav button.current:after {
+    transform: none;
+  }
+  nav button.current {
+    color: #c4abff;
+  }
+  nav button:not(.current):hover,
+  .midi:hover {
+    color: #eeecff;
+  }
+  .tools {
+    gap: clamp(15px, 1.8vw, 33px);
+    margin-left: auto;
+    margin-right: -8px;
+  }
+  .midi {
+    gap: 9px;
+    font-size: 13px;
+    color: #b4b6c4;
+    letter-spacing: 0.4px;
+    height: 40px;
+  }
+  .led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #787a8a;
+  }
+  .linked .led {
+    box-shadow: 0 0 10px #42f0ce77;
+    background: var(--aqua);
+  }
+  .import {
+    height: 39px;
+    padding: 0 16px 0 13px;
+    font-size: 14px;
+    color: #eeeef8;
+    background: #ffffff0a;
+    border: 1px solid #ffffff29;
+    gap: 7px;
+  }
+  .import svg {
+    width: 18px;
+    height: 18px;
+  }
+  .import:hover {
+    background: #ffffff17;
+    border-color: #ffffff40;
+  }
+  .tools .square svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: clamp(23px, 3.75vh, 41px) var(--edge) auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    pointer-events: none;
+    animation: arrive 0.7s var(--ease) both;
+  }
+  .overlay button {
+    pointer-events: auto;
+  }
+  .song {
+    text-align: left;
+    gap: 16px;
+    max-width: 40%;
+    justify-content: flex-start;
+    text-shadow: 0 1px 7px #060714;
+  }
+  .cover {
+    width: 62px;
+    height: 62px;
+    flex: none;
+    border-radius: 12px;
+    box-shadow: 0 6px 22px #08031640;
+    outline: 1px solid #ffffff21;
+    outline-offset: -1px;
+    transition: transform 0.5s var(--ease);
+  }
+  .song:hover .cover {
+    transform: translateY(-2px) scale(1.04);
+  }
+  .credits {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+  }
+  .song-name {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+  }
+  .song-name strong,
+  #composer {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .song-name strong {
+    font-weight: 620;
+    letter-spacing: -0.7px;
+    font-size: clamp(20px, 1.64vw, 27px);
+  }
+  .song-name i {
+    color: #b1afc7;
+  }
+  .song:hover i {
+    color: white;
+  }
+  #composer {
+    color: #babaca;
+    font-size: 15px;
+    font-weight: 420;
+    line-height: 1.4;
+    letter-spacing: -0.16px;
+  }
+  .hands {
+    gap: 10px;
+    padding-top: 6px;
+  }
+  .hands button {
+    --tint: 100, 238, 220;
+    height: 38px;
+    border-radius: 22px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 540;
+    letter-spacing: -0.15px;
+    background: #161725ce;
+    border: 1px solid #ffffff27;
+    color: #a4a6b9;
+    backdrop-filter: blur(14px);
+  }
+  .hands svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.8;
+  }
+  #left svg {
+    transform: scaleX(-1);
+  }
+  .hands #right {
+    --tint: 193, 155, 255;
+  }
+  .hands button[aria-pressed="true"] {
+    color: rgb(var(--tint));
+    border-color: rgba(var(--tint), 0.29);
+    background: rgba(var(--tint), 0.105);
+  }
+  .hands button:hover {
+    box-shadow: inset 0 0 20px rgba(var(--tint), 0.12);
+    transform: translateY(-2px);
+  }
+  /* Playback */
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}

@@ -13,7 +13,10 @@
  * Run:  npx playwright test --config=playwright.config.js tests/e2e/ui-smoke.spec.js
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong, openPanelTab, openSidebar, setMode } from "./helpers.js";
+import { classicWorkspace, loadDemoSong, openPanelTab, openSidebar, setMode } from "./helpers.js";
+
+test.beforeEach(classicWorkspace);
+
 const PLAY_BUTTON = "#playButton";
 const STOP_BUTTON = "#stopButton";
 const MODE_SELECT = "#modeSelect";

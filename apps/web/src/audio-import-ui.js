@@ -377,6 +377,8 @@ export function createAudioImportUI(deps) {
     const isYoutube = source === "youtube";
     elements.audioImportYoutubeTab.classList.toggle("active", isYoutube);
     elements.audioImportFileTab.classList.toggle("active", !isYoutube);
+    elements.audioImportYoutubeTab.ariaSelected = String(isYoutube);
+    elements.audioImportFileTab.ariaSelected = String(!isYoutube);
     elements.youtubeImportPanel.hidden = !isYoutube;
     elements.audioDropzone.hidden = isYoutube;
     if (isYoutube) {

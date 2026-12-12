@@ -1,0 +1,454 @@
+@media (max-aspect-ratio: 1/1) {
+  body.motion {
+    --key-height: min(15.4vw, 16vh);
+  }
+  .motion .rollArea::before {
+    background-size:
+      100% 100%,
+      113% 100%;
+  }
+  .ms .overlay {
+    top: 26px;
+  }
+}
+@media (max-width: 1100px) {
+  .ms .top {
+    gap: 4.2vw;
+  }
+  .ms nav {
+    gap: 2.3vw;
+  }
+  .ms nav button {
+    font-size: 14px;
+    gap: 7px;
+  }
+  .ms .tempo,
+  .ms .extras {
+    gap: 7px;
+  }
+  .ms .transport {
+    gap: 12px;
+  }
+  .ms .volume {
+    gap: 1px;
+  }
+  .ms .extras .text-button {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 960px) {
+  .ms .top {
+    gap: 26px;
+  }
+  .ms nav button {
+    gap: 6px;
+  }
+  .ms nav svg {
+    display: none;
+  }
+  .ms .extras .text-button span {
+    display: none;
+  }
+  .ms .tempo,
+  .ms .extras {
+    gap: 3px;
+  }
+  .ms .transport {
+    gap: 9px;
+  }
+  .ms #volume {
+    width: 53px;
+  }
+  .ms .song {
+    gap: 12px;
+  }
+  .ms .cover {
+    width: 52px;
+    height: 52px;
+  }
+  .motion .key .keyLabel,
+  .motion .key small {
+    font-size: 11px;
+  }
+  .motion .key .keyLabel span {
+    font-size: 10px;
+  }
+  .ms .hands button {
+    padding: 0 12px;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 820px) {
+  body.motion {
+    --head: 62px;
+    --edge: 20px;
+    --key-height: clamp(100px, 16vh, 137px);
+    --deck: 134px;
+  }
+  .ms .top {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .ms .wordmark {
+    font-size: 22px;
+    gap: 7px;
+  }
+  .ms .wordmark img {
+    width: 33px;
+  }
+  .ms .tools {
+    margin-left: 0;
+  }
+  .ms .tools .midi {
+    display: none;
+  }
+  .ms .deck .divider {
+    display: none;
+  }
+  .ms #volume {
+    display: none;
+  }
+  .ms .extras {
+    gap: 7px;
+  }
+  .ms .transport {
+    gap: 6px;
+  }
+  .ms .transport .square {
+    width: 35px;
+  }
+  .ms .text-button {
+    gap: 7px;
+    font-size: 13px;
+  }
+  .ms .tempo {
+    gap: 0;
+  }
+  .ms #beat span {
+    display: none;
+  }
+  .motion .rollArea::before {
+    background-size:
+      100% 100%,
+      120% 100%;
+  }
+}
+@media (max-width: 660px) {
+  body.motion {
+    --head: 58px;
+    --edge: 16px;
+    --key-height: clamp(88px, 14.25vh, 120px);
+    --deck: calc(164px + env(safe-area-inset-bottom));
+  }
+  .ms .top {
+    gap: 0;
+  }
+  .ms nav {
+    gap: 13px;
+  }
+  .ms nav button {
+    width: 36px;
+    font-size: 0;
+    gap: 0;
+  }
+  .ms nav button span,
+  .ms .import span {
+    display: none;
+  }
+  .ms nav svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .ms .wordmark {
+    font-size: 20px;
+    gap: 6px;
+    letter-spacing: -0.75px;
+  }
+  .ms .wordmark img {
+    width: 29px;
+    height: 32px;
+  }
+  .ms .import {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .ms .tools {
+    gap: 8px;
+  }
+  .ms .tools .square svg {
+    width: 21px;
+    height: 21px;
+  }
+  .ms .overlay {
+    top: 20px;
+    align-items: center;
+  }
+  .ms .song {
+    gap: 10px;
+    max-width: calc(100% - 102px);
+  }
+  .ms .cover {
+    border-radius: 9px;
+    width: 46px;
+    height: 46px;
+  }
+  .ms .song-name {
+    gap: 5px;
+  }
+  .ms .song-name strong {
+    font-size: 17px;
+    letter-spacing: -0.44px;
+  }
+  .ms #composer {
+    font-size: 12px;
+  }
+  .ms .credits {
+    gap: 2px;
+  }
+  .ms .hands {
+    gap: 7px;
+    padding: 0;
+  }
+  .ms .hands button {
+    border-radius: 50%;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    background: #131526;
+  }
+  .ms .hands span {
+    display: none;
+  }
+  .motion .rollArea::before {
+    background-size:
+      100% 100%,
+      127% 100%;
+  }
+  .motion .key {
+    border-width: 0 0.6px 0.6px;
+    border-radius: 0 0 3px 3px;
+  }
+  .motion .key.black {
+    border-radius: 0 0 3px 3px;
+    height: 60%;
+  }
+  .motion .key .keyLabel,
+  .motion .key small {
+    font-size: 10px;
+  }
+  .motion .key .keyLabel span {
+    font-size: 8px;
+  }
+  .ms footer {
+    grid-template-rows: 46px 1fr;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .ms .scrub {
+    gap: 10px;
+    padding-top: 6px;
+  }
+  .ms time {
+    font-size: 12px;
+  }
+  .ms #timeline {
+    height: 31px;
+  }
+  .ms #cursor {
+    width: 2px;
+  }
+  .ms .deck {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 66px 45px;
+    padding-bottom: 7px;
+  }
+  .ms .transport {
+    grid-area: 1/1/2/-1;
+    gap: clamp(10px, 4vw, 25px);
+  }
+  .ms .tempo {
+    grid-area: 2/1/3/2;
+    gap: 2px;
+  }
+  .ms .extras {
+    grid-area: 2/2/3/3;
+    gap: 3px;
+  }
+  .ms .extras .text-button span,
+  .ms #beat span {
+    display: inline;
+  }
+  .ms #beat {
+    padding-inline: 3px;
+  }
+  .ms .text-button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ms #speed {
+    padding: 0 6px;
+  }
+  .ms #speed svg,
+  .ms #beat svg,
+  .ms #learn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .ms #speed [data-icon="down"] svg {
+    width: 12px;
+  }
+  .ms #play {
+    width: 54px;
+  }
+  .ms #loops {
+    left: auto;
+    right: -6px;
+    transform: none;
+  }
+}
+@media (max-width: 370px) {
+  .ms nav {
+    gap: 6px;
+  }
+  .ms #beat span,
+  .ms .extras .text-button span {
+    display: none;
+  }
+  .ms .hands {
+    gap: 5px;
+  }
+  .ms .hands button {
+    width: 34px;
+    height: 34px;
+  }
+  .ms .song {
+    max-width: calc(100% - 85px);
+  }
+}
+@media (max-height: 680px) and (min-width: 661px) {
+  body.motion {
+    --head: 54px;
+    --key-height: 18.8vh;
+    --deck: 110px;
+  }
+  .ms .cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+  }
+  .ms .song-name strong {
+    font-size: 18px;
+  }
+  .ms #composer {
+    font-size: 13px;
+  }
+  .ms .credits {
+    gap: 1px;
+  }
+  .ms .overlay {
+    top: 16px;
+  }
+  .ms .hands {
+    padding-top: 1px;
+  }
+  .ms .hands button {
+    height: 34px;
+    font-size: 13px;
+  }
+  .ms .scrub {
+    padding-top: 7px;
+  }
+  .ms #timeline {
+    height: 28px;
+  }
+  .ms .deck {
+    padding-bottom: 6px;
+  }
+  .ms #play {
+    width: 49px;
+  }
+}
+@media (max-height: 515px) and (orientation: landscape) {
+  body.motion {
+    --head: 44px;
+    --deck: 64px;
+    --key-height: 22vh;
+    --edge: 16px;
+  }
+
+  .ms .wordmark {
+    font-size: 18px;
+  }
+  .ms .wordmark img {
+    width: 26px;
+  }
+  .ms .import {
+    height: 30px;
+  }
+  .ms nav svg {
+    display: none;
+  }
+  .ms nav button span {
+    display: block;
+    font-size: 13px;
+  }
+  .ms nav button {
+    width: auto;
+  }
+  .ms .overlay {
+    top: 8px;
+  }
+  .ms .hands button {
+    width: 31px;
+    height: 31px;
+    border-radius: 18px;
+  }
+  .ms .hands span,
+  .ms .cover,
+  .ms .extras .text-button span,
+  .ms #beat span,
+  .ms #volume {
+    display: none;
+  }
+  .ms .song-name strong {
+    font-size: 15px;
+  }
+  .ms #composer {
+    font-size: 11px;
+  }
+  .ms footer {
+    grid-template-rows: 19px 45px;
+  }
+  .ms .deck {
+    display: flex;
+    justify-content: space-between;
+    padding-bottom: 2px;
+  }
+  .ms .scrub {
+    padding-top: 3px;
+  }
+  .ms #timeline {
+    height: 14px;
+  }
+  .ms #cursor:before {
+    display: none;
+  }
+  .ms .transport {
+    gap: 9px;
+  }
+  .ms .transport .step svg {
+    width: 22px;
+    height: 22px;
+  }
+  .ms #play {
+    width: 38px;
+  }
+  .ms .popup {
+    bottom: 100%;
+    max-height: 72vh;
+    overflow: auto;
+  }
+}

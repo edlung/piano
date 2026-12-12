@@ -52,6 +52,38 @@ test.describe("production server", () => {
     expect(health.status ?? health.ok ?? health.detail).toBeTruthy();
   });
 
+  test("opens a transcribed audio file from the practice screen", async ({ page }) => {
+    test.setTimeout(90000);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Импорт", exact: true }).click();
+    await page.getByRole("button", { name: /Аудиофайл/ }).click();
+    const wav = await page.evaluate(`Array.from(new Uint8Array(${MAKE_WAV}))`);
+    await page.locator("#audioUploadInput").setInputFiles({
+      name: "motion-tone.wav", mimeType: "audio/wav", buffer: Buffer.from(wav),
+    });
+    // The UI explicitly requests the primary model. Only "auto" honours
+    // AUDIO_TRANSCRIPTION_BACKEND=fake_heavy on the isolated test server.
+    await page.route("**/api/audio-import/jobs", async (route) => {
+      const payload = route.request().postDataBuffer();
+      const choice = Buffer.from('name="backend"\r\n\r\npiano_transcription\r\n');
+      const index = payload.indexOf(choice);
+      expect(index).toBeGreaterThan(-1);
+      await route.continue({
+        postData: Buffer.concat([
+          payload.subarray(0, index),
+          Buffer.from('name="backend"\r\n\r\nauto\r\n'),
+          payload.subarray(index + choice.length),
+        ]),
+      });
+    });
+    await page.locator("#audioImportGenerateButton").click();
+    await expect(page.locator("#audioImportDialog")).toBeHidden({ timeout: 60000 });
+    await expect(page.locator("#title")).not.toHaveText("Clair de Lune");
+    await expect(page.locator("#title")).not.toBeEmpty();
+    await expect(page.locator("#play")).toBeEnabled();
+    await expect(page.locator("#position")).toHaveText("0:00");
+  });
+
   test("runs the whole import lifecycle with the stand-in backend", async ({ page }) => {
     // The job runs for real (upload, normalize, the stand-in backend, result),
     // so this one test gets more than the suite's default budget.

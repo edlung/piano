@@ -17,7 +17,7 @@ function precacheManifest() {
       // (which lives in the public directory, not the bundle) stay out.
       const files = ["/", "/index.html"];
       for (const fileName of Object.keys(bundle)) {
-        if (!/\.(js|css|html|json)$/.test(fileName)) {
+        if (!/\.(js|css|html|json|webp|svg)$/.test(fileName)) {
           continue;
         }
         if (fileName.endsWith(".map") || fileName.includes(".vite/") || fileName === "precache-manifest.json") {

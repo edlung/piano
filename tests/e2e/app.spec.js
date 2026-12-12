@@ -7,7 +7,10 @@
  * Run:  npx playwright test
  */
 import { test, expect } from "@playwright/test";
-import { loadDemoSong, openPanelTab, openPracticeSettings, openSidebar, setHands, setMode } from "./helpers.js";
+import { classicWorkspace, loadDemoSong, openPanelTab, openPracticeSettings, openSidebar, setHands, setMode } from "./helpers.js";
+
+test.beforeEach(classicWorkspace);
+
 const SONG_META = "#songMeta";
 const CANVAS = "#rollCanvas";
 const PLAY_BUTTON = "#playButton";

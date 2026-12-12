@@ -1,3 +1,6 @@
+import { installMotion } from "./motion/studio.js";
+import { readPreferences } from "./motion/preferences.js";
+import { lanes, waitOnset } from "./motion/geometry.js";
 import {
   deleteArrangementNote,
   findArrangementNote,
@@ -79,13 +82,13 @@ import { createDocumentController } from "./document-controller.js";
 import { neededPitchRange } from "./sample-cache.js";
 import { createRenderer } from "./renderer.js";
 import {
+  createPitchWindow,
   fitPitchWindow,
   fullPitchWindow,
   keyMetrics,
   panPitchWindow,
   pitchWindowContains,
   revealPitch,
-  whitePitchesIn,
   zoomPitchWindow,
 } from "./pitch-window.js";
 import { describeReport } from "./note-input.js";
@@ -436,7 +439,9 @@ const transport = createTransport({ timeMap: doc.timeMap });
 // own profile.  D6: it times its own work, so the p95 budget is a measurement
 // rather than a claim.  `?profile=1` draws the readout on the roll; the same
 // numbers are always available through window.pianoDiagnostics().
-const renderer = createRenderer({ canvas: elements.canvas, keyboard: elements.keyboard });
+const motion = readPreferences();
+let view = null;
+const renderer = createRenderer({ motion, canvas: elements.canvas, keyboard: elements.keyboard });
 const showRenderProfile = new URLSearchParams(window.location.search).has("profile");
 
 /** Shown on the roll while no document is loaded. */
@@ -882,7 +887,11 @@ elements.chunkSelect.addEventListener("change", () => {
     return;  // beatAtStart is set by seekToBeat
   }
   hideResultCard();
-  state.beatAtStart = selectedChunk().startBeat;
+  const start = selectedChunk().startBeat;
+  state.beatAtStart = elements.modeSelect.value === "wait" ? waitOnset(visibleNotes(), start) : start;
+  state.waitBeat = state.beatAtStart;
+  if (state.paused) state.pausedBeat = state.beatAtStart;
+  updateTimelineUi();
   if (transport.playing || transport.paused) {
     transport.setNotes(visibleNotes());
     transport.seek(state.beatAtStart, audioNow());
@@ -900,6 +909,10 @@ elements.handModeSelect.addEventListener("change", () => {
     releaseScheduledAudio({ pendingOnly: true });
   }
   updateProgressUi();
+  if ((state.playing || state.paused) && elements.modeSelect.value === "wait") {
+    if (state.playing && !visibleNotes().length) togglePause();
+    seekToBeat(state.waitBeat);
+  }
   updateStats();
   syncPracticeControls();
   draw();
@@ -984,6 +997,8 @@ elements.focusChunk.addEventListener("click", selectTutorFocus);
 elements.saveProject.addEventListener("click", handleSaveProject);
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
 elements.modeSelect.addEventListener("change", () => {
+  clearExpectedKeys();
+  if (state.paused) seekToBeat(state.pausedBeat);
   // The evaluation mode is part of the progress identity.
   refreshProgressKey();
   updateProgressUi();
@@ -1070,7 +1085,7 @@ function loadDemoSong() {
 }
 
 /** Open one of the built-in pieces from the start screen. */
-function loadExample(id) {
+function loadExample(id, remember = true) {
   const example = findExample(id);
   if (!example) {
     return;
@@ -1087,7 +1102,7 @@ function loadExample(id) {
     if (example.level >= 3) {
       setTempoPercent(50);
     }
-    rememberRecent("example", id, { exampleId: id }, example.title);
+    if (remember) rememberRecent("example", id, { exampleId: id }, example.title);
   } catch (error) {
     console.error(error);
     notify(`Не удалось открыть пример: ${error.message}`, { type: "error" });
@@ -1419,6 +1434,7 @@ function updateUi() {
   updateAudioPreview();
   updateModeHelp();
   handleFirstLoad();
+  view?.songChanged();
 }
 
 function disableSongControls() {
@@ -1449,6 +1465,10 @@ async function startPlayback() {
   if (!doc.arrangement || state.playing) {
     return;
   }
+  if (elements.modeSelect.value === "wait" && !visibleNotes().length) {
+    notify("В этом фрагменте нет нот для выбранной руки. Выберите другую партию или фрагмент.");
+    return;
+  }
   if (state.paused) {
     resumePlayback();
     return;
@@ -1475,7 +1495,9 @@ function loopEnabled() {
 }
 
 function setLoopEnabled(enabled) {
+  if (state.playing || state.paused) state.repeatCount = normalizeRepeatCount(enabled ? "infinite" : 1);
   elements.loopSelect.setAttribute("aria-pressed", enabled ? "true" : "false");
+  view?.sync();
 }
 
 function handleTempoInput() {
@@ -1506,13 +1528,16 @@ function setTempoPercent(value) {
     }
   }
 
+  view?.sync();
   updateTimelineUi();
   scheduleDraw();
 }
 
 async function beginChunkAttempt() {
   const chunk = selectedChunk();
-  const startBeat = elements.chunkSelect.value === "__full__" ? clampBeat(state.beatAtStart, songEndBeat()) : chunk.startBeat;
+  const inside = state.beatAtStart >= chunk.startBeat && state.beatAtStart < chunk.endBeat;
+  const cursor = state.currentRepeat === 1 && inside ? state.beatAtStart : chunk.startBeat;
+  const startBeat = elements.modeSelect.value === "wait" ? waitOnset(visibleNotes(), cursor) : cursor;
   audio.resume().catch(() => {
     notify("Браузер не дал включить звук — нажмите ▶ ещё раз.");
   });
@@ -1589,12 +1614,6 @@ function seekToBeat(beat, options = {}) {
   if (!doc.arrangement) {
     return;
   }
-  const nextBeat = clampBeat(beat, songEndBeat());
-  state.beatAtStart = nextBeat;
-  state.waitBeat = nextBeat;
-  state.pausedBeat = state.paused ? nextBeat : 0;
-  state.selectedNoteId = null;
-
   // Suppress the chunkSelect change handler so it doesn't reset beatAtStart
   state._seekInProgress = true;
   try {
@@ -1605,11 +1624,19 @@ function seekToBeat(beat, options = {}) {
     state._seekInProgress = false;
   }
 
+  const cursor = clampBeat(beat, songEndBeat());
+  const nextBeat = elements.modeSelect.value === "wait" && (state.paused || state.playing)
+    ? waitOnset(visibleNotes(), cursor) : cursor;
+  state.beatAtStart = nextBeat;
+  state.waitBeat = nextBeat;
+  state.pausedBeat = state.paused ? nextBeat : 0;
+  state.selectedNoteId = null;
+
   // Seeking cancels everything already scheduled and re-anchors the clock.
   state.audioGeneration = transport.seek(nextBeat, audioNow());
   releaseScheduledAudio();
   state.waitRest = null;
-  if (state.playing) {
+  if (state.playing || state.paused) {
     practice.clearJudged();
     state.lastMetronomeBeat = null;
   }
@@ -1624,7 +1651,7 @@ function seekToBeat(beat, options = {}) {
  * Stop and rewind.  `showPartial` is for the user's own Stop: what was
  * played so far is shown as an unfinished attempt (not recorded as progress).
  */
-function stopPlayback({ showPartial = false } = {}) {
+function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
   const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
   stopPlaybackLoops();
   clearFlashTimers();
@@ -1648,7 +1675,7 @@ function stopPlayback({ showPartial = false } = {}) {
     state.latency = cancelLatencyCalibration(state.latency);
     updateLatencyUi();
   }
-  resetBarSelection();
+  if (!keepSelection) resetBarSelection();
   updateTimelineUi(0);
   updatePlaybackButtons();
   clearExpectedKeys();
@@ -1687,7 +1714,8 @@ function togglePause() {
 }
 
 function resumePlayback() {
-  const startBeat = state.pausedBeat;
+  const startBeat = elements.modeSelect.value === "wait"
+    ? waitOnset(visibleNotes(), state.pausedBeat) : state.pausedBeat;
   // Clear any highlights held over from the paused state
   clearFlashTimers();
   state.activePitches.clear();
@@ -1716,6 +1744,7 @@ function updatePlaybackButtons() {
   const icon = elements.play.querySelector(".transportIcon");
   icon.className = `transportIcon ${pausedOrStopped ? "playIcon" : "pauseIcon"}`;
   elements.play.setAttribute("aria-label", pausedOrStopped ? "Воспроизвести" : "Пауза");
+  view?.sync();
   elements.play.title = pausedOrStopped ? "Воспроизвести (пробел)" : "Пауза (пробел)";
 }
 
@@ -2061,9 +2090,13 @@ function updateTimelineUi(beatOverride = null) {
   elements.timelinePlayhead.style.display = "";
   elements.timelinePlayhead.style.left = `${pct}%`;
   elements.timelineValue.textContent = `${nowText} / ${totalText} · ${barText}`;
-  renderTimelineChunks();
-  renderTimelineBars();
-  renderTimelineSelection();
+  if (motion.enabled) {
+    view?.position(beat, endBeat, nowText, totalText);
+  } else {
+    renderTimelineChunks();
+    renderTimelineBars();
+    renderTimelineSelection();
+  }
 }
 
 function renderTimelineBars() {
@@ -2372,10 +2405,15 @@ function hitTestNote(x, y) {
   // the note the user is looking at.
   const { height, pxPerPitch, pxPerBeat, visibleBeats, playheadOffset } = renderer.geometry(state.pitchWindow);
   const candidates = [...visibleRollNotes(nowBeat, visibleBeats)].reverse();
+  const layout = motion.enabled ? lanes(state.pitchWindow, elements.canvas.clientWidth) : null;
 
   return candidates.find((note) => {
     const noteY = beatToRollY(note.startBeat, nowBeat, pxPerBeat, height, playheadOffset);
     const noteHeight = noteVisualHeight(note, pxPerBeat);
+    const lane = layout?.get(note.pitch);
+    if (layout) {
+      return lane && Math.abs(x - lane.x) <= lane.noteWidth / 2 && y >= noteY - noteHeight && y <= noteY;
+    }
     const noteX = (note.pitch - state.pitchWindow.low) * pxPerPitch;
     return x >= noteX && x <= noteX + pxPerPitch && y >= noteY - noteHeight && y <= noteY;
   });
@@ -2475,6 +2513,7 @@ function scheduleDraw() {
 function renderScene() {
   const nowBeat = currentBeat();
   return {
+    waiting: state.playing && elements.modeSelect.value === "wait",
     nowBeat,
     pitchWindow: state.pitchWindow,
     notes: (view) => visibleRollNotes(nowBeat, view.visibleBeats),
@@ -2535,8 +2574,8 @@ function profileOverlayText() {
  */
 function buildKeyboard() {
   const window = state.pitchWindow;
-  const whitePitches = whitePitchesIn(window, isBlackPitch);
-  const whiteWidth = 100 / Math.max(1, whitePitches.length);
+  const layout = lanes(window, 100, motion.enabled);
+  state.expectedKeySignature = "";
   if (!pitchWindowContains(window, state.focusedKeyPitch)) {
     state.focusedKeyPitch = Math.round((window.low + window.high) / 2);
   }
@@ -2551,9 +2590,9 @@ function buildKeyboard() {
     key.setAttribute("aria-label", pitchName(pitch));
     key.title = pitchName(pitch);
     key.tabIndex = pitch === state.focusedKeyPitch ? 0 : -1;
-    const whiteIndex = whitePitches.findIndex((candidate) => candidate >= pitch) - (black ? 0.35 : 0);
-    key.style.left = `${whiteIndex * whiteWidth}%`;
-    key.style.width = `${black ? whiteWidth * 0.6 : whiteWidth}%`;
+    const lane = layout.get(pitch);
+    key.style.left = `${lane.x - lane.keyWidth / 2}%`;
+    key.style.width = `${lane.keyWidth}%`;
     if (!black && pitch % 12 === 0) {
       const label = document.createElement("span");
       label.className = "keyLabel";
@@ -2671,6 +2710,7 @@ function setMidiStatus(label, connected, title) {
   if (!elements.midiStatusButton) {
     return;
   }
+  view?.midi(connected, label);
   elements.midiStatusText.textContent = label;
   elements.midiStatusButton.classList.toggle("connected", connected);
   elements.midiStatusButton.title = title;
@@ -3014,7 +3054,11 @@ function advanceWaitMode() {
     stopPlaybackLoops();
     clearExpectedKeys();
     updatePlaybackButtons();
-    finishPractice();
+    if (finishPractice()) {
+      state.currentRepeat += 1;
+      beginChunkAttempt();
+      return;
+    }
     updatePracticeOverlay();
     draw();
     return;
@@ -3369,6 +3413,7 @@ function syncPracticeControls() {
   const hands = elements.handModeSelect.value;
   elements.handLeftChip.setAttribute("aria-pressed", String(hands !== "right"));
   elements.handRightChip.setAttribute("aria-pressed", String(hands !== "left"));
+  view?.sync();
 }
 
 function togglePracticeSheet(force) {
@@ -3451,6 +3496,7 @@ function handleShortcut(event) {
       break;
     case "KeyM":
       elements.metronomeToggle.checked = !elements.metronomeToggle.checked;
+      view?.sync();
       announce(elements.metronomeToggle.checked ? "Метроном включён" : "Метроном выключен");
       break;
     case "Digit1":
@@ -3710,7 +3756,8 @@ async function openRecent(id) {
 }
 
 function renderStartScreen() {
-  renderExamples(elements.exampleList, EXAMPLES, loadExample);
+  const examples = motion.enabled ? EXAMPLES : EXAMPLES.filter(example => example.id !== "clair");
+  renderExamples(elements.exampleList, examples, loadExample);
   recent.list().then((entries) => {
     const [latest, ...rest] = entries;
     elements.continueCard.hidden = !latest;
@@ -3750,7 +3797,8 @@ function positionNoteToolbar() {
   const { width, height, pxPerPitch, pxPerBeat, playheadOffset } = renderer.geometry(state.pitchWindow);
   const y = beatToRollY(note.startBeat, currentBeat(), pxPerBeat, height, playheadOffset);
   const top = y - noteVisualHeight(note, pxPerBeat);
-  const x = (note.pitch - state.pitchWindow.low) * pxPerPitch + pxPerPitch / 2;
+  const lane = motion.enabled ? lanes(state.pitchWindow, width).get(note.pitch) : null;
+  const x = lane?.x ?? (note.pitch - state.pitchWindow.low + .5) * pxPerPitch;
   const toolbar = elements.noteToolbar;
   const w = toolbar.offsetWidth || 360;
   const h = toolbar.offsetHeight || 44;
@@ -3897,3 +3945,21 @@ if (typeof ResizeObserver === "function") {
 syncPracticeControls();
 updatePracticeOverlay();
 setMidiStatus("Подключить клавиатуру", false, "Подключить MIDI-клавиатуру по USB или Bluetooth");
+
+// The two layouts share the same document, audio clock and practice session.
+view = installMotion({
+  prefs: motion, elements, doc, state, audio, renderer, draw, currentBeat, seekToBeat,
+  songEndBeat, togglePlayback, togglePause, stopPlayback, startPlayback, setPracticeMode, buildKeyboard,
+  selectBarRange, resetBarSelection, setLoopEnabled, loopEnabled, selectedChunk,
+  barIndexAtBeat, setTempoPercent, toggleSidebar, renderStartScreen,
+  openAudioImportDialog, setAudioImportSource, openShortcuts, connectMidi,
+  examples: EXAMPLES, updateTimelineUi, notify, importRunning: () => audioImport.isRunning(),
+  preview() {
+    if (doc.arrangement) return;
+    loadExample("clair", false);
+    if (!doc.arrangement) return;
+    if (elements.rollArea.clientWidth > 810) setPitchWindow(createPitchWindow({ low: 36, high: 96 }));
+    seekToBeat(48.18);
+  },
+});
+view.start();
