@@ -1,3 +1,4 @@
+import { savePosition,returnToScore } from "./return-to-score.js";
 import { node,action } from "./elements.js";
 
 // A short exercise keeps a way back to the original selection. It does not
@@ -29,7 +30,7 @@ export function drillController(app) {
   clear();
 
   function start(index,hand,tempo,leadIn) {
-    const restoreTo=origin || {song:doc.song,position:app.drafts.position(),loop:app.loopEnabled()};
+    const restoreTo=origin || savePosition(app);
     app.prepare();
     app.tools.backing.pause();
     app.setPracticeMode("practice");
@@ -63,28 +64,9 @@ export function drillController(app) {
   }
   function restore() {
     if(!origin || origin.song!==doc.song) return clear();
-    const {position,loop}=origin;
+    const point=origin;
     clear();
-    app.close();
-    app.hideResultCard();
-    if(state.paused || state.playing) app.stopPlayback();
-    app.resetBarSelection();
-    app.setHandMode(position.hand);
-    app.setPracticeMode(position.mode);
-    app.setTempoPercent(position.tempo);
-    app.setLoopEnabled(loop);
-    if(position.chunk==="__bars__" && position.range) {
-      app.selectBarRange(position.range.startBar,position.range.endBar);
-    } else {
-      elements.chunkSelect.value=position.chunk;
-      if(!elements.chunkSelect.value) elements.chunkSelect.value="__full__";
-    }
-    elements.chunkSelect.dispatchEvent(new Event("change"));
-    app.seekToBeat(position.beat);
-    app.drafts.snapshot();
-    app.updateUi();
-    app.draw();
-    app.notify("Вернулись к пьесе. Темп и фрагмент восстановлены.");
+    returnToScore(app,point);
   }
   return {start,clear,update,restore,score,active:()=>!!origin};
 }

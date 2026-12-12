@@ -1,3 +1,4 @@
+import { duetController } from "./duet.js";
 import { guidedLesson } from "./guided.js";
 import { drillController } from "./drill.js";
 import { renderPhrase } from "./phrase.js";
@@ -64,9 +65,10 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,openReview};
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,openReview};
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
+  const duet=app.duet=duetController(app);
   let inspection=null;
   function openReview(row=state.lastResult?.review) {
     if(!row) return;
@@ -78,7 +80,7 @@ export function createStudio(api) {
   const batch=createBatch(app);
   const library=createLibrary(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -86,7 +88,7 @@ export function createStudio(api) {
     if (state.playing) api.togglePause();
     if(id!=="phrase") inspection=null;
     title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase"].includes(id)?"tools":id)));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet"].includes(id)?"tools":id)));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -95,7 +97,8 @@ export function createStudio(api) {
     if (!dialog.open) dialog.showModal();
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
-  function resetLesson() {
+  function resetLesson({keepDuet=false}={}) {
+    if(!keepDuet) duet.clear();
     drill.clear();
     guide.clear();
   }
@@ -157,5 +160,5 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  return {open,close,library,tools,drill,guide,resetLesson};
+  return {open,close,library,tools,drill,guide,duet,resetLesson};
 }

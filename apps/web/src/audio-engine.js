@@ -219,10 +219,10 @@ export class AudioEngine {
    *
    * @param {number} pitch
    * @param {{startTime?: number, durationSec?: number, velocity?: number,
-   *          generation?: number}} options
+   *          generation?: number, destination?: AudioNode}} options
    * @returns {object|null} voice handle, or null when no AudioContext exists
    */
-  scheduleNoteAt(pitch, { startTime = null, durationSec = 0.5, velocity = 72, generation = 0 } = {}) {
+  scheduleNoteAt(pitch, { startTime = null, durationSec = 0.5, velocity = 72, generation = 0, destination = null } = {}) {
     const context = this._ensureContext();
     if (!context) {
       return null;
@@ -230,7 +230,7 @@ export class AudioEngine {
     const clockNow = context.currentTime;
     this._pruneVoices(clockNow);
     const start = Number.isFinite(startTime) ? Math.max(startTime, clockNow) : clockNow;
-    const options = { startTime: start, generation };
+    const options = { startTime: start, generation, destination };
     const sample = this.cachedSample(pitch, velocity);
     if (sample) {
       return this.playSampleNote(sample, pitch, durationSec, velocity, options);
@@ -839,7 +839,7 @@ export class AudioEngine {
     };
   }
 
-  playSampleNote(sample, pitch, durationSec, velocity, { startTime = null, generation = 0 } = {}) {
+  playSampleNote(sample, pitch, durationSec, velocity, { startTime = null, generation = 0, destination = null } = {}) {
     const now = Number.isFinite(startTime) ? startTime : this.context.currentTime;
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
@@ -854,7 +854,7 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(velocityGain, now + 0.008);
     gain.gain.setValueAtTime(velocityGain, now + noteLength);
     gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
-    source.connect(gain).connect(this.output());
+    source.connect(gain).connect(destination ?? this.output());
     source.start(now);
     source.stop(stopAt + 0.05);
 
@@ -874,7 +874,7 @@ export class AudioEngine {
     });
   }
 
-  playSynthNote(pitch, durationSec, velocity = 72, { startTime = null, generation = 0 } = {}) {
+  playSynthNote(pitch, durationSec, velocity = 72, { startTime = null, generation = 0, destination = null } = {}) {
     const now = Number.isFinite(startTime) ? startTime : this.context.currentTime;
     const frequency = 440 * 2 ** ((pitch - 69) / 12);
     const noteLength = Math.max(0.12, durationSec);
@@ -889,7 +889,7 @@ export class AudioEngine {
     toneFilter.frequency.setValueAtTime(Math.max(1400, 3600 + normalizedVelocity * 3200 - pitch * 18), now);
     toneFilter.Q.setValueAtTime(0.7, now);
     output.gain.setValueAtTime(0.85, now);
-    output.connect(this.output());
+    output.connect(destination ?? this.output());
     toneFilter.connect(output);
 
     const sources = [this.playHammerNoise(now, velocityGain, output)].filter(Boolean);

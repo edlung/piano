@@ -30,6 +30,7 @@ export function studioTools(app) {
     node("h3",block,"Игра и звук");
     const row=node("div",block,"","labButtons");
     action(row,"Записать исполнение",()=>app.open("takes"),"primaryButton");
+    action(row,"Дуэт",()=>app.open("duet"));
     action(row,"Аккорды и упражнения",()=>app.open("mentor"));
     action(row,"Очередь записей",()=>app.open("batch"));
     node("h3",block,"Вид занятия");

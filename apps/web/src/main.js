@@ -537,7 +537,8 @@ function releaseScheduledAudio({ pendingOnly = false } = {}) {
 function syncTransport(now) {
   transport.setTimeMap(doc.timeMap, now);
   transport.setTempoScale(tempoScale(), now);
-  transport.setNotes(visibleNotes());
+  // A duet sounds the partner's part. The player's targets remain visibleNotes().
+  transport.setNotes(studio?.duet.notes() ?? visibleNotes());
 }
 
 function clearFlashTimers() {
@@ -674,15 +675,18 @@ const {
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
   updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary: () => studio?.library.schedule(),
-  onFinish:()=>{studio?.tools.recorder.finish();studio?.tools.backing.pause();},
+  onFinish:()=>{studio?.tools.recorder.finish();studio?.tools.backing.pause();studio?.duet.finish();},
   onResult:summary=>{
     studio?.tools.display.celebrate(summary);
     studio?.drill.update();
     studio?.guide.result(summary);
+    studio?.duet.update();
   },
-  gradeLesson:(first,last,mode,hand)=>studio?.guide.grade(first,last,mode,hand),
-  onDismiss:()=>studio?.drill.update(),
-  onScore:(result,tempo)=>studio?.drill.score(result,tempo),
+  gradeLesson:(first,last,mode,hand)=>({
+    ...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),
+  }),
+  onDismiss:()=>{studio?.drill.update();studio?.duet.update();},
+  onScore:(result,tempo)=>{studio?.drill.score(result,tempo);studio?.duet.score(result,tempo);},
 });
 
 // ---------------------------------------------------------------------------
@@ -1072,6 +1076,8 @@ elements.modeSelect.addEventListener("change", () => {
   studio?.resetLesson();
   clearExpectedKeys();
   if (state.playing || state.paused) {
+    // A duet may have used the partner's notes before the mode switch.
+    transport.setNotes(visibleNotes());
     seekToBeat(state.paused ? state.pausedBeat : currentBeat());
   } else state.attempt.clear();
   // The evaluation mode is part of the progress identity.
@@ -1559,7 +1565,7 @@ async function startPlayback({passes=1,leadIn=undefined}={}) {
   if (!doc.arrangement || state.playing) {
     return;
   }
-  if (elements.modeSelect.value === "wait" && !visibleNotes().length) {
+  if (elements.modeSelect.value !== "demo" && !visibleNotes().length) {
     notify("В этом фрагменте нет нот для выбранной руки. Выберите другую партию или фрагмент.");
     return;
   }
@@ -1571,7 +1577,7 @@ async function startPlayback({passes=1,leadIn=undefined}={}) {
   drafts.started();
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : passes);
-  state.passCountIn = leadIn ?? studio?.guide.leadIn();
+  state.passCountIn = leadIn ?? studio?.duet.leadIn() ?? studio?.guide.leadIn();
   enablePerformanceSamples();
   await beginChunkAttempt();
 }
@@ -1593,7 +1599,7 @@ function loopEnabled() {
 }
 
 function setLoopEnabled(enabled) {
-  studio?.resetLesson();
+  studio?.resetLesson({keepDuet:true});
   if (state.playing || state.paused) state.repeatCount = normalizeRepeatCount(enabled ? "infinite" : 1);
   elements.loopSelect.setAttribute("aria-pressed", enabled ? "true" : "false");
   view?.sync();
@@ -1758,6 +1764,7 @@ function seekToBeat(beat, options = {}) {
  */
 function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
   studio?.guide.clear();
+  studio?.duet.clear();
   studio?.tools.recorder.finish(true);
   studio?.tools.backing.pause();
   const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
@@ -1857,6 +1864,7 @@ function resumePlayback() {
 
 function updatePlaybackButtons() {
   studio?.drill.update();
+  studio?.duet.update();
   elements.play.disabled = !doc.arrangement;
   const pausedOrStopped = !state.playing;
   const icon = elements.play.querySelector(".transportIcon");
@@ -1924,6 +1932,8 @@ function transportTick() {
       for (const event of result.events) {
         scheduleNoteEvent(event, now);
       }
+    } else if (result.events.length) {
+      studio?.duet.play(result.events);
     }
     // Scheduled on the audio clock ahead of time, like the notes above —
     // not fired reactively from the beat this tick happens to observe.
