@@ -1,3 +1,4 @@
+@import "./practice-path.css";
 /* Rehearsal, blind passes, the score map and performance feedback */
 .studioDialog button.studyJump {
   --accent:#c4a9ff;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;

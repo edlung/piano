@@ -42,6 +42,44 @@ class ProjectQueries:
             "savedAt": self._ts_out(row["updated_at"]),
         }
 
+    async def db_practice_overview(self, user_id: str) -> list[dict[str, Any]]:
+        """Return only compact study summaries. Never load MIDI tracks, audio or takes."""
+        if self._use_postgres():
+            async with self._pg_connection() as conn:
+                rows = await conn.fetch(
+                    "SELECT id,title,data->>'documentId' AS doc, "
+                    "data#>>'{provenance,lesson,journal}' AS journal FROM projects "
+                    "WHERE user_id=$1 ORDER BY created_at, id",
+                    user_id,
+                )
+        else:
+            db = await self._sqlite_get_db()
+            try:
+                cur = await db.execute(
+                    "SELECT id,title,json_extract(data,'$.documentId') AS doc, "
+                    "json_extract(data,'$.provenance.lesson.journal') AS journal FROM projects "
+                    "WHERE user_id=? ORDER BY created_at, id",
+                    (user_id,),
+                )
+                rows = await cur.fetchall()
+            finally:
+                await db.close()
+        result = []
+        for row in rows:
+            try:
+                journal = json.loads(row["journal"]) if isinstance(row["journal"], str) else None
+            except ValueError:
+                journal = None
+            result.append(
+                dict(
+                    id=row["id"],
+                    title=row["title"],
+                    documentId=row["doc"],
+                    journal=journal if isinstance(journal, dict) else None,
+                )
+            )
+        return result
+
     async def db_list_projects(self, user_id: str | None = None) -> list[dict[str, Any]]:
         if self._use_postgres():
             async with self._pg_connection() as conn:
@@ -121,7 +159,18 @@ class ProjectQueries:
         lower ``revision`` — a stale or foreign write is a ``conflict``.
         """
         title, source_type = _project_title_and_type(data)
+        # A previous client may still be sending a queued position update.
+        # Retain the compact journal atomically under the same revision guard.
+        provenance = data.get("provenance")
+        lesson = provenance.get("lesson") if isinstance(provenance, dict) else None
+        preserve = document_id is not None and isinstance(lesson, dict) and "journal" not in lesson
         if self._use_postgres():
+            payload = "$3::jsonb"
+            if preserve:
+                payload = (
+                    "CASE WHEN data#>'{provenance,lesson,journal}' IS NULL THEN $3::jsonb ELSE "
+                    "jsonb_set($3::jsonb,'{provenance,lesson,journal}',data#>'{provenance,lesson,journal}') END"
+                )
             args: list[Any] = [title, source_type, json.dumps(data), project_id, user_id]
             guard = ""
             if document_id is not None and revision is not None:
@@ -132,12 +181,19 @@ class ProjectQueries:
                 )
             async with self._pg_connection() as conn:
                 result = await conn.execute(
-                    "UPDATE projects SET title = $1, source_type = $2, data = $3::jsonb, updated_at = NOW() "
+                    f"UPDATE projects SET title = $1, source_type = $2, data = {payload}, updated_at = NOW() "
                     f"WHERE id = $4 AND user_id = $5{guard}",
                     *args,
                 )
             updated = result == "UPDATE 1"
         else:
+            payload = "?"
+            if preserve:
+                payload = (
+                    "CASE WHEN json_type(data,'$.provenance.lesson.journal')='object' THEN "
+                    "json_set(?3,'$.provenance.lesson.journal',json_extract(data,'$.provenance.lesson.journal')) "
+                    "ELSE ?3 END"
+                )
             sqlite_args: list[Any] = [title, source_type, json.dumps(data), self._now(), project_id, user_id]
             guard = ""
             if document_id is not None and revision is not None:
@@ -148,7 +204,7 @@ class ProjectQueries:
                 )
             async with self._sqlite_write() as db:
                 cursor = await db.execute(
-                    "UPDATE projects SET title = ?, source_type = ?, data = ?, updated_at = ? "
+                    f"UPDATE projects SET title = ?, source_type = ?, data = {payload}, updated_at = ? "
                     f"WHERE id = ? AND user_id = ?{guard}",
                     sqlite_args,
                 )

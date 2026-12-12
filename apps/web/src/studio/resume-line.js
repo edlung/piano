@@ -31,4 +31,5 @@ export function renderResume(container,app,kind) {
   node("span",details,(memory?label+" · ":"")+"Темп "+data.tempo+" %");
   const arrow=node("span",button,"▶","jumpIcon");
   arrow.setAttribute("aria-hidden","true");
+  return button;
 }

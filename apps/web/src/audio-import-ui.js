@@ -365,7 +365,7 @@ export function createAudioImportUI(deps) {
   }
 
   function present(owner,result) {
-    withSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd);
+    withSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd,owner.cacheKey);
     const background = minimized && notify;
     restoreFromBackground();
     if (background) {

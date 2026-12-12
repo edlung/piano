@@ -19,6 +19,7 @@ from workers.api.db import (
     db_delete_project_for_user,
     db_get_project_for_user,
     db_list_projects,
+    db_practice_overview,
     db_update_project,
 )
 from workers.api.models import (
@@ -31,6 +32,12 @@ from workers.api.models import (
 )
 
 router = APIRouter(prefix="/api")
+
+
+@router.get("/practice/overview")
+async def practice_overview(current_user: dict[str, Any] = Depends(get_current_user)):  # noqa: B008
+    """Profile-wide weekly totals and repertoire, including projects not opened here."""
+    return await db_practice_overview(user_id=current_user["user_id"])
 
 
 @router.get("/projects", response_model=list[ProjectSummary])

@@ -1,0 +1,80 @@
+import {entryKey} from "../practice-history.js";
+import {combineJournal} from "./journal.js";
+import {loadProject,updateProject} from "../project-store.js";
+
+// Compare actual notes as well as the layout tag, which ignores velocity.
+function musicalData(project) {
+  const {song,arrangement,harmony,baseHarmony}=project;
+  return JSON.stringify([song?.title,song?.tempo,song?.tempoEvents,song?.meterEvents,song?.pedalEvents,
+    arrangement?.leftHand,arrangement?.rightHand,harmony,baseHarmony],(_,v)=>{
+    if(v && typeof v==="object" && !Array.isArray(v))
+      return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
+    return v;
+  });
+}
+function mergeProgress(local,cloud) {
+  const chunks={...cloud?.chunks,...local?.chunks};
+  for(const [key,a] of Object.entries(local?.chunks??{})) {
+    const b=cloud?.chunks?.[key];
+    if(!b) continue;
+    const seen=new Map();
+    for(const row of [...(a.history??[]),...(b.history??[])]) seen.set(JSON.stringify([row.at,row.accuracy,row.tempoPercent]),row);
+    const history=[...seen.values()].sort((x,y)=>x.at.localeCompare(y.at));
+    chunks[key]={...a,bestAccuracy:Math.max(a.bestAccuracy,b.bestAccuracy),
+      mastered:a.mastered||b.mastered,bestTempoPercent:Math.max(a.bestTempoPercent,b.bestTempoPercent),
+      attempts:Math.max(a.attempts,b.attempts,history.length),lastAttempt:history.at(-1),history:history.slice(-10)};
+  }
+  return {...local,chunks};
+}
+export function reconcile(local,remote,advance=false) {
+  const a=local.provenance?.lesson,b=remote.provenance?.lesson;
+  if(local.documentId!==remote.documentId || !a?.study?.score || a.study.score!==b?.study?.score ||
+    !a.journal || !b.journal || !Number.isSafeInteger(remote.revision) || musicalData(local)!==musicalData(remote)) return null;
+  const journal=combineJournal(a.journal,b.journal);
+  // Position-only conflicts still require the user's choice.
+  if(!advance && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
+    !journal.recitals.some(r=>!b.journal.recitals?.some(old=>old.id===r.id))) return null;
+  const cells=new Map(),routes={};
+  for(const study of [b.study,a.study]) {
+    for(const cell of study.cells??[]) {
+      if(!Array.isArray(cell)) continue;
+      const key=cell[0]+":"+cell[1];
+      if((cells.get(key)?.[2]??0)<cell[2]) cells.set(key,cell);
+    }
+    for(const k of ["duet","memory"]) {
+      const route=study.routes?.[k];
+      if((route?.at??0)>(routes[k]?.at??0)) routes[k]=route;
+    }
+  }
+  const rows=new Map();
+  for(const row of [...b.sessions,...a.sessions]) rows.set(entryKey(row),row);
+  const sessions=[...rows.values()].sort((x,y)=>Date.parse(x.at)-Date.parse(y.at));
+  const summary={...a.study,cells:[...cells.values()],routes};
+  const lesson={...a,study:summary,journal,sessions:sessions.slice(-24)};
+  return {...local,progress:mergeProgress(local.progress,remote.progress),revision:remote.revision+1,
+    provenance:{...local.provenance,lesson}};
+}
+export async function deliver(row,owner) {
+  if(row.delivered) return row.data;
+  const put=async data=>{
+    if(owner()!==row.owner) throw Error("Account changed");
+    if(!(await updateProject(row.project,data)).ok) throw Error("Cannot confirm delivery");
+    return data;
+  };
+  if(!row.conflict) {
+    try {return await put(row.data);}
+    catch(error) {if(error.status!==409) throw error;}
+  }
+  if(owner()!==row.owner) throw Error("Account changed");
+  const remote=await loadProject(row.project);
+  const next=reconcile(row.data,remote);
+  if(next) return await put(next);
+  const describe=p=>{
+    const a=p.arrangement;
+    const n=(a?.leftHand?.length??0)+(a?.rightHand?.length??0);
+    return n+" нот · "+(p.provenance?.lesson?.position?.tempo??100)+" % · "+new Date(p.savedAt).toLocaleString("ru-RU");
+  };
+  throw Object.assign(Error("Version conflict"),{status:409,detail:
+    (musicalData(row.data)===musicalData(remote)?"Разные сохранения.":"Изменены ноты или разметка.")+
+    " Здесь "+describe(row.data)+". На Mac mini "+describe(remote)+". Сохраните отдельную копию, чтобы оставить обе версии."});
+}

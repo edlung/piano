@@ -1,3 +1,4 @@
+import {dayTotals,eventsFor,overview,previous,unionEvents,zoneOf} from "./journal.js";
 import { node,action,hands,rangeName } from "./elements.js";
 
 const clock=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
@@ -17,8 +18,9 @@ export function renderLesson(panel,app,plan) {
   node("b",ring,completed+"/3");
   const info=node("div",head);
   node("h3",info,next?"План на сегодня":"Занятие завершено");
-  const seconds=today.reduce((sum,r)=>sum+Math.max(0,Math.round(Number(r.seconds)||0)),0);
-  node("small",info,"Попытки "+today.length+" · "+clock(seconds));
+  const events=unionEvents([previous(app.doc.documentId)?.events,eventsFor(today)]);
+  const active=dayTotals(events,zoneOf(overview())).at(-1);
+  node("small",info,"Попытки "+active.count+" · "+clock(Math.round(active.seconds)));
   const toggle=action(head,"Настроить",()=>edit(settings.hidden),"lessonToggle");
   toggle.setAttribute("aria-expanded","false");
   const settings=node("div",block,"","lessonEditor");

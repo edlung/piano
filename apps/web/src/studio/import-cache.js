@@ -15,7 +15,12 @@ export async function fingerprint(file,backend,band=false,start=0,end=null) {
     return JSON.stringify([backend==="ensemble"?"analysis-4":"analysis-3",owner,backend,!!band,start??0,end,hex]);
   } catch {return null;}
 }
-export function withSource(result,file,start=0,end=null) {
+export function withSource(result,file,start=0,end=null,key=null) {
+  if(key && result.timelineTrack && file) {
+    const digest=JSON.parse(key).at(-1);
+    result.timelineTrack.analysis??={};
+    result.timelineTrack.analysis.sourceProof={digest,start:start??0,end};
+  }
   if(file?.name && result.timelineTrack) result.timelineTrack.name=file.name.replace(/\.[^.]+$/,"").trim()||"Запись";
   attachSource(result,file,start,end);
   return result;

@@ -24,7 +24,7 @@ async function importOne(row,progress) {
   const key=await fingerprint(file,backend);
   const hit=await cached(key);
   check();
-  if(hit) return withSource(hit,file);
+  if(hit) return withSource(hit,file,0,null,key);
   progress("Загружаем…");
   const {jobId,capability}=await prepareAudioImport({file,url:"",backend},{signal});
   const release=holdImportLock(jobId);
@@ -46,7 +46,7 @@ async function importOne(row,progress) {
     check();
     await rememberImport(key,result);
     check();
-    return withSource(result,file);
+    return withSource(result,file,0,null,key);
   } finally {
     clearInterval(timer);
     try {

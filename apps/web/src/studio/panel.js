@@ -1,4 +1,6 @@
 import { renderExpression } from "./expression-view.js";
+import {workshop} from "./workshop.js";
+import {renderRepertoire} from "./repertoire.js";
 import { studyProgress } from "./study.js";
 import { recallController } from "./recall.js";
 import { renderMap } from "./mastery.js";
@@ -60,16 +62,19 @@ export function createStudio(api) {
   const tabs=node("div",head,"","studioTabs");
   const body=node("div",dialog,"","studioContent");
   const {doc,state,elements}=api;
-  let cleanup=null;
-  function disposeWithPanel(fn) {cleanup=fn;}
-  function release() {cleanup?.(); cleanup=null;}
+  const cleanup=[];
+  function disposeWithPanel(fn) {
+    cleanup.push(fn);
+    return ()=>{const i=cleanup.indexOf(fn);if(i>=0) cleanup.splice(i,1);};
+  }
+  function release() {for(const f of cleanup.splice(0)) f();}
   dialog.addEventListener("close",()=>{
     if(dialog.open) return;
     release();
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,openReview};
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
@@ -86,9 +91,10 @@ export function createStudio(api) {
   expression.id="resultExpression";expression.hidden=true;
   const tools=app.tools=studioTools(app);
   const batch=createBatch(app);
-  const library=createLibrary(app);
+  const library=app.library=createLibrary(app);
+  const training=app.workshop=workshop(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -97,7 +103,7 @@ export function createStudio(api) {
     if (state.playing) api.togglePause();
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery"].includes(id)?"plan":id))));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -109,6 +115,7 @@ export function createStudio(api) {
   function resetLesson({keepDuet=false}={}) {
     if(!keepDuet) duet.clear();
     memory.clear();
+    training.clear();
     drill.clear();
     guide.clear();
   }
@@ -173,9 +180,10 @@ export function createStudio(api) {
   function score(result,tempo) {
     drill.score(result,tempo);
     duet.score(result,tempo);
+    training.score(result,tempo);
     if(result.insight?.mode==="practice") {
       checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
     }
   }
-  return {open,close,library,tools,drill,guide,duet,memory,score,resetLesson};
+  return {open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

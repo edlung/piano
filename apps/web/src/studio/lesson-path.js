@@ -90,21 +90,29 @@ export function progressFor(tasks,today) {
   return {progress,completed:progress.filter(p=>p.done).length,next:progress.find(p=>!p.done)?.task};
 }
 
-export function buildLesson(doc,rows,tempo,preference=null,now=new Date()) {
+export function nextReview(layout,reviews) {
+  return reviews.filter(r=>!r.legacy && r.due<=0 && r.score===layout.score &&
+    validChoice({score:layout.score,anchor:r.bar,hand:r.side==="memory"?"both":r.side,tempo:100,leadIn:true},layout))
+    .sort((a,b)=>a.due-b.due || a.accuracy-b.accuracy || a.bar-b.bar || a.side.localeCompare(b.side))[0];
+}
+
+export function buildLesson(doc,rows,tempo,preference=null,now=new Date(),reviews=[]) {
   const layout=layoutFor(doc);
   const sessions=rows.filter(s=>s.documentId===doc.documentId && s.title===doc.song.title &&
-    !s.partial && Array.isArray(s.insight?.bars) && Number.isFinite(Date.parse(s.at)) &&
+    !s.partial && !s.insight?.passage?.short && Array.isArray(s.insight?.bars) && Number.isFinite(Date.parse(s.at)) &&
     (!s.insight.score || s.insight.score===layout.score));
   const day=dayKey(now);
   const today=sessions.filter(s=>dayKey(new Date(s.at))===day);
   const target=today[0]?.insight.goalTempo??today[0]?.tempo??sessions.at(-1)?.insight.goalTempo??sessions.at(-1)?.tempo??tempo;
-  const automatic=suggest(sessions,layout,target);
+  const due=nextReview(layout,reviews);
+  const automatic=due ? {anchor:due.bar,hand:due.side==="memory"?"both":due.side,
+    tempo:speed(target),leadIn:true,score:layout.score,weak:true} : suggest(sessions,layout,target);
   // Keep an earned task stable even after a different bar becomes harder.
   // An explicit local edit wins until a newer completed step is synced.
   const locked=today.slice().reverse().find(row=>{
     const a=row.insight.lesson;
     return validChoice(a,layout) && Number.isInteger(a.step) && a.step>=0 && a.step<3 &&
-      (a.custom || qualifying(row,tasksFor(a,layout)[a.step]));
+      (a.custom || a.step===0 || qualifying(row,tasksFor(a,layout)[a.step]));
   });
   const manual=preference?.day===day && validChoice(preference,layout) &&
     (!locked || preference.changed>=Date.parse(locked.at));
@@ -112,7 +120,7 @@ export function buildLesson(doc,rows,tempo,preference=null,now=new Date()) {
   const {anchor,hand,leadIn,score,weak,custom}=chosen;
   const choice={anchor,hand,leadIn,score,weak:Boolean(weak),custom:Boolean(custom),tempo:chosen.tempo};
   const tasks=tasksFor(choice,layout);
-  return {day,layout,sessions,today,choice,automatic,tasks,...progressFor(tasks,today)};
+  return {day,layout,sessions,today,choice,automatic,tasks,due,chosenBy:manual?"manual":locked?"locked":due?"due":weak?"weak":"start",...progressFor(tasks,today)};
 }
 
 // Share at most 24 rows per score. Retain each earned step of today's

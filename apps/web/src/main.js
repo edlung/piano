@@ -682,12 +682,13 @@ const {
     studio?.guide.result(summary);
     studio?.duet.update();
     studio?.memory.result(summary);
+    studio?.workshop.result(summary);
     studio?.tools.feedback.result(summary);
   },
   gradeLesson:(first,last,mode,hand)=>({
-    ...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),...studio?.memory.metadata(),
+    ...studio?.workshop.grade(targetNotes(),mode),...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),...studio?.memory.metadata(),
   }),
-  onDismiss:()=>{studio?.drill.update();studio?.duet.update();studio?.memory.update();},
+  onDismiss:()=>{studio?.drill.update();studio?.duet.update();studio?.memory.update();studio?.workshop.update();},
   onScore:(result,tempo)=>studio?.score(result,tempo),
 });
 
@@ -1615,6 +1616,7 @@ function setTempoPercent(value) {
   const min = Number(elements.tempoSlider.min);
   const max = Number(elements.tempoSlider.max);
   state.tempoPercent = Math.min(max, Math.max(min, Number(value) || min));
+  studio?.workshop.changed(state.tempoPercent);
   elements.tempoSlider.value = String(state.tempoPercent);
   elements.tempoValue.textContent = `${state.tempoPercent} %`;
   elements.tempoSlider.setAttribute("aria-valuetext", `${state.tempoPercent} %`);
@@ -1772,10 +1774,12 @@ function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
   studio?.guide.clear();
   studio?.duet.clear();
   studio?.memory.clear();
+  const recital=studio?.workshop.blind();
+  studio?.workshop.clear();
   studio?.tools.feedback.clear();
   studio?.tools.recorder.finish(true);
   studio?.tools.backing.pause();
-  const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
+  const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary(recital) : null;
   stopPlaybackLoops();
   clearFlashTimers();
   state.activePitches.clear();
@@ -1962,7 +1966,7 @@ function transportTick() {
 
   // The timeline is a readout, not part of the frame: refreshing it writes to
   // the DOM, so it runs at ~10 Hz instead of once per rendered frame.
-  if (mode !== "wait" && !studio?.memory.active()) aids.follow(beat);
+  if (mode !== "wait" && !studio?.memory.active() && !studio?.workshop.blind()) aids.follow(beat);
   studio?.tools.backing.sync(beat);
   if (now - lastTimelineUpdate >= TIMELINE_UPDATE_SEC) {
     lastTimelineUpdate = now;
@@ -2113,7 +2117,7 @@ function secondsPerBeat(beat = state.beatAtStart) {
 
 function selectedChunk() {
   if (elements.chunkSelect.value === "__bars__" && state.barSelection) {
-    return state.barSelection;
+    return studio?.workshop.windowFor(state.barSelection)??state.barSelection;
   }
   if (elements.chunkSelect.value === "__full__") {
     const dur = songEndBeat() || 16;
@@ -2287,7 +2291,7 @@ function visibleRollNotes(nowBeat = currentBeat(), visibleBeats = MAX_VISIBLE_BE
   // Interval intersection, so a long hold that started before the window is
   // still drawn (D3), in O(log n + visible) instead of a scan of the song.
   const notes=doc.notesIn(rangeStart, rangeEnd, elements.handModeSelect.value);
-  return studio?.memory.filter(notes)??notes;
+  return studio?.workshop.blind()?[]:studio?.memory.filter(notes)??notes;
 }
 
 function exportMidi() {
@@ -3603,7 +3607,7 @@ function updateExpectedKeys(beat) {
     pending = doc.notesIn(Math.max(chunk.startBeat, beat - 0.15), Math.min(chunk.endBeat, beat + 0.5), elements.handModeSelect.value)
       .filter((note) => note.startBeat >= beat - 0.15 && !judged.has(note.id));
   }
-  pending=studio?.memory.filter(pending)??pending;
+  pending=studio?.workshop.blind()?[]:studio?.memory.filter(pending)??pending;
   const signature = pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
   if (signature === state.expectedKeySignature) {
     return;

@@ -1,11 +1,13 @@
 import { dayKey,loadHistory } from "../practice-history.js";
 import { buildLesson,layoutFor,lessonStamp,progressFor,qualifying,tasksFor,validChoice } from "./lesson-path.js";
+import {scope} from "./import-cache.js";
 import { action,node } from "./elements.js";
 
 const SETTINGS="piano-trainer:lesson-goals:v1";
+const settingsKey=()=>scope()==="local"?SETTINGS:SETTINGS+":"+scope();
 function preferences() {
   try {
-    const rows=JSON.parse(localStorage.getItem(SETTINGS)||"[]");
+    const rows=JSON.parse(localStorage.getItem(settingsKey())||"[]");
     return Array.isArray(rows)?rows.filter(r=>r && r.day===dayKey(new Date())):[];
   } catch {return [];}
 }
@@ -28,15 +30,16 @@ export function guidedLesson(app) {
   }
   function current() {
     const preference=preferences().find(r=>r.document===doc.documentId);
-    const saved=local?.document===doc.documentId && (!preference || local.changed>preference.changed) ? local : preference;
-    return buildLesson(doc,loadHistory(localStorage),state.tempoPercent,saved);
+    const saved=local?.profile===scope() && local?.document===doc.documentId && (!preference || local.changed>preference.changed) ? local : preference;
+    const rows=loadHistory(localStorage);
+    return buildLesson(doc,rows,state.tempoPercent,saved,new Date(),app.checkpoints.reviews(rows));
   }
   function select(choice) {
     if(!validChoice(choice,layoutFor(doc))) return;
-    local={...choice,document:doc.documentId,custom:true,changed:Date.now(),day:dayKey(new Date())};
+    local={...choice,profile:scope(),document:doc.documentId,custom:true,changed:Date.now(),day:dayKey(new Date())};
     try {
       const others=preferences().filter(row=>row.document!==doc.documentId);
-      localStorage.setItem(SETTINGS,JSON.stringify([local,...others].slice(0,32)));
+      localStorage.setItem(settingsKey(),JSON.stringify([local,...others].slice(0,32)));
     } catch {
       app.notify("Настройки занятия сохранятся до закрытия вкладки.");
     }

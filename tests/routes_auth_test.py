@@ -241,6 +241,31 @@ class AuthFlowTests(unittest.TestCase):
     # Verify project routes require get_current_user dependency
     # ------------------------------------------------------------------
 
+    def test_profile_summary_carries_no_score_or_raw_notes_and_survives_a_legacy_update(self):
+        import asyncio
+
+        from workers.api.models import ProjectDocumentV3
+        from workers.api.routes_projects import practice_overview, save_project, update_project
+
+        owner = {"user_id": "a", "username": "alice"}
+        journal = {"version": 1, "events": [["a", 5, 30, 1]]}
+        project = ProjectDocumentV3(
+            version=3,
+            revision=1,
+            documentId="score",
+            song={"title": "Andante", "notes": [{"pitch": 64}], "tracks": []},
+            provenance={"lesson": {"journal": journal, "sessions": [{"secret": "raw"}]}},
+        )
+        created = asyncio.run(save_project(project, current_user=owner))
+        other = {"user_id": "b", "username": "bob"}
+        self.assertEqual(asyncio.run(practice_overview(current_user=other)), [])
+        expected = [{"id": created.id, "title": "Andante", "documentId": "score", "journal": journal}]
+        self.assertEqual(asyncio.run(practice_overview(current_user=owner)), expected)
+        project.provenance = {"lesson": {"position": {"beat": 4}}}
+        project.revision += 1
+        asyncio.run(update_project(created.id, project, current_user=owner))
+        self.assertEqual(asyncio.run(practice_overview(current_user=owner)), expected)
+
     def test_project_routes_have_auth_dependency(self):
         """Verify that project route handlers accept current_user parameter."""
         import inspect

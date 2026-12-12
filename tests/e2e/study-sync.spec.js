@@ -8,7 +8,11 @@ const plan="План на сегодня и карта ошибок";
 const dialog=p=>p.locator(".studioDialog");
 const button=(p,name)=>dialog(p).getByRole("button",{name,exact:true});
 const resume=(p,kind)=>dialog(p).locator('.studyJump[data-study="'+kind+'"]');
-const historyOf=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
+const historyOf=p=>p.evaluate(()=>{
+  const profile=JSON.parse(localStorage.getItem("piano_auth_user")||"null");
+  const key="piano-trainer:history:v1"+(profile?":"+profile.user_id:"");
+  return JSON.parse(localStorage.getItem(key)||"[]");
+});
 const hit=(p,pitch)=>p.locator('.key[data-pitch="'+pitch+'"]').click({force:true});
 async function shot(p,name) {
   if(process.env.PIANO_PREVIEW) await p.screenshot({path:process.env.PIANO_PREVIEW+"/study-"+name+".png",animations:"disabled"});

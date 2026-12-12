@@ -2,8 +2,10 @@ import { createSync } from "./sync.js";
 import { shelfSessions } from "./lesson-path.js";
 import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
 import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
-import { loadHistory, mergeHistory } from "../practice-history.js";
-import { pins } from "./offline.js";
+import { currentGuest,guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
+import {pinKey,pins} from "./offline.js";
+import {scope} from "./import-cache.js";
+import {fetchOverview,importGuest,keep,makeJournal} from "./journal.js";
 import { node, action } from "./elements.js";
 
 function owner() {
@@ -54,25 +56,33 @@ export function createLibrary(app) {
     const project = buildProjectSnapshot({...doc.snapshotFields(),progress:practice.progress});
     project.song.tracks ??= [];
     const rows=loadHistory(localStorage);
+    const study=app.checkpoints.snapshot(rows,adding);
     project.provenance.lesson = {
       position:drafts.position(),
-      study:app.checkpoints.snapshot(rows,adding),
+      study,journal:makeJournal(app,rows,study),
       sessions:shelfSessions(doc,rows).map(row=>({...row,localRecent:undefined})),
     };
     return project;
   }
-  async function save(copy=false) {
+  async function save(copy=false,transfer=false) {
     const user=owner(),song=doc.song;
     if(!user || !song) return;
     try {
       const prior=linked();
+      if(transfer) {
+        importGuest(doc.documentId);
+        const rows=mergeHistory(localStorage,guestHistory(localStorage).filter(r=>r.documentId===doc.documentId));
+        app.checkpoints.snapshot(rows,true);
+        app.renderHistoryUi();
+      }
       if(prior && !copy) {
         if(await schedule(true)) notify("Пьеса сохранена на Mac mini");
         return;
       }
       drafts.started();
       await drafts.snapshot();
-      const data=snapshot(!prior);
+      if(user!==owner() || song!==doc.song) return;
+      const data=snapshot(transfer && !prior);
       data.revision=1;
       if(copy) data.documentId=createProjectDocumentId();
       const result=await saveProject(data);
@@ -103,11 +113,13 @@ export function createLibrary(app) {
       app.renderHistoryUi();
     }
     app.checkpoints.merge(lesson?.study);
+    keep(doc.documentId,lesson?.journal);
     await app.recent.remember({id,kind:"project",title:doc.song.title,payload:JSON.stringify(payload)});
     await drafts.snapshot();
-    if (remote) sync.bind(project.id,project.documentId,project.revision);
+    if (remote) sync.bind(project.id,project.documentId,project.revision,Date.parse(project.savedAt)||Date.now());
     app.updateUi();
     app.close();
+    return true;
   }
 
   async function render(panel) {
@@ -116,30 +128,52 @@ export function createLibrary(app) {
     message.setAttribute("role","status");
     const local = node("section",panel,"","studioBlock");
     node("h3",local,"На этом устройстве");
-    node("p",local,"Закрепите копию с нотами и позицией. Обновите её после правок. Офлайн-запуск доступен на рабочем сайте.");
+    node("p",local,"Копия из библиотеки обновляется после синхронизации. Локальную копию можно закрепить повторно.");
+    const badge=node("strong",local,"","syncBadge");
+    badge.setAttribute("role","status");
+    app.disposeWithPanel(sync.watch(text=>{badge.textContent=text;}));
     const pin = action(local,"Закрепить текущую офлайн",async()=>{
       try {
         const data = snapshot();
-        await pins.keep({id:data.documentId,project:data});
+        const link=linked();
+        if(link){data.documentId=link.documentId;data.revision=link.revision;}
+        await pins.keep({id:pinKey(doc.documentId),owner:scope(),remote:link?.id,local:link?.local,
+          dirty:!!(link?.sending || link?.conflict),project:{...data,id:link?.id}});
         refresh();
       } catch { message.textContent="Не хватило места для локальной копии."; }
     });
     pin.disabled=!doc.song;
+    action(local,"Репертуар и цели",()=>app.open("repertoire"));
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock");
     node("h3",cloud,"Личная библиотека на Mac mini");
     node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
-    if (!account) credentials(cloud,()=>{sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
+    if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {
+      void fetchOverview().catch(()=>{});
       const row = node("div",cloud,"","studioLine");
       node("strong",row,getStoredUser()?.username);
-      action(row,"Выйти",()=>{ unbind(); logout(); refresh(); });
-      if (linked()?.conflict) node("p",cloud,"Конфликт версий. Сохраните свои правки как копию или откройте серверную версию.","notice");
+      action(row,"Выйти",()=>{ unbind(); logout(); app.state.lastResult=null; app.hideResultCard(); app.renderHistoryUi(); refresh(); });
+      if(linked()?.conflict) node("p",cloud,"Конфликт версий. "+(linked().detail||"Можно сохранить отдельную копию."),"notice");
+      let transfer;
+      const guest=guestHistory(localStorage).filter(r=>r.documentId===doc.documentId);
+      let transferred=false;
+      try {transferred=!!localStorage.getItem("piano:guest-import:"+doc.documentId);} catch {transferred=true;}
+      if(guest.length && (!linked() || !transferred)) {
+        const label=node("label",cloud,"","carryHistory");
+        transfer=/** @type {HTMLInputElement} */(node("input",label));
+        transfer.type="checkbox";
+        transfer.checked=!linked() && currentGuest(doc.documentId) && guest.every(r=>r.attemptId) && !transferred;
+        node("span",label,"Добавить мои локальные попытки этой пьесы ("+guest.length+") и этапы в профиль");
+      }
       const copy = !!(linked()?.conflict);
       const send = action(cloud,copy ? "Сохранить отдельную копию" : linked() ? "Синхронизировать сейчас" : "Добавить текущую пьесу",async()=>{
         send.disabled=true;
-        await save(copy);
+        await save(copy,!!transfer?.checked);
+        if(linked() && transfer?.checked) {
+          try {localStorage.setItem("piano:guest-import:"+doc.documentId,"1");} catch { /* private tab */ }
+        }
         refresh();
       },"primaryButton");
       send.disabled=!doc.song;
@@ -148,6 +182,7 @@ export function createLibrary(app) {
       sync.list().then(rows=>{
         if(!rows.length || owner()!==account) return;
         node("small",pending,"В очереди на этом устройстве · "+rows.length);
+        if(rows.some(r=>!r.paused && !r.conflict)) action(pending,"Повторить отправку",async()=>{await sync.flush();refresh();});
         for(const row of rows) if(row.paused || (row.conflict && row.id!==linked()?.writer)) {
           action(pending,"Сохранить копию · "+row.data.song.title,async()=>{
             if(owner()!==account) return;
@@ -179,11 +214,12 @@ export function createLibrary(app) {
     }
     try {
       for (const row of await pins.list()) {
+        if((row.owner??"local")!==scope()) continue;
         const line = node("div",saved,"","studioLine");
-        action(line,row.project.song.title,()=>resume(row.project,false));
+        action(line,row.project.song.title,()=>resume(row.project,Boolean(row.remote && owner())));
         action(line,"Открепить",async()=>{ await pins.forget(row.id); refresh(); });
       }
     } catch { message.textContent="В этом браузере локальные копии недоступны."; }
   }
-  return {render,schedule,unbind,restore:sync.restore,flush:sync.flush};
+  return {render,schedule,unbind,resume,linked,restore:sync.restore,flush:sync.flush};
 }

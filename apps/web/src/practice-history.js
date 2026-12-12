@@ -9,22 +9,47 @@
  * @module practice-history
  */
 
+import {getStoredUser,isAuthenticated} from "./auth-client.js";
+
 export const HISTORY_KEY = "piano-trainer:history:v1";
 const MAX_ENTRIES = 600;
 
-/** @type {WeakMap<Storage, HistoryEntry[]>} */
-const pending = new WeakMap();
+const byProfile=new Map();
+const guestDocuments=new Set();
+export function currentGuest(id) {return guestDocuments.has(id);}
+
+
+export function diaryKey() {
+  try {
+    if(typeof localStorage==="undefined") return HISTORY_KEY;
+    if(isAuthenticated()) return HISTORY_KEY+":"+String(getStoredUser()?.user_id??"unknown");
+  } catch {return HISTORY_KEY+":blocked";}
+  return HISTORY_KEY;
+}
+function buffer() {
+  const key=diaryKey();
+  if(!byProfile.has(key)) byProfile.set(key,new WeakMap());
+  return byProfile.get(key);
+}
+
+export function guestHistory(storage) {
+  try {
+    const rows=JSON.parse(storage.getItem(HISTORY_KEY)??"[]");
+    return Array.isArray(rows)?rows.filter(isEntry):[];
+  } catch {return [];}
+}
 
 export function hasPendingHistory(storage) {
-  return pending.has(storage);
+  return buffer().has(storage);
 }
 
 export function retryHistory(storage) {
-  if (pending.has(storage)) saveHistory(storage, loadHistory(storage));
+  if (buffer().has(storage)) saveHistory(storage, loadHistory(storage));
 }
 
 /**
  * @typedef {object} HistoryEntry
+ * @property {string} [attemptId]
  * @property {string} at ISO time
  * @property {string} title song title
  * @property {number} accuracy percent
@@ -39,9 +64,9 @@ export function retryHistory(storage) {
 
 /** @param {Storage|null|undefined} storage @returns {HistoryEntry[]} */
 export function loadHistory(storage) {
-  const buffered = pending.get(storage);
+  const buffered = buffer().get(storage);
   try {
-    const raw = storage?.getItem(HISTORY_KEY);
+    const raw = storage?.getItem(diaryKey());
     const parsed = raw ? JSON.parse(raw) : [];
     const entries = Array.isArray(parsed) ? parsed.filter(isEntry) : [];
     return buffered ? combine(entries, buffered) : entries;
@@ -53,10 +78,10 @@ export function loadHistory(storage) {
 /** @param {Storage|null|undefined} storage @param {HistoryEntry[]} entries */
 export function saveHistory(storage, entries) {
   try {
-    storage?.setItem(HISTORY_KEY, JSON.stringify(entries.slice(-MAX_ENTRIES)));
-    if (storage) pending.delete(storage);
+    storage?.setItem(diaryKey(), JSON.stringify(entries.slice(-MAX_ENTRIES)));
+    if (storage) buffer().delete(storage);
   } catch {
-    if (storage) pending.set(storage, entries.slice(-MAX_ENTRIES));
+    if (storage) buffer().set(storage, entries.slice(-MAX_ENTRIES));
   }
 }
 
@@ -66,7 +91,8 @@ export function saveHistory(storage, entries) {
  * @param {Omit<HistoryEntry, 'at'> & {at?: string}} entry
  */
 export function recordSession(storage, entry) {
-  const next = [...loadHistory(storage), { ...entry, at: entry.at ?? new Date().toISOString() }];
+  if(entry.documentId && diaryKey()===HISTORY_KEY) guestDocuments.add(entry.documentId);
+  const next = [...loadHistory(storage), { ...entry, attemptId:entry.attemptId??(entry.at?undefined:globalThis.crypto?.randomUUID?.()), at: entry.at ?? new Date().toISOString() }];
   saveHistory(storage, next);
   return next.slice(-MAX_ENTRIES);
 }
@@ -170,6 +196,8 @@ function isEntry(entry) {
   return Boolean(entry) && typeof entry === "object" && typeof entry.at === "string" && Number.isFinite(Number(entry.accuracy));
 }
 
-function entryKey(entry) {
-  return `${entry.at}|${entry.title}|${entry.accuracy}`;
+export function entryKey(entry) {
+  if(typeof entry.attemptId==="string" && entry.attemptId) return JSON.stringify([entry.attemptId,entry.at]);
+  return JSON.stringify([entry.documentId??"",entry.at,entry.title,entry.accuracy]);
+
 }

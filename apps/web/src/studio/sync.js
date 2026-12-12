@@ -1,6 +1,9 @@
 import { table } from "./storage.js";
 import { getToken } from "../auth-client.js";
-import { updateProject } from "../project-store.js";
+import {deliver,reconcile} from "./reconcile.js";
+import {updatePin} from "./offline.js";
+import {keep} from "./journal.js";
+import {mergeHistory} from "../practice-history.js";
 const outbox=table("sync-outbox-v1");
 
 const prefix="piano:sync:1:";
@@ -23,12 +26,23 @@ export function createSync({owner,app,snapshot}) {
   function linked() {
     return current && current.owner===owner() && current.song===doc.song ? current : null;
   }
-  function detach() {current=null;}
-  function bind(id,documentId,revision) {
-    const descriptor={owner:owner(),local:state.currentRecentId,source:doc.documentId,id,documentId,revision};
+  const watchers=new Set();
+  function status() {
+    const link=linked();
+    if(!link) return "Только здесь";
+    if(link.conflict) return "Нужно выбрать версию";
+    if(link.failed) return "Только здесь · не удалось сохранить очередь";
+    if(link.sending || pending.size) return "В очереди";
+    return link.confirmed?"Сохранено на Mac mini · "+new Date(link.confirmed).toLocaleString("ru-RU"):"Проверяем синхронизацию";
+  }
+  function emit() {for(const fn of watchers) fn(status());}
+  function watch(fn) {watchers.add(fn);fn(status());return ()=>watchers.delete(fn);}
+  function detach() {current=null;emit();}
+  function bind(id,documentId,revision,confirmed=Date.now()) {
+    const descriptor={owner:owner(),local:state.currentRecentId,source:doc.documentId,id,documentId,revision,confirmed};
     if(descriptor.local) write(descriptor);
     last=JSON.stringify(app.drafts.position());
-    current={...descriptor,song:doc.song,writer:uid(),conflict:false};
+    current={...descriptor,song:doc.song,writer:uid(),conflict:false};emit();
   }
   function restore(local) {
     const saved=read(owner(),local);
@@ -57,12 +71,14 @@ export function createSync({owner,app,snapshot}) {
     data.documentId=link.documentId;
     data.revision=link.revision+1;
     const row={id:link.writer,change:uid(),owner:link.owner,local:link.local,source:link.source,project:link.id,data};
+    link.sending=true;link.failed=false;emit();
     const saving=outbox.put(row).then(()=>true,()=>{
+      link.sending=false;link.failed=true;emit();
       notify("Не удалось поставить синхронизацию в очередь. Сохраните проект в файл.",{type:"error"});
       return false;
     });
     pending.set(row.change,saving);
-    saving.then(()=>pending.delete(row.change));
+    saving.then(()=>{pending.delete(row.change);emit();});
     clearTimeout(timer);
     if(immediate===true) return saving.then(ok=>ok && flush());
     timer=window.setTimeout(flush,1100);
@@ -80,33 +96,42 @@ export function createSync({owner,app,snapshot}) {
       const link=linked();
       const same=link && link.local===row.local && link.id===row.project;
       if(row.paused) continue;
-      if(row.conflict) {
-        if(same) link.conflict=true;
-        ok=false;
-        continue;
-      }
+      if(same) {link.sending=true;emit();}
       try {
-        const result=row.delivered ? {ok:true} : await updateProject(row.project,row.data);
-        if(!result.ok) throw Error();
-        const version=row.data.revision;
+        const data=await deliver(row,owner);
+        if(row.owner!==owner()) return false;
+        const version=data.revision,confirmed=Date.now();
+        const lesson=data.provenance.lesson;
+        if(data!==row.data) {
+          const rows=lesson.sessions.map(r=>({...r,documentId:row.source,localRecent:row.local}));
+          mergeHistory(localStorage,rows);
+          keep(row.source,lesson.journal);
+          if(same && linked()===link) {app.checkpoints.merge(lesson.study);app.renderHistoryUi();}
+        }
         const known=read(row.owner,row.local);
-        if(known?.id===row.project && known.revision<version) write({...known,revision:version});
+        if(known?.id===row.project && known.revision<version) write({...known,revision:version,confirmed});
         // A newer edit could have arrived during PUT. Advance that edit only
         // when it was created by the same writer, never another browser tab.
         if(same && (link.writer===row.id || link.fresh)) {
           link.revision=version;
+          link.confirmed=confirmed;link.sending=false;link.failed=false;link.conflict=false;
           link.fresh=false;
         }
         await outbox.change(row.id,latest=>{
           if(latest.change===row.change) return null;
+          if(data!==row.data) latest.data=reconcile(latest.data,data,true)??latest.data;
           latest.data.revision=version+1;
+          if(same) link.sending=true;
           return latest;
         });
+        emit();
+        try {await updatePin(row,data);}
+        catch {notify("Пьеса сохранена. Не удалось обновить офлайн-копию.",{type:"error"});}
       } catch(error) {
         ok=false;
         if(error.status===409) {
-          if(same) link.conflict=true;
-          await outbox.change(row.id,latest=>({...latest,conflict:true}));
+          if(same) {link.conflict=true;link.detail=error.detail;emit();}
+          await outbox.change(row.id,latest=>({...latest,conflict:true,detail:error.detail}));
           notify("Конфликт версий. В «Моих пьесах» можно сохранить копию.",{type:"error"});
         } else {
           clearTimeout(retry);
@@ -150,5 +175,5 @@ export function createSync({owner,app,snapshot}) {
     if(last && last!==stamp) schedule();
     last=stamp;
   },15000);
-  return {bind,restore,detach,linked,schedule,flush,disconnect,list,discard:id=>outbox.remove(id)};
+  return {watch,bind,restore,detach,linked,schedule,flush,disconnect,list,discard:id=>outbox.remove(id)};
 }

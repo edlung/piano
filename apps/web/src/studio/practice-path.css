@@ -1,0 +1,30 @@
+.pathStrip[hidden],.pathRecap[hidden],.clipCursor[hidden]{display:none!important;}
+.pathStrip,.pathRecap {display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px;}
+.pathStrip {position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:98%;
+ z-index:12;border-radius:15px;background:#191a2dee;color:#e5ddff;padding:6px 8px 6px 14px;}
+.pathRecap {flex-wrap:wrap;padding:8px 0;color:#abf4e4;}
+.pathRecap small{width:100%;text-align:center;}
+.pathStrip button,.pathRecap button{color:white;background:#3e375e;border-radius:12px;border:1px solid #716998;padding:9px;}
+.pathPlaying .practiceHud{top:73px;}
+.recital :is(.liveStaff,.sustainMeter,.practiceHud,.handLegend,.fingerHint,#motionMeta,.sourceOff){display:none!important;}
+.clipPreview {position:relative;overflow:hidden;}
+.clipCursor{position:absolute;width:4px;top:0;bottom:0;background:#6feddf;}
+.repertoire input[type=number]{width:72px;font:inherit;padding:8px;background:#10121e;color:white;border:1px solid #53576a;border-radius:10px;}
+.studioDialog .agendaItem {display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;overflow-wrap:anywhere;}
+.studioDialog .agendaItem strong{color:#bffdf3;}
+@media(max-width:480px){.pathStrip{font-size:12px;}.pathStrip button{flex:none;}}
+.studioDialog .labButtons button[aria-pressed=true],.studioDialog button.clipPreview[aria-pressed=true] {
+  background:#2a4846;color:#adfff1;border-color:#6feddf;
+}
+.carryHistory {display:flex;gap:10px;align-items:center;font-size:14px;}
+.syncBadge {color:var(--mint);font-size:14px;}
+.weeklyReport small{display:block;}
+.studioDialog button.priorityPlay {
+  display:flex;align-items:center;justify-content:space-between;text-align:left;
+  background:linear-gradient(110deg,#213c3e,#172529);
+  color:#f5fffc;border:1px solid #5bd8c3aa;border-radius:16px;padding:12px 16px;min-height:66px;
+}
+.priorityPlay strong,.priorityPlay small {display:block;line-height:1.5;}
+.studioDialog .priorityPlay small,.priorityPlay .jumpIcon {color:#82f1db;}
+.studioDialog button.priorityResume.studyJump {border-color:var(--accent);box-shadow:inset 3px 0 var(--accent);}
+@media(max-width:440px){.studioDialog button.priorityPlay{padding:9px 12px;font-size:14px;}}

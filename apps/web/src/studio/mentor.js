@@ -1,3 +1,4 @@
+import {weekView} from "./journal.js";
 import { reviewDates,practiceCell } from "./mastery.js";
 export { reviewDates } from "./mastery.js";
 import { fingerHints } from "../motion/playing-aids.js";
@@ -111,21 +112,10 @@ export function renderMentor(panel,app) {
   const stats=weekly(rows);
   const head=node("section",panel,"","studioBlock");
   node("h3",head,"Последние 7 дней");
-  const secs=stats.days.reduce((a,b)=>a+b.seconds,0);
-  const count=stats.days.reduce((a,b)=>a+b.count,0);
-  node("p",head,Math.round(secs/60)+" мин · Попытки "+count+" · Дни за инструментом "+stats.days.filter(d=>d.count).length+"/7");
-  const chart=node("div",head,"","weekChart");
-  const peak=Math.max(1,...stats.days.map(d=>d.seconds));
-  for(const day of stats.days) {
-    const col=node("div",chart);
-    col.title=day.day+" · "+day.seconds+" с";
-    node("small",col,String(day.count));
-    node("i",col).style.height=(4+40*day.seconds/peak)+"px";
-    node("span",col,day.day);
-  }
+  weekView(head,rows);
   const next=stats.suggestion;
   if(next) {
-    node("p",head,(stats.accuracy==null?"Начните с простой пьесы.":"Точность последних проходов с оценкой · "+stats.accuracy+" %.")+" Уровень "+next.level+" · "+next.title);
+    node("p",head,(stats.accuracy==null?"Для точного подбора откройте пьесу с оценками.":"Точность последних проходов с оценкой · "+stats.accuracy+" %.")+" Уровень "+next.level+" · "+next.title);
     action(head,"Открыть рекомендацию",()=>app.study(next.createMidi(),next.title),"primaryButton");
   }
 

@@ -564,6 +564,7 @@ _projects = ProjectQueries(
     _now,
     _ts_out,
 )
+db_practice_overview = _cancellation_safe(_projects.db_practice_overview)
 db_list_projects = _cancellation_safe(_projects.db_list_projects)
 db_create_project = _cancellation_safe(_projects.db_create_project)
 db_update_project = _cancellation_safe(_projects.db_update_project)

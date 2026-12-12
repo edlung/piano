@@ -1,10 +1,31 @@
+import {recurringBoundary} from "./passages.js";
 import { renderResume } from "./resume-line.js";
 import { troubleSpots } from "./coach.js";
 import { renderLesson } from "./lesson-card.js";
-import { node, action, rangeName } from "./elements.js";
+import { node, action, rangeName, hands } from "./elements.js";
 
 const metric = v => Number.isFinite(v) ? Math.round(v) + " %" : "—";
 const dates = new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+
+function renderPriority(panel,app,course) {
+  const {next,choice,due,chosenBy,layout}=course;
+  const modes=app.checkpoints.order();
+  const fixed=chosenBy==="manual" || chosenBy==="locked";
+  if(next && layout.playable.length && (fixed || !modes.length)) {
+    const reason={manual:"Ваша цель",locked:"Продолжите занятие",weak:"Недавние ошибки",
+      start:"Начните здесь",due:"Пора повторить · "+due?.accuracy+" %"};
+    const go=action(panel,"",()=>app.run(next),"priorityPlay");
+    const caption=node("span",go);
+    node("small",caption,reason[chosenBy]);
+    node("strong",caption,"Такт "+(choice.anchor+1)+" · "+hands[next.hand]+" · Темп "+next.tempo+" %");
+    node("span",go,"▶","jumpIcon").setAttribute("aria-hidden","true");
+    go.setAttribute("aria-label",reason[chosenBy]+" · такт "+(choice.anchor+1)+" · "+hands[next.hand]+" · темп "+next.tempo+" % · "+next.title);
+  }
+  for(const [index,kind] of modes.entries()){
+    const button=renderResume(panel,app,kind);
+    if(!index && !(fixed && next)) button?.classList.add("priorityResume");
+  }
+}
 
 export function renderPlan(panel, app) {
   const {doc,state} = app;
@@ -13,12 +34,15 @@ export function renderPlan(panel, app) {
   const {sessions,layout:{first,count:bars},choice:{tempo}}=course;
   const latest=sessions.at(-1);
   const spots=troubleSpots(sessions);
-  renderResume(panel,app,"memory");
-  renderResume(panel,app,"duet");
+  renderPriority(panel,app,course);
   const block=renderLesson(panel,app,course);
   const paths=node("div",block,"","studyPaths");
   action(paths,"Карта освоения",()=>app.open("mastery"));
   action(paths,"Наизусть",()=>app.open("memory"));
+  action(paths,"Репертуар",()=>app.open("repertoire"));
+  action(paths,"Стыки тактов",()=>app.open("passages"));
+  const bridge=recurringBoundary(sessions);
+  if(bridge) action(block,"Повторяется задержка · Такты "+(bridge.bar+1)+" → "+(bridge.bar+2)+" · Разобрать переход",()=>app.open("passages"),"masteryDue");
   action(block,"Мои упражнения и отчёт за неделю",()=>app.open("mentor"));
   const lastReview=state.lastResult?.review;
   if(lastReview && lastReview.document===doc.documentId && lastReview.version===doc.version)

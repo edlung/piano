@@ -51,7 +51,7 @@ export function createLessonResults({
     }
     const again = shouldContinueLoop(state.currentRepeat, state.repeatCount);
     const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
-    practice.recordResult({
+    if(!summary.insight?.passage?.short) practice.recordResult({
       chunkId: progressRange(selectedChunk()),
       summary,
       tempoPercent: playedTempo,
@@ -81,7 +81,7 @@ export function createLessonResults({
     const hand=elements.handModeSelect.value;
     const lesson=gradeLesson(first,last,insight.mode,hand);
     return {...summary,insight:{...insight,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
-      nextTempoPercent:guide.next,message:guide.tip};
+      nextTempoPercent:lesson.recital||lesson.passage?tempo:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
   }
 
   function buildAttemptResult(summary, { partial, tempoPercent }) {
@@ -94,7 +94,7 @@ export function createLessonResults({
   }
 
   /** What was played before Stop, as an unfinished attempt. */
-  function partialAttemptSummary() {
+  function partialAttemptSummary(recital=false) {
     if (elements.modeSelect.value === "demo") {
       return null;
     }
@@ -104,7 +104,8 @@ export function createLessonResults({
     }
     const tempo = Number(elements.tempoSlider.value);
     const summary = practice.summarize(hits + misses, tempo);
-    recordHistory(summary, tempo, { partial: true });
+    recordHistory(summary, tempo, { partial: true,recital });
+    if(recital) syncLibrary();
     return buildAttemptResult(summary, { partial: true, tempoPercent: tempo });
   }
 
@@ -187,7 +188,7 @@ export function createLessonResults({
 
   // --- practice diary and recent songs -----------------------------------------
 
-  function recordHistory(summary, tempo, { partial = false } = {}) {
+  function recordHistory(summary, tempo, { partial = false,recital=false } = {}) {
     if (!doc.song) {
       return;
     }
@@ -200,7 +201,7 @@ export function createLessonResults({
       ...(summary.insight ? {insight:summary.insight} : {}),
       accuracy: summary.accuracy,
       tempo,
-      fragment: partial ? "Участок с такта " + (barIndexAtBeat(state.attempt.start) + 1) : chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
+      fragment: recital ? "Репетиция · незавершённое исполнение" : partial ? "Участок с такта " + (barIndexAtBeat(state.attempt.start) + 1) : chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
       seconds,
       ...(partial ? { partial: true } : {}),
     });

@@ -23,13 +23,15 @@ export function listenToSource(song,container,bar,map,indicate) {
   audio.preload="metadata";
   audio.setAttribute("aria-label","Исходная запись");
   const limit=end ?? start+map.beatToSeconds(Number(bar.max));
+  let until=limit;
   const seek=()=>{
+    until=limit;
     if (audio.readyState) audio.currentTime=Math.min(audio.duration,limit,start+map.beatToSeconds(Number(bar.value)));
   };
   audio.onloadedmetadata=seek;
   audio.onplay=()=>{ if (audio.currentTime<start || audio.currentTime>=limit) audio.currentTime=start; };
   audio.ontimeupdate=()=>{
-    if (audio.currentTime>=limit) audio.pause();
+    if (audio.currentTime>=until) {audio.pause();until=limit;}
     bar.value=String(map.secondsToBeat(Math.max(0,audio.currentTime-start)));
     indicate();
   };
@@ -37,6 +39,13 @@ export function listenToSource(song,container,bar,map,indicate) {
   container.append(audio);
   return {
     seek,
+    pause:()=>audio.pause(),
+    async clip(from,to) {
+      const at=start+map.beatToSeconds(from);
+      until=Math.min(limit,start+map.beatToSeconds(to));
+      audio.currentTime=at;
+      await audio.play();
+    },
     dispose() {
       audio.onloadedmetadata=audio.onplay=audio.ontimeupdate=null;
       audio.pause();

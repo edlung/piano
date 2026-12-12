@@ -1,0 +1,150 @@
+import {node,action,hands} from "./elements.js";
+import {boundaries,recurringBoundary,timingAtLines} from "./passages.js";
+import {savePosition,returnToScore} from "./return-to-score.js";
+import {preview} from "./listen.js";
+import {storeRecital} from "./repertoire.js";
+
+export function workshop(app) {
+  const {doc,elements,state}=app;
+  let run=null;
+  const badge=node("div",elements.rollArea,"","pathStrip");
+  const name=node("strong",badge);
+  action(badge,"К пьесе",restore);
+  const recap=node("div",elements.resultCard,"","pathRecap");
+  elements.resultCard.querySelector(".resultStudy").before(recap);
+  const feedback=node("small",recap);
+  const next=action(recap,"",advance);
+  action(recap,"К пьесе",restore);
+  function clear() {
+    if(run) {
+      document.body.classList.remove("pathPlaying","recital");
+      state.passCountIn=undefined;
+    }
+    run=null;badge.hidden=recap.hidden=true;
+  }
+  clear();
+  function restore() {
+    const origin=run?.origin;
+    if(valid() && (state.playing||state.paused)) app.stopPlayback({showPartial:true});
+    clear();
+    returnToScore(app,origin);
+  }
+  function valid() {return run && run.origin.song===doc.song && run.version===doc.version;}
+  function blind() {return valid() && run.kind==="recital";}
+  function windowFor(chunk) {
+    if(!valid() || run.kind!=="short") return chunk;
+    return {...chunk,startBeat:run.pair.startBeat,endBeat:Math.min(chunk.endBeat,run.pair.endBeat)};
+  }
+  function start(config) {
+    const {kind,hand,tempo,leadIn,pair}=config;
+    const origin=run?.origin??savePosition(app);
+    app.prepare();
+    app.tools.backing.pause();
+    app.setPracticeMode("practice");app.setHandMode(hand);
+    if(pair) app.selectBarRange(pair.bar,pair.bar+1);
+    app.setTempoPercent(tempo);
+    elements.chunkSelect.dispatchEvent(new Event("change"));
+    run={...config,origin,version:doc.version,changed:false};
+    state.beatAtStart=app.selectedChunk().startBeat;
+    name.textContent=kind==="recital"?"Контроль · "+tempo+" %":
+      (kind==="short"?"Стык · "+config.wins+"/2":"Вместе")+" · Такты "+(pair.bar+1)+"–"+(pair.bar+2);
+    app.startPlayback({leadIn});
+  }
+  function update() {
+    if(!valid()) return clear();
+    const active=elements.resultCard.hidden;
+    badge.hidden=!active;recap.hidden=active;
+    document.body.classList.toggle("pathPlaying",active);
+    document.body.classList.toggle("recital",active && blind());
+  }
+  function grade(notes,mode) {
+    const transitions=timingAtLines(notes,app.practice.evaluation.timingErrorsByNote,
+      beat=>doc.barIndexAtBeat(beat),beat=>state.attempt.secondsAt(doc.timeMap,beat),mode);
+    if(!valid()) return transitions.length?{transitions}:{};
+    if(blind()) return {transitions,recital:{target:run.tempo,stable:!run.changed && state.tempoPercent===run.tempo}};
+    return {transitions,passage:{short:run.kind==="short",bar:run.pair.bar,stable:!run.changed}};
+  }
+  function score(result,tempo) {
+    if(!valid()) return;
+    const info=result.insight;
+    if(info.recital) {
+      const saved=storeRecital(app,result,tempo);
+      run.text=saved?"Полное исполнение · "+tempo+" %. "+saved:"Изменён темп. Сохранено как репетиция.";
+    } else if(info.passage) {
+      const measured=info.transitions.find(t=>t.bar===run.pair.bar);
+      const good=measured && Math.abs(measured.ms)<=85 && result.accuracy>=90 && !result.extras && !run.changed;
+      if(run.kind==="short") run.wins=good?run.wins+1:0;
+      run.text=(run.kind==="short"?"Стык · "+run.wins+"/2":"Оба такта")+" · "+
+        (!measured?"сыграйте оба созвучия":(run.changed?"Темп изменился":(run.before!=null?"Было "+run.before+" → ":"")+
+          measured.ms+" мс"));
+    }
+  }
+  function result(summary) {
+    if(!valid()) return;
+    update();
+    next.hidden=!summary?.insight?.passage || run.kind==="joined";
+    next.textContent=run.wins>=2?"Сыграть оба такта":"Повторить стык";
+    feedback.textContent=run.text??"Репетиция";
+  }
+  function advance() {
+    if(valid() && !blind()) start({...run,kind:run.wins>=2?"joined":"short"});
+  }
+  function render(panel) {
+    const {sessions}=app.guide.current();
+    const suggestion=recurringBoundary(sessions);
+    const block=node("section",panel,"","studioBlock");
+    node("h3",block,"Переходы между тактами");
+    const side=node("div",block,"","labButtons");
+    const options=node("div",block,"","studioLine");
+    const choose=/** @type {HTMLSelectElement} */(node("select",options));
+    choose.setAttribute("aria-label","Стык тактов");
+    const text=node("small",block);
+    const lead=node("label",block,"","carryHistory");
+    const count=/** @type {HTMLInputElement} */(node("input",lead));
+    count.type="checkbox";count.checked=true;
+    node("span",lead,"Такт отсчёта");
+    const tempo=suggestion?.tempo??state.tempoPercent;
+    const begin=action(block,"Повторить за тренажёром",()=>{
+      const pair=pairs[Number(choose.value)];
+      const before=lastDelay(pair.bar);
+      start({kind:"short",pair,hand,tempo,leadIn:count.checked,wins:0,before});
+    },"primaryButton");
+    let pairs=[],hand=suggestion?.hand??"both";
+    const player=preview(app,block,"Послушать переход",()=>{
+      const pair=pairs[Number(choose.value)];
+      return {notes:doc.onsetsIn(pair.startBeat,pair.endBeat,hand),first:pair.startBeat,last:pair.endBeat,tempo};
+    });
+    const listen=block.querySelector(".clipPreview");
+    function lastDelay(bar) {
+      return [...sessions].reverse().find(s=>s.tempo===tempo && s.insight.hand===hand &&
+        s.insight.transitions?.some(p=>p.bar===bar))?.insight.transitions.find(p=>p.bar===bar)?.ms;
+    }
+    function show() {
+      player.stop();
+      const pair=pairs[Number(choose.value)];
+      choose.disabled=begin.disabled=listen.disabled=!pair;
+      if(!pair) {text.textContent="Для этой партии нет соседних созвучий по обе стороны тактовой черты.";return;}
+      const late=lastDelay(pair.bar);
+      text.textContent=(suggestion?.bar===pair.bar && suggestion.hand===hand?"Здесь повторяется задержка. ":"")+
+        "Темп "+tempo+" %"+(late==null?"":" · последний сдвиг "+late+" мс")+
+        ". Сыграйте стык дважды подряд с точностью от 90 % и сдвигом до 85 мс. Затем соедините оба такта.";
+    }
+    function load(part) {
+      hand=part;
+      for(const b of side.children) b.setAttribute("aria-pressed",String(b.textContent===hands[hand]));
+      pairs=boundaries(doc.onsetsIn(0,doc.endBeat(),hand),b=>doc.barIndexAtBeat(b));
+      choose.replaceChildren();
+      for(const [i,p] of pairs.entries()) {
+        const opt=/** @type {HTMLOptionElement} */(node("option",choose,"Такты "+(p.bar+1)+" → "+(p.bar+2)));
+        opt.value=String(i);opt.selected=p.bar===suggestion?.bar;
+      }
+      show();
+    }
+    for(const h of ["right","left","both"]) action(side,hands[h],()=>load(h));
+    choose.onchange=show;
+    load(hand);
+  }
+  return {render,grade,blind,windowFor,clear,update,score,result,
+    changed:tempo=>{if(valid() && (state.playing||state.paused) && run.tempo!==tempo) run.changed=true;},
+    recital:(tempo,leadIn)=>start({kind:"recital",hand:"both",tempo,leadIn})};
+}

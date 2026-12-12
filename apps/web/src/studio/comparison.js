@@ -1,3 +1,4 @@
+import {renderDisputes} from "./disputes.js";
 import { listenToSource } from "./source.js";
 import { node,action } from "./elements.js";
 
@@ -85,6 +86,7 @@ export function renderRecording(panel,app) {
   bar.oninput=seek;
   indicate();
   canvas.onclick=e=>{bar.value=String(end*e.offsetX/canvas.clientWidth);seek();};
+  renderDisputes(panel,app,source,bar,seek);
   app.tools.backing.render(block,bar);
   action(block,"Слушать MIDI отсюда",()=>{app.tools.backing.clear();app.listen(Number(bar.value));},"primaryButton");
   if (comp && !comp.merged && suspects.size) {

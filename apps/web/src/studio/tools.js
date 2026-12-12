@@ -53,10 +53,10 @@ export function studioTools(app) {
     node("p",sound,"Экспериментальный режим. Включите микрофон и сыграйте по одной ноте в наушниках. Звук анализируется на устройстве и не отправляется на сервер.");
     action(sound,mic.active()?"Отключить микрофон":"Включить микрофон",async()=>{
       if(mic.active()) {mic.stop();app.open("tools");return;}
-      app.disposeWithPanel(mic.stop);
+      const retain=app.disposeWithPanel(mic.stop);
       await mic.start();
       if(mic.active()){
-        app.disposeWithPanel(null);
+        retain();
         app.prepare();app.setPracticeMode("wait");app.startPlayback();
       }
     });

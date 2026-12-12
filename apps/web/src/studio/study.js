@@ -66,11 +66,16 @@ export function studyProgress(app) {
     const ctx=current();
     return records(ctx,collect(ctx).seed,rows);
   }
-  function route(kind) {
+  function entry(kind) {
     if(!doc.song || !doc.arrangement) return null;
     const ctx=current(),saved=read(ctx.key);
     if(saved?.version!==1 || saved.score!==ctx.layout.score) return null;
-    return newestRoute(kind,ctx.layout,saved.routes?.[kind])?.options??null;
+    return newestRoute(kind,ctx.layout,saved.routes?.[kind]);
+  }
+  const route=kind=>entry(kind)?.options??null;
+  function order() {
+    return kinds.map(kind=>({kind,item:entry(kind)})).filter(r=>r.item?.options)
+      .sort((a,b)=>b.item.at-a.item.at).map(r=>r.kind);
   }
   function remember(kind,options) {
     if(!doc.documentId || !doc.song) return;
@@ -95,7 +100,7 @@ export function studyProgress(app) {
   function snapshot(rows,adding=false) {
     const ctx=current();
     // Only adopt work from the local, unsigned practice when explicitly adding
-    // that same document to a shelf for the first time.
+    // that same document to a shelf or opting in to a legacy import.
     const guest=adding && scope()!=="local"?read(storageKey("local",doc.documentId)):null;
     const data=build(ctx,guest,rows);
     if(guest) save(ctx.key,data);
@@ -107,5 +112,5 @@ export function studyProgress(app) {
     if(remote.version!==1 || remote.score!==ctx.layout.score) return;
     save(ctx.key,build(ctx,remote,loadHistory(localStorage)));
   }
-  return {reviews,remember,finish,route,snapshot,merge};
+  return {order,reviews,remember,finish,route,snapshot,merge};
 }
