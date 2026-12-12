@@ -1,0 +1,164 @@
+/* Single-bar listening and practice in the studio and the result dialog. */
+.resultStudy {
+  display:flex;flex-wrap:wrap;gap:6px;justify-content:center;
+}
+.resultStudy button {
+  border:1px solid #c5afff59;border-radius:12px;min-height:38px;padding:7px 14px;
+  color:#d6c5ff;background:#b498ff16;font-size:14px;font-weight:650;
+}
+.resultStudy button:hover { background:#b498ff30; }
+.resultStudy button:focus-visible,.drillStrip button:focus-visible {outline:2px solid #74ebcd;}
+.resultStudy:not(:has(button:not([hidden]))) {display:none;}
+@media(min-height:401px) {
+  .resultCard {width:min(458px,calc(100% - 22px));max-height:calc(100% - 14px);translate:-50% -50%;
+    padding:18px;gap:8px;grid-auto-rows:min-content;overscroll-behavior:contain;}
+}
+@media(min-height:651px) {
+  .resultCard h2 {font-size:21px;line-height:1.2;padding-inline:10px;}
+  .resultCard .resultStars {font-size:22px;line-height:1.15;}
+}
+.resultCard .resultDetails {order:2;}
+.resultCard .resultActions {margin:0;}
+.drillRecap {display:flex;gap:6px;width:100%;}
+.drillRecap[hidden] {display:none!important;}
+.drillRecap span {flex:1;display:grid;gap:2px;background:#ffffff08;border-radius:10px;padding:7px 4px;
+ color:#c8c4d9;font-size:12px;font-variant-numeric:tabular-nums;}
+.drillRecap strong {color:#85e5d3;font-size:15px;}
+.drillRecap span:last-child {background:#b596ff1c;}
+@media(max-width:370px),(max-height:650px) {
+  .resultCard {padding:11px;gap:6px;}
+  .resultStudy button {min-height:34px;font-size:12px;padding:5px 8px;}
+}
+@media(max-height:450px) {
+  .resultCard .resultStudy {grid-row:4;}
+  .resultCard .drillRecap {grid-row:5;}
+}
+.motion .rollArea:has(.drillStrip:not([hidden])) .practiceHud {top:68px;}
+.motion.hasStaff .rollArea:has(.drillStrip:not([hidden])) .practiceHud,
+.motion .rollArea:has(.drillStrip:not([hidden])):has(.waitPrompt:not([hidden])) .drillStrip {display:none;}
+@media(max-height:525px),(max-width:900px) {
+  .motion .rollArea:has(.drillStrip:not([hidden])) #motionMeta {visibility:hidden;}
+}
+@media(max-height:525px) {
+  .motion .rollArea:has(.drillStrip:not([hidden])) .practiceHud {display:none;}
+}
+.resultStudy button[hidden],.drillStrip[hidden],.phraseCursor[hidden] {display:none!important;}
+.drillStrip {
+  display:flex;align-items:center;gap:10px;position:absolute;top:12px;left:50%;translate:-50%;
+  border:1px solid #d6c1ff36;border-radius:15px;z-index:12;max-width:98%;padding:4px 5px 4px 12px;
+  background:#191a2cec;box-shadow:0 6px 18px #09061855;font-size:13px;
+  font-weight:600;color:#f4f0ff;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.drillStrip button {
+  background:#c9b3ff20;color:#d8c8ff;font:inherit;
+  border:0;border-radius:11px;padding:8px 10px;min-height:34px;cursor:pointer;
+}
+.hasStaff .drillStrip {top:37%;}
+.phraseBlock {
+  --honey:#ffcf8d;--coral:#ff9d8e;
+  gap:10px;background:linear-gradient(155deg,#24243b,#191a29 46%);
+  font-variant-numeric:tabular-nums;
+}
+.phraseBlock .hit {--mark:var(--mint);}
+.phraseBlock :is(.miss,.extra) {--mark:var(--coral);}
+.phraseBlock :is(.early,.late) {--mark:var(--honey);}
+.phraseBlock :is(.phraseBack,.phraseLink,.phraseFilter) {
+  font-weight:550;font-size:13px;color:#d5c6ff;border-radius:10px;min-height:35px;padding:6px 10px;
+}
+.phraseBlock .phraseLink {border:0;background:transparent;padding-inline:1px;}
+.phraseStats {
+  display:flex;padding:10px 0;border-block:1px solid #ffffff11;
+}
+.phraseStats>div {flex:1;display:grid;gap:2px;text-align:center;}
+.phraseStats>div+div {border-left:1px solid #ffffff0e;}
+.phraseStats strong {font-size:24px;line-height:1.15;letter-spacing:-.025em;color:var(--mark);}
+.phraseStats small {font-weight:500;}
+.phraseNav,.phraseScale {display:flex;gap:6px;align-items:center;justify-content:center;}
+.phraseNav>button {
+  min-height:38px;min-width:34px;padding:0 6px;font-size:23px;color:var(--faint);
+  background:transparent;border:0;
+}
+.phraseScale>button {
+  border-radius:9px;padding:6px 3px;min-width:0;width:44px;min-height:40px;
+  font-size:14px;font-weight:600;background:#71e4cf12;color:var(--mint);border:1px solid transparent;
+}
+.phraseScale>button.flawed {background:#fca18d15;color:var(--coral);}
+.phraseScale>button[aria-pressed=true] {border-color:currentColor;}
+.phraseDetail {display:flex;flex-direction:column;gap:10px;}
+.phraseBlock .phraseFigure {
+  display:grid;grid-template-columns:64px 1fr;align-items:stretch;background:linear-gradient(#131426 49.7%,#34334a 49.7% 50.3%,#10111f 50.3%);
+  padding:0 8px 0 11px;border-radius:14px;box-shadow:inset 0 0 0 1px #ffffff0b;
+}
+.laneTitles {display:grid;grid-template-rows:1fr 1fr;align-items:center;}
+.laneTitles small {color:var(--lilac);font-weight:600;}
+.laneTitles small+small {color:var(--mint);}
+.phraseRoll {position:relative;overflow:hidden;}
+.phraseRoll canvas {display:block;width:100%;height:117px;cursor:crosshair;}
+.phraseCursor {
+  position:absolute;top:0;bottom:0;left:0;width:2px;pointer-events:none;
+  box-shadow:0 0 9px #cdbfffaa;background:white;
+}
+.phraseTransport {display:grid;grid-template-columns:1fr 1fr max-content;gap:7px;}
+.phraseTransport button {white-space:nowrap;}
+.phrasePlay::before {
+  display:inline-block;content:"";width:0;height:0;margin-right:9px;
+  border-style:solid;border-width:5px 0 5px 8px;border-color:transparent transparent transparent currentColor;
+}
+.phraseBlock :is(.phraseFilter,.phraseTransport button)[aria-pressed=true] {
+  background:#ae92ff23;color:var(--lilac);border-color:#c5b2fc69;
+}
+.phraseBlock .phrasePlay[aria-pressed=true]::before {border:none;width:9px;height:9px;background:currentColor;}
+.phraseFeedback {display:grid;gap:13px;grid-template-columns:1fr auto;align-items:center;
+  background:#e9e6ff07;border:1px solid #ffffff12;border-radius:15px;padding:12px 14px;}
+.phraseFeedback>small {max-width:222px;}
+.phraseLead {display:flex;gap:7px;align-items:center;color:var(--faint);font-size:13px;cursor:pointer;}
+.phraseLead input[type=checkbox] {margin:0;flex-basis:17px;width:17px;height:17px;}
+.phraseLead:has(input:focus-visible) {outline:2px solid var(--mint);outline-offset:3px;}
+.phraseFeedback p {margin-top:3px;}
+.phraseFeedback button span {display:block;font-weight:500;font-size:12px;opacity:.78;}
+.phraseNotes {display:grid;gap:5px;}
+.phraseBlock button.phraseEvent {
+  display:grid;grid-template-columns:64px 50px 30px 1fr;align-items:center;text-align:left;
+  border-radius:10px;min-height:42px;background:#ffffff04;
+}
+.phraseEvent small {font-size:12px;}
+.phraseEvent span:nth-last-child(2) {color:var(--faint);font-size:12px;}
+.phraseEvent span:last-child {text-align:right;font-weight:550;font-size:13px;color:var(--mark);}
+.phraseBlock .phraseEvent[aria-pressed=true] {border-color:var(--mark);background:color-mix(in srgb,var(--mark) 7%,transparent);}
+@media(max-width:559px) {
+  .phraseBlock {gap:8px;}
+  .phraseBlock .phraseStats small {font-size:11px;}
+  .phraseStats strong {font-size:21px;}
+  .phraseScale {gap:4px;}
+  .phraseScale>button {width:clamp(30px,9vw,44px);font-size:12px;}
+  .phraseFeedback {grid-template-columns:1fr;gap:10px;padding:11px;}
+  .phraseFeedback>small {max-width:100%;}
+  .phraseFeedback button span {display:inline;margin-left:9px;}
+  .phraseTransport button {font-size:13px;padding:6px;white-space:nowrap;}
+  .phraseBlock .phraseFigure {grid-template-columns:46px 1fr;padding-left:8px;}
+  .laneTitles small {font-size:11px;}
+  .phraseRoll canvas {height:99px;}
+  .phraseBlock .studioLine {gap:4px;flex-wrap:wrap;}
+  .phraseBlock button.phraseEvent {grid-template-columns:48px 38px 18px 1fr;padding:8px;}
+  .phraseBlock .phraseEvent span:last-child {font-size:12px;}
+  .phraseBlock .phraseLink {font-size:12px;}
+  .drillStrip {top:6px;gap:5px;font-size:12px;}
+  .drillStrip button {padding-inline:7px;}
+}
+@media(max-width:360px) {
+  .phraseBlock h3 {font-size:15px;}
+  .phraseBlock .phraseStats small {font-size:10px;letter-spacing:-.015em;}
+  .phraseStats>div {padding-inline:2px;}
+  .phraseNav {gap:2px;}
+  .phraseBlock .phraseBack {padding-inline:6px;}
+  .phrasePlay::before {margin-right:5px;}
+  .drillStrip {font-size:11px;}
+}
+@media(max-height:460px) {
+  .drillStrip {top:4px;padding:1px 4px 1px 10px;font-size:12px;}
+  .drillStrip button {min-height:29px;padding-block:5px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .phraseDetail {animation:enterPhrase .18s ease-out;}
+  @keyframes enterPhrase {from{opacity:.65;transform:translateY(3px);}to{opacity:1;transform:none;}}
+}

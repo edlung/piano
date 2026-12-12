@@ -672,10 +672,12 @@ const {
   retryFromResult, playNextFragment, renderHistoryUi,
 } = createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
-  currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
+  updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
   updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary: () => studio?.library.schedule(),
   onFinish:()=>{studio?.tools.recorder.finish();studio?.tools.backing.pause();},
-  onResult:summary=>studio?.tools.display.celebrate(summary),
+  onResult:summary=>{studio?.tools.display.celebrate(summary);studio?.drill.update();},
+  onDismiss:()=>studio?.drill.update(),
+  onScore:(result,tempo)=>studio?.drill.score(result,tempo),
 });
 
 // ---------------------------------------------------------------------------
@@ -934,6 +936,7 @@ elements.chunkSelect.addEventListener("change", () => {
   if (state._seekInProgress) {
     return;  // beatAtStart is set by seekToBeat
   }
+  studio?.drill.clear();
   hideResultCard();
   const start = selectedChunk().startBeat;
   state.beatAtStart = elements.modeSelect.value === "wait" ? waitOnset(visibleNotes(), start) : start;
@@ -952,6 +955,7 @@ elements.chunkSelect.addEventListener("change", () => {
   draw();
 });
 elements.handModeSelect.addEventListener("change", () => {
+  studio?.drill.clear();
   if (state.playing || state.paused) resetActiveAttempt(currentBeat());
   else state.attempt.clear();
   // Hands are part of the progress identity, and of what the transport plays.
@@ -1060,6 +1064,7 @@ if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
 }
 elements.loadProject.addEventListener("click", handleOpenProjectDialog);
 elements.modeSelect.addEventListener("change", () => {
+  studio?.drill.clear();
   clearExpectedKeys();
   if (state.playing || state.paused) {
     seekToBeat(state.paused ? state.pausedBeat : currentBeat());
@@ -1257,6 +1262,8 @@ function loadArrangementText(text) {
 function adoptSong(rawSong) {
   const { song, report, timeMap } = doc.adopt(rawSong);
   studio?.library.unbind();
+  studio?.drill.clear();
+  state.lastResult=null;
   studio?.tools.reset();
   drafts.start();
   transport.setTimeMap(timeMap, audioNow());
@@ -1365,6 +1372,7 @@ function finishLoadingArrangement({ progress } = {}) {
  * the document itself.
  */
 function afterArrangementChanged() {
+  studio?.drill.clear();
   if (!doc.arrangement) {
     audio.setNeededRange(null);
     return;
@@ -1542,7 +1550,7 @@ function disableSongControls() {
   elements.difficultyScore.textContent = "—";
 }
 
-async function startPlayback() {
+async function startPlayback({passes=1,leadIn=undefined}={}) {
   if (!doc.arrangement || state.playing) {
     return;
   }
@@ -1554,9 +1562,11 @@ async function startPlayback() {
     resumePlayback();
     return;
   }
+  if (passes === 1) studio?.drill.clear();
   drafts.started();
   state.currentRepeat = 1;
-  state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : 1);
+  state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : passes);
+  state.passCountIn = leadIn;
   enablePerformanceSamples();
   await beginChunkAttempt();
 }
@@ -1578,6 +1588,7 @@ function loopEnabled() {
 }
 
 function setLoopEnabled(enabled) {
+  studio?.drill.clear();
   if (state.playing || state.paused) state.repeatCount = normalizeRepeatCount(enabled ? "infinite" : 1);
   elements.loopSelect.setAttribute("aria-pressed", enabled ? "true" : "false");
   view?.sync();
@@ -1602,6 +1613,8 @@ function setTempoPercent(value) {
   // survives a tempo change; events scheduled at the old rate are released.
   const now = audioNow();
   const before = transport.generation;
+  if(state.playing || state.paused)
+    state.attempt.tempo(doc.timeMap,currentBeat(),state.tempoPercent);
   const generation = transport.setTempoScale(tempoScale(), now);
   if (generation !== before) {
     releaseScheduledAudio();
@@ -1628,7 +1641,7 @@ async function beginChunkAttempt() {
   togglePracticeSheet(false);
   // One bar of count-in, following the meter at the start beat: 4 beats in
   // 4/4, 3 in 6/8.
-  const countInBeats = elements.countInToggle.checked ? doc.timeMap.barLengthAtBeat(startBeat) : 0;
+  const countInBeats = (state.passCountIn ?? elements.countInToggle.checked) ? doc.timeMap.barLengthAtBeat(startBeat) : 0;
   const now = audioNow();
   // Each attempt is measured on its own: the frames spent loading a document
   // say nothing about how the roll renders while it plays.
@@ -1638,7 +1651,8 @@ async function beginChunkAttempt() {
   practice.beginAttempt();
   state.streak = 0;
   state.attempt.begin(visibleNotes(), chunk, startBeat);
-  studio?.tools.recorder.begin(targetNotes(),startBeat);
+  state.attempt.tempo(doc.timeMap,startBeat,state.tempoPercent);
+  studio?.tools.recorder.begin(targetNotes());
   Object.assign(state, {
     playing: true,
     paused: false,
@@ -1698,6 +1712,7 @@ function seekToBeat(beat, options = {}) {
   if (!doc.arrangement) {
     return;
   }
+  studio?.drill.clear();
   // Suppress the chunkSelect change handler so it doesn't reset beatAtStart
   state._seekInProgress = true;
   try {
@@ -1816,7 +1831,8 @@ function resumePlayback() {
   state.activePitches.clear();
   const now = audioNow();
   syncTransport(now);
-  const generation = transport.start({ beat: startBeat, now });
+  const remaining=state.countingIn ? Math.max(0,state.attempt.start-startBeat) : 0;
+  const generation = transport.start({ beat: startBeat+remaining, now, countInBeats:remaining });
   Object.assign(state, {
     playing: true,
     beatAtStart: startBeat,
@@ -1834,6 +1850,7 @@ function resumePlayback() {
 }
 
 function updatePlaybackButtons() {
+  studio?.drill.update();
   elements.play.disabled = !doc.arrangement;
   const pausedOrStopped = !state.playing;
   const icon = elements.play.querySelector(".transportIcon");
@@ -1991,6 +2008,9 @@ function scheduleClickEvent(click) {
  * the beat the music had reached; the UI follows instead of bursting.
  */
 function handleTransportAutoPause(result) {
+  state.attempt.pause();
+  studio?.tools.recorder.pause();
+  studio?.tools.backing.pause();
   releaseScheduledAudio();
   state.playing = false;
   stopPlaybackLoops();
@@ -2076,6 +2096,7 @@ function selectedChunk() {
 }
 
 function selectBarRange(startBar, endBar, { seek = true } = {}) {
+  studio?.drill.clear();
   if (!doc.arrangement) {
     return;
   }
@@ -2198,9 +2219,16 @@ function updateTimelineUi(beatOverride = null) {
 }
 
 function resetActiveAttempt(beat) {
+  // A seek or change of hands starts a new scoring interval. Keep its
+  // reference separate from a take that the user was already recording.
+  if(studio?.tools.recorder.active()) {
+    studio.tools.recorder.finish(true);
+    notify("Запись остановлена при смене фрагмента. Сыгранные ноты доступны в дублях.");
+  }
   practice.beginAttempt();
   state.streak = 0;
   state.attempt.begin(visibleNotes(), selectedChunk(), beat, state.paused);
+  state.attempt.tempo(doc.timeMap,beat,state.tempoPercent);
   updateStats();
 }
 
@@ -3843,7 +3871,7 @@ studio = createStudio({
   setTempoPercent,setLoopEnabled,resetBarSelection,seekToBeat,setPracticeMode,startPlayback,togglePause,
   stopPlayback,hideResultCard,toggleSidebar,updateUi,renderHistoryUi,afterArrangementChanged,draw,
   updateEditor,undoEdit,pitchName,openAudioImportDialog,downloadBlob,audio,triggerInputPitch,updateKeyboard,
-  selectedChunk,openRecent,
+  selectedChunk,openRecent,loopEnabled,
   async study(bytes,title){
     if(!await drafts.allowChange()) return;
     studio.close();hideResultCard();

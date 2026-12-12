@@ -1,3 +1,4 @@
+import { referenceFor } from "./phrase-data.js";
 import { scope } from "./import-cache.js";
 import { table } from "./storage.js";
 import { node,action } from "./elements.js";
@@ -19,15 +20,12 @@ export function takes(app) {
   let take=null,last=null,armed=false,loading=0;
   const held=new Map();
   const {doc,state,audio,elements,notify}=app;
-  function begin(notes,start) {
+  function begin(notes) {
     finish();
     if(!armed || elements.modeSelect.value!=="practice") return;
-    const factor=100/state.tempoPercent;
-    const elapsed=b=>(doc.timeMap.beatToSeconds(b)-doc.timeMap.beatToSeconds(start))*factor;
     take={id:crypto.randomUUID(),owner:scope(),title:doc.song.title,document:doc.documentId,at:Date.now(),
       start:clock(),offset:0,pause:null,notes:[],pedal:[],tempo:state.tempoPercent,
-      reference:notes.map(n=>({pitch:n.pitch,velocity:n.velocity,time:elapsed(n.startBeat),id:n.id,
-        length:elapsed(n.startBeat+n.durationBeats)-elapsed(n.startBeat)}))};
+      revision:doc.revision,hand:elements.handModeSelect.value,mode:"practice",targets:notes};
     document.body.classList.add("recordingTake");
   }
   function at() {return Math.max(0,(take.pause??clock())-take.start-take.offset);}
@@ -42,8 +40,9 @@ export function takes(app) {
     if(!take || take.pause!=null) return;
     release(pitch);
     const expected=result?.note;
-    const delta=expected ? (doc.timeMap.beatToSeconds(beat)-doc.timeMap.beatToSeconds(expected.startBeat))*100/take.tempo : null;
-    const n={pitch,velocity,time:at(),length:.2,delta};
+    const delta=expected ? state.attempt.secondsAt(doc.timeMap,beat)-state.attempt.secondsAt(doc.timeMap,expected.startBeat) : null;
+    const bar=doc.barIndexAtBeat(expected?.startBeat??Math.max(beat,state.attempt.start));
+    const n={pitch,velocity,time:at(),length:.2,delta,bar,expectedId:expected?.id,offset:result?.timingErrorBeats};
     take.notes.push(n);held.set(pitch,n);
   }
   function pedal(down) {
@@ -54,11 +53,17 @@ export function takes(app) {
     for(const pitch of held.keys()) release(pitch);
     if(take.pedal.at(-1)?.value)take.pedal.push({beat:at()*2,value:0});
     const row=take;
-    if(partial) row.reference=row.reference.filter(n=>n.time<=at()+.1);
+    row.partial=partial;
+    const target=partial ? row.targets.filter(n=>app.practice.judgedNotes.has(n.id)) : row.targets;
+    row.reference=referenceFor(doc,state.attempt,target);
+    delete row.targets;
+    delete row.start;
+    delete row.pause;
+    delete row.offset;
     armed=false;
     take=null;
     document.body.classList.remove("recordingTake");
-    if(!row.notes.length) return;
+    if(!row.notes.length) {notify("В дубле нет нажатий. Запись не сохранена.");return;}
     last=row;
     saved.put(row).then(async()=>{
       const rows=(await saved.all()).filter(r=>r.owner===row.owner).sort((a,b)=>b.at-a.at);
@@ -100,7 +105,8 @@ export function takes(app) {
     canvas.width=960;canvas.height=224;
     canvas.setAttribute("aria-label","Эталон и запись на общей временной шкале");
     const c=canvas.getContext("2d");
-    const end=Math.max(1,...[...row.reference,...row.notes].map(n=>n.time+n.length));
+    let end=1;
+    for(const group of [row.reference,row.notes]) for(const n of group) end=Math.max(end,n.time+n.length);
     for(const [idx,notes] of [row.reference,row.notes].entries()){
       for(const n of notes) {
         c.fillStyle=idx===0?"#beabff":n.delta==null?"#ff9d81":"#63e2cd";
@@ -133,6 +139,9 @@ export function takes(app) {
       node("small",block,new Date(row.at).toLocaleString("ru-RU")+" · "+row.tempo+" %");
       chart(row,block);
       const controls=node("div",block,"","labButtons");
+      if(row.mode==="practice" && row.reference.some(n=>Number.isInteger(n.bar))) {
+        action(controls,"Разобрать по нотам",()=>app.openReview(row),"primaryButton");
+      }
       action(controls,"Эталон",()=>listen(row,true));
       action(controls,"Мой дубль",()=>listen(row,false));
       action(controls,"Стоп",stopListening);
@@ -152,5 +161,5 @@ export function takes(app) {
     }
   }
   return {begin,note,release,pedal,pause,resume,finish,render,active:()=>!!take,
-    align(){if(take)take.start=clock();}};
+    align(){if(take)Object.assign(take,{start:clock(),offset:0,pause:null});}};
 }

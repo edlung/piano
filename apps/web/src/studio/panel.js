@@ -1,3 +1,5 @@
+import { drillController } from "./drill.js";
+import { renderPhrase } from "./phrase.js";
 import { renderMentor } from "./mentor.js";
 import { studioTools } from "./tools.js";
 import { createBatch } from "./batch.js";
@@ -55,28 +57,44 @@ export function createStudio(api) {
   let cleanup=null;
   function disposeWithPanel(fn) {cleanup=fn;}
   function release() {cleanup?.(); cleanup=null;}
-  dialog.addEventListener("close",()=>{if (!dialog.open) release();});
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null};
+  dialog.addEventListener("close",()=>{
+    if(dialog.open) return;
+    release();
+    inspection=null;
+    body.replaceChildren();
+  });
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,openReview};
+  const drill=app.drill=drillController(app);
+  let inspection=null;
+  function openReview(row=state.lastResult?.review) {
+    if(!row) return;
+    inspection=row;
+    open("phrase");
+  }
+  document.getElementById("resultReview").addEventListener("click",()=>openReview());
   const tools=app.tools=studioTools(app);
   const batch=createBatch(app);
   const library=createLibrary(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
     if (!Object.hasOwn(pages,id)) return;
     if (state.playing) api.togglePause();
-    title.textContent=doc.song?.title || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch"].includes(id)?"tools":id)));
+    if(id!=="phrase") inspection=null;
+    title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase"].includes(id)?"tools":id)));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
     pages[id](panel,app);
     body.scrollTop=0;
     if (!dialog.open) dialog.showModal();
+    if(id==="phrase") dismiss.focus({preventScroll:true});
   }
   function prepare() {
+    drill.clear();
     close();
     api.hideResultCard();
     if (!elements.shell.classList.contains("sidebarCollapsed") && api.motion.enabled) api.toggleSidebar();
@@ -133,5 +151,5 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  return {open,close,library,tools};
+  return {open,close,library,tools,drill};
 }

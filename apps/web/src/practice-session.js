@@ -47,6 +47,7 @@ export function createPracticeSession({ storage = null } = {}) {
   /** @type {Set<string>} */
   let judged = new Set();
   let extras = [];
+  let extraNotes = [];
   /** @type {string|null} */
   let progressKey = null;
   let progress = emptyProgress();
@@ -84,6 +85,7 @@ export function createPracticeSession({ storage = null } = {}) {
     /** Ids of the notes already judged in this attempt. */
     get judgedNotes() { return judged; },
     get extraBeats() { return extras; },
+    get extraNotes() { return extraNotes; },
 
     /** Start a fresh attempt: nothing judged, no counts carried over. */
     beginAttempt() {
@@ -91,6 +93,7 @@ export function createPracticeSession({ storage = null } = {}) {
       stats = { ...EMPTY_STATS };
       judged = new Set();
       extras = [];
+      extraNotes = [];
     },
 
     retrySave: flush,
@@ -98,6 +101,7 @@ export function createPracticeSession({ storage = null } = {}) {
     clearJudged() {
       Object.assign(evaluation, createEvaluationSession());
       extras = [];
+      extraNotes = [];
       sync();
     },
 
@@ -107,7 +111,10 @@ export function createPracticeSession({ storage = null } = {}) {
      */
     noteOn(notes, { pitch, beat, mode }) {
       const result = judgeNoteOn(evaluation, notes, { pitch, beat, mode });
-      if (result.type === "extra") extras.push(beat);
+      if (result.type === "extra") {
+        extras.push(beat);
+        extraNotes.push({pitch,beat});
+      }
       sync();
       return result;
     },

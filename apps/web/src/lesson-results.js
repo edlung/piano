@@ -1,3 +1,4 @@
+import { reviewAttempt } from "./studio/phrase-data.js";
 import { technique } from "./studio/mentor.js";
 import { loopStatus, shouldContinueLoop } from "./loop-practice.js";
 import { attemptResultModel, weakSpotsFromMisses, snapTempo } from "./ux-format.js";
@@ -9,8 +10,8 @@ import { recordSession, loadHistory } from "./practice-history.js";
 
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
-  currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult,
+  updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore,
 }) {
   function finishPractice() {
     onFinish();
@@ -24,6 +25,9 @@ export function createLessonResults({
       announce("Просмотр завершён.");
       return shouldContinueLoop(state.currentRepeat, state.repeatCount);
     }
+    // Short notes at the end can finish before the miss window expires.
+    // Close the evaluation before computing its totals and per-note detail.
+    practice.missesAt(targetNotes(),Number.POSITIVE_INFINITY);
     const expected = targetNotes().length;
     const speed = Number(elements.tempoSlider.value);
     const scored = practice.summarize(expected, speed);
@@ -35,17 +39,18 @@ export function createLessonResults({
     const playedTempo = Number(elements.tempoSlider.value);
     if (state.attempt.shortened) {
       if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
+      if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
       const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
       result.title = expected ? "Участок пройден" : "Здесь нет нот";
       result.countsText = "Верно " + summary.hits + " из " + expected + " · Лишние " + summary.extras;
       result.segment = true;
       result.start = state.attempt.start;
       elements.practiceSummary.textContent = result.countsText;
-      if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
       showAttemptResult(result);
       return false;
     }
-    const result = buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
+    const again = shouldContinueLoop(state.currentRepeat, state.repeatCount);
+    const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
     practice.recordResult({
       chunkId: progressRange(selectedChunk()),
       summary,
@@ -54,16 +59,17 @@ export function createLessonResults({
     });
     updateSaveWarning();
     recordHistory(summary, playedTempo);
+    onScore(summary,playedTempo);
     setTempoPercent(summary.nextTempoPercent);
     updateUi();
     updateRecentProgress();
     drafts.snapshot();
     syncLibrary();
-    if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
+    if (result) {
       announce(`Попытка завершена. Точность ${summary.accuracy} %. ${summary.message}`);
       showAttemptResult(result);
     }
-    return shouldContinueLoop(state.currentRepeat, state.repeatCount);
+    return again;
   }
 
   function assess(summary, tempo) {
@@ -83,7 +89,8 @@ export function createLessonResults({
     const missedNotes = targetNotes().filter((note) => missedIds.has(note.id));
     const weakSpots = weakSpotsFromMisses(missedNotes, barIndexAtBeat);
     const model = attemptResultModel({ summary, tempoPercent, partial, weakSpots });
-    return { ...model, weakSpots, summary, chunkId: selectedChunk().id, segment: false, start: null };
+    const review=reviewAttempt(doc,state,practice,elements.modeSelect.value,elements.handModeSelect.value,tempoPercent,partial);
+    return { ...model, review, weakSpots, summary, chunkId: selectedChunk().id, segment: false, start: null };
   }
 
   /** What was played before Stop, as an unfinished attempt. */
@@ -95,10 +102,8 @@ export function createLessonResults({
     if (hits + misses + extras === 0) {
       return null;
     }
-    const beat = currentBeat();
-    const expected = targetNotes().filter((note) => note.startBeat < beat).length;
     const tempo = Number(elements.tempoSlider.value);
-    const summary = practice.summarize(Math.max(expected, hits + misses), tempo);
+    const summary = practice.summarize(hits + misses, tempo);
     recordHistory(summary, tempo, { partial: true });
     return buildAttemptResult(summary, { partial: true, tempoPercent: tempo });
   }
@@ -131,16 +136,18 @@ export function createLessonResults({
       { tip, hasNext },
     );
     onResult(result.summary);
+    const reviewButton=document.getElementById("resultReview");
+    reviewButton.hidden=!result.review;
     const metrics = document.getElementById("resultMetrics");
     const data = result.summary.insight;
-    metrics.hidden = !data;
+    metrics.hidden = !data || (data.mode!=="wait" && data.rhythm==null && data.flow==null);
     if (data) {
       const value = v=>v == null ? "—" : v + "%";
       metrics.textContent = data.mode === "wait" ? "Разбор без оценки ритма" :
         "Ритм " + value(data.rhythm) + "  ·  Плавность " + value(data.flow);
     }
     const details = elements.resultCard.querySelector("details");
-    details.open = Boolean(result.weakText && innerHeight > 650 && innerWidth > 370);
+    details.open = Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
     elements.resultCard.scrollTop = 0;
     elements.resultRetryButton.focus({preventScroll:true});
     updatePracticeOverlay();
@@ -149,6 +156,7 @@ export function createLessonResults({
   function hideResultCard() {
     const returnFocus = !elements.resultCard.hidden && elements.resultCard.contains(document.activeElement);
     elements.resultCard.hidden = true;
+    onDismiss();
     if (returnFocus) (motion.enabled ? document.getElementById("play") : elements.play).focus({preventScroll:true});
   }
 

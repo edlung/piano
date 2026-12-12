@@ -35,6 +35,9 @@ export function renderPlan(panel, app) {
   }
 
   action(block,"Мои упражнения и отчёт за неделю",()=>app.open("mentor"));
+  const lastReview=state.lastResult?.review;
+  if(lastReview && lastReview.document===doc.documentId && lastReview.version===doc.version)
+    action(block,"Разобрать последнюю попытку",()=>app.openReview(lastReview));
   const stats=node("section",panel,"","studioBlock");
   node("h3",stats,"Динамика игры");
   if (!sessions.length) {

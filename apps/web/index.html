@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./src/motion/lesson.css">
     <link rel="stylesheet" href="./src/studio/panel.css">
     <link rel="stylesheet" href="./src/studio/performance.css">
+    <link rel="stylesheet" href="./src/studio/phrase.css">
     <link rel="icon" href="./src/motion/art/mark.svg">
     <script>
       // Service worker registration with a controlled update (D8): a new
@@ -213,6 +214,10 @@
                 <button id="resultTempoUndo" type="button" class="linkButton">Вернуть прежний</button>
               </p>
               <p id="resultMetrics" hidden></p>
+              <div class="resultStudy">
+                <button type="button" id="resultReview" hidden>Разобрать по нотам</button>
+                <button type="button" id="resultReturn" hidden>Вернуться к пьесе</button>
+              </div>
               <details class="resultDetails">
                 <summary>Подробности и рекомендации</summary>
                 <p id="resultWeak" class="resultWeak" hidden>

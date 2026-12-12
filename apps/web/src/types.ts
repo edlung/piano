@@ -194,6 +194,7 @@ export interface AppState {
   lastMetronomeBeat: number | null;
   currentRepeat: number;
   repeatCount: number;
+  passCountIn?: boolean;
   beatAtStart: number;
   tempoPercent: number;
   animation: number | null;
