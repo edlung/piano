@@ -35,3 +35,8 @@ storage/resource_budget.json
 
 # Vite build metadata
 storage/static/.vite/
+
+# Per-checkout runtime data and the private Mac development build
+storage/logs/
+storage/dev-static/
+storage/piano-dev.db*

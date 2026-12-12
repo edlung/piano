@@ -103,12 +103,14 @@ async def health():
 
 # Serve the frontend — prefer Vite production build, fall back to raw sources
 _root = Path(__file__).resolve().parent.parent.parent
-_prod_dir = _root / "storage" / "static"  # Vite build output
+_preview = os.getenv("APP_ENV") == "development" and os.getenv("PIANO_DEV_PREVIEW") == "1"
+_prod_dir = _root / "storage" / ("dev-static" if _preview else "static")
 _src_dir = _root / "apps" / "web"  # raw source (dev)
 
-if _prod_dir.exists() and any(_prod_dir.iterdir()):
+# The private preview never falls through to the source tree or production files.
+if _preview or (_prod_dir.exists() and any(_prod_dir.iterdir())):
     app.mount("/", StaticFiles(directory=str(_prod_dir), html=True), name="static")
-    print(f"[app] Serving Vite production build from {_prod_dir}")
+    print(f"[app] Serving Vite build from {_prod_dir}")
 elif _src_dir.exists():
     app.mount("/apps/web", StaticFiles(directory=str(_src_dir), html=True), name="static_apps_web")
     app.mount("/", StaticFiles(directory=str(_src_dir), html=True), name="static")

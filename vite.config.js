@@ -53,17 +53,17 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: "0.0.0.0",
+    host: "127.0.0.1",
     strictPort: false,
     open: false,
-    // Proxy API calls to FastAPI backend during development
+    // Keep local development requests off the production server on 4173.
     proxy: {
       "/api": {
-        target: "http://localhost:4173",
+        target: "http://127.0.0.1:4174",
         changeOrigin: true,
       },
       "/ws": {
-        target: "ws://localhost:4173",
+        target: "ws://127.0.0.1:4174",
         ws: true,
       },
     },

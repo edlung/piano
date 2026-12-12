@@ -1,5 +1,7 @@
 # Piano Trainer
 
+[Тренажёр на Mac mini](https://vardaheis-mac-mini.tail12766b.ts.net:9443/) · [Среда разработки](https://vardaheis-mac-mini.tail12766b.ts.net:9444/) · [Инструкция по работе через Tailscale](docs/MAC_MINI.md)
+
 Проект для превращения любимой песни в тренировку на пианино в стиле Flowkey / Synthesia:
 
 1. пользователь открывает `MIDI`, сохранённый проект или пример, либо даёт ссылку YouTube / аудиофайл (`MP3/WAV/…`);
