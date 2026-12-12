@@ -92,6 +92,18 @@ async def health():
     return result
 
 
+@app.get("/api/performance")
+async def performance():
+    """Only aggregate host counters. No file names, account info or job IDs."""
+    from workers.api.db import db_processing_times
+
+    return {
+        "load1": round(os.getloadavg()[0], 2) if hasattr(os, "getloadavg") else None,
+        "cores": os.cpu_count(),
+        "imports": await db_processing_times(),
+    }
+
+
 @app.get("/api/live")
 async def live():
     return {"status": "ok"}

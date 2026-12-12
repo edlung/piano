@@ -134,7 +134,7 @@ def _declared_length(request: Request) -> int | None:
 
 
 def _validate_model(value: Any) -> str:
-    if not isinstance(value, str) or value not in {"auto", "piano_transcription", "transkun"}:
+    if not isinstance(value, str) or value not in {"auto", "piano_transcription", "transkun", "compare"}:
         raise AudioImportError("Choose Piano Transcription Inference or Transkun V2.")
     return str(value)
 

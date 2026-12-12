@@ -1,3 +1,4 @@
+import { attachSource } from "./studio/source.js";
 import {
   AUDIO_IMPORT_STAGES,
   audioImportStageLabel,
@@ -31,7 +32,7 @@ export const IDLE_BUTTON_TEXT = "Сделать ноты";
 export function importEtaText({ runDemucs = false, backend = "piano_transcription", clip = null } = {}) {
   const known = clip && clip.start !== undefined && Number.isFinite(clip.end) ? clip.end - (clip.start || 0) : null;
   if (known) {
-    const rate = backend === "transkun" ? 0.25 : 0.32;
+    const rate = backend === "compare" ? 0.57 : backend === "transkun" ? 0.25 : 0.32;
     const seconds = 15 + known * rate + (runDemucs ? known * 0.6 + 30 : 0);
     return `Обычно занимает ${formatApproxDuration(seconds)}.`;
   }
@@ -436,7 +437,7 @@ export function createAudioImportUI(deps) {
     const runDemucs = elements.audioKindBand
       ? Boolean(elements.audioKindBand.checked)
       : (elements.audioImportDemucsToggle?.checked ?? false);
-    const backend = elements.audioModelAlt
+    const backend = elements.audioModelCompare?.checked ? "compare" : elements.audioModelAlt
       ? (elements.audioModelAlt.checked ? "transkun" : "piano_transcription")
       : (elements.audioImportModel?.value ?? "piano_transcription");
     const clip = elements.audioClipStart || elements.audioClipEnd
@@ -458,6 +459,7 @@ export function createAudioImportUI(deps) {
     abandon(); // a previous import (if any) is superseded
     const token = generation;
     const owner = {
+      sourceFile:file, sourceStart:clip.start ?? 0, sourceEnd:clip.end ?? null,
       token,
       controller: new AbortController(),
       jobId: null,
@@ -645,6 +647,11 @@ export function createAudioImportUI(deps) {
             if (result && result.jobId === jobId) {
               resultRequest = null;
               api.forgetImportHandle(jobId);
+              if (owner.sourceFile?.name && result.timelineTrack?.name==="Generated MIDI") {
+                const title=owner.sourceFile.name.replace(/\.[^.]+$/,"").trim();
+                if (title) result.timelineTrack.name=title;
+              }
+              attachSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd);
               if (minimized && notify) {
                 // In the background the user may be playing something else:
                 // offer the result instead of swapping the song under them.

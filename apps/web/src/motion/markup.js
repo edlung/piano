@@ -26,6 +26,7 @@ export function installMarkup() {
       <button id="practice" class="current" aria-haspopup="dialog" aria-label="Режим занятия"><i data-icon="piano"></i><span>Слушаю</span><i class="chooseMode" data-icon="down"></i></button>
       <button data-panel="library" aria-label="Библиотека"><i data-icon="books"></i><span>Библиотека</span></button>
       <button data-panel="progress" aria-label="Прогресс"><i data-icon="chart"></i><span>Прогресс</span></button>
+      <button data-studio="plan" aria-label="План занятия" class="openStudio"><i data-icon="learn"></i><span>План</span></button>
     </nav>
     <div class="tools">
       <button class="midi" data-panel="midi" aria-label="Подключение MIDI" title="Подключение MIDI-клавиатуры"><span class="led"></span>MIDI</button>

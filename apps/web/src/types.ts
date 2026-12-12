@@ -66,6 +66,7 @@ export interface TimeSignature {
 // ---------------------------------------------------------------------------
 
 export interface Song {
+  pedalEvents?: {beat:number; value:number}[];
   title: string;
   sourceType: "midi" | "musicxml" | "audio";
   format?: string;

@@ -249,6 +249,8 @@ export function installMotion(app) {
     );
     for (const b of document.querySelectorAll(".ms [data-panel]")) {
       b.addEventListener("click", () => {
+        // WebKit does not focus a mouse-clicked button. Keep the opener for Escape.
+        if (b instanceof HTMLElement) b.focus({preventScroll:true});
         const name = b.getAttribute("data-panel");
         if (name === "progress") sidebar("tabPractice");
         else if (name === "midi") app.connectMidi();
@@ -265,6 +267,7 @@ export function installMotion(app) {
       el.canvas.focus();
     };
     $("practice").onclick = () => {
+      $("practice").focus({preventScroll:true});
       if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
       sheets.open("lesson");
     };

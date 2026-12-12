@@ -24,6 +24,7 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
   // D2: every meter change is kept with its tick.  Collapsing a file to one
   // global time signature silently rewrites the music into 4/4.
   const meterEvents = [];
+  const pedalEvents = new Map();
 
   for (let trackIndex = 0; trackIndex < trackCount; trackIndex += 1) {
     const id = reader.string(4);
@@ -32,7 +33,7 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
     }
     const length = reader.uint32();
     const trackEnd = reader.offset + length;
-    const track = parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents);
+    const track = parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents, pedalEvents);
     tracks.push(track);
     reader.offset = trackEnd;
   }
@@ -65,6 +66,7 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
       beat: event.tick / ticksPerBeat,
       bpm: event.bpm,
     })),
+    pedalEvents: [...pedalEvents.values()].sort((a,b) => a.beat-b.beat),
     meterEvents: normalizedMeterEvents.map((event) => ({
       beat: event.tick / ticksPerBeat,
       numerator: event.numerator,
@@ -106,7 +108,7 @@ function dedupeMeterEvents(meterEvents) {
   return [...byTick.values()].sort((a, b) => a.tick - b.tick);
 }
 
-function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents = []) {
+function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, meterEvents = [], pedalEvents = new Map()) {
   let tick = 0;
   let runningStatus = null;
   let name = "";
@@ -179,6 +181,12 @@ function parseTrack(reader, trackEnd, trackIndex, ticksPerBeat, tempoEvents, met
       continue;
     }
 
+    if (eventType === 0xb0) {
+      const controller = reader.uint8();
+      const value = reader.uint8();
+      if (controller === 64) pedalEvents.set(tick, { beat: tick/ticksPerBeat, value });
+      continue;
+    }
     const dataLength = eventType === 0xc0 || eventType === 0xd0 ? 1 : 2;
     reader.skip(dataLength);
   }

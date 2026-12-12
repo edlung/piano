@@ -23,6 +23,7 @@ from workers.audio_analysis.managed_process import (
     checkpoint,
     run_managed,
 )
+from workers.audio_analysis.performance_analysis import capture_pedal, compare, envelope, pedal_curve, separate_hands
 from workers.audio_analysis.song_transcriber import (
     BassNote,
     MelodyNote,
@@ -137,6 +138,7 @@ class TimelineMidiNote:
     duration: float
     velocity: int
     hand: str
+    confidence: float = 0.5
 
 
 @dataclass(slots=True)
@@ -401,6 +403,20 @@ class AudioToMidiService:
         backend: str = "auto",
     ) -> AudioToMidiResult:
         output = output_dir or Path(input_wav_path).parent
+        if backend == "compare":
+            # Both passes share the same host reservation, timeout and cancellation scope.
+            first = self._run_transcription(
+                input_wav_path, job_id, output, run_demucs, cancel_check, "piano_transcription"
+            )
+            _raise_if_cancelled(cancel_check)
+            other = output / "transkun"
+            other.mkdir(exist_ok=True, parents=True)
+            second = self._run_transcription(input_wav_path, job_id, other, run_demucs, cancel_check, "transkun")
+            _raise_if_cancelled(cancel_check)
+            comparison = compare(first.timeline_track, second.timeline_track)
+            first.timeline_track.analysis["comparison"] = comparison
+            first.analysis["backend"] = "compare"
+            return first
         primary = (
             backend
             if backend != "auto"
@@ -427,6 +443,36 @@ class AudioToMidiService:
             if not track.notes:
                 raise AudioImportError("No usable notes were detected.") from None
 
+        separate_hands(track.notes, cleaned.tempo)
+        track.analysis.update(
+            waveform=envelope(input_wav_path),
+            pedal=cleaned.metadata.get("pedal", []),
+            engine=cleaned.metadata.get("backend", "auto"),
+        )
+        # Match the two MIDI channels to the same deduped keys the student sees.
+
+        cleaned.melody = [
+            MelodyNote(
+                n.pitch,
+                n.start * 60 / cleaned.tempo,
+                (n.start + n.duration) * 60 / cleaned.tempo,
+                n.confidence,
+                n.velocity,
+            )
+            for n in track.notes
+            if n.hand == "right"
+        ]
+        cleaned.bass = [
+            BassNote(
+                n.pitch,
+                n.start * 60 / cleaned.tempo,
+                (n.start + n.duration) * 60 / cleaned.tempo,
+                n.confidence,
+                n.velocity,
+            )
+            for n in track.notes
+            if n.hand == "left"
+        ]
         cleaned_midi = output / "output.mid"
         export_midi(cleaned, cleaned_midi)
         return AudioToMidiResult(
@@ -443,20 +489,23 @@ class AudioToMidiService:
         )
 
     def _transcribe(self, input_wav_path: str, output: Path, backend: str, run_demucs: bool) -> TranscriptionResult:
-        return self.transcriber(
-            input_wav_path,
-            TranscriptionConfig(
-                work_dir=output / "work",
-                output_dir=output,
-                run_demucs=run_demucs,
-                backend=backend,
-                quantize_grid=parse_quantize_grid(QUANTIZE_GRID),
-                min_note_seconds=MIN_NOTE_DURATION_MS / 1000,
-                merge_gap_seconds=MERGE_GAP_MS / 1000,
-                max_melody_notes=20_000,
-                max_bass_notes=8_000,
-            ),
-        )
+        with capture_pedal() as pedal:
+            result = self.transcriber(
+                input_wav_path,
+                TranscriptionConfig(
+                    work_dir=output / "work",
+                    output_dir=output,
+                    run_demucs=run_demucs,
+                    backend=backend,
+                    quantize_grid=parse_quantize_grid(QUANTIZE_GRID),
+                    min_note_seconds=MIN_NOTE_DURATION_MS / 1000,
+                    merge_gap_seconds=MERGE_GAP_MS / 1000,
+                    max_melody_notes=20_000,
+                    max_bass_notes=8_000,
+                ),
+            )
+        result.song_ir.metadata["pedal"] = pedal_curve(pedal, result.song_ir.duration, result.song_ir.tempo)
+        return result
 
 
 def cleanup_song_ir_for_timeline(song_ir: SongIR) -> SongIR:
@@ -556,8 +605,14 @@ def build_timeline_track(song_ir: SongIR, job_id: str) -> TimelineMidiTrack:
     notes: list[TimelineMidiNote] = []
     for role, collection in (("right", song_ir.melody), ("left", song_ir.bass)):
         for index, note in enumerate(collection, start=1):
+            # Neural models pad the last inference window. Keep the playable
+            # timeline, exported note-offs and waveform within the real clip.
+            if 0 < song_ir.duration <= note.start:
+                continue
             start_beat = seconds_to_beats(note.start, song_ir.tempo)
             duration_beat = max(0.125, seconds_to_beats(note.end - note.start, song_ir.tempo))
+            if song_ir.duration > 0:
+                duration_beat = min(duration_beat, seconds_to_beats(song_ir.duration - note.start, song_ir.tempo))
             pitch = min(108, max(21, int(note.pitch)))
             hand = "left" if pitch < 60 or role == "left" else "right"
             notes.append(
@@ -568,6 +623,7 @@ def build_timeline_track(song_ir: SongIR, job_id: str) -> TimelineMidiTrack:
                     duration=round(duration_beat, 6),
                     velocity=min(127, max(1, int(note.velocity))),
                     hand=hand,
+                    confidence=note.confidence,
                 )
             )
     notes = dedupe_timeline_notes(notes)
@@ -620,6 +676,7 @@ def timeline_track_to_dict(track: TimelineMidiTrack) -> dict[str, Any]:
                 "duration": note.duration,
                 "velocity": note.velocity,
                 "hand": note.hand,
+                "confidence": note.confidence,
             }
             for note in track.notes
         ],

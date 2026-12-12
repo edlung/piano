@@ -89,9 +89,12 @@ export function createSheets(app, controls) {
       body.lastElementChild.setAttribute("aria-pressed",String(el.modeSelect.value === id));
     }
     action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
+    action(icon("chart")+" План на сегодня и карта ошибок",()=>app.studio.open("plan"));
+    if(app.doc.song?.analysis?.waveform) action("Сравнить запись с MIDI",()=>app.studio.open("compare"));
   }
   function library() {
     app.renderStartScreen();
+    action(icon("books")+" Мои пьесы · Mac mini и офлайн",()=>app.studio.open("shelf"));
     borrow(".startInner");
     action(icon("plus") + " Импортировать", () => open("import"), "primaryButton");
     action("Мои файлы и экспорт", () => controls.sidebar("tabFiles"));
@@ -123,6 +126,8 @@ export function createSheets(app, controls) {
     borrow('label[for="countInToggle"]');
     option("volume", "Громкость");
     option("names", "Названия нот");
+    option("fingers", "Подсказки пальцев · 1 — большой, 5 — мизинец");
+    option("follow", "Следовать за нотами при увеличении");
     option("bg", "Ночной пейзаж");
     option("sparks", "Искры");
     option("economy", "Экономить трафик аудио");
@@ -143,6 +148,7 @@ export function createSheets(app, controls) {
     body.append(row);
     action("Песня и редактор", () => controls.sidebar("tabSong"), "", row);
     action("Файлы и экспорт", () => controls.sidebar("tabFiles"), "", row);
+    action("Состояние Mac mini",()=>app.studio.open("host"));
     action("Горячие клавиши", app.openShortcuts);
     action("Классический интерфейс", () => controls.changeView(false));
   }

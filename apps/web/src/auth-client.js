@@ -161,7 +161,7 @@ export async function authFetchJson(url, options = {}) {
     if (response.status === 429) {
       throw new Error("Слишком много запросов. Подождите и попробуйте снова.");
     }
-    throw new Error(payload?.detail ?? payload?.error ?? `Ошибка API: HTTP ${response.status}`);
+    throw Object.assign(new Error(payload?.detail ?? payload?.error ?? `Ошибка API: HTTP ${response.status}`), {status:response.status});
   }
   return payload;
 }

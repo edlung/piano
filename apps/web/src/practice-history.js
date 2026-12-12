@@ -30,6 +30,9 @@ export function retryHistory(storage) {
  * @property {number} accuracy percent
  * @property {number} tempo percent
  * @property {string} [fragment]
+ * @property {string} [documentId]
+ * @property {object} [insight]
+ * @property {boolean} [partial]
  * @property {number} [seconds] how long the attempt took
  */
 

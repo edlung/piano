@@ -67,12 +67,25 @@ git merge --ff-only mini/main
 
 Motion сохраняет черновик с правками в IndexedDB, а закладку с позицией, темпом и руками в localStorage. Браузеры на разных устройствах и портах хранят занятия независимо. Для передачи пьесы без оценок откройте «Мои файлы и экспорт». В личную копию дополнительно включается дневник всех пьес. Вместо удалённого запуска Neothesia на другом компьютере тренажёр отдаёт MIDI для скачивания.
 
+### Личная библиотека и офлайн
+
+В «Библиотеке» выберите «Мои пьесы · Mac mini и офлайн». Для локальной работы вход не нужен. Рабочий адрес и DEV используют разные профили и данные.
+
+1. Создайте профиль или войдите. Выберите «Добавить текущую пьесу».
+2. На другом устройстве откройте тот же адрес через Tailscale и войдите с тем же именем. Нажмите название пьесы в списке Mac mini. Загрузятся ноты, правки, позиция, руки, режим, темп и последние 24 записи дневника этой пьесы.
+3. При открытой вкладке изменения сохраняются после паузы, попытки или правки. Перед переходом на другое устройство используйте «Синхронизировать сейчас». После перезагрузки для возобновления автозаписи откройте пьесу из списка Mac mini. При несовместимых версиях выберите «Сохранить отдельную копию» или вернитесь к серверной версии. Для работы без отправки изменений нажмите «Отключить автозапись».
+4. На рабочем сайте заранее откройте тренажёр онлайн и выберите «Закрепить текущую офлайн». Копия хранится в этом браузере и обновляется повторным закреплением. При нехватке сэмплов доступен синтезированный звук. Выход из профиля сохраняет локальные черновики, дневник и закреплённые копии. На общем устройстве используйте отдельный профиль браузера.
+
+### Распознавание и наблюдение за сервером
+
+«Сравнить обе» запускает Piano Transcription, затем Transkun в рамках одного задания. Сверяйте подсвеченные ноты на слух. Фильтр можно отменить. Во вкладке «Сервер» выберите «Обновить показатели» для проверки очереди и времени обработки. Измерения CPU и MPS приведены в [отчёте](../reports/STUDIO_2026-12-12.md).
+
 ## Проверка сервера
 
 ```sh
 for port in 4173 4174
 do
-  for endpoint in live health ready
+  for endpoint in live health ready performance
   do
     curl -fsS "http://127.0.0.1:$port/api/$endpoint"
     echo
@@ -80,6 +93,7 @@ do
 done
 ```
 
+- `/api/performance` возвращает нагрузку за минуту, число логических ядер, последнее и среднее время обработки до 20 завершённых импортов без названий или идентификаторов.
 - `/api/live` отвечает без запросов к очередям и базе.
 - `/api/health` проверяет доступность базы и сообщает выбранный исполнитель. При локальном запуске поле Celery имеет значение `disabled`.
 - `/api/ready` проверяет хранилище, очередь и состояние исполнителя. При неготовности возвращается HTTP 503. Возраст старейшего ожидающего задания указан в секундах.
@@ -94,9 +108,9 @@ done
 Python 3.12, FFmpeg and Node from Homebrew; an isolated `.venv`; SQLite in
 `storage/piano.db`; one local job worker (`JOB_EXECUTOR=local`). Redis and
 Docker are not needed for this deployment. Both models currently use CPU
-with four PyTorch threads. Apple GPU / MPS acceleration has not been tested.
+with four PyTorch threads. Both models were tested with `AUDIO_MODEL_DEVICE=mps` on the Mac mini. The default remains CPU based on the short primary-model trials.
 
-The import dialog selects `piano_transcription` or `transkun`. The model is
+The import dialog selects `piano_transcription`, `transkun` or `compare`. The model is
 stored on the prepared job for both file and YouTube imports and passed to
 the worker. Explicit selections fail on model errors rather than silently
 switching to another model. Neural inference runs in a managed child

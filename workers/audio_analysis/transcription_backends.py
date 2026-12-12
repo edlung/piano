@@ -897,7 +897,10 @@ def _neural_model_transcribe(backend, samples, sample_rate, bpm, max_events=2000
             [sys.executable, "-m", "workers.audio_analysis.neural_inference", backend, str(audio), str(midi)],
             timeout=float(os.getenv("AUDIO_MODEL_TIMEOUT_SECONDS", "1100")),
         )
+        from workers.audio_analysis.performance_analysis import collect_pedal
+
         parsed = pretty_midi.PrettyMIDI(str(midi))
+        collect_pedal(parsed)
         events = [
             {"midi_note": n.pitch, "onset_time": n.start, "offset_time": n.end, "velocity": n.velocity}
             for instrument in parsed.instruments

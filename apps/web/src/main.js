@@ -1,3 +1,6 @@
+import { playingAids, sustainedDuration } from "./motion/playing-aids.js";
+import { adoptSource } from "./studio/source.js";
+import { createStudio } from "./studio/panel.js";
 import { createLessonResults } from "./lesson-results.js";
 import { createLessonDrafts } from "./lesson-drafts.js";
 import { createAttemptWindow, progressRange } from "./attempt-window.js";
@@ -24,7 +27,7 @@ import { recommendTranspose } from "./transpose.js";
 import { parseArrangementFile } from "./arrangement-import.js";
 import { createPracticeReport } from "./report.js";
 import { keyboardKeyToPitch } from "./keyboard-input.js";
-import { loopStatus, normalizeRepeatCount, shouldContinueLoop } from "./loop-practice.js";
+import { loopStatus, normalizeRepeatCount } from "./loop-practice.js";
 import { handModeLabel } from "./hand-mode.js";
 import {
   allExpectedAtBeatJudged,
@@ -173,6 +176,7 @@ const elements = {
   audioImportElapsed: dom.el("#audioImportElapsed"),
   audioKindBand: dom.input("#audioKindBand"),
   audioModelAlt: dom.input("#audioModelAlt"),
+  audioModelCompare: dom.input("#audioModelCompare"),
   audioClipStart: dom.input("#audioClipStart"),
   audioClipEnd: dom.input("#audioClipEnd"),
   arrangementFile: dom.input("#arrangementFile"),
@@ -367,7 +371,10 @@ const recent = createRecentStore(browserAdapter(), { canPrune: id => drafts.prun
  * owner with explicit commands.  What is left in `state` below is the
  * application's own session: playback, selection, input and progress.
  */
-const doc = createDocumentController(() => drafts.edited());
+const doc = createDocumentController(() => {
+  drafts.edited();
+  studio?.library.schedule();
+});
 
 /**
  * D1: the attempt being played and the progress it is recorded against have
@@ -439,7 +446,9 @@ const transport = createTransport({ timeMap: doc.timeMap });
 // rather than a claim.  `?profile=1` draws the readout on the roll; the same
 // numbers are always available through window.pianoDiagnostics().
 const motion = readPreferences();
+const aids = playingAids({state,motion,elements,doc,setPitchWindow});
 let view = null;
+let studio = null;
 const renderer = createRenderer({ motion, canvas: elements.canvas, keyboard: elements.keyboard });
 const showRenderProfile = new URLSearchParams(window.location.search).has("profile");
 
@@ -652,11 +661,12 @@ const drafts = createLessonDrafts({
 });
 
 const {
-  buildAttemptResult, partialAttemptSummary, showAttemptResult, hideResultCard,
-  retryFromResult, playNextFragment, recordHistory, renderHistoryUi,
+  finishPractice, partialAttemptSummary, showAttemptResult, hideResultCard,
+  retryFromResult, playNextFragment, renderHistoryUi,
 } = createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary: () => studio?.library.schedule(),
 });
 
 // ---------------------------------------------------------------------------
@@ -1173,13 +1183,14 @@ function loadAudioImportResultImpl(result) {
   stopPlayback();
   resetBarSelection();
   const song = adoptSong(timelineTrackToSong(result.timelineTrack));
+  adoptSource(song,result);
   doc.setHarmony(analyzeHarmony(song));
   state.audioJob = null;
   state.audioImportJobId = result.jobId;
   doc.beginDocument("audio_import");
   updateAudioJobUi();
   rebuildArrangement({ fromSource: true });
-  notify("Ноты из записи готовы. Распознавание не идеально — проверьте сомнительные места на вкладке «Песня».", { type: "success" });
+  notify("Ноты готовы. Сверьте MIDI с исходной записью.", { type: "success", action: {label:"Сравнить",run:()=>studio.open("compare")} });
   rememberRecent("audio", result.jobId ?? song.title, result, song.title);
   // P31: Warm up audio samples after audio import so first Play is instant
   audio.warmupSamples().catch(() => {});
@@ -1225,6 +1236,7 @@ function loadArrangementText(text) {
  */
 function adoptSong(rawSong) {
   const { song, report, timeMap } = doc.adopt(rawSong);
+  studio?.library.unbind();
   drafts.start();
   transport.setTimeMap(timeMap, audioNow());
   const message = describeReport(report);
@@ -1748,6 +1760,7 @@ function togglePause() {
   const inWaitMode = elements.modeSelect.value === "wait";
   state.attempt.pause();
   drafts.bookmark();
+  studio?.library.schedule();
   const paused = transport.pause(audioNow());
   releaseScheduledAudio();
   state.audioGeneration = paused.generation;
@@ -1880,6 +1893,7 @@ function transportTick() {
 
   // The timeline is a readout, not part of the frame: refreshing it writes to
   // the DOM, so it runs at ~10 Hz instead of once per rendered frame.
+  if (mode !== "wait") aids.follow(beat);
   if (now - lastTimelineUpdate >= TIMELINE_UPDATE_SEC) {
     lastTimelineUpdate = now;
     updateTimelineUi(beat);
@@ -1922,7 +1936,7 @@ function transportTick() {
 function scheduleNoteEvent(event, now) {
   audio.scheduleNoteAt(event.note.pitch, {
     startTime: event.time,
-    durationSec: event.durationSec,
+    durationSec: sustainedDuration(doc.song.pedalEvents,event.note,event.durationSec,doc.timeMap,tempoScale(),selectedChunk().endBeat),
     velocity: event.note.velocity,
     generation: event.generation,
   });
@@ -2789,6 +2803,11 @@ function setMidiStatus(label, connected, title) {
 function handleMidiMessage(message) {
   const [status, pitch, velocity] = message.data;
   const command = status & 0xf0;
+  if (command === 0xb0 && pitch === 64) {
+    elements.inputStatus.textContent = velocity >= 64 ? "MIDI · педаль нажата" : "MIDI · педаль отпущена";
+    document.body.classList.toggle("midiPedal",velocity>=64);
+    return;
+  }
   if (command === 0x90 && velocity > 0) {
     triggerInputPitch(pitch, velocity);
     elements.inputStatus.textContent = `MIDI: ${pitchName(pitch)}`;
@@ -2934,6 +2953,7 @@ function evaluatePitch(pitch) {
   });
   if (result.type === "hit") {
     state.streak += 1;
+    aids.streak(state.streak);
     flashKeyResult(pitch, "correct");
     advanceWaitMode();
   } else {
@@ -3068,56 +3088,6 @@ function handleFirstLoad() {
   if (doc.song) {
     announce(`Открыта песня ${doc.song.title}: ${plural(doc.arrangement.practiceChunks.length, WORDS.fragment)}.`);
   }
-}
-
-function finishPractice() {
-  state.attempt.pause();
-  if (elements.modeSelect.value === "demo") {
-    updateStats();
-    const msg = shouldContinueLoop(state.currentRepeat, state.repeatCount)
-      ? `${loopStatus(state.currentRepeat, state.repeatCount)} · Просмотр завершён.`
-      : "Просмотр завершён. Переключитесь в Практику, когда будете готовы сыграть.";
-    elements.practiceSummary.textContent = msg;
-    announce("Просмотр завершён.");
-    return shouldContinueLoop(state.currentRepeat, state.repeatCount);
-  }
-  const expected = targetNotes().length;
-  const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
-  updateStats();
-  const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
-  elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
-  // Announce practice result (only final, not every repeat iteration)
-  const playedTempo = Number(elements.tempoSlider.value);
-  if (state.attempt.shortened) {
-    if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
-    const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
-    result.title = expected ? "Участок пройден" : "Здесь нет нот";
-    result.countsText = "Верно " + summary.hits + " из " + expected + " · Лишние " + summary.extras;
-    result.segment = true;
-    result.start = state.attempt.start;
-    elements.practiceSummary.textContent = result.countsText;
-    if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
-    showAttemptResult(result);
-    return false;
-  }
-  const result = buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
-  practice.recordResult({
-    chunkId: progressRange(selectedChunk()),
-    summary,
-    tempoPercent: playedTempo,
-    identity: progressIdentity(),
-  });
-  updateSaveWarning();
-  recordHistory(summary, playedTempo);
-  setTempoPercent(summary.nextTempoPercent);
-  updateUi();
-  updateRecentProgress();
-  drafts.snapshot();
-  if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
-    announce(`Попытка завершена. Точность ${summary.accuracy} %. ${summary.message}`);
-    showAttemptResult(result);
-  }
-  return shouldContinueLoop(state.currentRepeat, state.repeatCount);
 }
 
 function advanceWaitMode() {
@@ -3640,6 +3610,7 @@ function clearExpectedKeys() {
   state.expectedKeySignature = "";
   for (const key of elements.keyboard.children) {
     key.classList.remove("expected", "expectedLeft", "waitTarget");
+    aids.label(key,null);
   }
   elements.waitPrompt.hidden = true;
 }
@@ -3652,7 +3623,7 @@ function clearExpectedKeys() {
 function fitWaitChord(force = false) {
   if (!motion.enabled || !doc.arrangement || elements.modeSelect.value !== "wait" || state.activePitches.size > 0) return;
   const chord = expectedNotesAtBeat(visibleNotes(), state.waitBeat);
-  setPitchWindow(chordWindow(state.pitchWindow, chord, elements.keyboard.clientWidth, force));
+  aids.move(chordWindow(state.pitchWindow, chord, elements.keyboard.clientWidth, force));
 }
 elements.waitPrompt.addEventListener("click", () => fitWaitChord(true));
 
@@ -3681,11 +3652,13 @@ function updateExpectedKeys(beat) {
   state.expectedKeySignature = signature;
   const left = new Set(pending.filter((note) => note.hand === "left").map((note) => note.pitch));
   const all = new Set(pending.map((note) => note.pitch));
+  const byPitch=new Map(pending.map(n=>[n.pitch,n]));
   for (const key of elements.keyboard.children) {
     const pitch = Number(/** @type {HTMLElement} */ (key).dataset.pitch);
     key.classList.toggle("expected", all.has(pitch));
     key.classList.toggle("expectedLeft", left.has(pitch));
     key.classList.toggle("waitTarget", mode === "wait" && all.has(pitch));
+    aids.label(key,byPitch.get(pitch));
   }
   if (mode === "wait" && pending.length > 0) {
     elements.waitPrompt.textContent = `Нажмите ${chordPrompt(pending.map((note) => note.pitch), pitchName)}`;
@@ -3975,7 +3948,14 @@ updatePracticeOverlay();
 setMidiStatus("Подключить клавиатуру", false, "Подключить MIDI-клавиатуру по USB или Bluetooth");
 
 // The two layouts share the same document, audio clock and practice session.
+studio = createStudio({
+  doc,state,elements,drafts,practice,recent,motion,notify,currentBeat,selectBarRange,setHandMode,
+  setTempoPercent,setLoopEnabled,resetBarSelection,seekToBeat,setPracticeMode,startPlayback,togglePause,
+  stopPlayback,hideResultCard,toggleSidebar,updateUi,renderHistoryUi,afterArrangementChanged,draw,
+  updateEditor,undoEdit,pitchName,openAudioImportDialog,
+});
 view = installMotion({
+  studio,
   prefs: motion, elements, doc, state, audio, renderer, draw, currentBeat, seekToBeat, applyAudioPolicy,
   songEndBeat, togglePlayback, togglePause, stopPlayback, startPlayback, setPracticeMode, buildKeyboard,
   selectBarRange, resetBarSelection, setLoopEnabled, loopEnabled, selectedChunk,
@@ -3995,8 +3975,21 @@ if (motion.enabled && drafts.last()) {
   const preview = doc.song;
   const resumeId = drafts.last();
   drafts.read(resumeId).then(async draft => {
-    if (!draft || preview !== doc.song || state.playing || state.currentRecentId || document.querySelector("dialog[open]")) return;
-    await drafts.restore(resumeId, draft, seekToBeat, selectBarRange);
+    if (preview !== doc.song || state.playing || state.currentRecentId || document.querySelector("dialog[open]")) return;
+    if (draft) await drafts.restore(resumeId, draft, seekToBeat, selectBarRange);
+    else {
+      // Reload may interrupt the first IndexedDB transaction. Unedited built-in
+      // pieces can be recreated from the synchronous bookmark, including offline.
+      const example = EXAMPLES.find(e => recentId("example", e.id) === resumeId);
+      const pos = drafts.quickPosition(resumeId);
+      if (!example || !pos || pos.dirty) return;
+      loadExample(example.id, false);
+      if (doc.song?.title !== example.title) return;
+      setPracticeMode(pos.mode);
+      setHandMode(pos.hand);
+      drafts.restorePosition(resumeId,pos,seekToBeat,selectBarRange);
+      drafts.snapshot();
+    }
     updateModeHelp();
     updateUi();
   }).catch(() => notify("Черновик не открылся. Выберите пьесу в библиотеке.", {type:"error"}));

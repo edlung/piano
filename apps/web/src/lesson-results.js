@@ -1,12 +1,81 @@
+import { loopStatus, shouldContinueLoop } from "./loop-practice.js";
 import { attemptResultModel, weakSpotsFromMisses, snapTempo } from "./ux-format.js";
 import { renderHistory, renderResultCard } from "./app-ui.js";
+import { analyseAttempt, coachTempo } from "./studio/coach.js";
+import { progressRange } from "./attempt-window.js";
 import { sessionRecommendation } from "./progress-store.js";
 import { recordSession, loadHistory } from "./practice-history.js";
 
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   currentBeat, updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary,
 }) {
+  function finishPractice() {
+    state.attempt.pause();
+    if (elements.modeSelect.value === "demo") {
+      updateStats();
+      const msg = shouldContinueLoop(state.currentRepeat, state.repeatCount)
+        ? `${loopStatus(state.currentRepeat, state.repeatCount)} · Просмотр завершён.`
+        : "Просмотр завершён. Переключитесь в Практику, когда будете готовы сыграть.";
+      elements.practiceSummary.textContent = msg;
+      announce("Просмотр завершён.");
+      return shouldContinueLoop(state.currentRepeat, state.repeatCount);
+    }
+    const expected = targetNotes().length;
+    const speed = Number(elements.tempoSlider.value);
+    const scored = practice.summarize(expected, speed);
+    const summary = state.attempt.shortened ? scored : assess(scored, speed);
+    updateStats();
+    const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
+    elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
+    // Announce practice result (only final, not every repeat iteration)
+    const playedTempo = Number(elements.tempoSlider.value);
+    if (state.attempt.shortened) {
+      if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
+      const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
+      result.title = expected ? "Участок пройден" : "Здесь нет нот";
+      result.countsText = "Верно " + summary.hits + " из " + expected + " · Лишние " + summary.extras;
+      result.segment = true;
+      result.start = state.attempt.start;
+      elements.practiceSummary.textContent = result.countsText;
+      if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
+      showAttemptResult(result);
+      return false;
+    }
+    const result = buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
+    practice.recordResult({
+      chunkId: progressRange(selectedChunk()),
+      summary,
+      tempoPercent: playedTempo,
+      identity: progressIdentity(),
+    });
+    updateSaveWarning();
+    recordHistory(summary, playedTempo);
+    setTempoPercent(summary.nextTempoPercent);
+    updateUi();
+    updateRecentProgress();
+    drafts.snapshot();
+    syncLibrary();
+    if (!shouldContinueLoop(state.currentRepeat, state.repeatCount)) {
+      announce(`Попытка завершена. Точность ${summary.accuracy} %. ${summary.message}`);
+      showAttemptResult(result);
+    }
+    return shouldContinueLoop(state.currentRepeat, state.repeatCount);
+  }
+
+  function assess(summary, tempo) {
+    const insight = analyseAttempt(targetNotes(), practice.evaluation, barIndexAtBeat, elements.modeSelect.value, practice.extraBeats);
+    const chunk = selectedChunk();
+    const guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
+    const first = barIndexAtBeat(chunk.startBeat);
+    const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
+    const goalTempo = state.lessonGoal?.song===doc.song ? state.lessonGoal.tempo : undefined;
+    state.lessonGoal = null;
+    return {...summary,insight:{...insight,first,last,goalTempo,hand:elements.handModeSelect.value},
+      nextTempoPercent:guide.next,message:guide.tip};
+  }
+
   function buildAttemptResult(summary, { partial, tempoPercent }) {
     const missedIds = practice.evaluation.missedNoteIds;
     const missedNotes = targetNotes().filter((note) => missedIds.has(note.id));
@@ -59,6 +128,14 @@ export function createLessonResults({
       result,
       { tip, hasNext },
     );
+    const metrics = document.getElementById("resultMetrics");
+    const data = result.summary.insight;
+    metrics.hidden = !data;
+    if (data) {
+      const value = v=>v == null ? "—" : v + "%";
+      metrics.textContent = data.mode === "wait" ? "Разбор без оценки ритма" :
+        "Ритм " + value(data.rhythm) + "  ·  Плавность " + value(data.flow);
+    }
     const details = elements.resultCard.querySelector("details");
     details.open = Boolean(result.weakText && innerHeight > 650 && innerWidth > 370);
     elements.resultCard.scrollTop = 0;
@@ -104,6 +181,8 @@ export function createLessonResults({
     const seconds = state.attempt.seconds;
     recordSession(localStorage, {
       title: doc.song.title,
+      documentId: doc.documentId,
+      ...(summary.insight ? {insight:summary.insight} : {}),
       accuracy: summary.accuracy,
       tempo,
       fragment: partial ? "Участок с такта " + (barIndexAtBeat(state.attempt.start) + 1) : chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
@@ -119,7 +198,7 @@ export function createLessonResults({
   }
 
   return {
-    buildAttemptResult, partialAttemptSummary, showAttemptResult, hideResultCard,
-    retryFromResult, playNextFragment, recordHistory, renderHistoryUi,
+    finishPractice, partialAttemptSummary, showAttemptResult, hideResultCard,
+    retryFromResult, playNextFragment, renderHistoryUi,
   };
 }

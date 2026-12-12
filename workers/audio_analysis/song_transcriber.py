@@ -891,6 +891,22 @@ def _export_midi_with_mido(song_ir: SongIR, output: Path) -> None:
     metadata.append(mido.MetaMessage("text", text=f"title={song_ir.title}", time=0))
     _append_note_track(mid, "Melody", song_ir.melody, song_ir.tempo, ticks_per_beat, channel=0)
     _append_note_track(mid, "Bass", song_ir.bass, song_ir.tempo, ticks_per_beat, channel=1)
+    if song_ir.metadata.get("pedal"):
+        track = mido.MidiTrack()
+        mid.tracks.append(track)
+        track.append(mido.MetaMessage("track_name", name="Sustain", time=0))
+        _write_delta_events(
+            track,
+            [
+                (
+                    round(event["beat"] * ticks_per_beat),
+                    1,
+                    mido.Message("control_change", channel=channel, control=64, value=event["value"]),
+                )
+                for event in song_ir.metadata["pedal"]
+                for channel in (0, 1)
+            ],
+        )
     _append_chord_track(mid, song_ir, ticks_per_beat)
     mid.save(output)
 
@@ -948,6 +964,17 @@ def _export_midi_stdlib(song_ir: SongIR, output: Path) -> None:
         _stdlib_note_track("Bass", song_ir.bass, song_ir.tempo, ticks_per_beat, 1),
         _stdlib_chord_track(song_ir, ticks_per_beat),
     ]
+    if song_ir.metadata.get("pedal"):
+        tracks.insert(
+            -1,
+            _stdlib_events_to_track(
+                [
+                    (round(event["beat"] * ticks_per_beat), 1, bytes([0xB0 | channel, 64, event["value"]]))
+                    for event in song_ir.metadata["pedal"]
+                    for channel in (0, 1)
+                ]
+            ),
+        )
     header = b"MThd" + struct.pack(">IHHH", 6, 1, len(tracks), ticks_per_beat)
     payload = header + b"".join(_midi_track(chunk) for chunk in tracks)
     output.write_bytes(payload)

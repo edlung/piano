@@ -1,0 +1,79 @@
+import { listenToSource } from "./source.js";
+import { node,action } from "./elements.js";
+
+// Render peak amplitude, both note passes and the inferred pedal on one timeline.
+export function renderRecording(panel,app) {
+  const {doc}=app;
+  const song=doc.song;
+  const data=song?.analysis;
+  if (!song || song.sourceType!=="audio_import") {
+    node("h3",panel,"Сравнение записи и MIDI");
+    node("p",panel,"При импорте записи выберите «Сравнить обе». Здесь появятся звуковая волна, ноты двух моделей и участки для проверки.");
+    action(panel,"Импортировать запись",()=>{ app.close(); app.openAudioImportDialog(); },"primaryButton");
+    return;
+  }
+  const comp=data?.comparison;
+  const suspects=new Set(comp?.suspect ?? []);
+  const missing=new Set(comp?.primaryOnly ?? []);
+  const block=node("section",panel,"","studioBlock");
+  node("h3",block,comp ? "Piano Transcription и Transkun" : data?.engine==="transkun" ? "Transkun" : "Piano Transcription");
+  node("p",block,comp ? "Совпало "+comp.matched+" · Только основная "+missing.size+" · Только Transkun "+comp.alternateOnly.length :
+    "Для сравнения двух версий выберите «Сравнить обе» при импорте.");
+  const canvas=/** @type {HTMLCanvasElement} */(node("canvas",block,"","compareChart"));
+  canvas.width=1080;canvas.height=350;
+  canvas.setAttribute("aria-label","Амплитуда записи, ноты MIDI и нажатия педали");
+  const ctx=canvas.getContext("2d");
+  const end=Math.max(1,Number(data?.durationBeats) || song.durationBeats);
+  const x=b=>b/end*canvas.width;
+  const peaks=data?.waveform ?? [];
+  ctx.fillStyle="#8b8cae";
+  peaks.forEach((level,i)=>{
+    const half=Math.max(1,level*.44);
+    ctx.fillRect(i*canvas.width/peaks.length,54-half,1.7,half*2);
+  });
+  const line = (pitch,at,len,colour)=>{
+    ctx.fillStyle=colour;
+    ctx.fillRect(x(at),118+(108-pitch)*2.28,Math.max(2,x(len)),4);
+  };
+  const arrangementIds=new Set(doc.allNotes().map(n=>n.id));
+  for(const n of song.notes) if (arrangementIds.has(n.id)) line(n.pitch,n.startBeat,n.durationBeats,
+    suspects.has(n.id)?"#ff9678":missing.has(n.id)?"#f7d995":"#65e1ce");
+  for(const n of comp?.alternateOnly ?? []) line(n.pitch,n.start,n.duration,"#c4a2ff");
+  const pedal=data?.pedal ?? [];
+  ctx.fillStyle="#b698fc";
+  pedal.forEach((e,i)=>{
+    if(e.value>=64)ctx.fillRect(x(e.beat),335,x((pedal[i+1]?.beat??end)-e.beat),7);
+  });
+  node("small",block,comp ? "Мятный · совпали    Жёлтый · основная    Сиреневый · Transkun    Коралловый · возможный обертон" : "Верхняя полоса показывает амплитуду, ниже расположены ноты.");
+  node("p",block,"Предполагаемых нажатий педали · "+pedal.filter(e=>e.value>=64).length+"  /  Левая рука · "+doc.arrangement.leftHand.length+"  /  Правая · "+doc.arrangement.rightHand.length);
+  const bar=/** @type {HTMLInputElement} */ (node("input",block,"","listenBar"));
+  bar.type="range";bar.min="0";bar.max=String(end);bar.step="0.01";bar.value=String(app.currentBeat());
+  bar.setAttribute("aria-label","Место прослушивания");
+  const at=node("small",block);
+  function indicate() {
+    const beat=Number(bar.value);
+    at.textContent="Такт "+(doc.barIndexAtBeat(beat)+1)+" · "+doc.timeMap.beatToSeconds(beat).toFixed(1)+" с";
+  }
+  const source=listenToSource(song,block,bar,doc.timeMap,indicate);
+  if(source) {
+    source.seek();
+    app.disposeWithPanel(source.dispose);
+  }
+  const seek=()=>{ indicate(); source?.seek(); };
+  bar.oninput=seek;
+  indicate();
+  canvas.onclick=e=>{bar.value=String(end*e.offsetX/canvas.clientWidth);seek();};
+  action(block,"Слушать MIDI отсюда",()=>app.listen(Number(bar.value)),"primaryButton");
+  if (comp && suspects.size) {
+    const review=node("section",panel,"","studioBlock");
+    const current=arrangementIds;
+    const notes=song.notes.filter(n=>suspects.has(n.id) && current.has(n.id));
+    node("h3",review,"Проверить на слух · "+notes.length);
+    node("p",review,"Эти более тихие ноты есть только у основной модели. Возможны настоящие октавы и квинты. Нажмите, чтобы перейти к ноте.");
+    const row=node("div",review,"","scoreRows");
+    for (const n of notes.slice(0,40)) {
+      action(row,app.pitchName(n.pitch)+" · такт "+(doc.barIndexAtBeat(n.startBeat)+1),()=>app.review(n));
+    }
+    if(notes.length && notes.length<current.size) action(review,"Убрать отмеченные ноты с возможностью отмены",()=>app.filter(suspects));
+  }
+}

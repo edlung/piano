@@ -38,18 +38,23 @@ export function writeArrangementMidi(song, arrangement, options = {}) {
   }
   const tempoTrack = makeTrack([...metadata, ...endOfTrack()]);
 
-  const rightTrack = makeNoteTrack("Right Hand", rightHand, ticksPerBeat, 0);
-  const leftTrack = makeNoteTrack("Left Hand", leftHand, ticksPerBeat, 1);
+  const rightTrack = makeNoteTrack("Right Hand", rightHand, ticksPerBeat, 0, song.pedalEvents);
+  const leftTrack = makeNoteTrack("Left Hand", leftHand, ticksPerBeat, 1, song.pedalEvents);
 
   return new Uint8Array([...header, ...tempoTrack, ...rightTrack, ...leftTrack]);
 }
 
-function makeNoteTrack(name, notes, ticksPerBeat, channel) {
+function makeNoteTrack(name, notes, ticksPerBeat, channel, pedal = []) {
   const events = [
     { tick: 0, priority: 0, bytes: metaTextBytes(0x03, name) },
     { tick: 0, priority: 1, bytes: [0xc0 | channel, 0] },
   ];
 
+  for (const event of pedal) {
+    if (!Number.isFinite(event.beat) || event.beat < 0) continue;
+    events.push({tick: Math.round(event.beat*ticksPerBeat), priority:1,
+      bytes:[0xb0 | channel, 64, clamp(Math.round(event.value),0,127)]});
+  }
   for (const note of notes) {
     const startTick = Math.max(0, Math.round(note.startBeat * ticksPerBeat));
     const durationTicks = Math.max(1, Math.round(note.durationBeats * ticksPerBeat));

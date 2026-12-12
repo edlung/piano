@@ -14,6 +14,8 @@ export function readPreferences() {
     bg: true,
     sparks: true,
     names: true,
+    fingers: true,
+    follow: true,
     volume: 70,
     economy: Boolean(/** @type {any} */ (navigator).connection?.saveData),
     ...values,

@@ -137,10 +137,12 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     let draft;
     try { draft = await transact("readonly", store => store.get(id)); } catch { return null; }
     if (!draft?.project) return null;
-    try {
-      draft.position = JSON.parse(localStorage.getItem(positionKey(id)) ?? "null") || draft.position;
-    } catch { /* use stored position */ }
+    draft.position = quickPosition(id) || draft.position;
     return draft;
+  }
+  function quickPosition(id) {
+    try { return JSON.parse(localStorage.getItem(positionKey(id)) ?? "null"); }
+    catch { return null; }
   }
   async function prune(id) {
     const draft = await read(id);
@@ -155,8 +157,11 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     const identity = draft.project.progress?.identity;
     const differentMode = identity && (identity.handMode !== pos.hand || identity.evaluationMode !== pos.mode);
     await panel.loadObject(draft.project, { reloadProgress: !!differentMode });
+    restorePosition(id,pos,seek,bars,!!draft.dirty);
+  }
+  function restorePosition(id,pos,seek,bars,edited=false) {
     state.currentRecentId = id;
-    dirty = !!draft.dirty;
+    dirty = edited;
     document.body.classList.toggle("hasEdits", dirty);
     controls.tempoSlider.value = String(pos.tempo);
     controls.tempoSlider.dispatchEvent(new Event("input"));
@@ -171,7 +176,8 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     if (dirty && !durable) { e.preventDefault(); e.returnValue = true; }
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) bookmark(); });
-  return { start, saved, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
+  return { position, start, saved, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
+    quickPosition, restorePosition,
     started() { if (!state.currentRecentId) registerPreview(); },
     edited() { document.body.classList.add("hasEdits"); edited(); },
   };

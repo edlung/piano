@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./src/motion/theme.css">
     <link rel="stylesheet" href="./src/motion/responsive.css">
     <link rel="stylesheet" href="./src/motion/lesson.css">
+    <link rel="stylesheet" href="./src/studio/panel.css">
     <link rel="icon" href="./src/motion/art/mark.svg">
     <script>
       // Service worker registration with a controlled update (D8): a new
@@ -208,6 +209,7 @@
                 <span id="resultTempoText"></span>
                 <button id="resultTempoUndo" type="button" class="linkButton">Вернуть прежний</button>
               </p>
+              <p id="resultMetrics" hidden></p>
               <details class="resultDetails">
                 <summary>Подробности и рекомендации</summary>
                 <p id="resultWeak" class="resultWeak" hidden>
@@ -215,6 +217,7 @@
                   <button id="resultWeakButton" type="button" class="linkButton">Тренировать эти такты</button>
                 </p>
                 <p id="resultTip" class="resultTip"></p>
+                <button type="button" class="linkButton" data-studio="plan">Открыть план и карту ошибок</button>
               </details>
               <div class="resultActions">
                 <button id="resultRetryButton" type="button">Ещё раз</button>
@@ -306,6 +309,7 @@
         </div>
 
         <div id="panelPractice" class="tabPanel" role="tabpanel" aria-labelledby="tabPractice">
+          <button type="button" class="studioLink" data-studio="plan">План занятия и карта ошибок</button>
           <section class="sidebarSection">
             <h2>Последняя попытка</h2>
             <dl class="stats statsGrid">
@@ -556,7 +560,8 @@
         <fieldset class="choiceGroup">
           <legend>Модель распознавания</legend>
           <label class="choice"><input type="radio" name="audioModel" id="audioModelMain" value="piano_transcription" checked><span><strong>Основная</strong><small>Проверена на длинных записях</small></span></label>
-          <label class="choice"><input type="radio" name="audioModel" id="audioModelAlt" value="transkun"><span><strong>Альтернативная</strong><small>Попробуйте, если результат не понравился</small></span></label>
+          <label class="choice"><input type="radio" name="audioModel" id="audioModelAlt" value="transkun"><span><strong>Альтернативная</strong><small>Transkun V2</small></span></label>
+          <label class="choice"><input type="radio" name="audioModel" id="audioModelCompare" value="compare"><span><strong>Сравнить обе</strong><small>Дольше, с картой расхождений и возможных обертонов</small></span></label>
         </fieldset>
         <select id="audioImportModel" hidden aria-hidden="true" tabindex="-1">
           <option value="piano_transcription">Piano Transcription Inference</option>

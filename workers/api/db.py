@@ -1063,6 +1063,28 @@ async def db_get_job_for_principal(
 
 
 @_cancellation_safe
+async def db_processing_times() -> dict[str, Any]:
+    rows = await _fetch_all(
+        _Sql(),
+        """
+        SELECT started_at, finished_at FROM audio_jobs
+        WHERE status='completed' AND kind='audio_import' AND started_at IS NOT NULL AND finished_at IS NOT NULL
+        ORDER BY finished_at DESC LIMIT 20
+    """,
+    )
+    seconds = []
+    for row in rows:
+        start, end = _to_datetime(row["started_at"]), _to_datetime(row["finished_at"])
+        if start and end and end >= start:
+            seconds.append(round((end - start).total_seconds(), 2))
+    return {
+        "count": len(seconds),
+        "lastSeconds": seconds[0] if seconds else None,
+        "meanSeconds": round(sum(seconds) / len(seconds), 2) if seconds else None,
+    }
+
+
+@_cancellation_safe
 async def db_queue_snapshot() -> dict[str, int]:
     sql = _Sql()
     row = await _fetch_one(

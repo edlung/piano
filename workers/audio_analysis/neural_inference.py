@@ -31,6 +31,12 @@ def main() -> None:
         )
         audio, _ = librosa.load(args.audio, sr=sample_rate, mono=True)
         model = PianoTranscription(device=device, checkpoint_path=checkpoint, segment_samples=sample_rate * 10)
+        # This library only moves CUDA models automatically. A benchmark on
+        # Apple Silicon must use the actual model device, not just map_location.
+        if device == "mps":
+            model.model.to(device)
+            if next(model.model.parameters()).device.type != "mps":
+                raise RuntimeError("Piano model did not move to MPS")
         model.transcribe(audio, args.midi)
     else:
         import moduleconf

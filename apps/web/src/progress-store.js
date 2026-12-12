@@ -67,6 +67,7 @@ export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErro
     hits: summary.hits,
     misses: summary.misses,
     extras: summary.extras,
+    ...(summary.insight ? {mode:summary.insight.mode,rhythm:summary.insight.rhythm,flow:summary.insight.flow} : {}),
     tempoPercent,
   };
 

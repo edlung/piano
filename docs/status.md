@@ -105,14 +105,16 @@ Or `--list-backends` to see what's available.
 - librosa-based improved beat tracking, HPSS-assisted melody/bass, chroma chord recognition.
 - Demucs stem mapping: stems directory is passed to backends for stem-aware transcription.
 - Audio/stem preview in web UI with HTML5 `<audio>` players.
-- Project persistence: local `.piano.json` files (save writes a file, open reads
-  one).  The cloud list at `POST/GET/DELETE /api/projects` still exists on the
-  server but has no UI, because the login flow it needed was removed (D5).
+- Project persistence supports local `.piano.json` files, pinned browser copies
+  and opt-in profile sync in «Мои пьесы». The server checks ownership and
+  revision numbers. Each browser can save a separate copy on conflict.
+- «План» opens daily exercises, a per-measure map, rhythm and flow history,
+  and the recording comparison. See [the test report](../reports/STUDIO_2026-12-12.md).
 - `requirements.txt` with all Python dependencies; `.venv/`-based isolation.
 - Per-note error tracking: missed notes and timing errors saved to localStorage.
 - Exercise generation: interval isolation, rhythm drills, hands-separate, tempo ramp.
 - FastAPI backend: async server, CORS, proper REST API.
-- API routes: `POST /api/audio-jobs`, `GET/POST /api/projects`, `GET/DELETE /api/projects/{id}`, `GET /api/health`.
+- API routes: `POST /api/audio-jobs`, `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}`, `GET /api/health`, `GET /api/performance`.
 - **PostgreSQL support**: `asyncpg` connection pool, JSONB columns, TIMESTAMPTZ.
 - **Database driver abstraction**: `DATABASE_URL` env var selects PostgreSQL; falls back to SQLite for dev.
 - **docker-compose.yml**: PostgreSQL 16 + Redis 7 Alpine for local development.

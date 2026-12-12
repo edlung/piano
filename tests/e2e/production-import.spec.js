@@ -63,25 +63,36 @@ test.describe("production server", () => {
     });
     // The UI explicitly requests the primary model. Only "auto" honours
     // AUDIO_TRANSCRIPTION_BACKEND=fake_heavy on the isolated test server.
-    await page.route("**/api/audio-import/jobs", async (route) => {
-      const payload = route.request().postDataBuffer();
-      const choice = Buffer.from('name="backend"\r\n\r\npiano_transcription\r\n');
-      const index = payload.indexOf(choice);
-      expect(index).toBeGreaterThan(-1);
-      await route.continue({
-        postData: Buffer.concat([
-          payload.subarray(0, index),
-          Buffer.from('name="backend"\r\n\r\nauto\r\n'),
-          payload.subarray(index + choice.length),
-        ]),
+    // Intercept the choice before serialization. WebKit may send the original
+    // multipart upload even when Playwright overrides its network request.
+    await page.evaluate(() => {
+      const append=FormData.prototype.append;
+      FormData.prototype.append=new Proxy(append,{
+        apply(target,form,args) {
+          if (args[0]==="backend") {
+            document.documentElement.dataset.requestedBackend=args[1];
+            args[1]="auto";
+          }
+          return Reflect.apply(target,form,args);
+        },
       });
     });
+    const finished=page.waitForResponse(r=>r.url().endsWith("/result") && r.status()===200,{timeout:60000});
     await page.locator("#audioImportGenerateButton").click();
+    const result=await (await finished).json();
+    await expect(page.locator("html")).toHaveAttribute("data-requested-backend","piano_transcription");
+    expect(result.timelineTrack.analysis.engine).toBe("auto");
     await expect(page.locator("#audioImportDialog")).toBeHidden({ timeout: 60000 });
-    await expect(page.locator("#title")).not.toHaveText("Clair de Lune");
-    await expect(page.locator("#title")).not.toBeEmpty();
+    await expect(page.locator("#title")).toHaveText("motion-tone");
     await expect(page.locator("#play")).toBeEnabled();
     await expect(page.locator("#position")).toHaveText("0:00");
+    await page.getByRole("button",{name:"План занятия",exact:true}).click();
+    await page.locator(".studioDialog").getByRole("button",{name:"Запись",exact:true}).click();
+    const recording=page.locator(".studioDialog audio");
+    await expect(recording).toHaveAttribute("src",/^blob:/);
+    await expect.poll(()=>recording.evaluate(el=>/** @type {HTMLAudioElement} */(el).duration)).toBeGreaterThan(0);
+    await page.locator(".studioDialog").getByRole("button",{name:"Занятие",exact:true}).click();
+    await expect(recording).toHaveCount(0);
   });
 
   test("runs the whole import lifecycle with the stand-in backend", async ({ page }) => {

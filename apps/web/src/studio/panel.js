@@ -1,0 +1,127 @@
+import { node,action } from "./elements.js";
+import { renderPlan } from "./plan.js";
+import { createLibrary } from "./library.js";
+import { renderRecording } from "./comparison.js";
+
+async function server(panel,app) {
+  const card=node("section",panel,"","studioBlock");
+  node("h3",card,"Mac mini");
+  const message=node("p",card,"Проверяем состояние…");
+  try {
+    const [ready,perf]=await Promise.all(["ready","performance"].map(async path=>{
+      const response=await fetch("/api/"+path,{cache:"no-store",signal:AbortSignal.timeout(6000)});
+      return response.json();
+    }));
+    message.textContent=ready.status==="ok"?"Можно загружать записи":"Обработка временно недоступна";
+    const seconds=n=>n == null ? "—" : n+" с";
+    for(const [name,value] of [
+      ["Обрабатываются",ready.local?.active ?? "—"],
+      ["В очереди",ready.queue?.queued ?? "—"],
+      ["Ожидание старейшего задания",seconds(ready.queue?.oldestSeconds)],
+      ["Последняя обработка",seconds(perf.imports.lastSeconds)],
+      ["Среднее за "+perf.imports.count+" заданий",seconds(perf.imports.meanSeconds)],
+      ["Нагрузка за минуту / логические ядра",(perf.load1 ?? "—")+" / "+perf.cores],
+      ["Свободно на диске",ready.storage ? (ready.storage.freeMiB/1024).toFixed(1)+" ГиБ" : "—"],
+    ]) {
+      const line=node("div",card,"","studioLine");
+      node("span",line,name);
+      node("strong",line,value);
+    }
+    node("p",card,"Время включает всю обработку записи от начала задания до сохранения MIDI. Учитываются последние 20 завершённых импортов в этой среде.");
+  } catch { message.textContent="Нет соединения с сервером. Проверьте Tailscale."; }
+  action(card,"Обновить показатели",()=>app.open("host"));
+}
+
+export function createStudio(api) {
+  const dialog=/** @type {HTMLDialogElement} */(node("dialog",document.body,"","studioDialog"));
+  dialog.setAttribute("aria-labelledby","studioTitle");
+  const head=node("div",dialog,"","studioHead");
+  const top=node("div",head,"","studioLine");
+  const title=node("h2",top);
+  title.id="studioTitle";
+  const dismiss=action(top,"×",close,"studioClose");
+  dismiss.setAttribute("aria-label","Закрыть студию");
+  const tabs=node("div",head,"","studioTabs");
+  const body=node("div",dialog,"","studioContent");
+  const {doc,state,elements}=api;
+  let cleanup=null;
+  function disposeWithPanel(fn) {cleanup=fn;}
+  function release() {cleanup?.(); cleanup=null;}
+  dialog.addEventListener("close",()=>{if (!dialog.open) release();});
+  const app={...api,close,open,run,listen,review,filter,disposeWithPanel};
+  const library=createLibrary(app);
+  const labels={plan:"Занятие",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
+  const pages={plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
+  function close() {release(); dialog.close();}
+  function open(id="plan") {
+    if (!Object.hasOwn(pages,id)) return;
+    if (state.playing) api.togglePause();
+    title.textContent=doc.song?.title || "Моя студия";
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===id));
+    release();
+    body.replaceChildren();
+    const panel=node("div",body,"","studioPanel");
+    pages[id](panel,app);
+    body.scrollTop=0;
+    if (!dialog.open) dialog.showModal();
+  }
+  function prepare() {
+    close();
+    api.hideResultCard();
+    if (!elements.shell.classList.contains("sidebarCollapsed") && api.motion.enabled) api.toggleSidebar();
+    if (state.playing || state.paused) api.stopPlayback();
+    api.resetBarSelection();
+    api.setLoopEnabled(false);
+    elements.chunkSelect.value="__full__";
+  }
+  function run(task) {
+    prepare();
+    api.setPracticeMode(task.mode);
+    api.setHandMode(task.hand);
+    api.selectBarRange(task.first,task.last);
+    api.setLoopEnabled(Boolean(task.repeat));
+    state.lessonGoal = {song:doc.song,tempo:task.goalTempo};
+    api.setTempoPercent(task.tempo);
+    elements.chunkSelect.dispatchEvent(new Event("change"));
+    api.startPlayback();
+  }
+  function listen(beat) {
+    prepare();
+    api.setHandMode("both");
+    api.setPracticeMode("demo");
+    api.seekToBeat(beat);
+    api.startPlayback();
+  }
+  function review(note) {
+    prepare();
+    api.seekToBeat(note.startBeat);
+    state.selectedNoteId=note.id;
+    api.updateEditor();
+    api.draw();
+  }
+  function filter(suspects) {
+    prepare();
+    if (!doc.edit(base=>({...base,
+        leftHand:base.leftHand.filter(n=>!suspects.has(n.id)),
+        rightHand:base.rightHand.filter(n=>!suspects.has(n.id)),
+    }))) return;
+    api.afterArrangementChanged();
+    api.updateUi();
+    api.draw();
+    api.notify("Предполагаемые обертоны убраны",{action:{label:"Отменить",run:api.undoEdit}});
+  }
+  document.addEventListener("click",event=>{
+    const opener=/** @type {HTMLElement} */ (event.target).closest("[data-studio]");
+    if(opener instanceof HTMLElement) {
+      opener.focus({preventScroll:true});
+      open(opener.getAttribute("data-studio"));
+    }
+  });
+  dialog.addEventListener("click",event=>{
+    if(event.target!==dialog) return;
+    const b=dialog.getBoundingClientRect();
+    if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
+  });
+  return {open,library};
+}

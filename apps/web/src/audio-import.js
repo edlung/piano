@@ -771,6 +771,7 @@ export function timelineTrackToSong(track) {
     title: track.name || "Generated MIDI",
     sourceType: "audio_import",
     format: "timeline-track",
+    pedalEvents: track.analysis?.pedal ?? [],
     ticksPerBeat: 480,
     durationBeats,
     timeSignature: { numerator: 4, denominator: 4 },
