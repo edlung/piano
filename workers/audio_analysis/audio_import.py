@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from workers.audio_analysis.ensemble import apply_tempo, consensus, write_timeline
+from workers.audio_analysis.ensemble import apply_tempo, consensus, silent_tail, write_timeline
 from workers.audio_analysis.managed_process import (
     JobCancelled,
     cancellation_scope,
@@ -396,7 +396,8 @@ class AudioToMidiService:
                 result.midi_path = str(output_midi)
             track = result.timeline_track
             if backend in {"compare", "ensemble"}:
-                consensus(track, backend == "ensemble", TimelineMidiNote)
+                cutoff = silent_tail(input_wav_path) if backend == "ensemble" else None
+                consensus(track, backend == "ensemble", TimelineMidiNote, silent_from=cutoff)
             if backend in {"piano_transcription", "transkun", "compare", "ensemble"}:
                 apply_tempo(track)
                 if "tempoEvents" in track.analysis or backend == "ensemble":

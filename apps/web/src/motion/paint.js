@@ -68,7 +68,7 @@ export function createPainter(ctx, keyboard, prefs) {
       ctx.fillRect(edge + 24, y, w, 1);
     }
   }
-  function drawNote(note, lane, y, bottom, active, status, selected) {
+  function drawNote(note, lane, y, bottom, active, status, selected, opacity=1) {
     const color = status === "open" ? (palette[note.hand] ?? palette.right) : palette[status];
     const { x, noteWidth: width } = lane;
     const left = x - width / 2;
@@ -79,7 +79,7 @@ export function createPainter(ctx, keyboard, prefs) {
     }
     const top = Math.max(y, -radius);
     const end = Math.max(top + 5, bottom);
-    const fade = (status === "missed" ? 0.52 : 1) * Math.min(1, Math.max(0, (end - 1) / (h * 0.19)));
+    const fade = opacity * (status === "missed" ? 0.52 : 1) * Math.min(1, Math.max(0, (end - 1) / (h * 0.19)));
     ctx.globalAlpha = fade;
     if (dense) {
       ctx.fillStyle = color.body;
@@ -193,7 +193,7 @@ export function createPainter(ctx, keyboard, prefs) {
       const top = bottom - Math.max(7, noteVisualHeight(n, view.pxPerBeat) - 3);
       const active = n.startBeat <= scene.nowBeat + 0.00001;
       const status = scene.judged?.missed.has(n.id) ? "missed" : scene.judged?.hit.has(n.id) ? "hit" : "open";
-      drawNote(n, lane, top, Math.min(h + 7, bottom), active, status, n.id === scene.selectedNoteId);
+      drawNote(n, lane, top, Math.min(h + 7, bottom), active, status, n.id === scene.selectedNoteId, scene.cueOpacity?.(n,scene.nowBeat)??1);
       if (active && status === "open" && (!scene.waiting || Math.abs(n.startBeat - scene.nowBeat) < 0.001)) {
         const key = keyboard.children[n.pitch - scene.pitchWindow.low];
         if (key) held.set(key, n.hand === "left" ? "left" : "right");

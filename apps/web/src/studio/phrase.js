@@ -1,3 +1,4 @@
+import {expressionHint} from "./expression-view.js";
 import { node,action,hands } from "./elements.js";
 import { groupPerformance,hardest,timingLabel,canTrain } from "./phrase-data.js";
 import { phrasePlayer,drawComparison,phraseLanes } from "./phrase-audio.js";
@@ -24,6 +25,7 @@ export function renderPhrase(panel,app,row) {
   const head=node("div",summary,"","studioLine");
   node("h3",head,"Разбор по нотам");
   if(!row.live) action(head,"К дублям",()=>app.open("takes"),"phraseBack");
+  if(row.expression) action(summary,"Выразительность MIDI",()=>app.open("expression"));
   const stats=node("div",summary,"","phraseStats");
   const counts={hit:0,early:0,late:0,miss:0,extra:0};
   for(const b of bars) for(const e of b.events) counts[e.kind]++;
@@ -130,7 +132,7 @@ export function renderPhrase(panel,app,row) {
     function select(item) {
       drawComparison(canvas,bar,lanes,item);
       title.textContent=app.pitchName(item.pitch)+" · "+(item.ref?hands[item.ref.hand]:"Лишнее нажатие");
-      hint.textContent=noteHint(item,row.mode);
+      hint.textContent=noteHint(item,row.mode)+expressionHint(item);
       for(const btn of list.children) btn.setAttribute("aria-pressed",String(btn.dataset.key===String(bar.events.indexOf(item))));
     }
     function listPage(from,focus=null) {
@@ -173,5 +175,5 @@ export function renderPhrase(panel,app,row) {
     listPage(0);
   }
   show(index);
-  node("small",summary,row.live?"Нажатия показаны по текущей попытке. Звук восстановлен по времени нажатия. Для сохранения длительностей выберите «Записать исполнение».":"Разбор сохранённого дубля. Время указано от начала записи.");
+  node("small",summary,row.expression?"Для MIDI показаны сила нажатия и измеренные удержания. Для сохранения выберите запись дубля.":row.live?"Нажатия показаны по текущей попытке. Звук восстановлен по времени нажатия. Для сохранения длительностей выберите «Записать исполнение».":"Разбор сохранённого дубля. Время указано от начала записи.");
 }

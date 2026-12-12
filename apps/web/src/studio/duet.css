@@ -1,3 +1,13 @@
+.smartDuet,.autoPart {display:flex;align-items:center;gap:11px;border-radius:14px;padding:9px 12px;
+ background:#68e5ce0b;border:1px solid #68e5ce26;cursor:pointer;}
+.smartDuet input {accent-color:#68e5ce;width:19px;height:19px;flex:none;margin:0;}
+.smartDuet small {display:block;line-height:1.36;margin-top:2px;}
+.smartDuet strong {color:var(--mint);font-size:14px;}
+.smartDuet:has(:checked) {border-color:#68e5ce88;}
+.autoPart[hidden],.autoPart button[hidden] {display:none!important;}
+.autoPart {grid-row:1;justify-content:space-between;color:#9dfadf;font-size:13px;padding:4px 8px;}
+.autoPart button {padding:6px;background:#b797ff25;border:1px solid #b797ff50;color:#fff;
+ min-height:34px;border-radius:10px;font-size:12px;}
 /* Parts match the colours of the keyboard and the falling notes. */
 .duetChoice,.duetSliders,.duetScores,.duetOptions,.duetListen {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;

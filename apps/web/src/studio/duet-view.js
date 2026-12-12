@@ -132,13 +132,20 @@ export function renderDuet(panel,app,{begin,sound,level,change,config}) {
     showTempo();
     info.textContent=score?rangeName(score.first,score.last)+" · "+Math.ceil(score.duration*100/tempo.valueAsNumber)+" с":"";
   }
+  const adaptive=node("label",panel,"","smartDuet");
+  const smart=/** @type {HTMLInputElement} */(node("input",adaptive));
+  smart.type="checkbox";smart.checked=config?.smart??false;
+  smart.setAttribute("aria-label","Умный дуэт");
+  const caption=node("span",adaptive);
+  node("strong",caption,"Умный дуэт");
+  node("small",caption,"Звук стихает. От 85 % — смена руки, затем обе вместе. При ошибках вернёмся к трудной партии.");
   const bottom=node("div",panel,"","duetStart");
   const label=node("label",bottom);
   const lead=/** @type {HTMLInputElement} */(node("input",label));
   lead.type="checkbox";lead.checked=config?.leadIn??true;
   node("span",label,"Такт отсчёта");
   const start=action(bottom,"Начать дуэт",()=>{
-    if(score?.playable) begin({first:score.first,last:score.last,hand,tempo:tempo.valueAsNumber,leadIn:lead.checked});
+    if(score?.playable) begin({first:score.first,last:score.last,hand,tempo:tempo.valueAsNumber,leadIn:lead.checked,smart:smart.checked});
   },"primaryButton");
   function refresh() {
     sound.stop();

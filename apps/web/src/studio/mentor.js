@@ -1,3 +1,6 @@
+import { reviewDates,practiceCell } from "./mastery.js";
+import { layoutFor } from "./lesson-path.js";
+export { reviewDates } from "./mastery.js";
 import { fingerHints } from "../motion/playing-aids.js";
 import { loadHistory,dayKey } from "../practice-history.js";
 import { EXAMPLES } from "../examples.js";
@@ -65,20 +68,6 @@ export function weekly(rows,now=new Date()) {
   const played=new Set(rows.slice(-4).map(r=>r.title));
   const suggestion=EXAMPLES.find(e=>e.level===level && !played.has(e.title))??EXAMPLES.find(e=>e.level===level);
   return {days,accuracy,suggestion};
-}
-
-export function reviewDates(rows,now=Date.now()) {
-  const pieces=new Map();
-  for(const row of rows) {
-    if(!row.documentId || row.partial || !row.insight || !Number.isFinite(Date.parse(row.at))) continue;
-    const old=pieces.get(row.documentId);
-    const streak=row.accuracy>=90 && row.insight.mode==="practice" ? (old?.streak??0)+1 : 0;
-    const interval=[1,2,4,7,14][Math.min(streak,4)];
-    const dueAt=new Date(row.at);
-    dueAt.setDate(dueAt.getDate()+interval);
-    pieces.set(row.documentId,{...row,streak,due:Math.ceil((dueAt.getTime()-now)/86400000)});
-  }
-  return [...pieces.values()].sort((a,b)=>a.due-b.due);
 }
 
 export function simplify(notes,level) {
@@ -159,11 +148,14 @@ export function renderMentor(panel,app) {
 
   const schedule=node("section",panel,"","studioBlock");
   node("h3",schedule,"Повторить по памяти");
-  const due=reviewDates(rows).slice(0,6);
+  const layout=doc.song?layoutFor(doc):null;
+  const due=reviewDates(rows).filter(r=>r.documentId!==doc.documentId || !r.score || r.score===layout?.score).slice(0,6);
   node("p",schedule,"После удачных проходов интервал растёт от одного дня до двух недель.");
   for(const r of due) {
-    const title=r.title+" · "+(r.due<=0?"сегодня":"через "+r.due+" дн.");
-    if(r.documentId===doc.documentId) action(schedule,title,()=>app.open("plan"));
+    const part=r.legacy?"":" · Такт "+(r.bar+1)+" · "+(r.side==="memory"?"Наизусть":hands[r.side]);
+    const title=r.title+part+" · "+(r.due<=0?"сегодня":"через "+r.due+" дн.");
+    if(r.documentId===doc.documentId) action(schedule,title,()=>r.legacy?
+      app.open("plan"):practiceCell(app,r.bar,r.side));
     else if(r.localRecent) action(schedule,title,()=>{app.close();app.openRecent(r.localRecent);});
     else node("p",schedule,title);
   }

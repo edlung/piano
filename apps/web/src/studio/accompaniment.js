@@ -10,7 +10,7 @@ export function accompaniment(app) {
   }
   function sync(beat) {
     if(!player || blocked) return;
-    const active=state.playing && !state.countingIn && !app.drill.active() && !app.duet.active() &&
+    const active=state.playing && !state.countingIn && !app.drill.active() && !app.duet.active() && !app.memory.active() &&
       elements.modeSelect.value!=="wait" && !document.hidden;
     if(!active) {player.pause();return;}
     player.playbackRate=state.tempoPercent/100;

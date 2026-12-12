@@ -138,6 +138,8 @@ export function createLessonResults({
     onResult(result.summary);
     const reviewButton=document.getElementById("resultReview");
     reviewButton.hidden=!result.review;
+    const expressive=document.getElementById("resultExpression");
+    if(expressive) expressive.hidden=!result.review?.expression;
     const metrics = document.getElementById("resultMetrics");
     const data = result.summary.insight;
     metrics.hidden = !data || (data.mode!=="wait" && data.rhythm==null && data.flow==null);
@@ -149,7 +151,7 @@ export function createLessonResults({
     const details = elements.resultCard.querySelector("details");
     details.open = Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
     elements.resultCard.scrollTop = 0;
-    const primary=elements.resultCard.querySelector(".lessonContinue:not([hidden])");
+    const primary=elements.resultCard.querySelector(".lessonContinue:not([hidden]), .recallRecap:not([hidden]) .recallNext");
     (primary??elements.resultRetryButton).focus({preventScroll:true});
     updatePracticeOverlay();
   }

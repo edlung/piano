@@ -1,3 +1,4 @@
+import { addExpression } from "./expression.js";
 import { referenceFor } from "./phrase-data.js";
 import { scope } from "./import-cache.js";
 import { table } from "./storage.js";
@@ -56,6 +57,7 @@ export function takes(app) {
     row.partial=partial;
     const target=partial ? row.targets.filter(n=>app.practice.judgedNotes.has(n.id)) : row.targets;
     row.reference=referenceFor(doc,state.attempt,target);
+    addExpression(row,doc,state);
     delete row.targets;
     delete row.start;
     delete row.pause;

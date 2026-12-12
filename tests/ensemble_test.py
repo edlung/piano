@@ -6,7 +6,7 @@ import pytest
 
 from workers.api.host_metrics import memory
 from workers.audio_analysis.audio_import import AudioToMidiService, TimelineMidiNote
-from workers.audio_analysis.ensemble import apply_tempo, consensus, infer_tempo, write_timeline
+from workers.audio_analysis.ensemble import apply_tempo, consensus, infer_tempo, silent_tail, write_timeline
 from workers.audio_analysis.performance_analysis import compare
 from workers.audio_analysis.song_transcriber import separate_audio
 
@@ -30,6 +30,31 @@ def test_primary_only_is_reviewable_and_merge_rejects_an_overlapping_same_key():
     consensus(track, True, TimelineMidiNote)
     assert [n.pitch for n in track.notes] == [60, 67, 58]
     assert info["merged"] == {"removed": 1, "added": 1}
+
+
+def test_only_exact_silence_excludes_unconfirmed_attacks(tmp_path):
+    import soundfile as sf
+
+    path = tmp_path / "decay.wav"
+    audio = np.zeros((32000, 2))
+    audio[:1000] = 0.3
+    audio[7999, 1] = 1e-7
+    sf.write(path, audio, 8000, subtype="FLOAT")
+    assert silent_tail(str(path)) == 1.0
+    track = SimpleNamespace(
+        id="take", notes=[note(60, 0), note(72, 0), note(64, 1.99, 18), note(52, 2.1)], analysis={"tempo": 120}
+    )
+    other = SimpleNamespace(
+        notes=[note(60, 0), note(72, 0), note(66, 1.0), note(66, 1.3), note(51, 2.5)], analysis={"tempo": 120}
+    )
+    track.analysis["comparison"] = compare(track, other)
+    consensus(track, True, TimelineMidiNote, silent_from=silent_tail(str(path)))
+    assert [n.pitch for n in track.notes] == [60, 72, 66, 64]
+    assert track.analysis["comparison"]["silentTail"] == ["52at2.1"]
+    audio[-100, 0] = 1e-10
+    sf.write(path, audio, 8000, subtype="FLOAT")
+    assert silent_tail(str(path)) is None
+    assert silent_tail(str(tmp_path / "absent.wav")) is None
 
 
 def test_variable_tempo_matches_original_seconds_in_midi_and_pedal(tmp_path):

@@ -13,6 +13,9 @@ export function renderPlan(panel, app) {
   const latest=sessions.at(-1);
   const spots=troubleSpots(sessions);
   const block=renderLesson(panel,app,course);
+  const paths=node("div",block,"","studyPaths");
+  action(paths,"Карта освоения",()=>app.open("mastery"));
+  action(paths,"Наизусть",()=>app.open("memory"));
   action(block,"Мои упражнения и отчёт за неделю",()=>app.open("mentor"));
   const lastReview=state.lastResult?.review;
   if(lastReview && lastReview.document===doc.documentId && lastReview.version===doc.version)

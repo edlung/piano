@@ -681,11 +681,13 @@ const {
     studio?.drill.update();
     studio?.guide.result(summary);
     studio?.duet.update();
+    studio?.memory.result(summary);
+    studio?.tools.feedback.result(summary);
   },
   gradeLesson:(first,last,mode,hand)=>({
-    ...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),
+    ...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),...studio?.memory.metadata(),
   }),
-  onDismiss:()=>{studio?.drill.update();studio?.duet.update();},
+  onDismiss:()=>{studio?.drill.update();studio?.duet.update();studio?.memory.update();},
   onScore:(result,tempo)=>{studio?.drill.score(result,tempo);studio?.duet.score(result,tempo);},
 });
 
@@ -995,7 +997,7 @@ elements.keyboard.addEventListener("wheel", (event) => {
   setPitchWindow(panPitchWindow(state.pitchWindow, Math.sign(event.deltaY) * (event.shiftKey ? 12 : 2)));
 }, { passive: false });
 const {connect:connectMidi,status:setMidiStatus}=createMidiInput({
-  elements,state,refresh:updateKeyboard,play:triggerInputPitch,pitchName,notify,view:()=>view,
+  elements,state,refresh:updateKeyboard,play:(pitch,velocity)=>triggerInputPitch(pitch,velocity,false,true),pitchName,notify,view:()=>view,
   onRelease:pitch=>studio?.tools?.release(pitch),onPedal:down=>studio?.tools?.pedal(down),
 });
 elements.midiButton.addEventListener("click", connectMidi);
@@ -1577,7 +1579,7 @@ async function startPlayback({passes=1,leadIn=undefined}={}) {
   drafts.started();
   state.currentRepeat = 1;
   state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : passes);
-  state.passCountIn = leadIn ?? studio?.duet.leadIn() ?? studio?.guide.leadIn();
+  state.passCountIn = leadIn ?? studio?.memory.leadIn() ?? studio?.duet.leadIn() ?? studio?.guide.leadIn();
   enablePerformanceSamples();
   await beginChunkAttempt();
 }
@@ -1641,6 +1643,7 @@ function setTempoPercent(value) {
 }
 
 async function beginChunkAttempt() {
+  toasts.clearForPlayback();
   const chunk = selectedChunk();
   const inside = state.beatAtStart >= chunk.startBeat && state.beatAtStart < chunk.endBeat;
   const cursor = state.currentRepeat === 1 && inside ? state.beatAtStart : chunk.startBeat;
@@ -1664,6 +1667,9 @@ async function beginChunkAttempt() {
   state.attempt.begin(visibleNotes(), chunk, startBeat, countInBeats > 0);
   state.attempt.tempo(doc.timeMap,startBeat,state.tempoPercent);
   studio?.tools.recorder.begin(targetNotes());
+  studio?.tools.midi.begin();
+  studio?.memory.start();
+  studio?.duet.restart();
   Object.assign(state, {
     playing: true,
     paused: false,
@@ -1765,6 +1771,8 @@ function seekToBeat(beat, options = {}) {
 function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
   studio?.guide.clear();
   studio?.duet.clear();
+  studio?.memory.clear();
+  studio?.tools.feedback.clear();
   studio?.tools.recorder.finish(true);
   studio?.tools.backing.pause();
   const partial = showPartial && (state.playing || state.paused) ? partialAttemptSummary() : null;
@@ -1835,6 +1843,7 @@ function togglePause() {
 }
 
 function resumePlayback() {
+  toasts.clearForPlayback();
   studio?.tools.recorder.resume();
   if (!state.countingIn) state.attempt.resume();
   const startBeat = elements.modeSelect.value === "wait"
@@ -1953,7 +1962,7 @@ function transportTick() {
 
   // The timeline is a readout, not part of the frame: refreshing it writes to
   // the DOM, so it runs at ~10 Hz instead of once per rendered frame.
-  if (mode !== "wait") aids.follow(beat);
+  if (mode !== "wait" && !studio?.memory.active()) aids.follow(beat);
   studio?.tools.backing.sync(beat);
   if (now - lastTimelineUpdate >= TIMELINE_UPDATE_SEC) {
     lastTimelineUpdate = now;
@@ -1975,6 +1984,8 @@ function transportTick() {
     playMetronome(beat);
   }
   if (mode === "practice") {
+    studio?.memory.tick(beat);
+    studio?.duet.tick(beat);
     markMisses(beat);
   }
   updateExpectedKeys(beat);
@@ -2066,6 +2077,7 @@ function markMisses(beat) {
   }
   const missed = practice.missesAt(targetNotes(), beat);
   if (missed.length > 0) {
+    studio?.memory.missed(missed.length);
     state.streak = 0;
     flashHud("bad");
     updateStats();
@@ -2245,6 +2257,7 @@ function resetActiveAttempt(beat) {
   practice.beginAttempt();
   state.streak = 0;
   state.attempt.begin(visibleNotes(), selectedChunk(), beat, state.paused);
+  studio?.tools.midi.begin();
   state.attempt.tempo(doc.timeMap,beat,state.tempoPercent);
   updateStats();
 }
@@ -2273,7 +2286,8 @@ function visibleRollNotes(nowBeat = currentBeat(), visibleBeats = MAX_VISIBLE_BE
   }
   // Interval intersection, so a long hold that started before the window is
   // still drawn (D3), in O(log n + visible) instead of a scan of the song.
-  return doc.notesIn(rangeStart, rangeEnd, elements.handModeSelect.value);
+  const notes=doc.notesIn(rangeStart, rangeEnd, elements.handModeSelect.value);
+  return studio?.memory.filter(notes)??notes;
 }
 
 function exportMidi() {
@@ -2591,6 +2605,7 @@ function renderScene() {
     nowBeat,
     pitchWindow: state.pitchWindow,
     notes: (view) => visibleRollNotes(nowBeat, view.visibleBeats),
+    cueOpacity: studio?.memory.active()?studio.memory.opacity:null,
     barsInRange: (from, to) => doc.timeMap.barsInRange(from, to),
     barSelection: state.barSelection,
     selectedNoteId: state.selectedNoteId,
@@ -2864,7 +2879,7 @@ function handleVirtualKeyUp(event) {
   updateKeyboard();
 }
 
-function triggerInputPitch(pitch, velocity, silent=false) {
+function triggerInputPitch(pitch, velocity, silent=false, midi=false) {
   if (layersDeferred) enablePerformanceSamples();
   state.activePitches.add(pitch);
   const calibrating = handleLatencyTap();
@@ -2873,12 +2888,12 @@ function triggerInputPitch(pitch, velocity, silent=false) {
     updateKeyboard();
     return;
   }
-  evaluatePitch(pitch,velocity);
+  evaluatePitch(pitch,velocity,midi);
   if(!silent) audio.playNote(pitch, 0.22, velocity);
   updateKeyboard();
 }
 
-function evaluatePitch(pitch,velocity=84) {
+function evaluatePitch(pitch,velocity=84,midi=false) {
   if (!state.playing || !["practice", "wait"].includes(elements.modeSelect.value) || transport.isCountingIn(clockSeconds)) {
     return;
   }
@@ -2888,8 +2903,11 @@ function evaluatePitch(pitch,velocity=84) {
     beat,
     mode: elements.modeSelect.value,
   });
+  if(midi) studio?.tools.midi.attack(pitch,velocity,result);
+  studio?.tools.feedback.rhythm(result);
   studio?.tools.recorder.note(pitch,velocity,beat,result);
   if (result.type === "hit") {
+    studio?.memory.hit();
     studio?.tools.display.hit(pitch);
     state.streak += 1;
     aids.streak(state.streak);
@@ -2897,6 +2915,7 @@ function evaluatePitch(pitch,velocity=84) {
     advanceWaitMode();
   } else {
     state.streak = 0;
+    studio?.memory.missed();
     flashKeyResult(pitch, "wrong");
     flashHud("bad");
   }
@@ -3584,6 +3603,7 @@ function updateExpectedKeys(beat) {
     pending = doc.notesIn(Math.max(chunk.startBeat, beat - 0.15), Math.min(chunk.endBeat, beat + 0.5), elements.handModeSelect.value)
       .filter((note) => note.startBeat >= beat - 0.15 && !judged.has(note.id));
   }
+  pending=studio?.memory.filter(pending)??pending;
   const signature = pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
   if (signature === state.expectedKeySignature) {
     return;

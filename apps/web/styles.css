@@ -1193,14 +1193,14 @@ body.noDocument .rotateHint {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   color: var(--text);
   font-size: var(--text-sm);
-  pointer-events: auto;
+  pointer-events: none;
   animation: cardIn 200ms var(--ease-out);
 }
 
 .toast.error { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
 .toast.success { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
 .toast .toastText { flex: 1 1 auto; line-height: var(--leading-snug); }
-.toast button { flex: 0 0 auto; min-height: 30px; }
+.toast button { pointer-events: auto; flex: 0 0 auto; min-height: 30px; }
 .toast .toastClose { width: 28px; padding: 0; border-color: transparent; background: transparent; }
 
 /* ==========================================================================

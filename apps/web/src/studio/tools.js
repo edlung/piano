@@ -1,3 +1,5 @@
+import { feedback } from "./feedback.js";
+import { midiCapture } from "./expression.js";
 import { performanceView } from "../motion/performance.js";
 import { accompaniment } from "./accompaniment.js";
 import { takes } from "./takes.js";
@@ -9,6 +11,7 @@ export function studioTools(app) {
   const {doc,state}=app;
   const display=performanceView(app);
   const recorder=takes(app);
+  const midi=midiCapture(app);
   const backing=accompaniment(app);
   const mic=microphone(app,pitch=>{
     if(!state.playing || app.elements.modeSelect.value==="demo") return;
@@ -31,6 +34,7 @@ export function studioTools(app) {
     const row=node("div",block,"","labButtons");
     action(row,"Записать исполнение",()=>app.open("takes"),"primaryButton");
     action(row,"Дуэт",()=>app.open("duet"));
+    action(row,"Выразительность MIDI",()=>app.open("expression"));
     action(row,"Аккорды и упражнения",()=>app.open("mentor"));
     action(row,"Очередь записей",()=>app.open("batch"));
     node("h3",block,"Вид занятия");
@@ -57,7 +61,7 @@ export function studioTools(app) {
       }
     });
   }
-  return {display,recorder,backing,mic,render,
-    release:p=>recorder.release(p),pedal:down=>{recorder.pedal(down);display.tick(app.currentBeat());},
-    reset(){recorder.finish();backing.clear();mic.stop();display.concert(false);}};
+  return {feedback:feedback(app),display,recorder,backing,mic,midi,render,
+    release:p=>{midi.release(p);recorder.release(p);},pedal:down=>{midi.pedal(down);recorder.pedal(down);display.tick(app.currentBeat());},
+    reset(){recorder.finish();midi.clear();backing.clear();mic.stop();display.concert(false);}};
 }

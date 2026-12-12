@@ -89,6 +89,7 @@ export function createSheets(app, controls) {
       body.lastElementChild.setAttribute("aria-pressed",String(el.modeSelect.value === id));
     }
     action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
+    action(icon("learn")+" Наизусть · Игра без подсказок",()=>app.studio.open("memory"));
     action(icon("hand")+" Дуэт · Игра с другой рукой",()=>app.studio.open("duet"));
     action(icon("chart")+" План на сегодня и карта ошибок",()=>app.studio.open("plan"));
     action("Запись исполнения, микрофон и нотный стан",()=>app.studio.open("tools"));

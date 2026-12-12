@@ -36,6 +36,12 @@ function el(tag, className = "", text = "") {
  * @param {HTMLElement} region a polite live region
  */
 export function createToasts(region) {
+  const temporary=new Set();
+  function clearForPlayback() {
+    // A short status left by the previous exercise can cover a touch key.
+    // Keep errors, explicit actions and persistent notifications available.
+    for(const close of temporary) close();
+  }
   /**
    * @param {string} message
    * @param {{type?: "info"|"success"|"error", action?: {label: string, run: () => void},
@@ -51,6 +57,7 @@ export function createToasts(region) {
       if (timer !== null) {
         clearTimeout(timer);
       }
+      temporary.delete(close);
       toast.remove();
     };
     if (action) {
@@ -74,11 +81,12 @@ export function createToasts(region) {
     }
     const lifetime = timeout ?? (action ? 0 : type === "error" ? 9000 : 4500);
     if (lifetime > 0) {
+      if (type !== "error" && !action) temporary.add(close);
       timer = setTimeout(close, lifetime);
     }
     return close;
   }
-  return { show };
+  return { show,clearForPlayback };
 }
 
 // ---------------------------------------------------------------------------

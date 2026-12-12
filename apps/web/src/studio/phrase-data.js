@@ -1,3 +1,5 @@
+import {addExpression} from "./expression.js";
+
 // The temporary view and explicitly recorded takes share the same note ids,
 // bar indices and playback time base. Only explicit takes are written to disk.
 export function referenceFor(doc,attempt,notes) {
@@ -30,8 +32,10 @@ export function reviewAttempt(doc,state,practice,mode,hand,tempo,partial=false) 
     played.push({pitch,bar,time:Math.max(0,attempt.secondsAt(doc.timeMap,beat)),length:.18,velocity:75});
   }
   if(!reference.length && !played.length) return null;
-  return {document:doc.documentId,revision:doc.revision,version:doc.version,title:doc.song.title,
+  const row={document:doc.documentId,revision:doc.revision,version:doc.version,title:doc.song.title,
     reference,notes:played,hand,tempo,mode,partial,live:true};
+  addExpression(row,doc,state);
+  return row;
 }
 
 // Same 0.14-quarter-note timing tolerance as the trainer's rhythm map. In

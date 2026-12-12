@@ -10,7 +10,35 @@ from typing import Any
 from workers.audio_analysis.performance_analysis import separate_hands
 
 
-def consensus(track: Any, merge: bool, note_type: Any) -> None:
+def silent_tail(path: str) -> float | None:
+    """Start (seconds) of at least 200 ms of digital silence, never a quiet decay."""
+    try:
+        import numpy as np
+        import soundfile as sf
+
+        with sf.SoundFile(path) as audio:
+            end = len(audio)
+            # Bound both reads and allocation even for long stereo recordings.
+            block = min(audio.samplerate, 65536)
+            for _ in range(8):
+                if end <= 0 or block <= 0:
+                    break
+                first = max(0, end - block)
+                audio.seek(first)
+                samples = audio.read(end - first, dtype="float64", always_2d=True)
+                if len(samples) != end - first:
+                    return None
+                active = np.flatnonzero(np.any(samples != 0, axis=1))
+                if len(active):
+                    edge = first + int(active[-1]) + 1
+                    return edge / audio.samplerate if len(audio) - edge >= audio.samplerate / 5 else None
+                end = first
+    except (OSError, RuntimeError, ValueError, ImportError):
+        return None
+    return None
+
+
+def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | None = None) -> None:
     info = track.analysis["comparison"]
     suspect = set(info["suspect"])
     single = set(info["primaryOnly"])
@@ -22,7 +50,13 @@ def consensus(track: Any, merge: bool, note_type: Any) -> None:
     track.analysis["errorRisk"] = risk
     if not merge:
         return
-    kept = [n for n in track.notes if n.id not in suspect]
+    # Both timelines still use the primary model's linear beat clock here.
+    # Never use the rounded display waveform to infer silence.
+    limit = float("inf") if silent_from is None else silent_from * track.analysis["tempo"] / 60
+    late = {n.id for n in track.notes if n.id in single and n.start >= limit}
+    if late:
+        info["silentTail"] = sorted(late)
+    kept = [n for n in track.notes if n.id not in suspect and n.id not in late]
     if not kept:
         kept = list(track.notes)
     removed = len(track.notes) - len(kept)
@@ -36,13 +70,16 @@ def consensus(track: Any, merge: bool, note_type: Any) -> None:
     for i, item in enumerate(info["alternateOnly"]):
         if item["velocity"] < 32 or item["duration"] < 0.14:
             continue
-        spans = occupied.get(item["pitch"], [])
+        spans = occupied.setdefault(item["pitch"], [])
         start = item["start"]
+        if start >= limit:
+            continue
         index = bisect_right(spans, (start, float("inf")))
         if index and spans[index - 1][1] > start:
             continue
         if index < len(spans) and spans[index][0] < start + item["duration"]:
             continue
+        spans.insert(index, (start, start + item["duration"]))
         identifier = f"{track.id}-transkun-{i}"
         kept.append(note_type(id=identifier, **item))
         risk[identifier] = 45

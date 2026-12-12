@@ -2,6 +2,7 @@ import { action,node,hands } from "./elements.js";
 import { savePosition,returnToScore } from "./return-to-score.js";
 import { duetSound } from "./duet-sound.js";
 import { duetScore,otherHand,clampVolume } from "./duet-score.js";
+import { nextPart,support,transition } from "./duet-path.js";
 import { renderDuet } from "./duet-view.js";
 
 const LEVEL="piano-trainer:duet-level:v1";
@@ -38,7 +39,14 @@ export function duetController(app) {
   const swap=action(buttons,"Сменить руку",()=>again(current.hand==="both"?"left":otherHand(current.hand)));
   const together=action(buttons,"Обеими руками",()=>again(current.hand==="both"?"right":"both"));
   action(buttons,"К пьесе",restore);
+  const auto=transition(recap,plan=>{
+    if(!valid() || elements.resultCard.hidden || state.playing || state.paused || document.hidden) return;
+    begin({...current,...plan,tempo:state.tempoPercent},current);
+  });
+  let factor=1;
   function clear() {
+    factor=1;
+    auto.stop();
     if(current) {
       sound.release();
       muted=false;sound.mix(level);
@@ -53,14 +61,14 @@ export function duetController(app) {
       elements.modeSelect.value==="practice" && elements.handModeSelect.value===current.hand;
   }
   function updateMix() {
-    sound.mix(level,muted);
+    sound.mix(level*factor,muted);
     slider.value=String(muted?0:level);
     slider.setAttribute("aria-valuetext",(muted?0:level)+" %");
     const silent=muted || !level;
     mute.setAttribute("aria-pressed",String(silent));
     mute.setAttribute("aria-label",silent?"Включить вторую партию":"Выключить вторую партию");
     const partner=current?.hand==="right"?"Левая":"Правая";
-    mute.textContent=partner+" · "+(silent?"выкл.":level+" %");
+    mute.textContent=partner+" · "+(silent?"выкл.":Math.round(level*factor)+" %");
   }
   function change(n) {
     level=clampVolume(n);muted=false;
@@ -76,7 +84,8 @@ export function duetController(app) {
     const both=current.hand==="both";
     mixing.hidden=both;bothLabel.hidden=!both;
     strip.dataset.hand=both?"both":otherHand(current.hand);
-    if(!hasResult) return;
+    if(!hasResult) {auto.stop();return;}
+    if(current.plan) {auto.show(current.plan);current.plan=null;}
     row.replaceChildren();
     for(const side of ["left","right","both"]) {
       const cell=node("span",row,hands[side]);
@@ -102,7 +111,10 @@ export function duetController(app) {
     app.selectBarRange(first,last);
     app.setTempoPercent(tempo);
     elements.chunkSelect.dispatchEvent(new Event("change"));
-    current={first,last,hand,tempo,leadIn,score,origin,version:doc.version,scores:prior?.scores??{}};
+    const {smart=false,learned=[],count=0,failures=0,weak=null}=config;
+    current={first,last,hand,tempo,leadIn,score,origin,smart,learned,count,failures,weak,
+      version:doc.version,scores:prior?.scores??{}};
+    factor=support(current,0);
     muted=keepMute;updateMix();update();
     app.startPlayback({leadIn});
   }
@@ -115,7 +127,17 @@ export function duetController(app) {
     returnToScore(app,origin);
   }
   function score(summary,tempo) {
-    if(valid()) current.scores[current.hand]={accuracy:summary.accuracy,tempo};
+    if(!valid()) return;
+    current.scores[current.hand]={accuracy:summary.accuracy,tempo};
+    if(current.smart) current.plan=nextPart(current,summary);
+  }
+  function tick(beat) {
+    if(!current?.smart || current.hand==="both") return;
+    const next=support(current,current.score.fraction(beat));
+    if(Math.abs(factor-next)<.009) return;
+    factor=next;
+    sound.mix(level*factor,muted);
+    if(!muted && level) mute.textContent=hands[otherHand(current.hand)]+" · "+Math.round(level*factor)+" %";
   }
   function notes() {
     if(!valid()) return null;
@@ -126,12 +148,16 @@ export function duetController(app) {
     sound.schedule(events,current.hand,state.tempoPercent/100,current.score.end);
   }
   function metadata() {
-    return valid()?{duet:{hand:current.hand,partner:current.hand==="both"?null:otherHand(current.hand)}}:{};
+    return valid()?{duet:{hand:current.hand,partner:current.hand==="both"?null:otherHand(current.hand),
+      ...(current.smart?{smart:true}:{})}}:{};
   }
   function render(panel) {
     const config=valid()?current:null;
+    sound.mix(level,muted);
     renderDuet(panel,app,{begin,sound,level:muted?0:level,change,config});
   }
-  return {render,clear,update,score,notes,play,metadata,active:()=>!!valid(),
+  return {render,clear,update,score,notes,play,metadata,tick,cancelNext:()=>auto.stop(true),
+    restart:()=>{if(valid()){current.plan=null;factor=support(current,0);updateMix();}},
+    active:()=>!!valid(),
     finish:()=>{if(current)sound.release();},leadIn:()=>valid()?current.leadIn:undefined};
 }
