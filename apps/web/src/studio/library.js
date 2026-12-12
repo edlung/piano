@@ -50,12 +50,14 @@ export function createLibrary(app) {
   const {doc,drafts,practice,notify} = app;
   const sync=createSync({app,owner,snapshot});
   const {linked,detach:unbind,schedule}=sync;
-  function snapshot() {
+  function snapshot(adding=false) {
     const project = buildProjectSnapshot({...doc.snapshotFields(),progress:practice.progress});
     project.song.tracks ??= [];
+    const rows=loadHistory(localStorage);
     project.provenance.lesson = {
       position:drafts.position(),
-      sessions:shelfSessions(doc,loadHistory(localStorage)).map(row=>({...row,localRecent:undefined})),
+      study:app.checkpoints.snapshot(rows,adding),
+      sessions:shelfSessions(doc,rows).map(row=>({...row,localRecent:undefined})),
     };
     return project;
   }
@@ -70,7 +72,7 @@ export function createLibrary(app) {
       }
       drafts.started();
       await drafts.snapshot();
-      const data=snapshot();
+      const data=snapshot(!prior);
       data.revision=1;
       if(copy) data.documentId=createProjectDocumentId();
       const result=await saveProject(data);
@@ -100,6 +102,7 @@ export function createLibrary(app) {
       mergeHistory(localStorage,rows.filter(row=>row?.title===doc.song.title).map(row=>({...row,documentId:doc.documentId,localRecent:id})));
       app.renderHistoryUi();
     }
+    app.checkpoints.merge(lesson?.study);
     await app.recent.remember({id,kind:"project",title:doc.song.title,payload:JSON.stringify(payload)});
     await drafts.snapshot();
     if (remote) sync.bind(project.id,project.documentId,project.revision);
@@ -125,7 +128,7 @@ export function createLibrary(app) {
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock");
     node("h3",cloud,"Личная библиотека на Mac mini");
-    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция и до 24 занятий этой пьесы. Исходное аудио остаётся отдельно.");
+    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
     if (!account) credentials(cloud,()=>{sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {

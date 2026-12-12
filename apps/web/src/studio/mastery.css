@@ -1,4 +1,31 @@
 /* Rehearsal, blind passes, the score map and performance feedback */
+.studioDialog button.studyJump {
+  --accent:#c4a9ff;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;
+  background:linear-gradient(115deg,#c4a9ff18,#ffffff04);border:1px solid #c4a9ff57;
+  padding:11px 15px;border-radius:16px;text-align:left;
+}
+.studioDialog button.studyJump[data-study=duet] {
+  --accent:#68e5ce;background:linear-gradient(115deg,#68e5ce14,#ffffff04);border-color:#68e5ce4a;
+}
+.studyJump strong,.studyJump small {display:block;line-height:1.4;}
+.studyJump strong {font-size:15px;font-weight:650;color:var(--accent);}
+.studyJump small {display:flex;flex-wrap:wrap;column-gap:12px;}
+.studyJump small span {display:inline-block;}
+.jumpPosition {
+  display:grid;place-items:center;width:43px;height:43px;color:#f8f7ff;font-size:13px;
+  font-variant-numeric:tabular-nums;border-radius:50%;font-weight:600;
+  background:radial-gradient(closest-side,#202135 84%,transparent 88%),conic-gradient(var(--accent) var(--fill),#ffffff15 0);
+}
+.jumpIcon {color:var(--accent);font-size:15px;}
+@media(max-width:440px) {
+  .studioDialog button.studyJump {padding:9px;gap:8px;}
+  .jumpPosition {width:36px;height:36px;font-size:12px;}
+  .studyJump strong {font-size:13px;}
+  .studyJump small {font-size:11px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .studyJump {animation:lessonStepIn .23s ease-out;}
+}
 .studyPaths,.recallSteps,.masterySummary,.recallHands,.masteryGrid {display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr));}
 .studyPaths button {font-size:14px;color:var(--mint);}
 .studyPaths button:last-child {color:var(--lilac);}

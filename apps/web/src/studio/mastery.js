@@ -10,13 +10,24 @@ const intervals=[1,1,2,4,7,14];
 const order=["left","right","both","memory"];
 const label=side=>side==="memory"?"Наизусть":hands[side];
 
-export function reviewDates(rows,now=Date.now()) {
+export function reviewDates(rows,now=Date.now(),seed=[]) {
   const records=new Map(),known=new Set();
   const today=ordinal(new Date(now));
+  const keyOf=(id,score,bar,side)=>JSON.stringify([id,score??"",bar,side]);
+  const cutoff=new Map();
+  for(const item of seed) {
+    const key=keyOf(item.documentId,item.score,item.bar,item.side);
+    const date=new Date(item.at);
+    if((cutoff.get(key)??-Infinity)>=date.getTime()) continue;
+    cutoff.set(key,date.getTime());
+    known.add(item.documentId);
+    records.set(key,{...item,day:dayKey(date),due:ordinal(date)+intervals[item.streak]-today});
+  }
   const ordered=rows.filter(r=>r && r.documentId && !r.partial && r.insight?.mode==="practice" &&
     Number.isFinite(Date.parse(r.at))).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   function add(row,bar,side,accuracy,stable,legacy=false) {
-    const key=JSON.stringify([row.documentId,row.insight.score??"",bar,side]);
+    const key=keyOf(row.documentId,row.insight.score,bar,side);
+    if(cutoff.has(key) && Date.parse(row.at)<=cutoff.get(key)) return;
     const last=records.get(key);
     const date=new Date(row.at),day=dayKey(date);
     const success=accuracy>=90 && stable;
@@ -54,7 +65,7 @@ export function practiceCell(app,bar,side) {
 
 export function renderMap(panel,app) {
   const {sessions,layout}=app.guide.current();
-  const data=reviewDates(sessions);
+  const data=app.checkpoints.reviews(sessions);
   const byCell=new Map(data.map(r=>[r.bar+"-"+r.side,r]));
   const card=node("section",panel,"","studioBlock masteryCard");
   const header=node("div",card,"","studioLine");

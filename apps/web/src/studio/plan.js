@@ -1,3 +1,4 @@
+import { renderResume } from "./resume-line.js";
 import { troubleSpots } from "./coach.js";
 import { renderLesson } from "./lesson-card.js";
 import { node, action, rangeName } from "./elements.js";
@@ -12,6 +13,8 @@ export function renderPlan(panel, app) {
   const {sessions,layout:{first,count:bars},choice:{tempo}}=course;
   const latest=sessions.at(-1);
   const spots=troubleSpots(sessions);
+  renderResume(panel,app,"memory");
+  renderResume(panel,app,"duet");
   const block=renderLesson(panel,app,course);
   const paths=node("div",block,"","studyPaths");
   action(paths,"Карта освоения",()=>app.open("mastery"));

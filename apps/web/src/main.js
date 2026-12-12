@@ -688,7 +688,7 @@ const {
     ...studio?.guide.grade(first,last,mode,hand),...studio?.duet.metadata(),...studio?.memory.metadata(),
   }),
   onDismiss:()=>{studio?.drill.update();studio?.duet.update();studio?.memory.update();},
-  onScore:(result,tempo)=>{studio?.drill.score(result,tempo);studio?.duet.score(result,tempo);},
+  onScore:(result,tempo)=>studio?.score(result,tempo),
 });
 
 // ---------------------------------------------------------------------------

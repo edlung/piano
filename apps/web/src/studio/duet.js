@@ -2,6 +2,7 @@ import { action,node,hands } from "./elements.js";
 import { savePosition,returnToScore } from "./return-to-score.js";
 import { duetSound } from "./duet-sound.js";
 import { duetScore,otherHand,clampVolume } from "./duet-score.js";
+import { renderResume } from "./resume-line.js";
 import { nextPart,support,transition } from "./duet-path.js";
 import { renderDuet } from "./duet-view.js";
 
@@ -152,12 +153,23 @@ export function duetController(app) {
       ...(current.smart?{smart:true}:{})}}:{};
   }
   function render(panel) {
+    renderResume(panel,app,"duet");
     const config=valid()?current:null;
     sound.mix(level,muted);
     renderDuet(panel,app,{begin,sound,level:muted?0:level,change,config});
   }
+  function afterPass(result) {
+    if(!valid() || !current.smart || !current.plan) return {};
+    if(current.plan.done) return {duet:null};
+    return {duet:{...current,...current.plan,tempo:result.nextTempoPercent??state.tempoPercent}};
+  }
+  function restart() {
+    if(!valid()) return;
+    current.plan=null;factor=support(current,0);updateMix();
+    if(current.smart) app.checkpoints.remember("duet",{...current,tempo:state.tempoPercent});
+  }
   return {render,clear,update,score,notes,play,metadata,tick,cancelNext:()=>auto.stop(true),
-    restart:()=>{if(valid()){current.plan=null;factor=support(current,0);updateMix();}},
+    restart,afterPass,resume:config=>begin(config,{scores:config.scores}),
     active:()=>!!valid(),
     finish:()=>{if(current)sound.release();},leadIn:()=>valid()?current.leadIn:undefined};
 }

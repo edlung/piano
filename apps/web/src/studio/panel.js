@@ -1,4 +1,5 @@
 import { renderExpression } from "./expression-view.js";
+import { studyProgress } from "./study.js";
 import { recallController } from "./recall.js";
 import { renderMap } from "./mastery.js";
 import { duetController } from "./duet.js";
@@ -68,7 +69,8 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,openReview};
+  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,openReview};
+  const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
   const duet=app.duet=duetController(app);
@@ -100,8 +102,8 @@ export function createStudio(api) {
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
     pages[id](panel,app);
-    body.scrollTop=0;
     if (!dialog.open) dialog.showModal();
+    body.scrollTop=0;
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
   function resetLesson({keepDuet=false}={}) {
@@ -168,5 +170,12 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  return {open,close,library,tools,drill,guide,duet,memory,resetLesson};
+  function score(result,tempo) {
+    drill.score(result,tempo);
+    duet.score(result,tempo);
+    if(result.insight?.mode==="practice") {
+      checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
+    }
+  }
+  return {open,close,library,tools,drill,guide,duet,memory,score,resetLesson};
 }

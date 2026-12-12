@@ -1,3 +1,4 @@
+import {renderResume} from "./resume-line.js";
 import {action,hands,node,rangeName} from "./elements.js";
 import {savePosition,returnToScore} from "./return-to-score.js";
 import {renderMemory} from "./recall-view.js";
@@ -34,6 +35,7 @@ export function recallController(app) {
     selection=null;
   }
   function render(panel) {
+    if(!selection) renderResume(panel,app,"memory");
     renderMemory(panel,app,selection??(valid()?current:null),begin);
   }
   function begin(options) {
@@ -68,6 +70,7 @@ export function recallController(app) {
   function start() {
     if(!valid()) return;
     current.assisted=false;help=null;errors=0;
+    app.checkpoints.remember("memory",current);
     update();
   }
   function assist() {
@@ -119,6 +122,12 @@ export function recallController(app) {
     if(current.passed && current.stage===4) {restore();app.open("mastery");return;}
     begin({...current,stage:current.stage+Number(current.passed)});
   }
+  function afterPass(summary) {
+    if(!valid() || !summary.insight?.memory) return {};
+    const stage=current.stage+Number(recallPassed(summary));
+    return {memory:stage>4?null:{...current,stage}};
+  }
   return {render,choose,clear,update,start,filter,opacity,assist,missed,tick,metadata,result,
+    afterPass,resume:begin,
     hit:()=>{errors=0;},active:()=>!!valid(),leadIn:()=>valid()?current.leadIn:undefined};
 }

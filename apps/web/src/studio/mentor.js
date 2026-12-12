@@ -1,5 +1,4 @@
 import { reviewDates,practiceCell } from "./mastery.js";
-import { layoutFor } from "./lesson-path.js";
 export { reviewDates } from "./mastery.js";
 import { fingerHints } from "../motion/playing-aids.js";
 import { loadHistory,dayKey } from "../practice-history.js";
@@ -148,8 +147,9 @@ export function renderMentor(panel,app) {
 
   const schedule=node("section",panel,"","studioBlock");
   node("h3",schedule,"Повторить по памяти");
-  const layout=doc.song?layoutFor(doc):null;
-  const due=reviewDates(rows).filter(r=>r.documentId!==doc.documentId || !r.score || r.score===layout?.score).slice(0,6);
+  const other=reviewDates(rows.filter(r=>r.documentId!==doc.documentId));
+  const current=doc.song?app.checkpoints.reviews(sessions):[];
+  const due=[...current,...other].sort((a,b)=>a.due-b.due || a.accuracy-b.accuracy).slice(0,6);
   node("p",schedule,"После удачных проходов интервал растёт от одного дня до двух недель.");
   for(const r of due) {
     const part=r.legacy?"":" · Такт "+(r.bar+1)+" · "+(r.side==="memory"?"Наизусть":hands[r.side]);
