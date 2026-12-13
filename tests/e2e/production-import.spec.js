@@ -26,6 +26,43 @@ test.describe("production server", () => {
     expect(health.status ?? health.ok ?? health.detail).toBeTruthy();
   });
 
+  test("an installed app finds every icon it names and keeps the colours of the page", async ({ page }) => {
+    await page.goto("/");
+    const app = await page.evaluate(async () => {
+      const address = (/** @type {string} */ rel) =>
+        /** @type {HTMLLinkElement} */ (document.querySelector(`link[rel="${rel}"]`)).href;
+      const sizeOf = async (/** @type {string} */ src) => {
+        const response = await fetch(new URL(src, address("manifest")));
+        if (!response.ok) return `HTTP ${response.status}`;
+        const picture = await createImageBitmap(await response.blob());
+        return `${picture.width}x${picture.height}`;
+      };
+      const colour = (/** @type {string} */ value) => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = value;
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        return computed;
+      };
+      const manifest = await (await fetch(address("manifest"))).json();
+      return {
+        icons: await Promise.all(manifest.icons.map(async (/** @type {any} */ icon) => ({
+          purpose: icon.purpose ?? "any", named: icon.sizes, found: await sizeOf(icon.src),
+        }))),
+        apple: await sizeOf(address("apple-touch-icon")),
+        bar: [manifest.theme_color, /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="theme-color"]')).content],
+        ground: [colour(manifest.background_color), getComputedStyle(document.body).backgroundColor],
+      };
+    });
+    expect(app.icons.map((icon) => icon.found)).toEqual(app.icons.map((icon) => icon.named));
+    expect(app.icons.map((icon) => `${icon.purpose} ${icon.named}`)).toEqual(
+      expect.arrayContaining(["any 192x192", "any 512x512", "maskable 512x512"]),
+    );
+    expect(app.apple).toBe("180x180");
+    expect(app.bar[0]).toBe(app.bar[1]);
+    expect(app.ground[0]).toBe(app.ground[1]);
+  });
+
   test("opens a transcribed audio file from the practice screen", async ({ page }) => {
     test.setTimeout(90000);
     await page.goto("/");
