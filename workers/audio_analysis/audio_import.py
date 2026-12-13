@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from workers.audio_analysis.audio_io import SUPPORTED_SAMPLE_WIDTHS, read_wav_info
 from workers.audio_analysis.ensemble import apply_tempo, consensus, silent_tail, write_timeline
 from workers.audio_analysis.managed_process import (
     JobCancelled,
@@ -62,6 +63,10 @@ ALLOWED_YOUTUBE_HOSTS = {
     "music.youtube.com",
     "youtu.be",
 }
+# Besides /watch?v=<id>, these paths show exactly one video.
+YOUTUBE_VIDEO_PATHS = {"shorts", "live", "embed"}
+# Embedded players of a whole playlist and of whatever a channel streams now.
+YOUTUBE_EMBEDDED_LISTS = {"videoseries", "live_stream"}
 
 STAGE_PROGRESS = {
     "queued": 0,
@@ -100,6 +105,8 @@ class AudioImportError(ValueError):
 
 LOGGER = logging.getLogger(__name__)
 
+AUDIO_TOO_LONG_MESSAGE = "The audio is too long. Please use a file shorter than 10 minutes."
+AUDIO_TOO_LARGE_MESSAGE = "The audio file is too large."
 MODEL_TIMEOUT_MESSAGE = "The transcription model took too long on this recording. Please try a shorter part of it."
 MODEL_CRASHED_MESSAGE = "The transcription model failed on this recording. Please try the other model."
 
@@ -173,9 +180,17 @@ def _raise_if_cancelled(cancel_check: Callable[[], bool] | None) -> None:
 
 
 def sanitize_filename(filename: str) -> str:
-    name = Path(filename).name
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip(".-")
-    return safe or "audio"
+    """Make an uploaded name safe to store, keeping its extension.
+
+    The stem and the extension are cleaned apart: a stem without Latin letters
+    ("Прелюдия.wav") disappears completely, and stripping the leftovers from the
+    whole name used to take the dot with them, leaving a file called "wav".
+    """
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(filename).name).rstrip(".-")
+    stem, dot, extension = name.rpartition(".")
+    if not dot:
+        return name.strip(".-") or "audio"
+    return f"{stem.strip('.-') or 'audio'}.{extension}"
 
 
 def validate_youtube_url(url: str) -> str:
@@ -185,11 +200,21 @@ def validate_youtube_url(url: str) -> str:
         raise AudioImportError("Invalid YouTube URL.")
     if parsed.username or parsed.password:
         raise AudioImportError("Invalid YouTube URL.")
-    if host == "youtu.be" and parsed.path.strip("/"):
-        return parsed.geturl()
-    if host.endswith("youtube.com") and (parse_qs(parsed.query).get("v") or parsed.path.startswith("/shorts/")):
-        return parsed.geturl()
-    raise AudioImportError("Invalid YouTube URL.")
+    # Only pages of a single video: a channel, a playlist or search results
+    # would make the downloader fetch the whole list.  The browser applies the
+    # same rule in isValidYouTubeUrl (apps/web/src/audio-import.js).
+    path = parsed.path.strip("/")
+    if host == "youtu.be":
+        video = path
+    elif path == "watch":
+        video = parse_qs(parsed.query).get("v", [""])[0]
+    else:
+        page, _, video = path.partition("/")
+        if page not in YOUTUBE_VIDEO_PATHS:
+            video = ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", video) or video in YOUTUBE_EMBEDDED_LISTS:
+        raise AudioImportError("Invalid YouTube URL.")
+    return parsed.geturl()
 
 
 def parse_quantize_grid(value: str) -> float:
@@ -234,6 +259,7 @@ class YouTubeAudioService:
         clip: ClipRange | None = None,
     ) -> Path:
         safe_url = self.validate_url(url)
+        wanted = self._match_filter(clip)
         job_dir.mkdir(parents=True, exist_ok=True)
         output_template = job_dir / "youtube-source.%(ext)s"
         command = [
@@ -250,39 +276,60 @@ class YouTubeAudioService:
         command.extend(
             [
                 "--no-playlist",
-                "--extract-audio",
-                "--audio-format",
-                "wav",
-                "--audio-quality",
-                "0",
+                # Keep the compressed stream: the size limit is about the
+                # download.  Unpacked to WAV, 48 kHz stereo reaches 100 MB in
+                # nine minutes; convert_to_wav makes the small mono file.
+                "--format",
+                "bestaudio/best",
                 "--max-filesize",
                 f"{self.max_size_mb}M",
                 "--match-filter",
-                f"duration <= {self.max_duration_seconds}",
+                wanted,
                 "-o",
                 str(output_template),
                 safe_url,
             ]
         )
         try:
-            run_cancellable(command, runner=self.runner, cancel_check=cancel_check, timeout=YT_DLP_TIMEOUT_SECONDS)
+            result = run_cancellable(
+                command, runner=self.runner, cancel_check=cancel_check, timeout=YT_DLP_TIMEOUT_SECONDS
+            )
         except FileNotFoundError as exc:
             raise AudioImportError("yt-dlp is not installed on the server.") from exc
         except subprocess.TimeoutExpired as exc:
             raise AudioImportError("Downloading audio from YouTube took too long.") from exc
         except subprocess.CalledProcessError as exc:
-            detail = (exc.stderr or exc.stdout or "").strip()
-            message = "Could not download audio from this YouTube link."
-            if "duration" in detail.lower():
-                message = "The audio is too long. Please use a file shorter than 10 minutes."
-            raise AudioImportError(message) from exc
+            raise AudioImportError("Could not download audio from this YouTube link.") from exc
 
-        candidates = sorted(job_dir.glob("youtube-source.*"))
+        # A download stopped by --max-filesize leaves its beginning as ".part".
+        candidates = [path for path in sorted(job_dir.glob("youtube-source.*")) if path.suffix != ".part"]
         if not candidates:
-            raise AudioImportError("Could not download audio from this YouTube link.")
+            raise AudioImportError(self._explain_skip(result.stdout or ""))
         source = candidates[0]
         self._validate_size(source)
         return self.convert_to_wav(source, job_dir / "input.wav", cancel_check=cancel_check, clip=clip)
+
+    def _match_filter(self, clip: ClipRange | None) -> str:
+        """What yt-dlp may download: the time limit is about the part in use.
+
+        convert_to_wav checks the exact length of that part afterwards.
+        """
+        start, end = clip or (None, None)
+        start = start or 0.0
+        if end is None:
+            return f"duration <= {math.ceil(self.max_duration_seconds + start)}"
+        if end - start > self.max_duration_seconds:
+            raise AudioImportError(AUDIO_TOO_LONG_MESSAGE)
+        return "!is_live"
+
+    @staticmethod
+    def _explain_skip(output: str) -> str:
+        """Name the limit that stopped yt-dlp: it skips a video with exit code 0."""
+        if "larger than max-filesize" in output:
+            return AUDIO_TOO_LARGE_MESSAGE
+        if "does not pass filter (duration" in output:
+            return AUDIO_TOO_LONG_MESSAGE
+        return "Could not download audio from this YouTube link."
 
     def convert_to_wav(
         self,
@@ -296,7 +343,7 @@ class YouTubeAudioService:
     def _validate_size(self, path: Path) -> None:
         max_bytes = self.max_size_mb * 1024 * 1024
         if path.stat().st_size > max_bytes:
-            raise AudioImportError("The audio file is too large.")
+            raise AudioImportError(AUDIO_TOO_LARGE_MESSAGE)
 
 
 class UploadedAudioService:
@@ -325,7 +372,7 @@ class UploadedAudioService:
             raise AudioImportError("The uploaded audio file is empty.")
         max_bytes = self.max_size_mb * 1024 * 1024
         if len(content) > max_bytes:
-            raise AudioImportError("The audio file is too large.")
+            raise AudioImportError(AUDIO_TOO_LARGE_MESSAGE)
         job_dir.mkdir(parents=True, exist_ok=True)
         source = job_dir / safe
         source.write_bytes(content)
@@ -343,7 +390,7 @@ class UploadedAudioService:
         wav_path = convert_to_wav(source, job_dir / "input.wav", self.runner, cancel_check=cancel_check, clip=clip)
         duration = audio_duration_seconds(wav_path)
         if duration > self.max_duration_seconds:
-            raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
+            raise AudioImportError(AUDIO_TOO_LONG_MESSAGE)
         return wav_path
 
 
@@ -784,8 +831,10 @@ def convert_to_wav(
     target.parent.mkdir(parents=True, exist_ok=True)
     if clip is None and source.suffix.lower() == ".wav":
         try:
-            duration = audio_duration_seconds(source)
-            if duration <= MAX_AUDIO_DURATION_SECONDS:
+            info = read_wav_info(source)
+            # Only what the later stages can read is copied as is; recorders
+            # write 24 bits, which the block reader does not decode.
+            if info.sample_width in SUPPORTED_SAMPLE_WIDTHS and info.duration_seconds <= MAX_AUDIO_DURATION_SECONDS:
                 if source.resolve() != target.resolve():
                     shutil.copyfile(source, target)
                 return target
@@ -801,6 +850,8 @@ def convert_to_wav(
         "1",
         "-ar",
         "44100",
+        "-c:a",
+        "pcm_s16le",
         str(target),
     ]
     try:
@@ -813,7 +864,7 @@ def convert_to_wav(
         raise AudioImportError("Could not prepare this audio file.") from exc
     duration = audio_duration_seconds(target)
     if duration > MAX_AUDIO_DURATION_SECONDS:
-        raise AudioImportError("The audio is too long. Please use a file shorter than 10 minutes.")
+        raise AudioImportError(AUDIO_TOO_LONG_MESSAGE)
     if clip is not None and duration < 1.0:
         raise AudioImportError("Invalid clip range: the clip is outside the recording.")
     return target

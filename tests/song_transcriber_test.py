@@ -12,6 +12,7 @@ from workers.audio_analysis.song_transcriber import (
     Section,
     SongIR,
     TranscriptionConfig,
+    _needs_ffmpeg_normalize,
     cleanup_song_ir,
     export_midi,
     export_song_ir,
@@ -60,6 +61,18 @@ class SongTranscriberTest(unittest.TestCase):
         self.assertGreaterEqual(cleaned.bass[0].pitch, 36)
         self.assertEqual(len(cleaned.chords), 1)
         self.assertEqual(cleaned.chords[0].name, "C")
+
+    def test_wav_the_reader_cannot_decode_is_normalized(self):
+        """A 24-bit recording has the right rate and channels and still needs ffmpeg."""
+        for sample_width, needed in ((2, False), (3, True), (4, False)):
+            with self.subTest(sample_width=sample_width), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "take.wav"
+                with wave.open(str(path), "wb") as wav:
+                    wav.setnchannels(1)
+                    wav.setsampwidth(sample_width)
+                    wav.setframerate(44100)
+                    wav.writeframes(b"\x00" * sample_width * 100)
+                self.assertIs(_needs_ffmpeg_normalize(path), needed)
 
     def test_exports_song_ir_and_multitrack_midi(self):
         with tempfile.TemporaryDirectory() as tmp:

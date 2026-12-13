@@ -40,6 +40,7 @@ export const elements = {
   audioImportFileTab: dom.button("#audioImportFileTab"),
   youtubeImportPanel: dom.el("#youtubeImportPanel"),
   youtubeUrlInput: dom.input("#youtubeUrlInput"),
+  youtubeUrlError: dom.el("#youtubeUrlError"),
   audioDropzone: dom.el("#audioDropzone"),
   audioUploadInput: dom.input("#audioUploadInput"),
   audioDropzoneText: dom.el("#audioDropzoneText"),

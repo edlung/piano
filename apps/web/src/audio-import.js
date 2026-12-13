@@ -191,6 +191,13 @@ function jobAuthHeaders(jobId, capability = null) {
   return headers;
 }
 
+/**
+ * True for a page that shows one video.  A channel, a playlist or search
+ * results would make the server fetch a whole list; it applies the same rule
+ * in validate_youtube_url.
+ *
+ * @param {string} value
+ */
 export function isValidYouTubeUrl(value) {
   try {
     const url = new URL(value.trim());
@@ -202,13 +209,26 @@ export function isValidYouTubeUrl(value) {
     if (url.username || url.password) {
       return false;
     }
+    const path = url.pathname.replace(/^\/+|\/+$/g, "");
+    let video = path.match(/^(?:shorts|live|embed)\/(.*)$/)?.[1] ?? "";
     if (host === "youtu.be") {
-      return url.pathname.replace("/", "").length > 0;
+      video = path;
+    } else if (path === "watch") {
+      video = url.searchParams.get("v") ?? "";
     }
-    return Boolean(url.searchParams.get("v") || url.pathname.startsWith("/shorts/"));
+    return /^[\w-]+$/.test(video) && !["videoseries", "live_stream"].includes(video);
   } catch {
     return false;
   }
+}
+
+/** What the form says about a link to many videos. */
+export const YOUTUBE_LIST_TEXT = "Это ссылка на канал или список. Откройте одно видео и вставьте его адрес.";
+
+/** @param {string} value a link that isValidYouTubeUrl refused */
+function isYouTubeList(value) {
+  return /^https?:\/\/(?:www\.|m\.|music\.)?youtube\.com\/(?:@|channel\/|c\/|user\/|playlist\b|results\b|feed\/|embed\/videoseries\b)/i
+    .test(value.trim());
 }
 
 export function validateAudioImportInput({ url, file }) {
@@ -219,7 +239,7 @@ export function validateAudioImportInput({ url, file }) {
     return "Вставьте ссылку YouTube или загрузите аудиофайл.";
   }
   if (url && !isValidYouTubeUrl(url)) {
-    return "Вставьте корректную ссылку YouTube.";
+    return isYouTubeList(url) ? YOUTUBE_LIST_TEXT : "Вставьте корректную ссылку YouTube.";
   }
   if (file && !isSupportedAudioFile(file.name)) {
     return "Этот формат файла не поддерживается.";

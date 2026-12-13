@@ -560,10 +560,11 @@
           <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Ссылка YouTube</button>
           <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Аудиофайл</button>
         </div>
-        <label class="audioImportField" id="youtubeImportPanel">
-          <span>Ссылка на видео</span>
-          <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
-        </label>
+        <div class="audioImportField" id="youtubeImportPanel">
+          <label for="youtubeUrlInput">Ссылка на видео</label>
+          <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" aria-describedby="youtubeUrlError">
+          <p class="audioImportError" id="youtubeUrlError" hidden role="alert"></p>
+        </div>
         <label class="audioDropzone" id="audioDropzone">
           <input id="audioUploadInput" type="file" accept=".mp3,.wav,.flac,.m4a,audio/mpeg,audio/wav,audio/flac,audio/mp4" aria-label="Выберите аудиофайл">
           <span id="audioDropzoneText">Перетащите аудио сюда или выберите файл</span>

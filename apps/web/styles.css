@@ -1254,7 +1254,7 @@ dialog h2 { color: var(--text); font-size: var(--text-lg); }
 .audioImportOptions button.active { border-color: var(--line); background: var(--surface-2); color: var(--text); }
 
 .audioImportField { display: grid; gap: var(--space-2); min-width: 0; }
-.audioImportField > span { font-size: var(--text-sm); font-weight: 600; }
+.audioImportField > label { font-size: var(--text-sm); font-weight: 600; }
 
 .audioImportField input,
 .clipFields input {
@@ -1274,6 +1274,8 @@ dialog h2 { color: var(--text); font-size: var(--text-lg); }
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--right) 24%, transparent);
   outline: none;
 }
+
+.audioImportField input[aria-invalid="true"]:not(:focus) { border-color: var(--bad); }
 
 .audioDropzone {
   position: relative;

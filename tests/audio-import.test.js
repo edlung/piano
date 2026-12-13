@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  YOUTUBE_LIST_TEXT,
   audioImportStageLabel,
   friendlyImportError,
   isSupportedAudioFile,
@@ -12,6 +13,34 @@ assert.equal(isValidYouTubeUrl("https://www.youtube.com/watch?v=abc123"), true);
 assert.equal(isValidYouTubeUrl("https://youtu.be/abc123"), true);
 assert.equal(isValidYouTubeUrl("https://example.com/watch?v=abc123"), false);
 assert.equal(isValidYouTubeUrl("file:///etc/passwd"), false);
+// Pages of one video; the server checks the same lists in audio_import_test.py.
+for (const url of [
+  "https://www.youtube.com/watch?v=abc123&list=PL1",
+  "https://m.youtube.com/watch?app=desktop&v=abc123",
+  "https://music.youtube.com/watch?v=abc123",
+  "https://www.youtube.com/shorts/abc123",
+  "https://www.youtube.com/live/abc123?si=x",
+  "https://www.youtube.com/embed/abc123",
+  "https://youtu.be/abc123?t=10",
+]) {
+  assert.equal(isValidYouTubeUrl(url), true, url);
+}
+for (const url of [
+  "https://www.youtube.com/@pianist?v=abc123",
+  "https://www.youtube.com/channel/UC1",
+  "https://www.youtube.com/playlist?list=PL1&v=abc123",
+  "https://www.youtube.com/results?search_query=piano&v=abc123",
+  "https://www.youtube.com/redirect?q=http://127.0.0.1/x.mp3&v=abc123",
+  "https://www.youtube.com/embed/videoseries?list=PL1",
+  "https://www.youtube.com/embed/live_stream?channel=UC1",
+  "https://www.youtube.com/watch?v=",
+  "https://www.youtube.com/live/",
+  "https://www.youtube.com/",
+  "https://youtu.be/",
+  "https://youtu.be/@pianist",
+]) {
+  assert.equal(isValidYouTubeUrl(url), false, url);
+}
 
 assert.equal(isSupportedAudioFile("song.mp3"), true);
 assert.equal(isSupportedAudioFile("song.wav"), true);
@@ -24,6 +53,12 @@ assert.equal(
 );
 assert.equal(validateAudioImportInput({ url: "https://www.youtube.com/watch?v=abc123", file: null }), "");
 assert.equal(validateAudioImportInput({ url: "", file: { name: "song.flac" } }), "");
+for (const url of ["https://www.youtube.com/@pianist", "https://youtube.com/channel/UC1/videos", "https://music.youtube.com/playlist?list=PL1"]) {
+  assert.equal(validateAudioImportInput({ url, file: null }), YOUTUBE_LIST_TEXT, url);
+}
+for (const url of ["https://www.youtube.com/wat", "https://www.youtube.com/", "https://example.com/playlist?list=PL1"]) {
+  assert.equal(validateAudioImportInput({ url, file: null }), "Вставьте корректную ссылку YouTube.", url);
+}
 
 assert.equal(audioImportStageLabel("transcribing_melody"), "Распознаём ноты");
 assert.equal(audioImportStageLabel("building_timeline_track"), "Собираем ноты");
