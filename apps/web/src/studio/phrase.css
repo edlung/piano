@@ -98,7 +98,7 @@
   position:absolute;top:0;bottom:0;left:0;width:2px;pointer-events:none;
   box-shadow:0 0 9px #cdbfffaa;background:white;
 }
-.phraseTransport {display:grid;grid-template-columns:1fr 1fr max-content;gap:7px;}
+.phraseTransport {display:grid;grid-template-columns:1fr 1fr max-content max-content;gap:7px;}
 .phraseTransport button {white-space:nowrap;}
 .phrasePlay::before {
   display:inline-block;content:"";width:0;height:0;margin-right:9px;

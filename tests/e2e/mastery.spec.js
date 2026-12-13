@@ -118,7 +118,14 @@ test("smart duet fades accompaniment, switches automatically and joins both hand
   await hit(page,48);
   await expect(page.locator(".autoPart")).toContainText("Обе руки");
   await expect(page.locator("#handModeSelect")).toHaveValue("both",{timeout:6500});
-  await hit(page,48);await hit(page,60);
+  await expect(page.locator("#resultCard")).toBeHidden();
+  // A written chord is one onset. Avoid two serial Playwright round trips
+  // consuming the timing window under load.
+  await page.evaluate(()=>{
+    const keys=[48,60].map(n=>document.querySelector('.key[data-pitch="'+n+'"]'));
+    for(const type of ["pointerdown","pointerup"]) keys.forEach((key,i)=>
+      key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:i+1,pointerType:"touch"})));
+  });
   await expect(page.locator(".autoPart")).toContainText("Готово");
   await expect(page.locator(".duetScores strong")).toHaveText(["100 %","100 %","100 %"]);
   await expect(page.locator(".autoPart button")).toBeHidden();

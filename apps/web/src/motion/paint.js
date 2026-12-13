@@ -1,4 +1,5 @@
 import { pitchName, noteVisualHeight, beatToRollY } from "../piano-utils.js";
+import {drawTraces} from "./touch-trace.js";
 import { lanes } from "./geometry.js";
 
 const palette = {
@@ -207,6 +208,7 @@ export function createPainter(ctx, keyboard, prefs) {
     for (const [key, hand] of held) {
       strike(columns.get(Number(key.dataset.pitch)).x, hand, now, 1);
     }
+    drawTraces(ctx,columns,scene.traces,scene.nowBeat,h,view.pxPerBeat);
     lightKeys(held);
     ctx.restore();
   }

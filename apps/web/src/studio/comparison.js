@@ -1,3 +1,4 @@
+import {repeatFragment} from "./fragment.js";
 import {renderDisputes} from "./disputes.js";
 import { listenToSource } from "./source.js";
 import { node,action } from "./elements.js";
@@ -92,6 +93,7 @@ export function renderRecording(panel,app) {
   canvas.onclick=e=>{bar.value=String(end*e.offsetX/canvas.clientWidth);seek();};
   const openIds=renderDisputes(panel,app,source,bar,seek);
   panel.append(timeline);
+  repeatFragment(timeline,app,bar);
   app.tools.backing.render(timeline,bar);
   action(timeline,"Слушать MIDI отсюда",()=>{app.tools.backing.clear();app.listen(Number(bar.value));},"primaryButton");
   if (comp && !comp.merged && [...suspects].some(id=>openIds.has(id))) {

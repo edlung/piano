@@ -8,10 +8,30 @@ export function performanceView(app) {
   const sustain=node("div",elements.rollArea,"","sustainMeter");
   sustain.hidden=true;
   sustain.setAttribute("aria-label","Педаль");
-  let inConcert=false;
+  let inConcert=false,ownsScreen=false;
+  function focus() {
+    if(!motion.enabled) {app.notify("Фокус доступен в интерфейсе Motion.");return;}
+    concert(true);
+    exit.textContent="Выйти из фокуса";
+    if(!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      ownsScreen=true;
+      document.documentElement.requestFullscreen().then(()=>{
+        if(!inConcert && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+      }).catch(()=>{ownsScreen=false;});
+    }
+    exit.focus({preventScroll:true});
+  }
+  document.addEventListener("fullscreenchange",()=>{
+    if(ownsScreen && !document.fullscreenElement) concert(false);
+  });
   function concert(yes) {
     if(inConcert===yes) return;
     inConcert=yes;
+    if(!yes) {
+      exit.textContent="Выйти из концерта";
+      if(ownsScreen && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+      ownsScreen=false;
+    }
     document.body.classList.toggle("concertMode",yes);
     window.dispatchEvent(new Event("resize"));
   }
@@ -29,6 +49,11 @@ export function performanceView(app) {
     const actual=document.body.classList.contains("midiPedal");
     sustain.hidden=!(down || actual);
     if(!sustain.hidden) {
+      const label=actual ? down?"Педаль · вместе":"Педаль · вы" : "Педаль · ноты";
+      if(sustain.dataset.caption!==label) {
+        sustain.dataset.caption=label;sustain.setAttribute("aria-label",label);
+        sustain.classList.toggle("matched",actual && down);
+      }
       const span=down && events[lo] ? Math.max(.01,events[lo].beat-events[lo-1].beat) : 1;
       sustain.style.setProperty("--pedal",String(actual || !events[lo]?1:(events[lo].beat-beat)/span));
     }
@@ -57,5 +82,5 @@ export function performanceView(app) {
     elements.resultStars?.animate([{opacity:.3,scale:".72"},{opacity:1,scale:"1.1",offset:.55},{scale:"1"}],{duration:480});
     if(summary.accuracy>=90)elements.resultCard.animate([{boxShadow:"0 0 46px #83ffdb64"},{boxShadow:"0 0 0 transparent"}],{duration:1200});
   }
-  return {tick,hit,staff,concert,celebrate,active:()=>inConcert};
+  return {focus,tick,hit,staff,concert,celebrate,active:()=>inConcert};
 }

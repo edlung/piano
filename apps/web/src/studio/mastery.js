@@ -84,6 +84,18 @@ export function renderMap(panel,app) {
     action(card,"Повторить сегодня · Такт "+(r.bar+1)+" · "+label(r.side),()=>practiceCell(app,r.bar,r.side),"masteryDue");
   }
   node("p",card,"Точность последнего прохода с оценкой. Выберите ячейку, чтобы сыграть такт. В «Наизусть» попадает игра обеими руками без подсказок.");
+  const strip=node("div",card,"","mapOverview");
+  // Each section links to a page. Bound the number of controls on long scores.
+  const blockSize=8*Math.ceil(playable.length/(8*16));
+  for(let i=0;i<playable.length;i+=blockSize) {
+    const bars=playable.slice(i,i+blockSize);
+    const complete=bars.filter(bar=>byCell.get(bar+"-both")?.streak).length;
+    const first=bars.findIndex(bar=>!byCell.get(bar+"-both")?.streak);
+    const b=action(strip,"",()=>show(i+8*Math.max(0,Math.floor(first/8))));
+    b.title="Такты "+(bars[0]+1)+"–"+(bars.at(-1)+1)+" · Обе руки · "+complete+" из "+bars.length;
+    b.setAttribute("aria-label",b.title);
+    b.style.setProperty("--covered",100*complete/bars.length+"%");
+  }
   const nav=node("div",card,"","studioLine mapNav");
   const back=action(nav,"‹",()=>show(start-8));
   back.setAttribute("aria-label","Предыдущие такты");
@@ -96,6 +108,8 @@ export function renderMap(panel,app) {
   let start=0;
   function show(at) {
     start=Math.max(0,Math.min(Math.floor((playable.length-1)/8)*8,at));
+    for(const [i,b] of Array.from(strip.children).entries())
+      b.setAttribute("aria-pressed",String(i===Math.floor(start/blockSize)));
     grid.replaceChildren();
     for(const text of ["Такт","Левая","Правая","Вместе","Наизусть"]) node("small",grid,text);
     back.disabled=!start;forward.disabled=start+8>=playable.length;

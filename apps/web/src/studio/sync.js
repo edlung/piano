@@ -18,9 +18,18 @@ function write(value) {
   catch { /* A private tab may only sync during its lifetime. */ }
 }
 
+// Transient network failures can recover. Replaying a rejected payload or
+// overwriting unresolved musical edits repeatedly never fixes either.
+export function syncFailure(status) {
+  if(status===401) return "login";
+  if(status===409) return "conflict";
+  return status>=400 && status<500 && ![408,425,429].includes(status) ? "paused" : "retry";
+}
+export const retryMs=attempt=>Math.min(120000,5000*2**Math.min(5,attempt));
+
 export function createSync({owner,app,snapshot}) {
   const {doc,state,notify}=app;
-  let current=null, timer=0, retry=0;
+  let current=null, timer=0, retry=0, failures=0;
   const pending=new Map();
   let running=Promise.resolve(true);
   function linked() {
@@ -30,6 +39,7 @@ export function createSync({owner,app,snapshot}) {
   function status() {
     const link=linked();
     if(!link) return "Только здесь";
+    if(link.rejected) return "Отклонено Mac mini · на устройстве осталась копия";
     if(link.conflict) return "Нужно выбрать версию";
     if(link.failed) return "Только здесь · не удалось сохранить очередь";
     if(link.sending || pending.size) return "В очереди";
@@ -71,7 +81,7 @@ export function createSync({owner,app,snapshot}) {
     data.documentId=link.documentId;
     data.revision=link.revision+1;
     const row={id:link.writer,change:uid(),owner:link.owner,local:link.local,source:link.source,project:link.id,data};
-    link.sending=true;link.failed=false;emit();
+    link.sending=true;link.failed=false;link.rejected=false;emit();
     const saving=outbox.put(row).then(()=>true,()=>{
       link.sending=false;link.failed=true;emit();
       notify("Не удалось поставить синхронизацию в очередь. Сохраните проект в файл.",{type:"error"});
@@ -88,18 +98,28 @@ export function createSync({owner,app,snapshot}) {
     return (await outbox.all()).filter(row=>owner() && row.owner===owner());
   }
   async function send() {
-    if(!owner()) return false;
+    const account=owner();
+    if(!account) return false;
+    clearTimeout(retry);
     await Promise.allSettled([...pending.values()]);
     let ok=true;
     for(const row of await list()) {
-      if(!owner() || row.owner!==owner()) break;
+      if(account!==owner() || row.owner!==account) return false;
       const link=linked();
       const same=link && link.local===row.local && link.id===row.project;
-      if(row.paused) continue;
+      if(row.paused || (row.conflict && row.detail)) {
+        if(same && (link.writer===row.id || link.fresh)) {
+          link.sending=false;link.rejected=Boolean(row.rejected);
+          if(row.conflict) {link.conflict=true;link.detail=row.detail;}
+          ok=false;emit();
+        }
+        continue;
+      }
       if(same) {link.sending=true;emit();}
       try {
         const data=await deliver(row,owner);
         if(row.owner!==owner()) return false;
+        failures=0;
         const version=data.revision,confirmed=Date.now();
         const lesson=data.provenance.lesson;
         if(data!==row.data) {
@@ -129,13 +149,21 @@ export function createSync({owner,app,snapshot}) {
         catch {notify("Пьеса сохранена. Не удалось обновить офлайн-копию.",{type:"error"});}
       } catch(error) {
         ok=false;
-        if(error.status===409) {
-          if(same) {link.conflict=true;link.detail=error.detail;emit();}
+        if(row.owner!==owner()) return false;
+        const reason=syncFailure(error.status);
+        if(reason==="login") return false;
+        if(reason==="paused") {
+          if(same) {link.sending=false;link.rejected=true;emit();}
+          await outbox.change(row.id,latest=>latest.change===row.change?
+            {...latest,paused:true,rejected:error.status}:latest);
+          notify("Mac mini отклонил запись. Сохраните копию в «Моих пьесах».",{type:"error"});
+        } else if(reason==="conflict") {
+          if(same) {link.sending=false;link.conflict=true;link.detail=error.detail;emit();}
           await outbox.change(row.id,latest=>({...latest,conflict:true,detail:error.detail}));
           notify("Конфликт версий. В «Моих пьесах» можно сохранить копию.",{type:"error"});
         } else {
           clearTimeout(retry);
-          retry=window.setTimeout(flush,30000);
+          retry=window.setTimeout(flush,retryMs(failures++));
           if(!row.warned) {
             await outbox.change(row.id,latest=>({...latest,warned:true}));
             notify("Изменения остались в очереди на устройстве. Повторим отправку автоматически.");
@@ -151,7 +179,7 @@ export function createSync({owner,app,snapshot}) {
     running=running.then(run,run).catch(()=>false);
     return running;
   }
-  window.addEventListener("online",flush);
+  window.addEventListener("online",()=>{failures=0;void flush();});
   function handoff() {
     const worker=navigator.serviceWorker?.controller;
     if(!owner() || !worker || !navigator.locks) return void flush();

@@ -21,7 +21,7 @@ export function installMarkup() {
     workspace,
     "motionTop",
     `<header class="top">
-    <a href="#" id="home" class="wordmark" aria-label="Piano — практика"><img width="39" height="39" src="${mark}" alt="">Piano</a>
+    <a href="#" id="home" class="wordmark" aria-label="Piano — Мой день" title="Мой день"><img width="39" height="39" src="${mark}" alt="">Piano</a>
     <nav aria-label="Основное меню">
       <button id="practice" class="current" aria-haspopup="dialog" aria-label="Режим занятия"><i data-icon="piano"></i><span>Слушаю</span><i class="chooseMode" data-icon="down"></i></button>
       <button data-panel="library" aria-label="Библиотека"><i data-icon="books"></i><span>Библиотека</span></button>

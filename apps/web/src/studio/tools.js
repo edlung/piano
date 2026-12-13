@@ -38,6 +38,7 @@ export function studioTools(app) {
     action(row,"Аккорды и упражнения",()=>app.open("mentor"));
     action(row,"Очередь записей",()=>app.open("batch"));
     node("h3",block,"Вид занятия");
+    node("small",block,"При игре с оценкой тонкая белая линия показывает ноту пьесы. Мятный след означает точное нажатие, голубой — раньше доли, янтарный — позже, коралловый — лишнюю ноту. Ширина следа зависит от силы MIDI, длина — от удержания. В режиме уменьшенного движения след скрыт.");
     const controls=node("div",block,"","labButtons");
     action(controls,display.staff.visible()?"Скрыть нотный стан":"Показать нотный стан",()=>{
       display.staff.toggle();app.close();app.draw();
@@ -61,7 +62,8 @@ export function studioTools(app) {
       }
     });
   }
-  return {feedback:feedback(app),display,recorder,backing,mic,midi,render,
-    release:p=>{midi.release(p);recorder.release(p);},pedal:down=>{midi.pedal(down);recorder.pedal(down);display.tick(app.currentBeat());},
+  const guide=feedback(app);
+  return {feedback:guide,display,recorder,backing,mic,midi,render,
+    release:p=>{guide.release(p);midi.release(p);recorder.release(p);},pedal:down=>{midi.pedal(down);recorder.pedal(down);display.tick(app.currentBeat());},
     reset(){recorder.finish();midi.clear();backing.clear();mic.stop();display.concert(false);}};
 }

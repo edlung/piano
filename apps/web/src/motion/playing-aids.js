@@ -30,6 +30,7 @@ export function fingerHints(notes) {
       }
     }
   }
+  for(const n of notes) if(Number.isInteger(n.suggestedFinger) && n.suggestedFinger>=1 && n.suggestedFinger<=5) fingers.set(n.id,n.suggestedFinger);
   return fingers;
 }
 

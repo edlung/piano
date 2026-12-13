@@ -65,6 +65,7 @@ export const ALPHA_STEPS = 6;
  * @typedef {object} RenderScene
  * @property {((note: any, beat: number) => number)|null} [cueOpacity]
  * @property {boolean} [waiting] only light up the chord being requested
+ * @property {any[]} [traces]
  * @property {number} nowBeat — beat at the playhead
  * @property {PitchWindow} pitchWindow
  * @property {NoteSource} notes — the notes in the window, or a function of the geometry

@@ -6,6 +6,7 @@ export function attachSource(result,file,start=0,end=null) {
   if (file) sources.set(result,{file,start,end});
 }
 
+export const sourceFile=song=>sources.get(song);
 export const hasSource=song=>sources.has(song);
 
 export function adoptSource(song,result) {

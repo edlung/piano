@@ -137,7 +137,7 @@ export async function authFetch(url, options = {}) {
   const response = await fetch(url, { ...options, headers });
 
   // If the server rejects our token, clear it so the UI can prompt re-login
-  if (response.status === 401 && token) {
+  if (response.status === 401 && token && token===getToken()) {
     // Only clear if we sent a token — avoids clearing on public endpoints
     // that happen to return 401 for other reasons.
     clearStorage();
@@ -156,11 +156,11 @@ export async function authFetchJson(url, options = {}) {
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`API: HTTP ${response.status}`);
+    throw Object.assign(new Error(`API: HTTP ${response.status}`), {status:response.status});
   }
   if (!response.ok) {
     if (response.status === 429) {
-      throw new Error("Слишком много запросов. Подождите и попробуйте снова.");
+      throw Object.assign(new Error("Слишком много запросов. Подождите и попробуйте снова."), {status:429});
     }
     throw Object.assign(new Error(payload?.detail ?? payload?.error ?? `Ошибка API: HTTP ${response.status}`), {status:response.status});
   }

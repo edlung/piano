@@ -5,7 +5,8 @@ import { listProjects, saveProject, loadProject, buildProjectSnapshot, createPro
 import { currentGuest,guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
 import {pinKey,pins} from "./offline.js";
 import {scope} from "./import-cache.js";
-import {fetchOverview,importGuest,keep,makeJournal} from "./journal.js";
+import {scoreBadge} from "./home.js";
+import {overview,fetchOverview,importGuest,keep,makeJournal} from "./journal.js";
 import { node, action } from "./elements.js";
 
 function owner() {
@@ -138,7 +139,7 @@ export function createLibrary(app) {
         const link=linked();
         if(link){data.documentId=link.documentId;data.revision=link.revision;}
         await pins.keep({id:pinKey(doc.documentId),owner:scope(),remote:link?.id,local:link?.local,
-          dirty:!!(link?.sending || link?.conflict),project:{...data,id:link?.id}});
+          dirty:!!(link?.sending || link?.conflict || link?.rejected || link?.failed),project:{...data,id:link?.id}});
         refresh();
       } catch { message.textContent="Не хватило места для локальной копии."; }
     });
@@ -151,7 +152,7 @@ export function createLibrary(app) {
     const account = owner();
     if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {
-      void fetchOverview().catch(()=>{});
+      const info=fetchOverview().catch(()=>overview());
       const row = node("div",cloud,"","studioLine");
       node("strong",row,getStoredUser()?.username);
       action(row,"Выйти",()=>{ unbind(); logout(); app.state.lastResult=null; app.hideResultCard(); app.renderHistoryUi(); refresh(); });
@@ -184,6 +185,7 @@ export function createLibrary(app) {
         node("small",pending,"В очереди на этом устройстве · "+rows.length);
         if(rows.some(r=>!r.paused && !r.conflict)) action(pending,"Повторить отправку",async()=>{await sync.flush();refresh();});
         for(const row of rows) if(row.paused || (row.conflict && row.id!==linked()?.writer)) {
+          if(row.rejected) node("small",pending,"Mac mini отклонил отправку · код "+row.rejected+". Автоповтор приостановлен.");
           action(pending,"Сохранить копию · "+row.data.song.title,async()=>{
             if(owner()!==account) return;
             try {
@@ -199,11 +201,14 @@ export function createLibrary(app) {
       listProjects().then(rows=>{
         if (owner()!==account) return;
         for (const item of rows) {
-          action(list,item.title+"  ·  "+new Date(item.savedAt).toLocaleString("ru-RU"),async()=>{
+          const entry=action(list,item.title+"  ·  "+new Date(item.savedAt).toLocaleString("ru-RU"),async()=>{
             try {
               const project=await loadProject(item.id);
               if (owner()===account && panel.isConnected) await resume(project,true);
             } catch {message.textContent="Пьеса недоступна. Проверьте соединение.";}
+          });
+          info.then(items=>{
+            if(entry.isConnected && owner()===account) scoreBadge(entry,items.find(r=>r.id===item.id)?.journal);
           });
         }
         if (!rows.length) node("p",list,"Здесь пока нет сохранённых пьес.");
@@ -216,7 +221,8 @@ export function createLibrary(app) {
       for (const row of await pins.list()) {
         if((row.owner??"local")!==scope()) continue;
         const line = node("div",saved,"","studioLine");
-        action(line,row.project.song.title,()=>resume(row.project,Boolean(row.remote && owner())));
+        const entry=action(line,row.project.song.title,()=>resume(row.project,Boolean(row.remote && owner())));
+        scoreBadge(entry,row.project.provenance?.lesson?.journal);
         action(line,"Открепить",async()=>{ await pins.forget(row.id); refresh(); });
       }
     } catch { message.textContent="В этом браузере локальные копии недоступны."; }

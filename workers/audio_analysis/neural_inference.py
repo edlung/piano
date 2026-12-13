@@ -41,13 +41,24 @@ def main() -> None:
     parser.add_argument("midi")
     args = parser.parse_args()
 
+    load_inference(args.backend)(args.audio, args.midi)
+
+
+def load_inference(backend):
+    """One model instance. Live jobs remain in separate cancellable processes."""
+    import soundfile as sf
+    import soxr
     import torch
+
+    def samples(path, rate, mono=False):
+        audio, source_rate = sf.read(path, dtype="float32", always_2d=True)
+        if mono:
+            audio = audio.mean(axis=1)
+        return soxr.resample(audio, source_rate, rate) if source_rate != rate else audio
 
     torch.set_num_threads(int(os.getenv("AUDIO_MODEL_THREADS", "4")))
     device = os.getenv("AUDIO_MODEL_DEVICE", "cpu")
-    if args.backend == "piano_transcription":
-        import soundfile as sf
-        import soxr
+    if backend == "piano_transcription":
         from piano_transcription_inference import PianoTranscription, sample_rate
 
         checkpoint = os.getenv(
@@ -57,10 +68,6 @@ def main() -> None:
                 / "note_F1=0.9677_pedal_F1=0.9186.pth"
             ),
         )
-        audio, rate = sf.read(args.audio, dtype="float32", always_2d=True)
-        audio = audio.mean(axis=1)
-        if rate != sample_rate:
-            audio = soxr.resample(audio, rate, sample_rate)
         model = PianoTranscription(device=device, checkpoint_path=checkpoint, segment_samples=sample_rate * 10)
         # This library only moves CUDA models automatically. A benchmark on
         # Apple Silicon must use the actual model device, not just map_location.
@@ -68,12 +75,15 @@ def main() -> None:
             model.model.to(device)
             if next(model.model.parameters()).device.type != "mps":
                 raise RuntimeError("Piano model did not move to MPS")
-        with torch.inference_mode():
-            transcribe_primary(model, audio, sample_rate, args.midi)
-    else:
+
+        def primary(path, midi):
+            audio = samples(path, sample_rate, mono=True)
+            with torch.inference_mode():
+                transcribe_primary(model, audio, sample_rate, midi)
+
+        return primary
+    if backend == "transkun":
         import moduleconf
-        import soundfile as sf
-        import soxr
         import transkun
         from transkun.Data import writeMidi
 
@@ -84,12 +94,15 @@ def main() -> None:
         checkpoint = torch.load(pretrained / "2.0.pt", map_location=device, weights_only=False)
         model.load_state_dict(checkpoint.get("best_state_dict", checkpoint.get("state_dict")), strict=False)
         model.eval()
-        audio, rate = sf.read(args.audio, dtype="float32", always_2d=True)
-        if rate != model.fs:
-            audio = soxr.resample(audio, rate, model.fs)
-        with torch.no_grad():
-            notes = model.transcribe(torch.from_numpy(audio).to(device), discardSecondHalf=False)
-        writeMidi(notes).write(args.midi)
+
+        def alternate(path, midi):
+            audio = samples(path, model.fs)
+            with torch.no_grad():
+                notes = model.transcribe(torch.from_numpy(audio).to(device), discardSecondHalf=False)
+            writeMidi(notes).write(midi)
+
+        return alternate
+    raise ValueError("Unknown model")
 
 
 if __name__ == "__main__":

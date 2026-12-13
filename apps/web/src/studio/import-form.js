@@ -4,6 +4,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
   function resetAudioImportModal() {
     abandon();
     state.audioImportJobId = null;
+    if(state.repeatFragment) clearFragment();
     state.audioImportFile = null;
     state.audioImportSource = "youtube";
     elements.youtubeUrlInput.value = "";
@@ -24,6 +25,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
   }
 
   function setAudioImportSource(source) {
+    if(state.repeatFragment && source!=="file") clearFragment();
     state.audioImportSource = source;
     const isYoutube = source === "youtube";
     elements.audioImportYoutubeTab.classList.toggle("active", isYoutube);
@@ -60,7 +62,16 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     }
   }
 
+  function clearFragment() {
+    const previous=state.previousAudioModel && document.getElementById(state.previousAudioModel);
+    if(previous instanceof HTMLInputElement && elements.audioModelMerge?.checked) previous.checked=true;
+    state.previousAudioModel=null;
+    state.repeatFragment=false;
+    elements.audioClipStart.value="";
+    elements.audioClipEnd.value="";
+  }
   function setAudioImportFile(file) {
+    if(state.repeatFragment && state.audioImportFile!==file) clearFragment();
     state.audioImportFile = file;
     elements.audioDropzoneText.textContent = file ? file.name : "Перетащите аудио сюда или выберите файл";
     updateAudioImportForm();

@@ -80,13 +80,17 @@ async function deliver(auth) {
           body:JSON.stringify(row.data),
         });
         if(response.status===401) {session=null;return;}
-        if(response.status!==409 && (!response.ok || !(await response.json()).ok)) throw Error("Deferred write");
+        const rejected=response.status>=400 && response.status<500 && ![408,409,425,429].includes(response.status);
+        if(!rejected && response.status!==409 && (!response.ok || !(await response.json()).ok)) throw Error("Deferred write");
         await transact(db,"readwrite",store=>{
           const request=store.get(row.id);
           request.onsuccess=()=>{
             const latest=request.result;
             if(!latest) return;
-            if(response.status===409) latest.conflict=true;
+            if(rejected) {
+              if(latest.change!==row.change) return;
+              latest.paused=true;latest.rejected=response.status;
+            } else if(response.status===409) latest.conflict=true;
             else if(latest.change===row.change) latest.delivered=true;
             else latest.data.revision=row.data.revision+1;
             store.put(latest);

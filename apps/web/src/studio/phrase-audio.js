@@ -1,7 +1,7 @@
 // Preview belongs to its own audio generation. The practice transport stays
 // paused while the student compares either row at the same playback speed.
 const generation=-742;
-const colour={miss:"#ff958c",extra:"#ff958c",hit:"#68e5ce",early:"#ffce85",late:"#ffce85"};
+const colour={miss:"#ff958c",extra:"#ff958c",hit:"#68e5ce",early:"#86caff",late:"#ffce85"};
 
 export function phraseLanes(events) {
   const reference=[],played=[];
@@ -47,7 +47,8 @@ export function drawComparison(canvas,bar,lanes,selected) {
       const span=Math.min(w-left,Math.max(9,n.length/lanes.duration*w));
       const ink=which===1 || kind==="miss"?colour[kind]:"#c4a9ff";
       c.fillStyle=ink;
-      c.beginPath();c.roundRect(left,top-5,span,10,4);
+      const height=n.midi ? 6+8*n.velocity/127 : 10;
+      c.beginPath();c.roundRect(left,top-height/2,span,height,4);
       if(kind==="miss") {
         c.strokeStyle=ink;c.lineWidth=2;c.stroke();
       } else c.fill();

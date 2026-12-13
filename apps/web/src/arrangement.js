@@ -106,6 +106,7 @@ function normalizeNote(note, index) {
     velocity: clamp(Math.round(note.velocity ?? 76), 1, 127),
     confidence: note.confidence,
     hand: fixedHand(note),
+    ...(note.suggestedFinger ? {suggestedFinger:note.suggestedFinger} : {}),
     channel: note.channel,
     trackId: note.trackId,
     trackName: note.trackName,

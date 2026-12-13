@@ -3,6 +3,7 @@ import {attachSource} from "./source.js";
 import {fingerprint} from "./import-cache.js";
 import {preview} from "./listen.js";
 import {changeAttack,confirmAttack,reviewQueue,scoreNotes} from "./attack-review.js";
+import {chordProposal,chordReview} from "./chord-review.js";
 import {renderReference} from "./reference-panel.js";
 
 const positions=new WeakMap();
@@ -128,6 +129,7 @@ export function renderDisputes(panel,app,source,slider,seek) {
     const choices=node("div",step,"","labButtons");
     const keep=action(choices,"Оставить как есть",()=>apply(true));
     const edit=action(choices,"",()=>apply(false),"primaryButton");
+    const group=node("div",step,"","chordReview");
     function show(index) {
       player.stop();source?.pause();
       state.index=Math.max(0,Math.min(index,notes.length-1));
@@ -142,6 +144,17 @@ export function renderDisputes(panel,app,source,slider,seek) {
         status+(n.done?" · проверено":"");
       from=Math.max(0,n.beat-1);to=n.beat+Math.max(1.2,Math.min(n.duration,6));
       slider.value=String(from);seek();
+      slider.dispatchEvent(new Event("fragmentposition"));
+      if(!checking) {
+        const related=chordProposal(pending,n,b=>doc.timeMap.beatToSeconds(b),score);
+        chordReview(group,app,related,player,clip,(next,changed)=>{
+          if(doc.song!==song || !doc.edit(()=>next,{immutable:true})) return;
+          if(changed) app.afterArrangementChanged();
+          app.updateUi();app.draw();
+          state.last={version:doc.version,index:state.index,all:state.all,keep:!changed};
+          refresh("task");
+        });
+      }
       keep.hidden=checking || n.done;
       edit.textContent=n.remove?"Убрать эту ноту":"Добавить эту ноту";
       edit.disabled=n.remove && score.length<=1;

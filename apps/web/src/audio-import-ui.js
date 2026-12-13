@@ -420,7 +420,7 @@ export function createAudioImportUI(deps) {
 
     if (file?.arrayBuffer && typeof indexedDB!=="undefined") {
       owner.cacheKey = await fingerprint(file,backend,runDemucs,clip.start,clip.end);
-      const hit = await cached(owner.cacheKey);
+      const hit = state.repeatFragment ? null : await cached(owner.cacheKey);
       if (!isCurrent(token)) return;
       if (hit) {
         owner.terminal=true;

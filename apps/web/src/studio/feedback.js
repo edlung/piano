@@ -1,3 +1,4 @@
+import {traceBuffer} from "../motion/touch-trace.js";
 import {loadHistory} from "../practice-history.js";
 import {node,action} from "./elements.js";
 
@@ -16,20 +17,26 @@ export function feedback(app) {
   const series=node("section",details,"","passTrend");
   details.querySelector("summary").after(series);
   let timeout=0;
-  function clear() {clearTimeout(timeout);hint.hidden=true;}
+  const traces=traceBuffer();
+  function hide() {clearTimeout(timeout);hint.hidden=true;}
+  function clear() {traces.clear();hide();}
   clear();
-  function rhythm(result) {
-    if(elements.modeSelect.value!=="practice" || !result.note) return;
+  function rhythm(result,pitch,velocity,beatNow) {
+    if(elements.modeSelect.value!=="practice" || app.memory.active() || document.body.classList.contains("recital")) return;
+    traces.attack(pitch,velocity,beatNow,result.note);
+    if(!result.note) return;
     const offset=result.timingErrorBeats;
     const beat=result.note.startBeat;
     const seconds=b=>state.attempt.secondsAt(doc.timeMap,b);
     const ms=Math.abs(Math.round((seconds(beat+offset)-seconds(beat))*1000));
     const aligned=Math.abs(offset)<=.14;
     text.textContent=aligned?"В ритме":(offset<0?"Раньше на ":"Позже на ")+ms+" мс";
+    if(velocity!=null) text.textContent+=" · MIDI "+velocity;
+    hint.classList.toggle("early",!aligned && offset<0);
     hint.classList.toggle("aligned",aligned);
     pin.style.left=Math.min(97,Math.max(3,50+offset*100))+"%";
     hint.hidden=false;clearTimeout(timeout);
-    timeout=window.setTimeout(clear,800);
+    timeout=window.setTimeout(hide,800);
   }
   function result(summary) {
     clear();
@@ -53,5 +60,5 @@ export function feedback(app) {
     node("small",series,prior?"Темп "+prior.tempo+" → "+item.tempo+" %":"Темп "+item.tempo+" %");
     action(series,"Карта освоения",()=>app.open("mastery"),"linkButton");
   }
-  return {rhythm,result,clear};
+  return {rhythm,result,clear,traces,release:p=>traces.release(p,app.currentBeat())};
 }

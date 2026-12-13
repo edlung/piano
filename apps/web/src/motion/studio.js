@@ -264,7 +264,7 @@ export function installMotion(app) {
     $("home").onclick = (e) => {
       e.preventDefault();
       if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
-      el.canvas.focus();
+      app.studio.open("home");
     };
     $("practice").onclick = () => {
       $("practice").focus({preventScroll:true});

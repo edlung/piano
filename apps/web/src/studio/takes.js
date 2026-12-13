@@ -1,3 +1,4 @@
+import {renderTakePair} from "./take-compare.js";
 import { addExpression } from "./expression.js";
 import { referenceFor } from "./phrase-data.js";
 import { scope } from "./import-cache.js";
@@ -135,7 +136,11 @@ export function takes(app) {
     app.disposeWithPanel(stopListening);
     const rows=(await saved.all().catch(()=>[])).filter(r=>r.owner===scope());
     if(last && last.owner===scope() && !rows.some(r=>r.id===last.id)) rows.push(last);
-    for(const row of rows.sort((a,b)=>b.at-a.at).slice(0,10)){
+    if(!panel.isConnected) return;
+    const compare=node("div",panel);
+    const recent=rows.sort((a,b)=>b.at-a.at).slice(0,10);
+    renderTakePair(compare,recent,listen,stopListening);
+    for(const row of recent){
       const block=node("section",panel,"","studioBlock");
       node("h3",block,row.title);
       node("small",block,new Date(row.at).toLocaleString("ru-RU")+" · "+row.tempo+" %");
@@ -158,6 +163,8 @@ export function takes(app) {
           await saved.remove(row.id);
           if(last?.id===row.id) last=null;
           block.remove();
+          recent.splice(recent.indexOf(row),1);
+          renderTakePair(compare,recent,listen,stopListening);
         } catch {notify("Не удалось удалить запись.",{type:"error"});}
       });
     }

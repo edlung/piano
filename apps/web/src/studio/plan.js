@@ -1,3 +1,4 @@
+import {launchers} from "./launchers.js";
 import {recurringBoundary} from "./passages.js";
 import { renderResume } from "./resume-line.js";
 import { troubleSpots } from "./coach.js";
@@ -7,7 +8,7 @@ import { node, action, rangeName, hands } from "./elements.js";
 const metric = v => Number.isFinite(v) ? Math.round(v) + " %" : "—";
 const dates = new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 
-function renderPriority(panel,app,course) {
+export function renderPriority(panel,app,course) {
   const {next,choice,due,chosenBy,layout}=course;
   const modes=app.checkpoints.order();
   const fixed=chosenBy==="manual" || chosenBy==="locked";
@@ -35,6 +36,7 @@ export function renderPlan(panel, app) {
   const latest=sessions.at(-1);
   const spots=troubleSpots(sessions);
   renderPriority(panel,app,course);
+  launchers(panel,app);
   const block=renderLesson(panel,app,course);
   const paths=node("div",block,"","studyPaths");
   action(paths,"Карта освоения",()=>app.open("mastery"));

@@ -55,7 +55,7 @@ export function renderPhrase(panel,app,row) {
   },"phraseLink");
   const content=node("div",summary,"","phraseDetail");
   let index=hardest(bars);
-  let slow=false,leadIn=true;
+  let rate=1,leadIn=true;
   function show(i) {
     index=i;
     player.stop();
@@ -86,16 +86,21 @@ export function renderPhrase(panel,app,row) {
     cursor.hidden=true;
     const controls=node("div",content,"","phraseTransport");
     for(const [side,name] of [["reference","Эталон"],["played",row.live?"Нажатия":"Мой дубль"]]) {
-      const btn=action(controls,name,()=>player.play(lanes,side,btn,cursor,slow?.75:1),"phrasePlay");
+      const btn=action(controls,name,()=>player.play(lanes,side,btn,cursor,rate),"phrasePlay");
       btn.disabled=!lanes[side].length;
       btn.setAttribute("aria-pressed","false");
     }
-    const speed=action(controls,"0,75×",()=>{
-      player.stop();slow=!slow;
-      speed.setAttribute("aria-pressed",String(slow));
-    });
-    speed.setAttribute("aria-label","Замедлить прослушивание до 75 %");
-    speed.setAttribute("aria-pressed",String(slow));
+    const rates=new Map();
+    for(const v of [.75,.5]) {
+      const speed=action(controls,String(v).replace(".",",")+"×",()=>{
+        player.stop();rate=rate===v?1:v;
+        for(const [value,button] of rates) button.setAttribute("aria-pressed",String(rate===value));
+      });
+      rates.set(v,speed);
+      speed.setAttribute("aria-label","Замедлить прослушивание до "+(v*100)+" %");
+      speed.setAttribute("aria-pressed",String(rate===v));
+    }
+    if(timed) node("small",content,"Голубой · раньше   Янтарный · позже   Мятный · в ритме   Коралловый · пропуск или лишняя нота");
     if(!timed) node("p",content,"В режиме ожидания нажатия звучат в темпе эталона. Ритм не оценивается.");
     const details=node("div",content,"","phraseFeedback");
     const detail=node("div",details);

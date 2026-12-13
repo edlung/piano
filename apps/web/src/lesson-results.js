@@ -1,3 +1,4 @@
+import { timingEvidence } from "./studio/teacher.js";
 import { reviewAttempt } from "./studio/phrase-data.js";
 import { technique } from "./studio/mentor.js";
 import { loopStatus, shouldContinueLoop } from "./loop-practice.js";
@@ -75,12 +76,14 @@ export function createLessonResults({
   function assess(summary, tempo) {
     const insight = analyseAttempt(targetNotes(), practice.evaluation, barIndexAtBeat, elements.modeSelect.value, practice.extraBeats);
     const chunk = selectedChunk();
+    const timing=insight.mode==="practice" ? timingEvidence(targetNotes(),practice.evaluation.timingErrorsByNote,
+      barIndexAtBeat,b=>state.attempt.secondsAt(doc.timeMap,b)) : undefined;
     const guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
     const first = barIndexAtBeat(chunk.startBeat);
     const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
     const hand=elements.handModeSelect.value;
     const lesson=gradeLesson(first,last,insight.mode,hand);
-    return {...summary,insight:{...insight,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
+    return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
       nextTempoPercent:lesson.recital||lesson.passage?tempo:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
   }
 

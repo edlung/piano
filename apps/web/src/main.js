@@ -1,8 +1,10 @@
+import {createKeyboardControls} from "./keyboard-controls.js";
 import { classicTimeline } from "./studio/timeline.js";
 import { readScore } from "./studio/musicxml.js";
 import { createMidiInput } from "./studio/midi-input.js";
 import { playingAids, sustainedDuration } from "./motion/playing-aids.js";
 import { adoptSource } from "./studio/source.js";
+import { markEtude } from "./studio/technique.js";
 import { createStudio } from "./studio/panel.js";
 import { createLessonResults } from "./lesson-results.js";
 import { createLessonDrafts } from "./lesson-drafts.js";
@@ -69,10 +71,6 @@ import {
   applyLatencyCorrection,
   cancelLatencyCalibration,
   createLatencyProfile,
-  formatLatencyMs,
-  latencyProgress,
-  recordLatencyTap,
-  startLatencyCalibration,
 } from "./latency-calibration.js";
 import {
   audioImportStageLabel,
@@ -92,8 +90,6 @@ import {
   fullPitchWindow,
   keyMetrics,
   panPitchWindow,
-  pitchWindowContains,
-  revealPitch,
   zoomPitchWindow,
 } from "./pitch-window.js";
 import { describeReport } from "./note-input.js";
@@ -121,9 +117,6 @@ import {
   timelineStep,
 } from "./piano-utils.js";
 import { MAX_VISIBLE_BEATS } from "./piano-roll-view.js";
-
-const LOW_NOTE = 21;
-const HIGH_NOTE = 108;
 
 /**
  * Typed DOM lookups (D8).
@@ -494,6 +487,12 @@ const EMPTY_ROLL_TEXT = "";
 // the playhead cannot jump between the two time bases.
 let clockSource = null;
 let clockSeconds = 0;
+const {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,handleLatencyTap,updateLatencyUi} =
+  createKeyboardControls({
+    state,elements,motion,triggerInputPitch,setPitchWindow,handleVirtualKeyDown,handleVirtualKeyUp,
+    updateKeyboard,currentBeat,secondsPerBeat,isCountingIn:()=>transport.isCountingIn(clockSeconds),
+    releaseKey:pitch=>studio?.tools.release(pitch),
+  });
 
 function audioClockRunning() {
   const context = audio.context;
@@ -1204,10 +1203,12 @@ function loadExample(id, remember = true) {
   }
 }
 
-function loadMidiBuffer(buffer, fileName) {
+function loadMidiBuffer(buffer, fileName, exercise=null) {
   claimDocumentOwnership();
   resetBarSelection();
-  adoptSong(parseMidi(buffer, fileName));
+  const parsed=parseMidi(buffer, fileName);
+  if(exercise) markEtude(parsed,exercise);
+  adoptSong(parsed);
   doc.setSourceType("midi");
   doc.setHarmony(analyzeHarmony(doc.song));
   state.audioJob = null;
@@ -1669,6 +1670,7 @@ async function beginChunkAttempt() {
   state.attempt.begin(visibleNotes(), chunk, startBeat, countInBeats > 0);
   state.attempt.tempo(doc.timeMap,startBeat,state.tempoPercent);
   studio?.tools.recorder.begin(targetNotes());
+  studio?.tools.feedback.clear();
   studio?.tools.midi.begin();
   studio?.memory.start();
   studio?.duet.restart();
@@ -2261,6 +2263,7 @@ function resetActiveAttempt(beat) {
   practice.beginAttempt();
   state.streak = 0;
   state.attempt.begin(visibleNotes(), selectedChunk(), beat, state.paused);
+  studio?.tools.feedback.clear();
   studio?.tools.midi.begin();
   state.attempt.tempo(doc.timeMap,beat,state.tempoPercent);
   updateStats();
@@ -2609,6 +2612,7 @@ function renderScene() {
     nowBeat,
     pitchWindow: state.pitchWindow,
     notes: (view) => visibleRollNotes(nowBeat, view.visibleBeats),
+    traces: state.playing && !motion.reduced ? studio?.tools.feedback.traces.events : undefined,
     cueOpacity: studio?.memory.active()?studio.memory.opacity:null,
     barsInRange: (from, to) => doc.timeMap.barsInRange(from, to),
     barSelection: state.barSelection,
@@ -2656,108 +2660,6 @@ function profileOverlayText() {
   return `p50 ${render.p50.toFixed(1)} · p95 ${render.p95.toFixed(1)} / ${render.budgetMs} ms`
     + ` · ${render.window} кадров · сэмплы ${(cache.bytes / (1024 * 1024)).toFixed(1)}/`
     + `${(cache.limitBytes / (1024 * 1024)).toFixed(0)} MiB`;
-}
-
-/**
- * Build the on-screen keys for the current pitch window (D7).
- *
- * The keys are the app's accessible input path, so each one is a real button
- * with a label, and the whole keyboard is a single tab stop: arrows move the
- * focused key, Enter or Space plays it.  Eighty-eight tab stops are exactly
- * what the decision rules out.
- */
-function buildKeyboard() {
-  const window = state.pitchWindow;
-  const layout = lanes(window, 100, motion.enabled);
-  state.expectedKeySignature = "";
-  if (!pitchWindowContains(window, state.focusedKeyPitch)) {
-    state.focusedKeyPitch = Math.round((window.low + window.high) / 2);
-  }
-
-  elements.keyboard.replaceChildren();
-  for (let pitch = window.low; pitch <= window.high; pitch += 1) {
-    const key = document.createElement("button");
-    key.type = "button";
-    key.dataset.pitch = String(pitch);
-    const black = isBlackPitch(pitch);
-    key.className = `key playable ${black ? "black" : "white"}`;
-    key.setAttribute("aria-label", pitchName(pitch));
-    key.title = pitchName(pitch);
-    key.tabIndex = pitch === state.focusedKeyPitch ? 0 : -1;
-    const lane = layout.get(pitch);
-    key.style.left = `${lane.x - lane.keyWidth / 2}%`;
-    key.style.width = `${lane.keyWidth}%`;
-    if (!black && pitch % 12 === 0) {
-      const label = document.createElement("span");
-      label.className = "keyLabel";
-      label.textContent = pitchName(pitch);
-      key.append(label);
-    }
-    key.addEventListener("pointerdown", handleVirtualKeyDown);
-    key.addEventListener("pointerup", handleVirtualKeyUp);
-    key.addEventListener("pointercancel", handleVirtualKeyUp);
-    key.addEventListener("pointerleave", handleVirtualKeyUp);
-    key.addEventListener("focus", () => {
-      state.focusedKeyPitch = pitch;
-    });
-    elements.keyboard.append(key);
-  }
-  updateKeyboard();
-}
-
-/** Move the single tab stop to `pitch`, revealing it if it is out of view. */
-function moveKeyFocus(pitch) {
-  const clamped = Math.max(LOW_NOTE, Math.min(HIGH_NOTE, Math.round(pitch)));
-  state.focusedKeyPitch = clamped;
-  if (!pitchWindowContains(state.pitchWindow, clamped)) {
-    setPitchWindow(revealPitch(state.pitchWindow, clamped));
-  }
-  /** @type {HTMLElement|null} */
-  let focusTarget = null;
-  for (const child of elements.keyboard.children) {
-    const key = /** @type {HTMLElement} */ (child);
-    const isTarget = Number(key.dataset.pitch) === clamped;
-    key.tabIndex = isTarget ? 0 : -1;
-    if (isTarget) {
-      focusTarget = key;
-    }
-  }
-  focusTarget?.focus();
-}
-
-/** Keyboard navigation and play for the on-screen keys (D7). */
-function handleKeyboardGroupKeyDown(event) {
-  const step = event.shiftKey ? 12 : 1;
-  if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-    event.preventDefault();
-    moveKeyFocus(state.focusedKeyPitch + step);
-    return;
-  }
-  if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-    event.preventDefault();
-    moveKeyFocus(state.focusedKeyPitch - step);
-    return;
-  }
-  if (event.key === "Home") {
-    event.preventDefault();
-    moveKeyFocus(state.pitchWindow.low);
-    return;
-  }
-  if (event.key === "End") {
-    event.preventDefault();
-    moveKeyFocus(state.pitchWindow.high);
-    return;
-  }
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    const pitch = state.focusedKeyPitch;
-    triggerInputPitch(pitch, 84);
-    elements.inputStatus.textContent = `Клавиатура: ${pitchName(pitch)}`;
-    window.setTimeout(() => {
-      state.activePitches.delete(pitch);
-      updateKeyboard();
-    }, 160);
-  }
 }
 
 /**
@@ -2884,6 +2786,7 @@ function handleVirtualKeyUp(event) {
 }
 
 function triggerInputPitch(pitch, velocity, silent=false, midi=false) {
+  if(midi && studio?.earPitch(pitch)) return;
   if (layersDeferred) enablePerformanceSamples();
   state.activePitches.add(pitch);
   const calibrating = handleLatencyTap();
@@ -2908,7 +2811,7 @@ function evaluatePitch(pitch,velocity=84,midi=false) {
     mode: elements.modeSelect.value,
   });
   if(midi) studio?.tools.midi.attack(pitch,velocity,result);
-  studio?.tools.feedback.rhythm(result);
+  studio?.tools.feedback.rhythm(result,pitch,midi?velocity:null,beat);
   studio?.tools.recorder.note(pitch,velocity,beat,result);
   if (result.type === "hit") {
     studio?.memory.hit();
@@ -2925,48 +2828,6 @@ function evaluatePitch(pitch,velocity=84,midi=false) {
   }
   updateStats();
   updateExpectedKeys(currentBeat());
-}
-
-function toggleLatencyCalibration() {
-  if (state.latency.active) {
-    state.latency = cancelLatencyCalibration(state.latency);
-    elements.inputStatus.textContent = `Калибровка отменена · ${formatLatencyMs(state.latency.latencyMs)}`;
-    updateLatencyUi();
-    return;
-  }
-  state.latency = startLatencyCalibration(state.latency);
-  elements.inputStatus.textContent = "Калибровка: нажмите ▶ и 8 раз нажмите любую клавишу точно на щелчок метронома.";
-  updateLatencyUi();
-}
-
-function handleLatencyTap() {
-  if (!state.latency.active) {
-    return false;
-  }
-  if (!state.playing || transport.isCountingIn(clockSeconds)) {
-    elements.inputStatus.textContent = "Калибровка: сначала нажмите ▶, затем нажимайте клавишу на каждый щелчок.";
-    return true;
-  }
-  const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat(currentBeat()));
-  state.latency = result.profile;
-  if (!result.accepted) {
-    elements.inputStatus.textContent = "Задержка: нажимайте ближе к щелчку метронома.";
-    updateLatencyUi();
-    return true;
-  }
-  if (result.done) {
-    elements.inputStatus.textContent = `Задержка откалибрована: ${formatLatencyMs(state.latency.latencyMs)}`;
-  } else {
-    const progress = latencyProgress(state.latency);
-    elements.inputStatus.textContent = `Задержка: ${progress.collected}/${progress.required} нажатий`;
-  }
-  updateLatencyUi();
-  return true;
-}
-
-function updateLatencyUi() {
-  elements.latencyValue.textContent = formatLatencyMs(state.latency.latencyMs);
-  elements.latencyButton.textContent = state.latency.active ? "Отменить калибровку" : "Калибровать задержку";
 }
 
 /** Flash a key once its scheduled onset arrives (lookahead can be ahead). */
@@ -3918,16 +3779,21 @@ studio = createStudio({
   stopPlayback,hideResultCard,toggleSidebar,updateUi,renderHistoryUi,afterArrangementChanged,draw,
   updateEditor,undoEdit,pitchName,openAudioImportDialog,downloadBlob,audio,triggerInputPitch,updateKeyboard,
   selectedChunk,openRecent,loopEnabled,
-  async study(bytes,title){
+  audioImport,
+  async study(bytes,title,exercise=null){
     if(!await drafts.allowChange()) return;
     studio.close();hideResultCard();
     const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-    loadMidiBuffer(buffer,title+".mid");
+    loadMidiBuffer(buffer,title+".mid",exercise);
     rememberRecent("midi",buffer,buffer.slice(0),title);
-    setPracticeMode("wait");
-    setTempoPercent(80);
+    if(exercise) setHandMode(exercise.side);
+    setPracticeMode(exercise?.mode??"wait");
+    setTempoPercent(exercise?100:80);
     seekToBeat(0);
-    notify("Упражнение готово. Нажмите «Воспроизвести».");
+    if(exercise) {
+      drafts.snapshot();
+      startPlayback({leadIn:exercise.mode==="practice"});
+    } else notify("Упражнение готово. Нажмите «Воспроизвести».");
     return true;
   },
   openResult:async result=>{if(await drafts.allowChange()){studio.close();loadAudioImportResultImpl(result);}},

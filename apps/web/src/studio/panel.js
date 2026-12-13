@@ -1,3 +1,7 @@
+import {renderTeacher} from "./teacher.js";
+import {renderTechnique} from "./technique.js";
+import {renderEar} from "./ear.js";
+import {renderHome,deviceHealth} from "./home.js";
 import { renderExpression } from "./expression-view.js";
 import {workshop} from "./workshop.js";
 import {renderRepertoire} from "./repertoire.js";
@@ -20,6 +24,7 @@ async function server(panel,app) {
   const card=node("section",panel,"","studioBlock");
   node("h3",card,"Mac mini");
   const message=node("p",card,"Проверяем состояние…");
+  deviceHealth(panel,app);
   try {
     const [ready,perf]=await Promise.all(["ready","performance"].map(async path=>{
       const response=await fetch("/api/"+path,{cache:"no-store",signal:AbortSignal.timeout(6000)});
@@ -74,7 +79,7 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const app={...api,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
@@ -94,7 +99,7 @@ export function createStudio(api) {
   const library=app.library=createLibrary(app);
   const training=app.workshop=workshop(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={home:renderHome,teacher:renderTeacher,technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -103,7 +108,7 @@ export function createStudio(api) {
     if (state.playing) api.togglePause();
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages"].includes(id)?"plan":id))));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages","home","teacher","technique","ear"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -185,5 +190,9 @@ export function createStudio(api) {
       checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
     }
   }
-  return {open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  function earPitch(pitch) {
+    if(!dialog.open || !app.earInput) return false;
+    app.earInput(pitch);return true;
+  }
+  return {earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }
