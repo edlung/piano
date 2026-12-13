@@ -492,6 +492,10 @@
               <button id="shareCopy" type="button">Поделиться пьесой без оценок</button>
               <button id="personalCopy" type="button">Личная копия с дневником всех пьес</button>
               <button id="loadProjectButton" type="button">Открыть проект</button>
+              <label id="openArrangement" class="fileButton" for="arrangementFile" title="Открыть ранее скачанную аранжировку">
+                <input id="arrangementFile" type="file" accept=".json,application/json">
+                <span>Открыть аранжировку (.json)</span>
+              </label>
             </div>
           </section>
           <section class="sidebarSection">
@@ -500,16 +504,6 @@
               <button id="exportMidiButton" type="button" disabled>Скачать MIDI</button>
               <button id="exportJsonButton" type="button" disabled>Скачать аранжировку (.json)</button>
               <button id="exportReportButton" type="button" disabled>Скачать отчёт о практике</button>
-            </div>
-          </section>
-          <section class="sidebarSection">
-            <h2>Другие программы</h2>
-            <div class="buttonColumn">
-              <button id="openNeothesiaButton" type="button" disabled title="Открыть ноты в установленной программе Neothesia">Открыть в Neothesia</button>
-              <label class="fileButton sidebarFileButton" for="arrangementFile" title="Открыть ранее скачанную аранжировку">
-                <input id="arrangementFile" type="file" accept=".json,application/json">
-                <span>Открыть аранжировку (.json)</span>
-              </label>
             </div>
           </section>
         </div>

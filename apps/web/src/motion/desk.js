@@ -100,10 +100,10 @@ function fileActions(parent) {
     ["shareCopy","share","Для передачи другому музыканту"],
     ["personalCopy","lock","Все занятия · только для вас"],
     ["loadProjectButton","folder","Восстановить из файла проекта"],
+    ["openArrangement","code","Партии и аккорды из файла"],
     ["exportMidiButton","music","Для плеера или секвенсора"],
     ["exportJsonButton","code","Редактируемые партии и аккорды"],
     ["exportReportButton","chart","Результаты по фрагментам"],
-    ["openNeothesiaButton","piano","Для игры во внешнем приложении"],
   ]) {
     const b=byId(id);
     b.classList.add("fileChoice");
@@ -150,7 +150,7 @@ export function createDesk(app) {
     ["masteredCount","scoreSections","books"],["historySummary","scoreHistory","chart"],["latencyValue","scoreInput","midi"],
     ["rightCount","scoreMetadata","piano"],["keyValue","scoreKey","music"],["reviewIntro","scoreReview","check"],
     ["editorStatus","scoreUndo","sliders"],["audioPreviewList","scoreSource","loud"],
-    ["saveProjectButton","projectActions","folder"],["exportMidiButton","exportActions","download"],["openNeothesiaButton","otherActions","expand"],
+    ["saveProjectButton","projectActions","folder"],["exportMidiButton","exportActions","download"],
   ];
   for(const [key,group,glyph] of sections) {
     const section=byId(key).closest("section");

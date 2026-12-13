@@ -169,6 +169,14 @@ class PostgresIntegrationTest(unittest.TestCase):
         self.assertEqual(self.run_async(db_module.db_create_job("fresh")), "created")
         self.assertEqual(self.run_async(db_module.db_get_job("fresh"))["kind"], "audio_import")
 
+    def test_health_reads_a_table_and_names_no_reason(self):
+        with self.assertLogs("piano.db", level="ERROR") as log:
+            before = self.run_async(db_module.db_health())
+        self.assertEqual(before, {"status": "error", "backend": "postgresql"}, "no tables yet")
+        self.assertIn("users", log.output[0])
+        self.run_async(db_module.init_db())
+        self.assertEqual(self.run_async(db_module.db_health()), {"status": "ok", "backend": "postgresql"})
+
     def test_lifecycle_primitives_bind_real_types(self):
         self.run_async(db_module.init_db())
         capability = new_guest_capability()

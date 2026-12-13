@@ -17,14 +17,15 @@ and run a comprehensive API smoke test:
 
 # CI/local smoke test with test-only values:
 cp .env.prod.ci.example .env.prod.ci
+echo "SECRET_KEY=$(openssl rand -hex 32)" >> .env.prod.ci
 ./tools/smoke-prod.sh .env.prod.ci
 ```
 
 The script validates:
 
-1. **Env file** — detects placeholder secrets (`replace-with-*`, `your-domain.example`) and fails early if real values are needed but placeholders remain.
+1. **Env file** — detects placeholder secrets (`replace-with-*`, `change-me-*`, keys printed in this repository, `your-domain.example`) and fails early if real values are needed but placeholders remain.
 2. **Compose config** — validates `docker compose config` against the env file.
-3. **Health** — `GET /api/health` returns 200.
+3. **Health** — `GET /api/health` reads a table and returns 200, or 503 when the database does not answer.
 4. **Postgres** — `pg_isready` inside the container.
 5. **Auth flow** — registers a temporary smoke user (`smoke_<timestamp>`), logs in, and obtains a JWT token.
 6. **Project CRUD** — creates a smoke project, lists it, retrieves it by ID, deletes it, and verifies the project is gone (404).
@@ -44,8 +45,9 @@ disables rate limiting (`RATE_LIMIT_ENABLED=0`).  See
 ### Local full-stack smoke
 
 ```sh
-# 1. Copy CI template (test-only values, safe for local use)
+# 1. Copy CI template (test-only values, safe for local use) and add a key
 cp .env.prod.ci.example .env.prod.ci
+echo "SECRET_KEY=$(openssl rand -hex 32)" >> .env.prod.ci
 
 # 2. Run full smoke
 ./tools/smoke-prod.sh .env.prod.ci
@@ -107,7 +109,7 @@ open http://localhost:4173
 | Variable | Required | Example | Notes |
 |---|---|---|---|
 | `APP_ENV` | yes | `production` | Must be `production` |
-| `SECRET_KEY` | yes in production | `a1b2c3...` (64 hex chars) | Generate with `openssl rand -hex 32` |
+| `SECRET_KEY` | yes in production | `a1b2c3...` (64 hex chars) | Generate with `openssl rand -hex 32`. The app does not start with a placeholder from this repository |
 | `CORS_ORIGINS` | yes | `https://piano.example.com` | Comma-separated; never `*` in production |
 | `DATABASE_URL` | no (composed) | `postgresql://piano:...@postgres:5432/piano` | Pre-set in compose; or URL for external DB |
 | `REDIS_URL` | no (composed) | `redis://redis:6379/0` | Pre-set in compose |
@@ -120,7 +122,6 @@ open http://localhost:4173
 | `CELERY_ENABLED` | no | `1` | Set `0` to disable background tasks |
 | `PIANO_TRANSCRIPTION_MODEL_DIR` | no | `storage/models/piano_transcription` | Custom model directory |
 | `PIANO_TRANSCRIPTION_CHECKPOINT_PATH` | no | `.../checkpoint.pth` | Specific checkpoint file |
-| `NEOTHESIA_APP_PATH` | no | `/Applications/Neothesia.app` | macOS only — visualizer integration |
 | `RATE_LIMIT_ENABLED` | no | `1` | Set `0` to disable in-memory rate limiting |
 
 ### Environment template files

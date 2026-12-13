@@ -36,7 +36,6 @@ from workers.api.routes_auth import router as auth_router
 from workers.api.routes_diary import router as diary_router
 from workers.api.routes_learner import router as learner_router
 from workers.api.routes_projects import router as projects_router
-from workers.api.routes_visualizers import router as visualizers_router
 
 # CORS origins — comma-separated env var, defaults to "*" for local dev
 _cors_raw = os.getenv("CORS_ORIGINS", "*").strip()
@@ -86,13 +85,13 @@ app.include_router(audio_import_router)
 app.include_router(projects_router)
 app.include_router(learner_router)
 app.include_router(diary_router)
-app.include_router(visualizers_router)
 
 
 @app.get("/api/health")
-async def health():
-    """Database and server health check."""
+async def health(response: Response):
+    """Whether the server reaches its database: 200 when it does, 503 when it does not."""
     result = await db_health()
+    response.status_code = 200 if result["status"] == "ok" else 503
     result["executor"] = JOB_EXECUTOR
     result["celery"] = {"status": "disabled" if JOB_EXECUTOR == "local" else "check readiness"}
     return result
@@ -165,7 +164,8 @@ def main() -> None:
     # for as long as the dev server ran.  Watch the Python package only.
     uvicorn.run(
         "workers.api.main:app",
-        host="0.0.0.0",
+        # This starts with the development key, which is public: own machine only.
+        host="127.0.0.1",
         port=4173,
         reload=True,
         reload_dirs=["workers"],

@@ -93,7 +93,6 @@ import {
   saveProject,
 } from "../apps/web/src/project-store.js";
 import { createTransport } from "../apps/web/src/transport.js";
-import { openMidiInNeothesia } from "../apps/web/src/neothesia.js";
 
 // All imports resolved successfully
 assert.ok(true, "All main.js dependencies imported cleanly");

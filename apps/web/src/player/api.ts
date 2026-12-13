@@ -57,7 +57,6 @@ export interface Player {
   handleArrangementFile: ScoreFiles["handleArrangementFile"];
   refreshProgressKey: ScoreFiles["refreshProgressKey"];
   exportMidi: ScoreFiles["exportMidi"];
-  openInNeothesia: ScoreFiles["openInNeothesia"];
   exportJson: ScoreFiles["exportJson"];
   exportReport: ScoreFiles["exportReport"];
   loadDemoSong: ScoreFiles["loadDemoSong"];

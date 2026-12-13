@@ -256,7 +256,6 @@ export function createBindings(player) {
   });
   elements.transposeSelect.addEventListener("change", player.rebuildArrangement);
   elements.exportMidi.addEventListener("click", player.exportMidi);
-  elements.openNeothesia.addEventListener("click", player.openInNeothesia);
   elements.exportJson.addEventListener("click", player.exportJson);
   elements.exportReport.addEventListener("click", player.exportReport);
   elements.timelineTrack.addEventListener("pointerdown", player.handleTimelinePointerDown);
@@ -290,10 +289,6 @@ export function createBindings(player) {
   elements.saveProject.addEventListener("click", () => player.handleSaveProject());
   document.getElementById("personalCopy").onclick = () => player.handleSaveProject("personal");
   document.getElementById("shareCopy").onclick = () => player.handleSaveProject("share");
-  if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) {
-    elements.openNeothesia.textContent = "Скачать MIDI для Neothesia";
-    elements.openNeothesia.title = "Откройте скачанный файл в программе на своём устройстве";
-  }
   elements.loadProject.addEventListener("click", player.handleOpenProjectDialog);
   elements.modeSelect.addEventListener("change", () => {
     player.studio?.resetLesson();

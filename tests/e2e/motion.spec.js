@@ -69,6 +69,29 @@ test("library, file import, editing and export use the same document", async ({ 
   expect((await download).suggestedFilename()).toMatch(/\.mid$/);
 });
 
+test("a downloaded arrangement opens again from the Files tab", async ({ page }) => {
+  await page.evaluate(() => /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadDemoSong());
+  await page.getByRole("button", { name: "Прогресс", exact: true }).click();
+  await page.locator("#tabFiles").click();
+  const files = page.locator("#panelFiles");
+  // The server no longer starts a program on its own machine for a visitor.
+  await expect(files).not.toContainText("Neothesia");
+  const download = page.waitForEvent("download");
+  await files.getByRole("button", { name: "Скачать аранжировку (.json)" }).click();
+  const saved = await (await download).path();
+
+  await page.reload();
+  await page.evaluate(() => document.getElementById("toggleSidebarButton").click());
+  await page.locator("#tabFiles").click();
+  const chooser = page.waitForEvent("filechooser");
+  await files.getByText("Открыть аранжировку (.json)").click();
+  await (await chooser).setFiles(saved);
+  await expect(page.locator("#title")).toContainText("beginner-demo");
+  await expect(page.locator("#play")).toBeEnabled();
+  // The small line under the name is for the eye only, as on the buttons beside it.
+  await expect(files.locator("#arrangementFile")).toHaveAccessibleName("Открыть аранжировку (.json)");
+});
+
 test("import choices open the existing audio job form on the correct source", async ({ page }) => {
   for (const [label, tab] of [
     ["Аудиофайл", "File"],

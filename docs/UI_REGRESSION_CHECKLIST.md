@@ -40,7 +40,7 @@ The original checklist below is retained for older classic views. Several contro
 - [ ] Virtual keyboard rendered with 88 keys (white + black)
 - [ ] Song metadata shows "Загрузи MIDI, чтобы создать beginner piano roll."
 - [ ] Transport controls (Play, Stop) are disabled
-- [ ] Export/Neothesia/Save buttons are disabled
+- [ ] Export/Save buttons are disabled
 - [ ] Chunk selector is disabled
 - [ ] MIDI file button is enabled and clickable
 - [ ] Audio import button is enabled and clickable
@@ -49,7 +49,7 @@ The original checklist below is retained for older classic views. Several contro
 
 - [ ] Loading a MIDI file or test demo fixture loads the song
 - [ ] Song metadata updates with beat/track count in Russian
-- [ ] Play, Stop, Export, Save, Neothesia become enabled
+- [ ] Play, Stop, Export, Save become enabled
 - [ ] Chunk selector populates (≥2 options including "Вся песня")
 - [ ] Harmony section shows key and chords
 - [ ] Stats update (note counts, chunks, difficulty)

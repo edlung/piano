@@ -29,6 +29,7 @@ import asyncio
 import contextlib
 import functools
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -42,6 +43,8 @@ from typing import Any, Literal
 import aiosqlite
 
 from workers.api.project_queries import ProjectQueries
+
+logger = logging.getLogger("piano.db")
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -1601,15 +1604,29 @@ async def db_get_user_by_id(user_id: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 
+HEALTH_TIMEOUT = 3  # seconds; the container checks give up after five
+_HEALTH_QUERY = "SELECT id FROM users LIMIT 1"
+
+
 @_cancellation_safe
 async def db_health() -> dict[str, Any]:
-    """Return database health status."""
-    if _use_postgres():
-        try:
-            async with _pg_connection() as conn:
-                version = await conn.fetchval("SELECT version()")
-                pool_stats = {"size": _pg_pool.get_size(), "free": _pg_pool.get_idle_size()} if _pg_pool else {}
-                return {"status": "ok", "backend": "postgresql", "version": version, "pool": pool_stats}
-        except Exception as exc:
-            return {"status": "error", "backend": "postgresql", "error": str(exc)}
-    return {"status": "ok", "backend": "sqlite", "path": str(SQLITE_PATH)}
+    """Read a table and say whether the database answered.
+
+    Anyone may ask, so the answer names the backend only.  The path, the server
+    version and the reason of a failure stay in the server log.
+    """
+    postgres = _use_postgres()
+    backend = "postgresql" if postgres else "sqlite"
+    try:
+        if postgres:
+            async with asyncio.timeout(HEALTH_TIMEOUT), _pg_connection() as conn:
+                await conn.fetchval(_HEALTH_QUERY)
+        else:
+            # mode=rw: a check must not put an empty file where the database is gone.
+            uri = SQLITE_PATH.resolve().as_uri() + "?mode=rw"
+            async with aiosqlite.connect(uri, uri=True, timeout=HEALTH_TIMEOUT) as db:
+                await db.execute_fetchall(_HEALTH_QUERY)
+    except Exception as exc:
+        logger.error("Database health check failed: %r", exc)
+        return {"status": "error", "backend": backend}
+    return {"status": "ok", "backend": backend}

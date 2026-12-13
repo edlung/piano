@@ -45,8 +45,9 @@ async def test_local_health_ignores_broker_and_notices_stopped_executor():
         patch.object(main.local_executor, "status", return_value={"running": False}),
         patch.object(main, "celery_available", AsyncMock(side_effect=AssertionError)),
     ):
-        assert (await main.health())["celery"]["status"] == "disabled"
         response = Response()
+        assert (await main.health(response))["celery"]["status"] == "disabled"
+        assert response.status_code == 200
         data = await main.ready(response)
         assert data["queue"]["oldestSeconds"] == 10
         assert response.status_code == 503

@@ -28,6 +28,13 @@ def main() -> None:
             "PYTHONUNBUFFERED": "1",
         }
     )
+    python = str(root / ".venv/bin/python")
+    # Ask the server's own rule while the current service still runs: a refused
+    # key would replace it with one that launchd restarts for ever.
+    asked = subprocess.run([python, "-c", "import workers.api.auth"], cwd=root, env=env, capture_output=True, text=True)
+    if asked.returncode:
+        reason = asked.stderr.strip().splitlines() or ["The server could not be loaded."]
+        raise SystemExit(f"{reason[-1]}\nNothing was changed: the installed service keeps its settings.")
     logs = root / "storage/logs"
     logs.mkdir(parents=True, exist_ok=True)
     label = "net.piano-trainer.server"
@@ -36,7 +43,7 @@ def main() -> None:
     config = {
         "Label": label,
         "ProgramArguments": [
-            str(root / ".venv/bin/python"),
+            python,
             "-m",
             "uvicorn",
             "workers.api.main:app",

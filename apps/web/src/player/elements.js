@@ -144,7 +144,6 @@ export const elements = {
   metronomeToggle: dom.input("#metronomeToggle"),
   midiButton: dom.button("#midiButton"),
   exportMidi: dom.button("#exportMidiButton"),
-  openNeothesia: dom.button("#openNeothesiaButton"),
   exportJson: dom.button("#exportJsonButton"),
   exportReport: dom.button("#exportReportButton"),
   canvas: dom.canvas("#rollCanvas"),
