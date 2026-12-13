@@ -273,12 +273,15 @@ export function createDocumentController(onEdit = () => {}) {
      * Edit the base arrangement through `transform`, keeping an undo step.
      * Returns false when there is nothing to edit.
      */
-    edit(transform) {
+    edit(transform, { immutable = false } = {}) {
       if (!baseArrangement) {
         return false;
       }
-      undoStack.push(cloneArrangement(baseArrangement));
-      baseArrangement = transform(baseArrangement);
+      // Review actions replace only the changed hand or decision. Share the
+      // rest between undo steps. Legacy transforms receive a private copy.
+      const next = transform(immutable ? baseArrangement : cloneArrangement(baseArrangement));
+      undoStack.push(baseArrangement);
+      baseArrangement = next;
       derive();
       onEdit();
       return true;

@@ -18,11 +18,12 @@ export function renderRecording(panel,app) {
   const missing=new Set(comp?.primaryOnly ?? []);
   const block=node("section",panel,"","studioBlock");
   node("h3",block,comp ? "Piano Transcription и Transkun" : data?.engine==="transkun" ? "Transkun" : "Piano Transcription");
-  node("p",block,comp ? "Совпало "+comp.matched+" · Только основная "+missing.size+" · Только Transkun "+comp.alternateOnly.length :
+  node("p",block,comp ? "Совпало "+comp.matched+" · Только основная "+missing.size+" · Только Transkun "+comp.alternateOnly.length :
     "Для сравнения двух версий выберите «Сравнить обе» при импорте.");
   if(comp?.merged) node("p",block,"Объединено · добавлено "+comp.merged.added+" · отфильтровано "+comp.merged.removed);
   if(data?.tempoEvents?.length>1) node("p",block,"Изменения темпа · "+(data.tempoEvents.length-1));
-  const canvas=/** @type {HTMLCanvasElement} */(node("canvas",block,"","compareChart"));
+  const timeline=node("section",panel,"","studioBlock");
+  const canvas=/** @type {HTMLCanvasElement} */(node("canvas",timeline,"","compareChart"));
   canvas.width=1080;canvas.height=350;
   canvas.setAttribute("aria-label","Амплитуда записи, ноты MIDI и нажатия педали");
   const ctx=canvas.getContext("2d");
@@ -39,24 +40,27 @@ export function renderRecording(panel,app) {
     ctx.fillStyle=colour;
     ctx.fillRect(x(at),118+(108-pitch)*2.28,Math.max(2,x(len)),4);
   };
-  const arrangementIds=new Set(doc.allNotes().map(n=>n.id));
-  for(const n of song.notes) if (arrangementIds.has(n.id)) line(n.pitch,n.startBeat,n.durationBeats,
-    suspects.has(n.id)?"#ff9678":missing.has(n.id)?"#f7d995":"#65e1ce");
-  for(const n of comp?.alternateOnly ?? []) line(n.pitch,n.start,n.duration,"#c4a2ff");
+  const active=[...doc.baseArrangement.leftHand,...doc.baseArrangement.rightHand];
+  const arrangementIds=new Set(active.map(n=>n.id));
+  const originals=new Set(song.notes.map(n=>n.id));
+  const alternate=new Set((comp?.alternateOnly??[]).map(n=>n.addedId).filter(Boolean));
+  for(const n of active) line(n.pitch,n.startBeat,n.durationBeats,
+    alternate.has(n.id)?"#c4a2ff":suspects.has(n.id)?"#ff9678":missing.has(n.id)?"#f7d995":
+    originals.has(n.id)?"#65e1ce":"#f2f4ff");
   const pedal=data?.pedal ?? [];
   ctx.fillStyle="#b698fc";
   pedal.forEach((e,i)=>{
     if(e.value>=64)ctx.fillRect(x(e.beat),335,x((pedal[i+1]?.beat??end)-e.beat),7);
   });
-  node("small",block,comp ? "Мятный · совпали    Жёлтый · основная    Сиреневый · Transkun    Коралловый · возможный обертон" : "Верхняя полоса показывает амплитуду, ниже расположены ноты.");
-  node("p",block,"Предполагаемых нажатий педали · "+pedal.filter(e=>e.value>=64).length+"  /  Левая рука · "+doc.arrangement.leftHand.length+"  /  Правая · "+doc.arrangement.rightHand.length);
-  const bar=/** @type {HTMLInputElement} */ (node("input",block,"","listenBar"));
+  node("small",timeline,comp ? "Текущие ноты. Мятный · совпали    Жёлтый · основная    Сиреневый · Transkun    Коралловый · возможный обертон    Белый · добавлено вручную" : "Верхняя полоса показывает амплитуду, ниже расположены ноты.");
+  node("p",timeline,"Предполагаемых нажатий педали · "+pedal.filter(e=>e.value>=64).length+"  /  Левая рука · "+doc.arrangement.leftHand.length+"  /  Правая · "+doc.arrangement.rightHand.length);
+  const bar=/** @type {HTMLInputElement} */ (node("input",timeline,"","listenBar"));
   bar.type="range";bar.min="0";bar.max=String(end);bar.step="0.01";bar.value=String(app.currentBeat());
   bar.setAttribute("aria-label","Место прослушивания");
-  const at=node("small",block);
-  const ranked=data?.errorRisk ? song.notes.filter(n=>arrangementIds.has(n.id) && n.id in data.errorRisk)
+  const at=node("small",timeline);
+  const ranked=data?.errorRisk ? active.filter(n=>n.id in data.errorRisk)
     .sort((a,b)=>a.startBeat-b.startBeat) : [];
-  if(ranked.length) node("small",block,"Риск от 0 до 100 учитывает согласие моделей, громкость и длительность. Это ориентир для проверки на слух.");
+  if(ranked.length) node("small",timeline,"Риск от 0 до 100 учитывает согласие моделей, громкость и длительность. Это ориентир для проверки на слух.");
   function indicate() {
     const beat=Number(bar.value);
     at.textContent="Такт "+(doc.barIndexAtBeat(beat)+1)+" · "+doc.timeMap.beatToSeconds(beat).toFixed(1)+" с";
@@ -77,7 +81,7 @@ export function renderRecording(panel,app) {
       at.textContent+=" · риск "+scores.join(", ");
     }
   }
-  const source=listenToSource(song,block,bar,doc.timeMap,indicate);
+  const source=listenToSource(song,timeline,bar,doc.timeMap,indicate);
   if(source) {
     source.seek();
     app.disposeWithPanel(source.dispose);
@@ -86,13 +90,14 @@ export function renderRecording(panel,app) {
   bar.oninput=seek;
   indicate();
   canvas.onclick=e=>{bar.value=String(end*e.offsetX/canvas.clientWidth);seek();};
-  renderDisputes(panel,app,source,bar,seek);
-  app.tools.backing.render(block,bar);
-  action(block,"Слушать MIDI отсюда",()=>{app.tools.backing.clear();app.listen(Number(bar.value));},"primaryButton");
-  if (comp && !comp.merged && suspects.size) {
+  const openIds=renderDisputes(panel,app,source,bar,seek);
+  panel.append(timeline);
+  app.tools.backing.render(timeline,bar);
+  action(timeline,"Слушать MIDI отсюда",()=>{app.tools.backing.clear();app.listen(Number(bar.value));},"primaryButton");
+  if (comp && !comp.merged && [...suspects].some(id=>openIds.has(id))) {
     const review=node("section",panel,"","studioBlock");
     const current=arrangementIds;
-    const notes=song.notes.filter(n=>suspects.has(n.id) && current.has(n.id));
+    const notes=song.notes.filter(n=>suspects.has(n.id) && current.has(n.id) && openIds.has(n.id));
     node("h3",review,"Проверить на слух · "+notes.length);
     node("p",review,"Эти более тихие ноты есть только у основной модели. Возможны настоящие октавы и квинты. Нажмите, чтобы перейти к ноте.");
     const row=node("div",review,"","scoreRows");

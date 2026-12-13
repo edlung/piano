@@ -30,6 +30,10 @@ def test_primary_only_is_reviewable_and_merge_rejects_an_overlapping_same_key():
     consensus(track, True, TimelineMidiNote)
     assert [n.pitch for n in track.notes] == [60, 67, 58]
     assert info["merged"] == {"removed": 1, "added": 1}
+    assert info["filteredPrimary"] == [
+        dict(id="72at0.03", pitch=72, start=0.03, duration=0.9, velocity=42, hand="right")
+    ]
+    assert info["alternateOnly"][1]["addedId"] == track.notes[-1].id
 
 
 def test_only_exact_silence_excludes_unconfirmed_attacks(tmp_path):
@@ -65,7 +69,9 @@ def test_variable_tempo_matches_original_seconds_in_midi_and_pedal(tmp_path):
         notes=[note(60, t * 2) for t in attacks],
         analysis={"tempo": 120, "durationBeats": 20, "pedal": [{"value": 127, "beat": 8}, {"value": 0, "beat": 14}]},
     )
+    track.analysis["comparison"] = {"filteredPrimary": [dict(start=7, duration=2.2)]}
     apply_tempo(track)
+    assert track.analysis["comparison"]["filteredPrimary"] == [dict(start=7, duration=2)]
     assert track.analysis["durationBeats"] == 18
     assert track.analysis["pedal"][1]["beat"] == 13
     path = tmp_path / "tempo.mid"

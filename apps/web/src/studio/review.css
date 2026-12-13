@@ -1,0 +1,46 @@
+.studioDialog .disputes {
+  background:linear-gradient(148deg,#25243c,#1a1b2d 65%);
+  border-color:#beafff36;
+}
+.disputes h3 {min-width:0;overflow-wrap:anywhere;}
+.disputes h3:focus,.reviewStep:focus {outline:none;}
+.disputes :is(h3,.reviewStep):focus-visible {outline:2px solid var(--mint);outline-offset:4px;border-radius:6px;}
+.disputes .studioLine>button {flex-shrink:0;max-width:54%;}
+.reviewProgress progress {display:block;appearance:none;width:100%;height:5px;
+  margin-top:7px;background:#ffffff16;border:0;border-radius:9px;overflow:hidden;color:var(--mint);}
+.reviewProgress progress::-webkit-progress-bar {background:transparent;}
+.reviewProgress progress::-webkit-progress-value {background:linear-gradient(90deg,#68cece,#95ffe0);border-radius:9px;}
+.reviewProgress progress::-moz-progress-bar {background:var(--mint);}
+.reviewStep {display:grid;gap:12px;scroll-margin-block:12px;}
+.reviewStep .studioLine button {font-size:24px;line-height:1;min-width:44px;min-height:44px;}
+.reviewStep .studioLine strong {text-align:center;}
+.reviewPitch {display:flex;gap:12px;align-items:center;}
+.reviewPitch strong {display:grid;place-items:center;flex:none;background:#c8a9ff16;color:#d5c0ff;
+  min-height:55px;min-width:60px;padding-inline:7px;border-radius:13px;font-size:21px;letter-spacing:-.04em;}
+.reviewPitch span {font-size:14px;color:#e6e6fc;overflow-wrap:anywhere;}
+.auditStats {table-layout:fixed;width:100%;font-variant-numeric:tabular-nums;border-spacing:0;line-height:1.25;}
+.auditStats :is(th,td) {padding:7px 4px;text-align:center;border-bottom:1px solid #ffffff1a;}
+.auditStats [scope=row] {text-align:left;font-size:14px;font-weight:500;}
+.auditStats thead th {font-size:12px;color:#c6bfdc;}
+.auditStats tr>:first-child {width:39%;}
+.auditStats td:last-child {font-size:17px;font-weight:650;background:#b9a5ff12;}
+.auditStats tr:first-child td:last-child,.auditGain,.reviewProgress strong {color:var(--mint);}
+.auditWorse {color:#ffb5a6;}
+.refOffset summary {color:#dcc6ff;padding:9px 0;cursor:pointer;}
+.refOffset form {display:flex;gap:8px;margin-block:9px;}
+.refOffset input {font:inherit;font-size:16px;color:white;min-width:0;flex:1;
+  background:#10111f;border-radius:10px;border:1px solid #ffffff38;padding:8px;}
+.refFile {overflow-wrap:anywhere;}
+@media(max-width:400px){
+  .reviewStep,.reviewProgress {font-size:13px;}
+  .reviewPitch {gap:8px;}
+  .reviewPitch strong {min-width:44px;font-size:18px;}
+  .studioDialog .reviewStep button {min-height:44px;}
+  .studioDialog .reviewStep .labButtons button {flex:1 1 95px;font-size:13px;padding:8px;}
+  .studioDialog .disputes h3 {font-size:16px;}
+  .auditStats [scope=row] {font-size:12px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .reviewPitch span {animation:reviewIn .18s ease-out;}
+  @keyframes reviewIn {from {opacity:.4;transform:translateY(4px);} to {opacity:1;transform:translateY(0);}}
+}

@@ -12,7 +12,7 @@ export async function fingerprint(file,backend,band=false,start=0,end=null) {
   try {
     const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
     const hex=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
-    return JSON.stringify([backend==="ensemble"?"analysis-4":"analysis-3",owner,backend,!!band,start??0,end,hex]);
+    return JSON.stringify([backend==="ensemble"?"analysis-5":"analysis-3",owner,backend,!!band,start??0,end,hex]);
   } catch {return null;}
 }
 export function withSource(result,file,start=0,end=null,key=null) {

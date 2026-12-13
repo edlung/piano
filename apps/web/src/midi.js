@@ -2,7 +2,7 @@ const NOTE_ON = 0x90;
 const NOTE_OFF = 0x80;
 const META = 0xff;
 
-export function parseMidi(arrayBuffer, fileName = "Untitled") {
+export function parseMidi(arrayBuffer, fileName = "Untitled", { exactTempo = false } = {}) {
   const reader = new MidiReader(arrayBuffer);
   const headerId = reader.string(4);
   if (headerId !== "MThd") {
@@ -64,7 +64,7 @@ export function parseMidi(arrayBuffer, fileName = "Untitled") {
     timeSignature: { numerator: timeSignature.numerator, denominator: timeSignature.denominator },
     tempoEvents: normalizedTempoEvents.map((event) => ({
       beat: event.tick / ticksPerBeat,
-      bpm: event.bpm,
+      bpm: exactTempo ? 60000000 / event.microsecondsPerBeat : event.bpm,
     })),
     pedalEvents: [...pedalEvents.values()].sort((a,b) => a.beat-b.beat),
     meterEvents: normalizedMeterEvents.map((event) => ({

@@ -60,6 +60,15 @@ def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | N
     if not kept:
         kept = list(track.notes)
     removed = len(track.notes) - len(kept)
+    if removed:
+        # A merged take must still let the player audition and restore a
+        # quiet octave or fifth. Keep the attack, not the original audio.
+        retained = {n.id for n in kept}
+        info["filteredPrimary"] = [
+            dict(id=n.id, pitch=n.pitch, start=n.start, duration=n.duration, velocity=n.velocity, hand=n.hand)
+            for n in track.notes
+            if n.id not in retained
+        ]
     extra = 0
     # Ignore a second detection halfway through an already held key.
     occupied: dict[int, list[tuple[float, float]]] = {}
@@ -143,10 +152,12 @@ def apply_tempo(track: Any) -> None:
         end = convert(note.start + note.duration)
         note.start = convert(note.start)
         note.duration = round(end - note.start, 6)
-    for entry in data.get("comparison", {}).get("alternateOnly", []):
-        end = convert(entry["start"] + entry["duration"])
-        entry["start"] = convert(entry["start"])
-        entry["duration"] = round(end - entry["start"], 6)
+    comparison = data.get("comparison", {})
+    for key in ("alternateOnly", "filteredPrimary"):
+        for entry in comparison.get(key, []):
+            end = convert(entry["start"] + entry["duration"])
+            entry["start"] = convert(entry["start"])
+            entry["duration"] = round(end - entry["start"], 6)
     for pedal in data.get("pedal", []):
         pedal["beat"] = convert(pedal["beat"])
     data["durationBeats"] = convert(data["durationBeats"])

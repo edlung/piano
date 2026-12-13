@@ -117,6 +117,7 @@ export interface Arrangement {
   rightHand: NoteEvent[];
   leftHand: NoteEvent[];
   practiceChunks: PracticeChunk[];
+  reviewedAttacks?: Record<string, string>;
   summary?: ArrangementSummary;
 }
 

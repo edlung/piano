@@ -6,7 +6,7 @@ import {loadProject,updateProject} from "../project-store.js";
 function musicalData(project) {
   const {song,arrangement,harmony,baseHarmony}=project;
   return JSON.stringify([song?.title,song?.tempo,song?.tempoEvents,song?.meterEvents,song?.pedalEvents,
-    arrangement?.leftHand,arrangement?.rightHand,harmony,baseHarmony],(_,v)=>{
+    arrangement?.leftHand,arrangement?.rightHand,project.baseArrangement?.reviewedAttacks,harmony,baseHarmony],(_,v)=>{
     if(v && typeof v==="object" && !Array.isArray(v))
       return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
     return v;
@@ -75,6 +75,6 @@ export async function deliver(row,owner) {
     return n+" нот · "+(p.provenance?.lesson?.position?.tempo??100)+" % · "+new Date(p.savedAt).toLocaleString("ru-RU");
   };
   throw Object.assign(Error("Version conflict"),{status:409,detail:
-    (musicalData(row.data)===musicalData(remote)?"Разные сохранения.":"Изменены ноты или разметка.")+
+    (musicalData(row.data)===musicalData(remote)?"Разные сохранения.":"Изменены ноты, разметка или решения по записи.")+
     " Здесь "+describe(row.data)+". На Mac mini "+describe(remote)+". Сохраните отдельную копию, чтобы оставить обе версии."});
 }

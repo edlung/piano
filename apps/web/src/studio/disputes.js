@@ -2,30 +2,10 @@ import {node,action} from "./elements.js";
 import {attachSource} from "./source.js";
 import {fingerprint} from "./import-cache.js";
 import {preview} from "./listen.js";
+import {changeAttack,confirmAttack,reviewQueue,scoreNotes} from "./attack-review.js";
+import {renderReference} from "./reference-panel.js";
 
 const positions=new WeakMap();
-export function disputedNotes(song,base) {
-  const data=song.analysis?.comparison;
-  if(!data || !base) return [];
-  const active=[...base.leftHand,...base.rightHand];
-  const known=new Set([...(data.primaryOnly??[]),...(data.suspect??[])]);
-  const risk=song.analysis?.errorRisk??{};
-  const results=active.filter(n=>known.has(n.id)).map(n=>({
-    id:n.id,pitch:n.pitch,beat:n.startBeat,duration:n.durationBeats,velocity:n.velocity,hand:n.hand,remove:true,risk:risk[n.id]??0,
-  }));
-  const byPitch=new Map();
-  for(const n of active){
-    if(!byPitch.has(n.pitch)) byPitch.set(n.pitch,[]);
-    byPitch.get(n.pitch).push(n);
-  }
-  for(const n of data.alternateOnly??[]){
-    if(!Number.isInteger(n.pitch) || n.pitch<21 || n.pitch>108 || !Number.isFinite(n.start) ||
-       n.start<0 || !Number.isFinite(n.duration) || n.duration<=0) continue;
-    if(byPitch.get(n.pitch)?.some(m=>Math.abs(m.startBeat-n.start)<.04)) continue;
-    results.push({id:null,pitch:n.pitch,beat:n.start,duration:n.duration,velocity:n.velocity,hand:n.hand,remove:false,risk:0});
-  }
-  return results.sort((a,b)=>a.beat-b.beat || b.risk-a.risk || a.pitch-b.pitch);
-}
 
 function reconnect(panel,app) {
   const song=app.doc.song;
@@ -60,64 +40,123 @@ function reconnect(panel,app) {
 export function renderDisputes(panel,app,source,slider,seek) {
   const {doc}=app;
   const song=doc.song;
-  if(!source) reconnect(panel,app);
-  const notes=disputedNotes(song,doc.baseArrangement);
-  if(!notes.length && !positions.has(song)) return;
+  const state=positions.get(song)??{mode:"models",all:false,index:0,last:null};
+  positions.set(song,state);
+  const queue=reviewQueue(song,doc.baseArrangement);
+  const pending=queue.filter(n=>!n.done);
+  const openIds=new Set(pending.filter(n=>n.remove).map(n=>n.id));
+  const done=queue.length-pending.length;
+  const comparison=song.analysis?.comparison;
+  const checking=state.mode==="reference";
   const box=node("section",panel,"","studioBlock disputes");
-  const nav=node("div",box,"","studioLine");
-  const prev=action(nav,"‹",()=>show(i-1));
-  const count=node("strong",nav);
-  const next=action(nav,"›",()=>show(i+1));
-  prev.setAttribute("aria-label","Предыдущее расхождение");
-  next.setAttribute("aria-label","Следующее расхождение");
-  const info=node("p",box);
-  info.setAttribute("aria-live","polite");
-  const controls=node("div",box,"","labButtons");
-  let i=0,from=0,to=0;
-  const player=preview(app,controls,"MIDI фрагмента",()=>({
-    notes:doc.onsetsIn(from,to,"both"),first:from,last:to,
-  }));
-  if(source) action(controls,"Оригинал фрагмента",async()=>{
-    player.stop();app.tools.backing.pause();
-    try {await source.clip(from,to);} catch {app.notify("Не удалось воспроизвести оригинал.");}
-  });
-  const edit=action(box,"",apply,"primaryButton");
-  const undo=action(box,"Отменить правку",()=>{
-    if(positions.get(song)?.version!==doc.version) return;
-    const original=positions.get(song).i;
-    app.undoEdit();positions.set(song,{i:original});app.open("compare");
-  });
-  undo.hidden=positions.get(song)?.version!==doc.version;
-  function show(index){
-    player.stop();source?.pause();
-    if(!notes.length){
-      count.textContent="Все расхождения разобраны";
-      prev.disabled=next.disabled=true;edit.hidden=controls.hidden=true;return;
+  const heading=node("div",box,"","studioLine");
+  const title=node("h3",heading,checking?"Сверка нажатий":"Проверка на слух");
+  title.tabIndex=-1;
+  function refresh(anchor="title") {
+    if(song!==doc.song) return;
+    app.open("compare");
+    const next=/** @type {HTMLElement} */(document.querySelector(".studioDialog .disputes"));
+    const target=next?.querySelector(anchor==="task"?".reviewStep":"h3")??next;
+    if(target instanceof HTMLElement) {
+      target.focus({preventScroll:true});
+      target.scrollIntoView({block:"nearest"});
     }
-    i=Math.max(0,Math.min(index,notes.length-1));
-    const n=notes[i];
-    count.textContent="Расхождение "+(i+1)+" / "+notes.length;
-    prev.disabled=i===0;next.disabled=i===notes.length-1;
-    info.textContent="Такт "+(doc.barIndexAtBeat(n.beat)+1)+" · "+app.pitchName(n.pitch)+" · "+
-      (n.remove?"Только основная модель":"Только Transkun");
-    from=Math.max(0,n.beat-1);to=n.beat+Math.max(1.2,n.duration??0);
-    slider.value=String(from);seek();
-    edit.textContent=n.remove?"Убрать эту ноту":"Добавить эту ноту";
-    edit.disabled=n.remove && doc.allNotes().length<=1;
   }
-  function apply(){
-    const n=notes[i];
-    if(!n || doc.song!==song || edit.disabled) return;
-    if(!doc.edit(base=>{
-      if(n.remove) return {...base,leftHand:base.leftHand.filter(m=>m.id!==n.id),rightHand:base.rightHand.filter(m=>m.id!==n.id)};
-      const side=n.hand==="left" || (n.hand!=="right" && n.pitch<60)?"left":"right";
-      const key=side+"Hand";
-      const note={id:"review-"+crypto.randomUUID(),pitch:n.pitch,startBeat:n.beat,durationBeats:n.duration,
-        velocity:Math.max(1,Math.min(127,Math.round(n.velocity||76))),hand:side,source:"audio_import"};
-      return {...base,[key]:[...base[key],note].sort((a,b)=>a.startBeat-b.startBeat||a.pitch-b.pitch)};
-    })) return;
-    app.afterArrangementChanged();app.updateUi();app.draw();
-    positions.set(song,{i,version:doc.version});app.open("compare");
+  action(heading,checking?"К записи":"Сверить с MIDI",()=>{
+    state.mode=checking?"models":"reference";
+    state.index=0;state.last=null;refresh();
+  });
+  if(doc.transpose) node("small",box,"Сверка и фрагменты звучат в исходной тональности. Для экспорта без транспонирования верните сдвиг в 0.","notice");
+  const reference=checking?renderReference(box,app,state,()=>refresh()):null;
+  if(!checking && queue.length) {
+    const progress=node("div",box,"","reviewProgress");
+    const score=node("div",progress,"","studioLine");
+    node("strong",score,"Проверено "+done+" из "+queue.length);
+    node("small",score,"Изменено · "+queue.filter(n=>n.changed).length);
+    const meter=/** @type {HTMLProgressElement} */(node("progress",progress));
+    meter.max=queue.length;meter.value=done;meter.setAttribute("aria-label","Проверенные места");
+    if(done || state.all) action(box,state.all?"Только оставшиеся":"Все места",()=>{
+      state.all=!state.all;state.index=0;refresh("task");
+    });
   }
-  show(positions.get(song)?.i??0);
+  if(!checking && comparison?.merged?.removed && !comparison.filteredPrimary) {
+    node("small",box,"В старой версии нет данных об отброшенных нотах. Повторите импорт с объединением моделей, чтобы их проверить.");
+  }
+  const notes=checking?(reference?.errors??[]):state.all?queue:pending;
+  const last=state.last?.version===doc.version?state.last:null;
+  if(notes.length) {
+    renderStep();
+  } else if(checking ? reference?.report : queue.length) {
+    const summary=node("strong",box,checking?"Все нажатия в пределах записи совпали":"Все расхождения разобраны","reviewStep auditGain");
+    summary.tabIndex=-1;summary.setAttribute("role","status");
+  } else if(!checking) {
+    node("small",box,comparison?"Нет доступных расхождений между моделями.":"Если есть MIDI того же исполнения, сверьте его с полученными нотами.");
+  }
+  if(last) action(box,last.keep?"Отменить решение":"Отменить правку",()=>{
+    if(doc.song!==song || doc.version!==last.version) return;
+    app.undoEdit();
+    state.index=last.index;state.all=last.all;state.last=null;refresh("task");
+  });
+  if(!source) reconnect(panel,app);
+  return openIds;
+
+  function renderStep() {
+    const step=node("div",box,"","reviewStep");
+    step.tabIndex=-1;
+    const nav=node("div",step,"","studioLine");
+    const prev=action(nav,"‹",()=>show(state.index-1));
+    const count=node("strong",nav);
+    const next=action(nav,"›",()=>show(state.index+1));
+    prev.setAttribute("aria-label","Предыдущее расхождение");
+    next.setAttribute("aria-label","Следующее расхождение");
+    const info=node("div",step,"","reviewPitch");
+    info.setAttribute("aria-live","polite");
+    const tag=node("strong",info);
+    const description=node("span",info);
+    const controls=node("div",step,"","labButtons");
+    const score=scoreNotes(doc.baseArrangement);
+    let from=0,to=0;
+    const clip=events=>({notes:events,first:from,last:to});
+    const player=preview(app,controls,"MIDI фрагмента",()=>clip(score));
+    panel.querySelector("audio")?.addEventListener("play",player.stop);
+    if(checking) preview(app,controls,"Эталон фрагмента",()=>clip(reference.target),player);
+    else preview(app,controls,"Вариант правки",()=>clip(scoreNotes(changeAttack(doc.baseArrangement,notes[state.index]))),player);
+    if(source) action(controls,"Оригинал фрагмента",async()=>{
+      player.stop();app.tools.backing.pause();
+      try {await source.clip(from,to);} catch {if(box.isConnected) app.notify("Не удалось воспроизвести оригинал.");}
+    });
+    const choices=node("div",step,"","labButtons");
+    const keep=action(choices,"Оставить как есть",()=>apply(true));
+    const edit=action(choices,"",()=>apply(false),"primaryButton");
+    function show(index) {
+      player.stop();source?.pause();
+      state.index=Math.max(0,Math.min(index,notes.length-1));
+      const n=notes[state.index];
+      count.textContent="Расхождение "+(state.index+1)+" / "+notes.length;
+      prev.disabled=state.index===0;next.disabled=state.index===notes.length-1;
+      tag.textContent=app.pitchName(n.pitch);
+      const kind=checking?(n.remove?"Лишняя нота":"Пропущенная нота"):
+        n.origin==="primary"?"Только основная модель":"Только Transkun";
+      const status=n.filtered?" · отфильтрована при импорте":n.added?" · добавлена при импорте":"";
+      description.textContent="Такт "+(doc.barIndexAtBeat(n.beat)+1)+" · "+doc.timeMap.beatToSeconds(n.beat).toFixed(2)+" с · "+kind+
+        status+(n.done?" · проверено":"");
+      from=Math.max(0,n.beat-1);to=n.beat+Math.max(1.2,Math.min(n.duration,6));
+      slider.value=String(from);seek();
+      keep.hidden=checking || n.done;
+      edit.textContent=n.remove?"Убрать эту ноту":"Добавить эту ноту";
+      edit.disabled=n.remove && score.length<=1;
+      if(edit.disabled) description.textContent+=" · последнюю ноту удалить нельзя";
+    }
+    function apply(accept) {
+      const n=notes[state.index];
+      if(doc.song!==song || !box.isConnected || !n || (!accept && edit.disabled)) return;
+      const change=accept?confirmAttack:changeAttack;
+      if(!doc.edit(base=>change(base,n),{immutable:true})) return;
+      if(!accept) app.afterArrangementChanged();
+      app.updateUi();app.draw();
+      state.last={version:doc.version,index:state.index,all:state.all,keep:accept};
+      refresh("task");
+    }
+    show(state.index);
+  }
 }
