@@ -1,5 +1,7 @@
 import {action,node,hands} from "./elements.js";
 import {makeJournal,keep,previous,overview,fetchOverview} from "./journal.js";
+import {comparison} from "./repetition.js";
+import {learner,durations} from "./learner.js";
 import {loadHistory} from "../practice-history.js";
 import {layoutFor} from "./lesson-path.js";
 import {scope} from "./import-cache.js";
@@ -19,11 +21,11 @@ export function storeRecital(app,result,tempo) {
   const journal=current(app);
   const mark={id:crypto.randomUUID(),at:Date.now(),tempo,accuracy:result.accuracy,rhythm:result.insight.rhythm,
     flow:result.insight.flow,complete:true};
-  const prior=journal.recitals?.find(r=>r.tempo===tempo);
+  const row=m=>({tempo:m.tempo,accuracy:m.accuracy,insight:{score:journal.score,first:0,last:app.doc.barCount()-1,
+    mode:"practice",hand:"both",rhythm:m.rhythm}});
+  const change=comparison([...(journal.recitals??[])].filter(m=>m.complete).reverse().map(row),row(mark));
   keep(app.doc.documentId,{...journal,recitals:[mark,...(journal.recitals??[])].slice(0,12)});
-  const diff=prior?mark.accuracy-prior.accuracy:null;
-  return diff===null?"Первый контроль в этом темпе.":
-    "Точность "+(diff>0?"+":"")+diff+" п. п. к прошлому исполнению.";
+  return change || "Первый контроль в этом темпе.";
 }
 
 // Allocate complete minutes. A full take must fit, including time to start.
@@ -61,7 +63,7 @@ export function renderRepertoire(panel,app) {
   const agenda=node("div",panel,"","studioBlock agenda");
   const items=node("div",agenda,"","scoreRows");
   const details=node("section",panel,"","studioBlock");
-  let rows=overview(),minutes=10;
+  let rows=overview(),minutes=app.day?.minutes()??learner().minutes;
   if(active) {
     node("strong",block,doc.song.title);
     const setup=node("div",block,"","studioLine");
@@ -110,7 +112,7 @@ export function renderRepertoire(panel,app) {
   const title=node("h3",agenda,"Занятие на сегодня");
   const options=node("div",agenda,"","labButtons");
   agenda.prepend(title,options);
-  for(const n of [5,10,20]) action(options,n+" мин",()=>{minutes=n;draw();});
+  for(const n of durations) action(options,n+" мин",()=>{app.day?.resize(n);minutes=n;draw();});
   function draw() {
     items.replaceChildren();
     for(const b of options.children) b.setAttribute("aria-pressed",String(b.textContent===minutes+" мин"));

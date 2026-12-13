@@ -53,12 +53,24 @@ export function courseExercise(profile,index) {
     side:index===4?"left":index===5 || index===8?"both":"right"};
 }
 
-export function qualifies(exercise,result,minimum) {
+export function courseReason(exercise,result,minimum) {
   const data=result.insight;
   if(!data || data.mode!==exercise.mode || data.hand!==exercise.side || result.expected!==exercise.notes.length ||
-    result.extras>0 || result.accuracy<85 || result.hits+result.misses!==result.expected) return false;
-  return exercise.mode==="wait"?result.misses===0:
-    minimum>=80 && Number.isFinite(data.rhythm) && data.rhythm>=60;
+    result.hits+result.misses!==result.expected) return "Пройдите шаг целиком в заданной партии и режиме.";
+  if(result.extras>0)return "Лишних нажатий · "+result.extras+". Повторите без лишних нот.";
+  if((exercise.mode==="wait" && result.misses) || !(result.accuracy>=85)) {
+    return "Пропущено нот · "+result.misses+". "+(exercise.mode==="wait"?"Сыграйте каждую ноту по подсказке.":"Для зачёта нужна точность от 85 %.");
+  }
+  if(exercise.mode==="wait")return "";
+  if(!(minimum>=80))return "Минимальный темп "+(minimum??0)+" %. Удерживайте от 80 % весь проход.";
+  if(!Number.isFinite(data.rhythm) || data.rhythm<60) {
+    const mark=Number.isFinite(data.rhythm)?data.rhythm+" %":"без оценки";
+    return (result.misses?"":"Все ноты верны. ")+"Ритм "+mark+", нужно от 60 %. Повторите с метрономом.";
+  }
+  return "";
+}
+export function qualifies(exercise,result,minimum) {
+  return !courseReason(exercise,result,minimum);
 }
 
 function file(ex) {
@@ -71,9 +83,11 @@ export function starterCourse(app) {
   const {doc,elements,state}=app;
   const button=action(elements.resultCard,"",()=>{},"courseContinue");
   elements.resultCard.querySelector(".resultStudy").before(button);
-  button.hidden=true;
+  const bridge=action(elements.resultCard,"Выбрать свою пьесу",()=>app.open("bridge"),"courseBridge");
+  button.after(bridge);
+  bridge.hidden=button.hidden=true;
   let active=null,report=null;
-  function hide() {button.hidden=true;button.classList.remove("lessonContinue");}
+  function hide() {bridge.hidden=button.hidden=true;button.classList.remove("lessonContinue");}
   function clear() {active=null;report=null;hide();}
   function begin(ex) {
     active={ex,owner:scope(),id:doc.documentId,version:doc.version};
@@ -86,12 +100,13 @@ export function starterCourse(app) {
     report=null;
     if(!valid()) return;
     const {ex}=active;
-    const passed=qualifies(ex,result,state.attempt.minimumTempo);
+    const reason=courseReason(ex,result,state.attempt.minimumTempo);
+    const passed=!reason;
     if(passed) {
       const id=ex.style+"-"+ex.index;
       if(!updateLearner({marks:{[id]:result.accuracy}})) app.notify("Прогресс доступен в этой вкладке. Проверьте хранилище.");
     }
-    report={result,passed,ex};
+    report={result,passed,ex,reason};
   }
   function result(summary) {
     hide();
@@ -99,7 +114,7 @@ export function starterCourse(app) {
     const {passed,ex}=report;
     const next=passed?nextLesson(learner()):ex.index;
     button.replaceChildren();
-    node("small",button,passed?"Шаг "+ex.index+" пройден":"Курс · повторите без лишних нот");
+    node("small",button,passed?"Шаг "+ex.index+" пройден":report.reason);
     node("strong",button,next?(passed?"Дальше · ":"Ещё раз · ")+titles[next-1]:"Курс пройден · посмотреть итоги");
     node("span",button,"›").setAttribute("aria-hidden","true");
     button.onclick=()=>{
@@ -109,10 +124,11 @@ export function starterCourse(app) {
     };
     button.classList.add("lessonContinue");
     button.hidden=false;
+    bridge.hidden=!(passed && ex.index===8);
   }
   async function launch(ex) {
     if(ex.style!==learner().style) return app.open("course");
-    await app.study(file(ex),ex.title,ex);
+    return app.study(file(ex),ex.title,ex);
   }
   function render(panel) {
     const p=learner(),marks=completed(p);
@@ -160,9 +176,10 @@ export function starterCourse(app) {
     });
     show(nextLesson(p)||8);
     const nav=node("div",panel,"","labButtons");
+    if(marks[7])action(nav,"Выбрать свою пьесу",()=>app.open("bridge"),"primaryButton");
     action(nav,"Мой день",()=>app.open("home"));
     action(nav,"Стиль и скорость курса",()=>app.open("profile"));
     action(nav,"Проверить устройство",()=>app.open("device"));
   }
-  return {render,begin,clear,score,result,hide};
+  return {render,begin,clear,score,result,hide,launch,report:()=>valid()?report:null};
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {courseExercise,qualifies} from "../apps/web/src/studio/course.js";
+import {courseExercise,qualifies,courseReason} from "../apps/web/src/studio/course.js";
 import {combineLearner,completed,nextLesson} from "../apps/web/src/studio/learner.js";
 import {monthData} from "../apps/web/src/studio/monthly.js";
 import {adaptivePulse} from "../apps/web/src/studio/pulse.js";
@@ -37,6 +37,15 @@ for(const style of ["classic","pop","jazz"]) {
     }
   }
 }
+const seventh=courseExercise(p,7);
+const pass={expected:seventh.notes.length,hits:seventh.notes.length,misses:0,extras:0,accuracy:100,
+  insight:{mode:"practice",hand:seventh.side,rhythm:54}};
+assert.match(courseReason(seventh,pass,100),/Все ноты верны.*54 %.*60 %.*метроном/);
+assert.match(courseReason(seventh,pass,70),/темп.*70 %/);
+assert.match(courseReason(seventh,{...pass,extras:1},100),/Лишних/);
+assert.match(courseReason(seventh,{...pass,hits:0,misses:pass.expected,accuracy:0},100),/Пропущено/);
+assert.ok(qualifies({...seventh,mode:"wait"},{...pass,insight:{...pass.insight,mode:"wait",rhythm:null}},45));
+assert.equal(combineLearner(p,{marks:{"pop-1":87}}).marks["pop-1"],100);
 const pulse=adaptivePulse();
 const good={summary:{expected:5,accuracy:98,extras:0},insight:{flow:96,rhythm:90},tempo:80,minimum:80,limit:100,signature:"A"};
 assert.equal(pulse.decide(good).next,80);

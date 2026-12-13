@@ -178,7 +178,8 @@ export function createViewport(player) {
 
   function selectedChunk() {
     if (elements.chunkSelect.value === "__bars__" && state.barSelection) {
-      return player.studio?.workshop.windowFor(state.barSelection)??state.barSelection;
+      const chunk=player.studio?.workshop.windowFor(state.barSelection)??state.barSelection;
+      return player.studio?.repair.windowFor(chunk)??chunk;
     }
     if (elements.chunkSelect.value === "__full__") {
       const dur = songEndBeat() || 16;

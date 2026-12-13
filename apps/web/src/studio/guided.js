@@ -118,5 +118,7 @@ export function guidedLesson(app) {
     if(!follow) return app.open("plan");
     app.run(follow);
   }
-  return {clear,current,select,start,leadIn,grade,result};
+  return {clear,current,select,start,leadIn,grade,result,lastChoice:()=>Math.max(
+    local?.profile===scope() && local.document===doc.documentId?local.changed:0,
+    preferences().find(r=>r.document===doc.documentId)?.changed??0)};
 }

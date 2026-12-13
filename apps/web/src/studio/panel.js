@@ -1,3 +1,7 @@
+import {repairController} from "./repair.js";
+import {daySession} from "./day-session.js";
+import {renderBridge} from "./bridge.js";
+import {connectDiary} from "./diary.js";
 import {starterCourse} from "./course.js";
 import {renderProfile} from "./hub.js";
 import {renderMonth} from "./monthly.js";
@@ -85,8 +89,8 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
-  const course=starterCourse(app);
+  const app={...api,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const course=app.course=starterCourse(app);
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
@@ -105,8 +109,11 @@ export function createStudio(api) {
   const batch=createBatch(app);
   const library=app.library=createLibrary(app);
   const training=app.workshop=workshop(app);
+  const day=app.day=daySession(app);
+  const repair=repairController(app);
+  connectDiary();
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -132,6 +139,8 @@ export function createStudio(api) {
   }
   function resetLesson({keepDuet=false}={}) {
     course.clear();
+    day.clear();
+    repair.clear();
     if(!keepDuet) duet.clear();
     memory.clear();
     training.clear();
@@ -157,7 +166,8 @@ export function createStudio(api) {
     api.setTempoPercent(task.tempo);
     elements.chunkSelect.dispatchEvent(new Event("change"));
     guide.start(task);
-    api.startPlayback();
+    task.beforePlay?.();
+    api.startPlayback({leadIn:task.leadIn});
     if(task.week) void app.library.schedule();
   }
   function listen(beat) {
@@ -203,6 +213,8 @@ export function createStudio(api) {
     drill.score(result,tempo);
     duet.score(result,tempo);
     training.score(result,tempo);
+    day.score(result,tempo);
+    repair.score(result,tempo);
     if(result.insight?.mode==="practice") {
       checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
     }
@@ -215,5 +227,5 @@ export function createStudio(api) {
     if(!dialog.open || !app.midiProbe) return false;
     app.midiProbe(pitch,velocity);return true;
   }
-  return {probe,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  return {probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

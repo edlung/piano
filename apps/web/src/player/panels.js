@@ -165,11 +165,15 @@ export function createPanels(player) {
       player.studio?.memory.result(summary);
       player.studio?.workshop.result(summary);
       player.studio?.tools.feedback.result(summary);
+      player.studio?.day.outcome(summary);
+      player.studio?.repair.outcome(summary);
     },
     gradeLesson:(first,last,mode,hand)=>({
+      ...player.studio?.repair.grade(player.targetNotes(),mode),...player.studio?.day.grade(),
       ...player.studio?.workshop.grade(player.targetNotes(),mode),...player.studio?.guide.grade(first,last,mode,hand),...player.studio?.duet.metadata(),...player.studio?.memory.metadata(),
     }),
-    onDismiss:()=>{player.studio?.course.hide();player.studio?.drill.update();player.studio?.duet.update();player.studio?.memory.update();player.studio?.workshop.update();},
+    dayRecord:(summary,seconds,partial)=>player.studio?.day.record(summary,seconds,partial),
+    onDismiss:()=>{player.studio?.repair.hide();player.studio?.day.hide();player.studio?.course.hide();player.studio?.drill.update();player.studio?.duet.update();player.studio?.memory.update();player.studio?.workshop.update();},
     onScore:(result,tempo)=>player.studio?.score(result,tempo),
   });
   const {connect:connectMidi,status:setMidiStatus}=createMidiInput({

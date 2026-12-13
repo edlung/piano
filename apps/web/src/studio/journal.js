@@ -1,4 +1,5 @@
 import {authFetchJson} from "../auth-client.js";
+import {eventId,diaryEvents,diaryZone} from "./diary.js";
 import {scope} from "./import-cache.js";
 import {entryKey} from "../practice-history.js";
 import {node} from "./elements.js";
@@ -46,17 +47,19 @@ export function unionEvents(sources,now=Date.now()) {
       const [id,at,seconds,complete]=event;
       if(typeof id!=="string" || !id || id.length>512 || !Number.isSafeInteger(at) ||
         at<now-32*day || at>now+day || !Number.isFinite(seconds) || seconds<0 || seconds>86400) continue;
-      const k=JSON.stringify([id,at]);
+      const k=JSON.stringify([eventId(id),at]);
       const row=[id,at,seconds,Number(complete===1)];
       const accuracy=event[4]??unique.get(k)?.[4];
       if(complete===1 && Number.isFinite(accuracy) && accuracy>=0 && accuracy<=100) row.push(accuracy);
+      const goal=event[5]??unique.get(k)?.[5];
+      if([5,10,15,20,30].includes(goal))row[5]=goal;
       unique.set(k,row);
     }
   }
   return [...unique.values()].sort((a,b)=>a[1]-b[1] || a[0].localeCompare(b[0]));
 }
 export function eventsFor(rows) {
-  return rows.map(r=>[r.attemptId||entryKey(r),Date.parse(r.at),Number(r.seconds)||0,Number(!r.partial),...(Number.isFinite(r.accuracy) && !r.partial?[r.accuracy]:[])]);
+  return rows.map(r=>[eventId(r.attemptId||entryKey(r)),Date.parse(r.at),Number(r.seconds)||0,Number(!r.partial),...(r.dayGoal?[!r.partial?r.accuracy:null,r.dayGoal]:Number.isFinite(r.accuracy)&&!r.partial?[r.accuracy]:[])]);
 }
 export function dayTotals(events,zone,now=Date.now()) {
   const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
@@ -125,10 +128,10 @@ export function weekView(parent,rows) {
   const box=node("div",parent,"","weeklyReport");
   function draw(items,confirmed) {
     if(scope()!==who) return;
-    const zone=zoneOf(items);
-    const cloud=unionEvents(items.map(i=>i.journal?.events));
+    const zone=diaryZone()||zoneOf(items);
+    const cloud=unionEvents([diaryEvents(true),...items.map(i=>i.journal?.events)]);
     const local=unionEvents([eventsFor(rows)]);
-    const all=unionEvents([cloud,local]);
+    const all=unionEvents([cloud,local,diaryEvents()]);
     const days=dayTotals(all,zone);
     const secs=days.reduce((a,b)=>a+b.seconds,0);
     const count=days.reduce((a,b)=>a+b.count,0);

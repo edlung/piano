@@ -32,7 +32,7 @@ export function renderHome(panel,app) {
   node("h3",head,"Мой день");
   if(!doc.song) {
     node("p",head,"Начните с тренировки слуха или выберите пьесу.");
-    renderHub(panel,app);
+    renderHub(panel,app,app.day.render(head));
     launchers(panel,app,true);
     action(panel,"Выбрать пьесу",()=>app.open("shelf"));
     return;
@@ -54,7 +54,7 @@ export function renderHome(panel,app) {
     const b=action(metrics,"",()=>app.open(page));
     node("strong",b,value);node("small",b,label);
   }
-  renderHub(panel,app);
+  renderHub(panel,app,app.day.render(head));
   renderPriority(panel,app,course);
   launchers(panel,app,true);
   if(layout.playable.length) {
@@ -65,6 +65,7 @@ export function renderHome(panel,app) {
     action(note,"Открыть программу недели",()=>app.open("week"));
   }
   const foot=node("div",panel,"","labButtons");
+  action(foot,"От курса к пьесе",()=>app.open("bridge"));
   action(foot,"Репертуар",()=>app.open("repertoire"));
   action(foot,"Проверить устройство",()=>app.open("host"));
 }

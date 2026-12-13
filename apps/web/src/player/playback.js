@@ -235,6 +235,7 @@ export function createPlayback(player) {
     // music actually was when the pause landed.
     const inWaitMode = elements.modeSelect.value === "wait";
     state.attempt.pause();
+    player.studio?.day.pause();
     player.studio?.tools.recorder.pause();
     player.studio?.tools.backing.pause();
     player.drafts.bookmark();

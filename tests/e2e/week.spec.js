@@ -145,6 +145,7 @@ test("a library user can pick up the fixed programme on a second device beyond 2
     },original);
     const name="week-"+randomUUID(),password=randomUUID();
     await open(page);await login(page,name,password,true);
+    await page.getByLabel(/Добавить в профиль локальные попытки/).check();
     await btn(page,"Добавить текущую пьесу").click();
     await expect(btn(page,"Синхронизировать сейчас")).toBeVisible();
     const other=await second.newPage();
@@ -179,6 +180,7 @@ test("different days completed offline on two devices merge without double credi
     await expect(next(page)).toContainText("Зачтено 1 из 7");
     await page.locator("#resultCloseButton").click();
     await open(page);await login(page,user,pass,true);
+    await page.getByLabel(/Добавить в профиль локальные попытки/).check();
     await btn(page,"Добавить текущую пьесу").click();
     await expect(btn(page,"Синхронизировать сейчас")).toBeVisible();
     await btn(page,"Закрыть студию").click();

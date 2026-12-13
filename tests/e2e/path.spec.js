@@ -90,7 +90,11 @@ test("a profile reports all 30 attempts on an unopened score, then offers the ov
     await open(page);
     await expect(page.locator(".priorityPlay")).toContainText("Такт 2");
     await close(page);
-    await login(page,user,pass,true);await add(page);
+    await login(page,user,pass,true);
+    const transfer=page.getByLabel(/Добавить в профиль локальные попытки/);
+    await expect(transfer).not.toBeChecked();
+    await transfer.check();
+    await add(page);
     const other=await c.newPage();
     await visit(other);await login(other,user,pass);
     await close(other);await open(other,"Мои упражнения и отчёт за неделю");
@@ -159,7 +163,11 @@ test("a complete recital is distinct from a stop and carries to a second device"
     await expect(box(page)).toContainText("Есть полный проход");
     await close(page);
     const user="recital-"+randomUUID(),pass=randomUUID();
-    await login(page,user,pass,true);await add(page);
+    await login(page,user,pass,true);
+    const transfer=page.getByLabel(/Добавить в профиль локальные попытки/);
+    await expect(transfer).not.toBeChecked();
+    await transfer.check();
+    await add(page);
     const other=await c.newPage();
     await visit(other);await login(other,user,pass);await load(other);
     await open(other,"Репертуар");

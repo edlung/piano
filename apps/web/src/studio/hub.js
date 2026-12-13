@@ -3,7 +3,7 @@ import {scope} from "./import-cache.js";
 import {learner,nextLesson,levels,styles,goals,durations,pieces,updateLearner,syncLearner} from "./learner.js";
 import {icon} from "../motion/icons.js";
 
-export function renderHub(panel,app) {
+export function renderHub(panel,app,refreshDay=()=>{}) {
   const owner=scope();
   const block=node("section",panel,"","studioBlock learnerHub");
   function draw() {
@@ -31,7 +31,7 @@ export function renderHub(panel,app) {
   if(owner!=="local") {
     const previous=JSON.stringify(learner());
     void syncLearner().then(ok=>{
-      if(ok && block.isConnected && scope()===owner && previous!==JSON.stringify(learner())) draw();
+      if(ok && block.isConnected && scope()===owner && previous!==JSON.stringify(learner())) {draw();refreshDay();}
     });
   }
 }

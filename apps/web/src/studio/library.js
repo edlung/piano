@@ -1,9 +1,10 @@
+import {diaryStatus,watchDiary,syncDiary} from "./diary.js";
 import {icon} from "../motion/icons.js";
 import { createSync } from "./sync.js";
 import { shelfSessions } from "./lesson-path.js";
 import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
 import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
-import { currentGuest,guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
+import { guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
 import {pinKey,pins} from "./offline.js";
 import {scope} from "./import-cache.js";
 import {scoreBadge} from "./home.js";
@@ -82,6 +83,7 @@ export function createLibrary(app) {
         importGuest(doc.documentId);
         const rows=mergeHistory(localStorage,guestHistory(localStorage).filter(r=>r.documentId===doc.documentId));
         app.checkpoints.snapshot(rows,true);
+        void syncDiary();
         app.renderHistoryUi();
       }
       if(prior && !copy) {
@@ -156,10 +158,13 @@ export function createLibrary(app) {
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock libraryAccount");
     label(cloud,"Личная библиотека на Mac mini","lock");
-    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок, недельные программы с итогами и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
+    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. С пьесой передаются ноты, карта тактов, программы и 24 последних разбора. В дневнике аккаунта хранятся итоги за 32 дня и текущий блок занятия. Имена несохранённых файлов не передаются. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
     if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {
+      const status=node("small",cloud,"","diaryStatus");
+      watchDiary(app,()=>{status.textContent=diaryStatus();});
+      action(cloud,"Обновить дневник",()=>syncDiary());
       const info=fetchOverview().catch(()=>overview());
       const row = node("div",cloud,"","studioLine");
       node("strong",row,getStoredUser()?.username);
@@ -174,7 +179,7 @@ export function createLibrary(app) {
         const label=node("label",cloud,"","carryHistory");
         transfer=/** @type {HTMLInputElement} */(node("input",label));
         transfer.type="checkbox";
-        transfer.checked=guest.length>0 && !linked() && currentGuest(doc.documentId) && guest.every(r=>r.attemptId) && !transferred;
+        transfer.checked=false;
         const items=guest.length?"локальные попытки этой пьесы ("+guest.length+"), этапы"+(weeks?" и недельные программы":""):
           "локальную программу этой пьесы и историю недель";
         node("span",label,"Добавить в профиль "+items);

@@ -1,0 +1,33 @@
+.dayRoute,.dayTask,.dayOutcome {display:grid;min-width:0;gap:9px;grid-template-columns:minmax(0,1fr)}
+.dayRoute {padding-top:13px;border-top:1px solid #d6ddff24;margin-top:6px;isolation:isolate}
+.dayRoute .dayTask strong,.dayOutcome strong {font-weight:650;letter-spacing:-.015em;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.studioPanel .dayTask p,.resultCard .dayOutcome small,.studioPanel .diaryStatus {font-size:13px;line-height:1.45;color:var(--muted)}
+.studioPanel .dayTask .daySummary {color:var(--mint);padding-bottom:6px}
+.studioPanel .dayTask .dayStart,.resultCard .dayNext {min-height:48px;border-radius:14px;font-size:16px;letter-spacing:-.02em}
+.dayActions,.dayOutcome .labButtons,.phraseMap {display:flex;gap:6px;flex-wrap:wrap}
+.studioPanel .dayActions button,.dayOutcome .labButtons button,.phraseMap button {flex:auto;min-height:38px;font-size:13px;background:#dadfff09;padding:6px 9px;white-space:normal}
+.studioPanel .dayLengths {justify-content:space-evenly}
+.studioPanel .dayLengths button {padding-inline:9px}
+.studioPanel .phraseMap button {flex:none;min-width:56px}
+.studioPanel .phraseMap button.ready {color:var(--mint);border-color:#78ffcd55;background:#6dffdf15}
+.repairPanel {display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);font-size:14px;line-height:1.45}
+.repairPanel :is(strong,small) {grid-column:1/-1;overflow-wrap:anywhere}
+.repairPanel small {color:var(--muted)}
+@media(max-width:430px){.repairPanel {grid-template-columns:minmax(0,1fr)}}
+.dayOutcome,.repairPanel {padding:13px;background:#b296ff0f;border:1px solid #b9aafb42;border-radius:15px;text-align:left;margin-block:10px}
+.dayOutcome button,.repairPanel button,.courseBridge {min-height:40px;border-radius:12px;padding-block:8px;white-space:normal}
+.courseBridge {width:100%;color:var(--mint);margin-top:7px}
+.bridgeFields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bridgeFields label {display:grid;min-width:0;font-size:13px;gap:5px}
+.bridgeFields input {padding:6px 9px;width:100%}
+.studioDialog .dayHero .scoreCover {height:98px;top:30px}
+.studioPanel .dayHero .academyKicker {overflow-wrap:anywhere}
+@media(max-width:430px) {
+  .studioDialog .dayHero .scoreCover {height:74px;top:39px}
+  .dayActions button {min-height:44px}
+  .bridgeFields {gap:5px}
+  .bridgeFields label {font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body.motion:not(.reduced) :is(.dayTask,.dayOutcome,.repairPanel) {animation:motionReveal .22s var(--sheet-ease)}
+}

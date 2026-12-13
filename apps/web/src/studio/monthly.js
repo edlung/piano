@@ -2,6 +2,7 @@ import {loadHistory} from "../practice-history.js";
 import {scope} from "./import-cache.js";
 import {overview,fetchOverview,zoneOf,eventsFor,unionEvents} from "./journal.js";
 import {action,node} from "./elements.js";
+import {diaryEvents,diaryZone,syncDiary,diaryStatus,watchDiary} from "./diary.js";
 import {learner} from "./learner.js";
 
 const day=86400000;
@@ -22,13 +23,15 @@ export function monthData(sources,zone,minutes,now=Date.now()) {
   const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
   const end=Date.parse(fmt.format(now)+"T00:00:00Z");
   const days=Array.from({length:30},(_,i)=>({date:new Date(end-(29-i)*day).toISOString().slice(0,10),
-    seconds:0,finished:0,attempts:0,marks:/** @type {number[]} */([])}));
+    seconds:0,finished:0,attempts:0,goal:null,missing:0,marks:/** @type {number[]} */([])}));
   const lookup=new Map(days.map(d=>[d.date,d]));
-  for(const [,at,seconds,done,mark] of unionEvents(sources,now)) {
+  for(const [,at,seconds,done,mark,goal] of unionEvents(sources,now)) {
     const d=lookup.get(fmt.format(at));
     if(!d || at>now) continue;
     d.seconds+=seconds;d.attempts++;d.finished+=done;
+    if(goal && !d.goal)d.goal=goal;
     if(done && Number.isFinite(mark)) d.marks.push(mark);
+    else if(done)d.missing++;
   }
   let streak=0,longest=0;
   for(const d of days) {
@@ -42,7 +45,7 @@ export function monthData(sources,zone,minutes,now=Date.now()) {
     clean:marks.filter(n=>n===100).length,
     change:before==null || after==null?null:after-before,
     seconds:days.reduce((s,d)=>s+d.seconds,0),finished:days.reduce((s,d)=>s+d.finished,0),
-    goals:days.filter(d=>d.seconds>=minutes*60).length};
+    goals:days.filter(d=>d.seconds>=(d.goal??minutes)*60).length};
 }
 
 export function renderMonth(panel,app) {
@@ -53,8 +56,8 @@ export function renderMonth(panel,app) {
   let selected=29;
   function draw(items,confirmed=false) {
     if(scope()!==owner) return;
-    const zone=zoneOf(items);
-    const data=monthData([rows,...items.map(i=>i.journal?.events)],zone,minutes);
+    const zone=diaryZone()||zoneOf(items);
+    const data=monthData([rows,...items.map(i=>i.journal?.events),diaryEvents()],zone,minutes);
     const {days,active,accuracy,seconds,finished,change,goals,clean,longest}=data;
     const focus=box.contains(document.activeElement);
     box.replaceChildren();
@@ -79,7 +82,7 @@ export function renderMonth(panel,app) {
       });
       const d=days[i];
       text.textContent=label(d.date)+" · "+(d.attempts?duration(d.seconds)+" · Попытки "+d.attempts+
-        (d.marks.length?" · Точность "+percent(mean(d.marks)):""):"Выходной");
+        (d.marks.length?" · Точность "+percent(mean(d.marks)):"")+(d.missing?" · Без оценки "+d.missing:"")+(d.goal?" · Цель "+d.goal+" мин":" · Цель не зафиксирована"):"Выходной");
       if(focus) /** @type {HTMLElement} */(bars.children[i]).focus({preventScroll:true});
     };
     days.forEach((d,i)=>{
@@ -93,25 +96,29 @@ export function renderMonth(panel,app) {
       };
       const bar=node("i",b);
       bar.style.height=(d.attempts?Math.max(9,d.seconds*100/peak):4)+"%";
-      if(d.attempts) bar.className=d.seconds>=minutes*60?"reached":"played";
+      if(d.attempts) bar.className=d.seconds>=(d.goal??minutes)*60?"reached":"played";
     });
     select(selected,focus);
     const stepper=node("div",chart,"","studioLine");
     action(stepper,"Предыдущий день",()=>select(Math.max(0,selected-1)));
     action(stepper,"Следующий день",()=>select(Math.min(29,selected+1)));
-    node("small",chart,"Мятным отмечены дни от "+minutes+" минут. Время включает незаконченные попытки. Точность учитывает только полные проходы с оценкой.");
+    node("small",chart,"Мятным отмечены дни, когда достигнута цель на начало дня. Для старых дней без цели ориентир — "+minutes+" мин. Время включает незаконченные попытки. Точность учитывает только полные проходы с оценкой.");
     const card=node("section",box,"","studioBlock");
     node("h3",card,"Достижения");
     const list=node("div",card,"","monthStats");
     for(const [title,value] of [["Дней подряд",longest],["Дней с целью",goals],["На 100 %",clean]]) {
       const item=node("div",list);node("strong",item,value);node("small",item,title);
     }
-    node("small",card,(owner==="local"?"Это устройство":confirmed?"Это устройство и сохранённые пьесы":"Без связи · доступные данные")+
+    node("small",card,(owner==="local"?"Это устройство":confirmed?"Дневник аккаунта и сохранённые пьесы":"Без связи · доступные данные")+
       " · "+zone+". В ранних версиях часть данных за месяц не сохранялась.");
     const nav=node("div",box,"","labButtons");
     action(nav,"Мой день",()=>app.open("home"));
     action(nav,"Продолжить курс",()=>app.open("course"),"primaryButton");
   }
   draw(overview());
-  if(owner!=="local") void fetchOverview().then(items=>{if(box.isConnected) draw(items,true);}).catch(()=>{});
+  const status=node("small",panel,"","diaryStatus");
+  watchDiary(app,()=>{status.textContent=diaryStatus();});
+  if(owner!=="local")void Promise.all([fetchOverview().catch(()=>overview()),syncDiary()]).then(([items,ok])=>{
+    if(box.isConnected)draw(items,ok);
+  });
 }

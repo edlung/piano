@@ -1,3 +1,5 @@
+import {enqueueAttempt} from "./studio/diary.js";
+import {learner} from "./studio/learner.js";
 import {adaptivePulse,pulseSettings} from "./studio/pulse.js";
 import { timingEvidence } from "./studio/teacher.js";
 import { reviewAttempt } from "./studio/phrase-data.js";
@@ -13,7 +15,7 @@ import { recordSession, loadHistory } from "./practice-history.js";
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson, dayRecord,
 }) {
   const pulse=adaptivePulse();
   elements.metronomeToggle.addEventListener("change",pulse.reset);
@@ -212,7 +214,8 @@ export function createLessonResults({
     }
     const chunk = selectedChunk();
     const seconds = state.attempt.seconds;
-    recordSession(localStorage, {
+    const rows=recordSession(localStorage, {
+      dayGoal:learner().minutes,...dayRecord?.(summary,seconds,partial),
       title: doc.song.title,
       documentId: doc.documentId,
       localRecent:state.currentRecentId,
@@ -223,6 +226,8 @@ export function createLessonResults({
       seconds,
       ...(partial ? { partial: true } : {}),
     });
+    const entry=rows.at(-1);
+    if(entry)enqueueAttempt(entry);
     renderHistoryUi();
   }
 

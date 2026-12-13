@@ -79,6 +79,7 @@ test("the next memory stage and an older bar survive a 24-entry shelf and a seco
       localStorage.setItem(key,JSON.stringify([...rows,base]));
     });
     await open(page);await login(page,username,password,true);
+    await page.getByLabel(/Добавить в профиль локальные попытки/).check();
     await button(page,"Добавить текущую пьесу").click();
     await expect(button(page,"Синхронизировать сейчас")).toBeVisible();
     const other=await second.newPage();

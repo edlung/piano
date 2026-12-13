@@ -1,4 +1,7 @@
 import {loadHistory,dayKey} from "../practice-history.js";
+import {overview,eventsFor,unionEvents} from "../studio/journal.js";
+import {diaryEvents,diaryZone,onDiaryChange} from "../studio/diary.js";
+import {scope} from "../studio/import-cache.js";
 import {node,action} from "../studio/elements.js";
 import {workbench} from "./workbench.js";
 import {icon} from "./icons.js";
@@ -7,16 +10,18 @@ const byId=id=>document.getElementById(id);
 const duration=s=>s<60?Math.floor(s)+" с":Math.floor(s/60)+" мин";
 const percent=n=>n==null?"—":Math.round(n)+" %";
 
-export function activityWeek(rows,now=new Date()) {
+export function activityWeek(rows,now=new Date(),zone=null) {
+  const fmt=zone?new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}):null;
+  const today=fmt?new Date(fmt.format(now)+"T12:00:00"):now;
   const days=Array.from({length:7},(_,i)=>{
-    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6+i);
+    const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-6+i,12);
     return {key:dayKey(d),d,seconds:0,count:0,hits:0,samples:0};
   });
   const lookup=new Map(days.map(d=>[d.key,d]));
   for(const r of rows) {
     const at=new Date(r.at);
     if(!Number.isFinite(+at) || at>now) continue;
-    const day=lookup.get(dayKey(at));
+    const day=lookup.get(fmt?fmt.format(at):dayKey(at));
     if(!day)continue;
     day.count++;
     if(Number.isFinite(r.seconds)&&r.seconds>=0)day.seconds+=r.seconds;
@@ -44,16 +49,21 @@ function progress(host,app) {
   });
   const graph=node("div",week,"","activityBars");
   graph.setAttribute("role","group");
-  graph.setAttribute("aria-label","Время игры на этом устройстве за семь дней");
+  graph.setAttribute("aria-label","Время игры за семь дней");
   const caption=node("p",week,"","activityDay");
   caption.setAttribute("aria-live","polite");
-  node("small",week,"На этом устройстве · точность по завершённым проходам");
+  const source=node("small",week);
   let active="",snapshot="";
   return ()=>{
     if(host.hidden || app.elements.shell.classList.contains("sidebarCollapsed") || !app.prefs.enabled)return;
     let history;
     try {history=loadHistory(localStorage);} catch {history=[];}
-    const stats=activityWeek(history);
+    const local=scope()==="local";
+    const zone=local?null:diaryZone();
+    source.textContent=(local?"На этом устройстве":"Дневник аккаунта"+(zone?" · "+zone:""))+" · точность по завершённым проходам";
+    if(!local)history=unionEvents([eventsFor(history),diaryEvents(),...overview().map(i=>i.journal?.events)])
+      .map(([,at,seconds,done,accuracy])=>({at,seconds,partial:!done,accuracy}));
+    const stats=activityWeek(history,new Date(),zone);
     const key=JSON.stringify(stats.days);
     if(key===snapshot)return;
     snapshot=key;
@@ -158,6 +168,7 @@ export function createDesk(app) {
     node("span",header,"Выделение и клавиши","onlyMotion");
   }
   const refreshWeek=progress(practice,app);
+  onDiaryChange(refreshWeek);
   const syncSelection=workbench(app,song);
   const fileSummary=fileActions(files);
   const balance=node("div",byId("rightCount").closest("section"),"","onlyMotion handBalance");

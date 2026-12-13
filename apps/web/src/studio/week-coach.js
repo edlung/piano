@@ -1,3 +1,4 @@
+import {sameExercise} from "./repetition.js";
 import {rangeName} from "./elements.js";
 
 const mean=numbers=>Math.round(numbers.reduce((a,b)=>a+b,0)/numbers.length);
@@ -12,7 +13,7 @@ export function weekStats(plan) {
 // different assignments. A tempo change is evidence of speed, not accuracy.
 export function compareControls(older,recent) {
   const a=older.tasks[6],b=recent.tasks[6];
-  const same=older.score===recent.score && a.first===b.first && a.last===b.last && a.hand===b.hand;
+  const same=Boolean(sameExercise({...a,score:older.score},{...b,score:recent.score}));
   const before=older.marks[6].best,after=recent.marks[6].best;
   const steady=same && before.minimum===after.minimum;
   return {same,steady,before,after,tempo:same?after.minimum-before.minimum:null,

@@ -50,6 +50,9 @@ export function retryHistory(storage) {
 /**
  * @typedef {object} HistoryEntry
  * @property {string} [attemptId]
+ * @property {number} [dayGoal]
+ * @property {string} [block]
+ * @property {string} [session]
  * @property {string} at ISO time
  * @property {string} title song title
  * @property {number} accuracy percent
@@ -143,9 +146,12 @@ export function dailySummary(entries, { days = 14, now = new Date() } = {}) {
   const byDay = new Map();
   for (const entry of entries) {
     const key = dayKey(new Date(entry.at));
-    const bucket = byDay.get(key) ?? { attempts: 0, total: 0 };
+    const bucket = byDay.get(key) ?? { attempts: 0, total: 0, graded: 0 };
     bucket.attempts += 1;
-    bucket.total += Number(entry.accuracy) || 0;
+    if (!entry.partial && entry.accuracy != null && Number.isFinite(Number(entry.accuracy))) {
+      bucket.graded++;
+      bucket.total += Number(entry.accuracy);
+    }
     byDay.set(key, bucket);
   }
   const result = [];
@@ -156,7 +162,7 @@ export function dailySummary(entries, { days = 14, now = new Date() } = {}) {
     result.push({
       day: key,
       attempts: bucket?.attempts ?? 0,
-      averageAccuracy: bucket ? Math.round(bucket.total / bucket.attempts) : null,
+      averageAccuracy: bucket?.graded ? Math.round(bucket.total / bucket.graded) : null,
     });
   }
   return result;
@@ -193,7 +199,9 @@ export function todaySummary(entries, now = new Date()) {
 }
 
 function isEntry(entry) {
-  return Boolean(entry) && typeof entry === "object" && typeof entry.at === "string" && Number.isFinite(Number(entry.accuracy));
+  return Boolean(entry) && typeof entry === "object" && typeof entry.at === "string" &&
+    Number.isFinite(Date.parse(entry.at)) && (entry.accuracy == null ?
+      Number.isFinite(entry.seconds) && entry.seconds >= 0 : Number.isFinite(Number(entry.accuracy)));
 }
 
 export function entryKey(entry) {

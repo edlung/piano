@@ -174,6 +174,7 @@ test("shelf resumes a completed step in a second profile session",async({browser
     await page.locator("#resultCloseButton").click();
     await open(page);
     await login(page,true);
+    await page.getByLabel(/Добавить в профиль локальные попытки/).check();
     await button(page,"Добавить текущую пьесу").click();
     await expect(button(page,"Синхронизировать сейчас")).toBeVisible();
     await other.goto("/");

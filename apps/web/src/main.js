@@ -126,7 +126,7 @@ player.studio = createStudio({
   stopPlayback:player.stopPlayback,hideResultCard:player.hideResultCard,toggleSidebar:player.toggleSidebar,updateUi:player.updateUi,renderHistoryUi:player.renderHistoryUi,afterArrangementChanged:player.afterArrangementChanged,draw:player.draw,
   updateEditor:player.updateEditor,undoEdit:player.undoEdit,pitchName,openAudioImportDialog:player.openAudioImportDialog,downloadBlob:player.downloadBlob,audio,triggerInputPitch:player.triggerInputPitch,updateKeyboard:player.updateKeyboard,
   selectedChunk:player.selectedChunk,openRecent:player.openRecent,loopEnabled:player.loopEnabled,
-  audioImport:player.audioImport,
+  audioImport:player.audioImport,loadExample:player.loadExample,
   async study(bytes,title,exercise=null){
     if(!await player.drafts.allowChange()) return;
     player.studio.close();player.hideResultCard();
