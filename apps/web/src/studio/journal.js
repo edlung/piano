@@ -35,7 +35,7 @@ export function zoneOf(rows) {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-// Compact event tuple: opaque attempt identity, UTC timestamp, played seconds, completed.
+// Compact event tuple: opaque attempt identity, UTC timestamp, played seconds, completed, optional accuracy.
 // Keep a margin for the date boundary when changing time zones.
 export function unionEvents(sources,now=Date.now()) {
   const unique=new Map();
@@ -45,14 +45,18 @@ export function unionEvents(sources,now=Date.now()) {
       if(!Array.isArray(event)) continue;
       const [id,at,seconds,complete]=event;
       if(typeof id!=="string" || !id || id.length>512 || !Number.isSafeInteger(at) ||
-        at<now-9*day || at>now+day || !Number.isFinite(seconds) || seconds<0 || seconds>86400) continue;
-      unique.set(JSON.stringify([id,at]),[id,at,seconds,Number(complete===1)]);
+        at<now-32*day || at>now+day || !Number.isFinite(seconds) || seconds<0 || seconds>86400) continue;
+      const k=JSON.stringify([id,at]);
+      const row=[id,at,seconds,Number(complete===1)];
+      const accuracy=event[4]??unique.get(k)?.[4];
+      if(complete===1 && Number.isFinite(accuracy) && accuracy>=0 && accuracy<=100) row.push(accuracy);
+      unique.set(k,row);
     }
   }
   return [...unique.values()].sort((a,b)=>a[1]-b[1] || a[0].localeCompare(b[0]));
 }
 export function eventsFor(rows) {
-  return rows.map(r=>[r.attemptId||entryKey(r),Date.parse(r.at),Number(r.seconds)||0,Number(!r.partial)]);
+  return rows.map(r=>[r.attemptId||entryKey(r),Date.parse(r.at),Number(r.seconds)||0,Number(!r.partial),...(Number.isFinite(r.accuracy) && !r.partial?[r.accuracy]:[])]);
 }
 export function dayTotals(events,zone,now=Date.now()) {
   const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});

@@ -1,0 +1,88 @@
+.studioDialog {
+  --surface-edge:#d9d8ff1c;--card-fill:#ededff06;
+  box-shadow:0 28px 95px #0007; scrollbar-color:#84819b55 transparent;
+}
+.studioDialog .studioHead {
+  background:linear-gradient(105deg,#202037,#191b2c);
+  border-color:var(--surface-edge);
+}
+.studioDialog .studioContent {scrollbar-gutter:stable;}
+.studioPanel .studioBlock:not(.academyLead) {
+  border-color:var(--surface-edge);background-color:var(--card-fill);
+}
+.studioDialog .studioTabs button {position:relative}
+.studioDialog .studioTabs button[aria-pressed=true] {border-color:transparent}
+.studioTabs button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 0 -2px;height:3px;border-radius:4px;
+  background:var(--lilac);box-shadow:0 -2px 14px #bea5ff52;
+}
+.studioPanel .learnerHub {gap:9px;padding:10px}
+.studioPanel .courseEntry {
+  display:grid;grid-template-columns:1fr auto;gap:3px 8px;text-align:left;align-items:center;
+  padding:13px 15px;background:linear-gradient(112deg,#1c353e,#202938 72%,#323053);
+  border-color:#72f9de36;
+}
+.courseEntry strong {font-size:17px;letter-spacing:-.02em;}
+.courseEntry span {font-size:28px;grid-area:1/2/3/3;color:var(--mint);line-height:1}
+.hubLinks,.monthStats,.coursePath,.pulseLimits,.learnerOptions>div,.courseNotes {
+  display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.studioPanel .hubLinks button {display:flex;align-items:center;justify-content:center;gap:7px;
+  font-size:13px;min-width:0;padding-inline:2px}
+.hubLinks svg {display:block;width:18px;height:18px;color:var(--lilac)}
+.studioPanel .profileForm {gap:18px}
+.learnerOptions>div {margin-top:7px}
+.learnerOptions:has(button:nth-child(5))>div,.pulseLimits {grid-template-columns:repeat(5,minmax(0,1fr))}
+.studioPanel :is(.learnerOptions,.pulseLimits,.coursePath) button {padding:9px 3px;font-size:13px;line-height:1.25;min-width:0}
+.studioPanel :is(.learnerOptions,.pulseSettings,.deviceTest) button[aria-pressed=true] {
+  color:#9ff7e5;border-color:#70e2ca8a;background:#44bfaa19;
+}
+.coursePath,.courseNotes {grid-template-columns:repeat(8,minmax(0,1fr))}
+.studioPanel .coursePath button {font-weight:650;font-variant-numeric:tabular-nums}
+.studioPanel .coursePath button.done {border-color:#68e5ce77;color:var(--mint)}
+.studioPanel .coursePath button[aria-pressed=true] {background:var(--mint);border-color:var(--mint);color:#112834}
+.courseNotes span {display:flex;align-items:center;gap:5px;flex-direction:column;min-width:0;
+  background:#bca3ff14;border-radius:10px;padding:12px 1px 7px;border-bottom:2px solid var(--lilac)}
+.courseNotes span.left {background:#59e7cf11;border-color:var(--mint)}
+.courseNotes span b {font-size:14px}
+.monthReport {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.monthStats>div {display:flex;flex-direction:column;gap:2px;min-width:0;border-radius:12px;padding:12px;
+  background:#cbbdff0c;border:1px solid #ece7ff10}
+.monthStats strong {color:var(--mint);font-size:clamp(17px,3vw,24px);line-height:1.1;letter-spacing:-.045em}
+.monthStats small {overflow-wrap:anywhere}
+.studioDialog .monthChart {
+  display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:0;min-height:93px;
+  background:repeating-linear-gradient(to bottom,#ded5ff11 0 1px,transparent 1px 25%);
+}
+.studioPanel .monthChart button {display:flex;align-items:flex-end;padding:2px;min-width:0;border:0;
+  background:transparent;height:104px;min-height:0;border-radius:5px}
+.monthChart i {width:100%;background:#ffffff42;border-radius:5px;transform-origin:bottom}
+.monthChart .played {background:var(--lilac)}
+.monthChart .reached {background:linear-gradient(#91ffea,#4dd2ba)}
+.studioPanel .monthChart button[aria-pressed=true] {background:#ffffff18;outline:1px solid var(--mint)}
+.studioPanel .monthSelection {color:var(--text,#f4f3ff);font-variant-numeric:tabular-nums}
+.studioDialog .studioContent :is(button,input,select):focus-visible {outline:2px solid var(--mint);outline-offset:2px}
+@media(max-width:560px) {
+  .studioDialog .studioContent {scrollbar-gutter:auto}
+  .studioPanel .hubLinks button {flex-direction:column;gap:4px;font-size:12px}
+  .studioPanel .coursePath,.courseNotes {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .monthStats>div {padding:9px 5px}
+  .monthStats small {hyphens:auto}
+  .studioPanel .courseEntry {padding:12px}
+  .studioDialog .courseEntry .academyKicker {font-size:10px;letter-spacing:.065em;text-wrap:balance}
+  .monthStats small,.studioPanel :is(.learnerOptions,.pulseLimits) button {font-size:12px}
+  .studioPanel .monthChart button {padding:1px}
+  .studioDialog .monthReport .studioLine button {font-size:12px;padding:6px;line-height:1.25}
+  .learnerOptions:not(:has(button:nth-child(5)))>div {grid-template-columns:1fr}
+  .studioPanel .learnerOptions button {min-height:40px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.reduced) .monthChart i {animation:growTime .42s cubic-bezier(.2,.8,.3,1) both}
+  body:not(.reduced) :is(.courseNotes span,.courseEntry,.learnerOptions,.monthStats) {animation:academyEntry .23s ease-out both}
+  body:not(.reduced) .courseNotes span:nth-child(2n) {animation-delay:.045s}
+  body:not(.reduced) .studioTabs button[aria-pressed=true]::after {animation:growTab .2s ease-out}
+}
+@keyframes growTime {from {transform:scaleY(.04)}}
+@keyframes growTab {from {transform:scaleX(.3);opacity:.1}}
+@media(prefers-reduced-motion:reduce) {.studioDialog * {transition:none!important;animation:none!important}}
+.reduced .studioDialog * {transition:none!important;animation:none!important}

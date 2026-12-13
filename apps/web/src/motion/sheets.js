@@ -88,6 +88,7 @@ export function createSheets(app, controls) {
         "<span><b>" + name + "</b><small>" + tip + "</small></span>", () => choose(id), "importChoice");
       body.lastElementChild.setAttribute("aria-pressed",String(el.modeSelect.value === id));
     }
+    action(icon("piano")+" Курс с нуля · от первой ноты до пьесы",()=>app.studio.open("course"));
     action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
     action(icon("learn")+" Наизусть · Игра без подсказок",()=>app.studio.open("memory"));
     action(icon("hand")+" Дуэт · Игра с другой рукой",()=>app.studio.open("duet"));
@@ -124,6 +125,8 @@ export function createSheets(app, controls) {
     }
   }
   function settings() {
+    action(icon("metro")+" Устройство и умный метроном",()=>app.studio.open("device"));
+    action(icon("hand")+" Мой профиль и цели",()=>app.studio.open("profile"));
     borrow("#modeSegment");
     borrow(".chunkControl");
     borrow(".tempoControl");

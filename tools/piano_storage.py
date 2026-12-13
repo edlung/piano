@@ -1,6 +1,6 @@
 """Offline-verified SQLite snapshots and conservative scratch-file inventory.
 
-Nothing is scheduled. Queue must be idle. Restore always targets a new root.
+Scheduling is handled by tools.daily_snapshot. Queue must be idle. Restore always targets a new root.
 A dry run never edits the live data. Keys and browser data are out of scope.
 """
 

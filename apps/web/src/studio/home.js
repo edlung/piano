@@ -1,3 +1,4 @@
+import {renderHub} from "./hub.js";
 import {action,node} from "./elements.js";
 import {dayKey} from "../practice-history.js";
 import {teacherAdvice} from "./teacher.js";
@@ -31,6 +32,7 @@ export function renderHome(panel,app) {
   node("h3",head,"Мой день");
   if(!doc.song) {
     node("p",head,"Начните с тренировки слуха или выберите пьесу.");
+    renderHub(panel,app);
     launchers(panel,app,true);
     action(panel,"Выбрать пьесу",()=>app.open("shelf"));
     return;
@@ -52,6 +54,7 @@ export function renderHome(panel,app) {
     const b=action(metrics,"",()=>app.open(page));
     node("strong",b,value);node("small",b,label);
   }
+  renderHub(panel,app);
   renderPriority(panel,app,course);
   launchers(panel,app,true);
   if(layout.playable.length) {

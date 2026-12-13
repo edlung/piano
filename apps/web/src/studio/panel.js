@@ -1,3 +1,7 @@
+import {starterCourse} from "./course.js";
+import {renderProfile} from "./hub.js";
+import {renderMonth} from "./monthly.js";
+import {renderDevice,backupText,diskText} from "./device.js";
 import {renderTeacher} from "./teacher.js";
 import {renderTechnique} from "./technique.js";
 import {renderEar} from "./ear.js";
@@ -35,6 +39,8 @@ async function server(panel,app) {
     const thermal=["Норма","Умеренный нагрев","Сильный нагрев","Критический нагрев"];
     const seconds=n=>n == null ? "—" : n+" с";
     for(const [name,value] of [
+      ["Диск",diskText(ready.storage)],
+      ["Резервные копии",backupText(ready.backup)],
       ["Обрабатываются",ready.local?.active ?? "—"],
       ["В очереди",ready.queue?.queued ?? "—"],
       ["Ожидание старейшего задания",seconds(ready.queue?.oldestSeconds)],
@@ -79,7 +85,8 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const app={...api,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const course=starterCourse(app);
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
   const guide=app.guide=guidedLesson(app);
@@ -99,7 +106,7 @@ export function createStudio(api) {
   const library=app.library=createLibrary(app);
   const training=app.workshop=workshop(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -107,8 +114,8 @@ export function createStudio(api) {
     duet.cancelNext();
     if (state.playing) api.togglePause();
     if(id!=="phrase" && id!=="expression") inspection=null;
-    title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
+    title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["profile","month","course","device","memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -118,6 +125,7 @@ export function createStudio(api) {
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
   function resetLesson({keepDuet=false}={}) {
+    course.clear();
     if(!keepDuet) duet.clear();
     memory.clear();
     training.clear();
@@ -184,6 +192,7 @@ export function createStudio(api) {
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
   function score(result,tempo) {
+    course.score(result);
     checkpoints.scoreWeek(result);
     drill.score(result,tempo);
     duet.score(result,tempo);
@@ -196,5 +205,9 @@ export function createStudio(api) {
     if(!dialog.open || !app.earInput) return false;
     app.earInput(pitch);return true;
   }
-  return {earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  function probe(pitch,velocity) {
+    if(!dialog.open || !app.midiProbe) return false;
+    app.midiProbe(pitch,velocity);return true;
+  }
+  return {probe,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

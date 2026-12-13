@@ -21,6 +21,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from workers.api.backup_status import snapshot_status
 from workers.api.db import close_db, db_health, db_queue_snapshot, init_db
 from workers.api.host_capacity import capacity
 from workers.api.host_metrics import snapshot
@@ -32,6 +33,7 @@ from workers.api.reconciliation import recovery_loop
 from workers.api.routes_audio import router as audio_router
 from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_auth import router as auth_router
+from workers.api.routes_learner import router as learner_router
 from workers.api.routes_projects import router as projects_router
 from workers.api.routes_visualizers import router as visualizers_router
 
@@ -81,6 +83,7 @@ app.include_router(auth_router)
 app.include_router(audio_router)
 app.include_router(audio_import_router)
 app.include_router(projects_router)
+app.include_router(learner_router)
 app.include_router(visualizers_router)
 
 
@@ -130,6 +133,7 @@ async def ready(response: Response):
         "local": local,
         "queue": queue,
         "storage": disk,
+        "backup": await asyncio.to_thread(snapshot_status, _root),
         "celery": "disabled" if JOB_EXECUTOR == "local" else ("ok" if broker else "unavailable"),
     }
 

@@ -1,8 +1,10 @@
 # Project status
 
-## Mac mini deployment, 12 December 2026
+## Piano Trainer 1.0, 13 December 2026
 
-Motion is the default. Production and DEV use separate SQLite stores and local workers on the same Mac mini, with a shared transcription slot. See [operations](MAC_MINI.md), [release checks](RELEASE_CHECKLIST.md), [DEV restore](BACKUP_RESTORE.md) and the [improvement report](../reports/IMPROVEMENTS_2026-12-12.md).
+See the [user guide and verification scope](../reports/V1_2026-12-13.md). Learner settings and best course results use a separate additive table, independent of the project format. The Mac mini keeps up to seven verified daily snapshots in the signed-in owner’s private home directory.
+
+Motion is the default. Production and DEV use separate SQLite stores and local workers on the same Mac mini, with a shared transcription slot. See [operations](MAC_MINI.md), [release checks](RELEASE_CHECKLIST.md), [SQLite recovery](BACKUP_RESTORE.md) and the [improvement report](../reports/IMPROVEMENTS_2026-12-12.md).
 
 ## Previous architecture milestones
 

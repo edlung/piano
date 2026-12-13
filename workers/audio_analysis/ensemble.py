@@ -38,6 +38,56 @@ def silent_tail(path: str) -> float | None:
     return None
 
 
+def octave_shadows(notes: list[Any], single: set, bpm: float) -> set:
+    """Flag likely overtones only in corroborated, simultaneous piano chords.
+
+    A two-note octave alone is never evidence of an error. Require a shared
+    release with the bass in a dense voicing or two independently confirmed
+    octaves below a quieter, shorter third. All exclusions remain reversible.
+    """
+    shadows = set()
+    span = bpm * 0.075 / 60
+    ordered = sorted(notes, key=lambda n: n.start)
+    # Bounded lookups even on a dense performance.
+    agreed: dict[int, list[Any]] = {}
+    for note in ordered:
+        if note.id not in single:
+            agreed.setdefault(note.pitch, []).append(note)
+    starts = {key: [a.start for a in group] for key, group in agreed.items()}
+
+    def near(pitch: int, at: float):
+        if pitch in starts:
+            i = bisect_right(starts[pitch], at + span) - 1
+            if i >= 0 and starts[pitch][i] >= at - span:
+                return agreed[pitch][i]
+        return None
+
+    for n in ordered:
+        if n.id not in single or n.duration < 2 * span:
+            continue
+        low = near(n.pitch - 12, n.start)
+        if low is None or n.velocity > low.velocity + 3:
+            continue
+        bass = near(n.pitch - 24, n.start)
+        if (
+            bass
+            and n.velocity < min(bass.velocity, low.velocity)
+            and low.duration <= n.duration < bass.duration
+            and n.start + n.duration <= bass.start + bass.duration
+        ):
+            shadows.add(n.id)
+            continue
+        end = n.start + n.duration
+        if abs(end - low.start - low.duration) > span:
+            continue
+        upper = [near(n.pitch + step, n.start) for step in range(1, 4)]
+        if not any(u and u.velocity >= n.velocity + 8 and abs(end - u.start - u.duration) <= span for u in upper):
+            continue
+        if any(near(key, n.start) for key in range(low.pitch + 1, n.pitch)):
+            shadows.add(n.id)
+    return shadows
+
+
 def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | None = None) -> None:
     info = track.analysis["comparison"]
     suspect = set(info["suspect"])
@@ -56,7 +106,13 @@ def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | N
     late = {n.id for n in track.notes if n.id in single and n.start >= limit}
     if late:
         info["silentTail"] = sorted(late)
-    kept = [n for n in track.notes if n.id not in suspect and n.id not in late]
+    shadows = octave_shadows(track.notes, single, track.analysis["tempo"])
+    if shadows:
+        info["octaveShadows"] = sorted(shadows)
+        for key in shadows:
+            risk[key] = max(75, risk[key])
+    rejected = suspect | late | shadows
+    kept = [n for n in track.notes if n.id not in rejected]
     if not kept:
         kept = list(track.notes)
     removed = len(track.notes) - len(kept)

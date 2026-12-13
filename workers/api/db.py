@@ -316,6 +316,9 @@ def _canonical_status_sql(placeholder: str) -> str:
     return ", ".join(f"'{status}'" for status in sorted(JOB_ALL_STATUSES))
 
 
+_LEARNER_DDL = "CREATE TABLE IF NOT EXISTS piano_learners (owner TEXT PRIMARY KEY, profile TEXT NOT NULL)"
+
+
 def _migrate_sqlite(path: Path) -> None:
     """Create/upgrade the SQLite schema under an exclusive write lock.
 
@@ -329,6 +332,7 @@ def _migrate_sqlite(path: Path) -> None:
         conn.execute("PRAGMA busy_timeout = 60000")
         conn.execute("BEGIN IMMEDIATE")
         try:
+            conn.execute(_LEARNER_DDL)
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS projects (
                     id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',
@@ -402,6 +406,7 @@ async def _migrate_postgres() -> None:
     """Create/upgrade the PostgreSQL schema under an advisory lock."""
     async with _pg_connection() as conn, conn.transaction():
         await conn.execute("SELECT pg_advisory_xact_lock($1)", _PG_LOCK_MIGRATION)
+        await conn.execute(_LEARNER_DDL)
         await conn.execute(
             """CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',

@@ -1,3 +1,4 @@
+import {adaptivePulse,pulseSettings} from "./studio/pulse.js";
 import { timingEvidence } from "./studio/teacher.js";
 import { reviewAttempt } from "./studio/phrase-data.js";
 import { technique } from "./studio/mentor.js";
@@ -14,10 +15,13 @@ export function createLessonResults({
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
   updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson,
 }) {
+  const pulse=adaptivePulse();
+  elements.metronomeToggle.addEventListener("change",pulse.reset);
   function finishPractice() {
     onFinish();
     state.attempt.pause();
     if (elements.modeSelect.value === "demo") {
+      pulse.reset();
       updateStats();
       const msg = shouldContinueLoop(state.currentRepeat, state.repeatCount)
         ? `${loopStatus(state.currentRepeat, state.repeatCount)} · Просмотр завершён.`
@@ -39,6 +43,7 @@ export function createLessonResults({
     // Announce practice result (only final, not every repeat iteration)
     const playedTempo = Number(elements.tempoSlider.value);
     if (state.attempt.shortened) {
+      pulse.reset();
       if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
       if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
       const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
@@ -78,11 +83,19 @@ export function createLessonResults({
     const chunk = selectedChunk();
     const timing=insight.mode==="practice" ? timingEvidence(targetNotes(),practice.evaluation.timingErrorsByNote,
       barIndexAtBeat,b=>state.attempt.secondsAt(doc.timeMap,b)) : undefined;
-    const guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
+    let guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
     const first = barIndexAtBeat(chunk.startBeat);
     const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
     const hand=elements.handModeSelect.value;
     const lesson=gradeLesson(first,last,insight.mode,hand);
+    const options=pulseSettings();
+    if(options.enabled && elements.metronomeToggle.checked && insight.mode==="practice" &&
+      !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
+      !(typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) {
+      const signature=JSON.stringify([doc.documentId,doc.version,chunk.startBeat,chunk.endBeat,hand,tempo,options.limit]);
+      guide=pulse.decide({summary,insight,tempo,signature,limit:options.limit,minimum:state.attempt.minimumTempo});
+    } else pulse.reset();
+    if((typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) guide={next:tempo,tip:"Темп курса сохранён."};
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
       nextTempoPercent:lesson.recital||lesson.passage?tempo:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
   }
@@ -98,7 +111,9 @@ export function createLessonResults({
 
   /** What was played before Stop, as an unfinished attempt. */
   function partialAttemptSummary(recital=false) {
+    pulse.reset();
     if (elements.modeSelect.value === "demo") {
+      pulse.reset();
       return null;
     }
     const { hits, misses, extras } = practice.stats;
