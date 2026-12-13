@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Trainer · Аудит и план улучшений</title><style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#0e101b;--card:#171b2a;--line:#313648;--fg:#f4f5fe;--soft:#bbc0d4;--p:#baa6ff;--mint:#72e3cd;--red:#ffb5a6}
+html{scroll-padding-top:22px}
+body{margin:0;background:var(--base);font:16px/1.58 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--fg);font-variant-numeric:tabular-nums}
+main,header,footer{width:min(1120px,91%);margin:auto}
+header,nav,.row,.brand,.tabs,.badges,.filelinks{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header{justify-content:space-between;padding:23px 0;border-bottom:1px solid var(--line)}
+.brand{gap:12px;font-weight:700;font-size:19px}
+nav{font-size:14px}
+a{color:var(--p);text-underline-offset:4px}
+nav a,.filelinks a{text-decoration:none}
+a:hover{text-decoration:underline}
+svg{flex-shrink:0}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.14;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(39px,5.6vw,66px);max-width:15em;margin:14px 0 20px}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:12px}
+h3{font-size:21px;line-height:1.24}
+p,li{color:var(--soft);text-wrap:pretty}
+b,strong{color:var(--fg)}
+section{margin:52px auto}
+.eyebrow,.num,.tag,.category{font-size:12px;letter-spacing:.095em;font-weight:700;text-transform:uppercase}
+.eyebrow{color:var(--mint)}
+.hero{display:grid;grid-template-columns:1.18fr 1fr;gap:45px;align-items:center}
+.hero p{font-size:18px}
+.lead{background:linear-gradient(145deg,#25223d,#181c2a);border:1px solid #423d5e;border-radius:22px;padding:22px 26px}
+.lead .row{justify-content:space-between;padding-bottom:9px}
+.lead a{display:flex;gap:15px;text-decoration:none;padding:12px 0;border-top:1px solid #414054;color:var(--fg);line-height:1.32;font-weight:550}
+.lead a:hover{color:var(--mint)}
+.lead .num{color:var(--p);font-size:14px}
+.lead a:last-child{padding-bottom:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0}
+.card,.record,.hint{border:1px solid var(--line);background:var(--card);border-radius:17px}
+.card{padding:22px}
+.card .row{justify-content:space-between;color:var(--p);font-size:14px}
+.card h3{margin:12px 0}
+.card p+p{margin-top:13px}
+.card p,.detail p{font-size:15px}
+.hint{border-left:4px solid var(--mint);padding:18px 22px}
+.sub{font-size:14px;max-width:94ch}
+.tabs{gap:7px;margin:18px 0 12px}
+button,select{font:inherit;font-size:14px;min-height:42px;background:transparent;border:1px solid #515875;border-radius:10px;padding:8px 15px;color:var(--fg);cursor:pointer}
+select{background:var(--card)}
+button[aria-pressed=true]{color:#150d24;background:var(--p);border-color:var(--p);font-weight:650}
+button:hover,select:hover,.record:hover{border-color:var(--p)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.spacer{flex:1}
+.badges{font-size:14px;color:var(--soft)}
+.record{margin:9px 0;scroll-margin-top:14px}
+summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:26px 44px minmax(0,1fr) 142px 16px;gap:16px;align-items:center;line-height:1.35;padding:17px 21px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';font-size:22px;color:var(--p)}
+details[open] summary::after{content:'−'}
+details[open]{border-color:#635981}
+summary .num{font-size:14px;color:var(--soft)}
+.category{font-size:11px;color:var(--soft)}
+.tag{display:inline-block;text-align:center;padding:5px 8px;border-radius:7px}
+.P1{color:var(--red);background:#43282e}.P2{color:var(--p);background:#322a4d}.P3{color:var(--mint);background:#153633}
+.detail{padding:0 23px 22px}
+.detail>p{font-size:16px;max-width:96ch;margin-top:12px}
+.detail .eyebrow{font-size:11px}
+.detail h4{font-weight:650;color:var(--mint);margin:0 0 6px}
+.detail .grid{grid-template-columns:repeat(3,1fr);gap:22px}
+code{font-size:12px;overflow-wrap:anywhere;display:inline-block;margin:3px 10px 3px 0;color:var(--soft)}
+.gallery{display:flex;flex-wrap:wrap;gap:20px;margin:18px 0}
+figure{flex:1 1 310px;margin:0;max-width:780px}
+img{border-radius:11px;max-width:100%;max-height:455px;display:block;border:1px solid var(--line)}
+figcaption{color:var(--soft);font-size:13px;margin:8px 0}
+.scroll{overflow:auto;margin:20px 0;border:1px solid var(--line);border-radius:15px}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:15px}
+td,th{padding:11px 15px;white-space:nowrap}
+th{background:#24283b;color:var(--soft);font-weight:600}
+td{border-top:1px solid var(--line)}
+table :is(td,th):nth-child(-n+2){text-align:left}
+td:nth-child(4){color:var(--mint);font-weight:650}
+tr:nth-child(n+5) td{background:#1f1d2f}
+section>p+p{margin-top:13px}
+.checks{margin-top:22px}
+.checks article{display:grid;grid-template-columns:195px 1fr;gap:18px;border-top:1px solid var(--line);padding:14px 0}
+.filelinks{margin-top:20px;font-size:15px}
+footer{border-top:1px solid var(--line);padding:24px 0 45px;color:var(--soft);font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:850px){
+ .hero,.detail .grid{grid-template-columns:1fr;gap:22px}
+ .grid{grid-template-columns:1fr}
+ section{margin:34px auto}
+ .hero p{font-size:16px}
+ .lead,.card{padding:18px}
+ summary{grid-template-columns:23px 40px minmax(0,1fr) 14px;gap:10px;padding:15px}
+ .category{display:none}
+ .checks article{grid-template-columns:1fr;gap:4px}
+ .detail{padding:0 15px 15px}
+ header,nav{gap:13px}
+}
+@media(max-width:510px){
+ summary{grid-template-columns:28px 44px minmax(0,1fr) 16px;gap:8px}
+ summary b{grid-column:1/-1;grid-row:2}
+ summary::after{grid-column:4;grid-row:1}
+ .category{display:block;font-size:10px}
+ .tabs .spacer{display:none}
+ select{width:100%}
+ .tabs button{padding:7px 12px}
+ .filelinks{gap:10px}
+}
+@media print{
+ :root{color-scheme:light;--base:white;--card:white;--fg:#101326;--p:#352a63;--soft:#232439;--mint:#155748;--line:#ccc;--red:#722}
+ *{background:white!important}
+ main,header,footer{width:100%}
+ nav,.tabs,.badges,summary::after{display:none}
+ .hero,.detail .grid,.grid{display:block}
+ .lead,.card{margin:15px 0}
+ .card,.record,figure,table{break-inside:avoid}
+ .gallery{max-height:none}
+ img{max-height:240px}
+ .detail h4{margin-top:10px}
+ .scroll{overflow:visible}
+ td,th{padding:6px;font-size:12px}
+}
+
+</style></head>
+<body><header id="top"><div class="brand">
+<svg viewBox="0 0 38 32" width="36" height="31" aria-hidden="true"><path d="M3 24L8 11 M10 29L18 3 M20 24L25 8 M28 18L33 4" stroke="#b79bff" stroke-width="4" stroke-linecap="round"/></svg>
+Piano Trainer</div><nav aria-label="Отчёт"><a href="#plan">План</a><a href="#issues">Наблюдения</a><a href="#audio">Аудио в MIDI</a><a href="#tests">Проверки</a></nav></header>
+<main><section class="hero" aria-label="Выводы"><div><span class="eyebrow">Аудит · 12 декабря 2026</span><h1>Оценка игры и сохранность правок</h1>
+<p>Сцену Motion стоит сохранить. Приоритеты ближайшего выпуска — исправить оценку, защитить правки и сохранить повторные ноты. Перед обменом проектами важно отделить личный дневник, а на Mac mini проверить восстановление базы.</p></div><div class="lead"><div class="row"><span class="eyebrow">До ближайшего выпуска</span><span class="tag P1">P1</span></div>
+<a href="#issue-01"><span class="num">01</span>После перемотки в дневнике появляется 125%</a>
+<a href="#issue-02"><span class="num">02</span>Несохранённые правки исчезают при смене песни</a>
+<a href="#issue-03"><span class="num">03</span>Повторные короткие ноты склеиваются в одну</a>
+<a href="#issue-04"><span class="num">04</span>В файл проекта попадает история других песен</a>
+<a href="#issue-05"><span class="num">05</span>Восстановление рабочей базы не подтверждено</a></div></section>
+<aside class="hint"><b>До исправлений</b><p>Сохраняйте правки через «Прогресс → Файлы → Сохранить проект» до смены пьесы. Проверьте историю в файле перед передачей. Для оценки начинайте фрагмент с его начала и запускайте новую попытку после перемотки.</p></aside>
+<section id="plan"><h2>План улучшений</h2><p class="sub">P1 — до ближайшего выпуска. P2 — следующие улучшения основного сценария и сервера. P3 — развитие и сопровождение. Оценки указаны в человеко-днях для одного разработчика с проверками. В них не входят автоматическая синхронизация между устройствами и сбор большого набора записей. Порядок и сроки предложены для планирования.</p><div class="grid"><article class="card"><div class="row"><span class="eyebrow">Этап 1 · задачи 01–05</span><span>5–9 чел.-дн.</span></div>
+<h3>Защитить работу и вернуть доверие к оценке</h3><p>Начать с тестов перемотки, смены песни и повторных нот. Ввести защиту несохранённых правок, разделить обмен и личную копию. Параллельно проверить восстановление SQLite на отдельном экземпляре.</p><p><b>Результат</b> — Данные сохраняются, оценка воспроизводима, паузы между повторными атаками слышны. Тестовая копия сервиса открывает результаты.</p></article>
+<article class="card"><div class="row"><span class="eyebrow">Этап 2 · задачи 06–12</span><span>5–9 чел.-дн.</span></div>
+<h3>Сделать занятие предсказуемым на телефоне</h3><p>После исправления границ попытки разделить результаты по тактам, исправить обработку ошибок записи и экспорт темпа. Дать прямой выбор режима, подгонку клавиш и быстрый повтор.</p><p><b>Результат</b> — Занятие от выбора фрагмента до повтора проходит касанием и с клавиатуры. Эталонный MIDI сохраняет темп и размер.</p></article>
+<article class="card"><div class="row"><span class="eyebrow">Этап 3 · задачи 13–18</span><span>6–11 чел.-дн.</span></div>
+<h3>Укрепить офлайн-режим, звук и сервер</h3><p>Обновлять оболочку целиком. Сократить фоновую загрузку, разделить ноты и сопровождение. После проверки резервирования утвердить сроки хранения и проверить очередь при двух импортах.</p><p><b>Результат</b> — Офлайн работает после релиза. Вес старта измерен, выделены ошибки моделей, хранение и очередь контролируются.</p></article>
+<article class="card"><div class="row"><span class="eyebrow">Этап 4 · задачи 19–21</span><span>3–6 чел.-дн.</span></div>
+<h3>Упростить продолжение и поддержку</h3><p>Восстанавливать последнюю позицию. Уточнить потребность в синхронизации между устройствами. Обновить инструкции и перенести общие сценарии в Motion. Выделять модули по мере изменения.</p><p><b>Результат</b> — Одинаковый результат в двух интерфейсах. Запуск DEV по инструкции не обращается к боевой базе.</p></article></div>
+<p class="sub">Для каждого изменения сначала воспроизвести ошибку на DEV или изолированной копии, затем добавить регрессионный тест. Перед выпуском выполнить tools/check-macos.py, Ruff и mypy. Вручную проверить телефон и физическую клавиатуру. После отдельного согласования выпуска сохранить версию для отката, проверить отсутствие активных заданий, доступ по Tailscale и контрольный импорт.</p></section>
+<section id="issues"><h2>Наблюдения и критерии готовности</h2><p>Откройте строку, чтобы увидеть проверку, способ исправления и связанные файлы.</p>
+<div class="tabs" role="group" aria-label="Фильтры"><button type="button" data-pick="" aria-pressed="true">Все · 21</button><button type="button" data-pick="P1" aria-pressed="false">P1 · 5</button><button type="button" data-pick="P2" aria-pressed="false">P2 · 13</button><button type="button" data-pick="P3" aria-pressed="false">P3 · 3</button>
+<select aria-label="Область" id="area"><option value="">Все области</option><option>Данные</option><option>Звук и MIDI</option><option>Инженерия</option><option>Интерфейс</option><option>Сервер</option><option>Урок</option></select><span class="spacer"></span><button id="expand" type="button">Раскрыть все</button></div>
+<div class="badges" role="status" id="count">Показано 21 из 21</div><div id="list">
+<details class="record" id="issue-01" data-priority="P1" data-area="Урок">
+<summary><span class="num">01</span><span class="tag P1">P1</span><b>После перемотки в дневнике появляется 125%</b><span class="category">Урок</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 1</span><p>На MIDI из четырёх нот полный проход дал 100%. Старт с третьей ноты в «Разборе» дал 50% при двух верных и нуле пропусков. Темп снизился со 100 до 90%. После возврата к началу дневник записал 125%, карточка показала 100% и пять попаданий.</p>
+<div class="gallery"><figure><a href="evidence/late.png"><img loading="lazy" src="evidence/late.png" alt="Две верные ноты, ни одного пропуска. Карточка показывает 50% и снижает темп."></a><figcaption>Две верные ноты, ни одного пропуска. Карточка показывает 50% и снижает темп.</figcaption></figure></div><div class="grid"><div><h4>Проверка</h4><p>Открыть practice-task.mid. На шкале два раза нажать →, включить «Разбор» и сыграть E4, F4. Для второй проверки начать с C4, после неё нажать Home на шкале и сыграть все четыре ноты.</p></div><div><h4>Изменение</h4><p>Зафиксировать начало и конец попытки. При перемотке завершать её как частичную и сбрасывать как счётчики, так и отмеченные ноты. Считать точность только по целевым нотам интервала. Не засчитывать укороченный проход как всю песню.</p></div><div><h4>Приёмка</h4><p>Ученик видит 2 из 2 на выбранном участке. Везде одинаковые 0–100%, в одной попытке каждая нота засчитывается один раз. Перемотка сама по себе не меняет рекомендуемый темп.</p></div></div><div><code>apps/web/src/main.js:1536,1640,2183,3013</code><code>apps/web/src/practice-session.js:74,81</code><code>apps/web/src/practice-engine.js:7</code><code>apps/web/src/live-evaluator.js:69</code></div></div></details>
+<details class="record" id="issue-02" data-priority="P1" data-area="Данные">
+<summary><span class="num">02</span><span class="tag P1">P1</span><b>Несохранённые правки исчезают при смене песни</b><span class="category">Данные</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 1</span><p>Первую C4 заменил на C♯4. При переходе в «Оду к радости» подтверждения не было. Из «Недавних» открылся исходный C4, отмена уже недоступна. Исходный MIDI на диске остался цел.</p>
+<div class="gallery"><figure><a href="evidence/edited.png"><img loading="lazy" src="evidence/edited.png" alt="Перед сменой пьесы выбрана C♯4."></a><figcaption>Перед сменой пьесы выбрана C♯4.</figcaption></figure><figure><a href="evidence/restored.png"><img loading="lazy" src="evidence/restored.png" alt="После возврата из «Недавних» снова C4."></a><figcaption>После возврата из «Недавних» снова C4.</figcaption></figure></div><div class="grid"><div><h4>Проверка</h4><p>В practice-task.mid выбрать первую ноту на дорожке, поднять на полтона, сменить песню через библиотеку и вернуться через «Недавние».</p></div><div><h4>Изменение</h4><p>Сразу добавить признак несохранённых правок и выбор «Сохранить / Отменить переход / Отбросить». Затем сохранять черновик с ревизией в IndexedDB. Проверить замену документа при завершении фонового импорта.</p></div><div><h4>Приёмка</h4><p>После возврата и перезагрузки восстанавливается C♯4 или пользователь явно подтвердил отказ. При ошибке сохранения переход не уничтожает редакцию.</p></div></div><div><code>apps/web/src/main.js:1048,1112,1195,3706,3740</code><code>apps/web/src/recent-store.js:53</code><code>apps/web/src/project-panel.js:63</code></div></div></details>
+<details class="record" id="issue-03" data-priority="P1" data-area="Звук и MIDI">
+<summary><span class="num">03</span><span class="tag P1">P1</span><b>Повторные короткие ноты склеиваются в одну</b><span class="category">Звук и MIDI</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 1</span><p>В записи стаккато Transkun передал на очистку 16 нот. После первого прохода осталось 4. Изолированно четыре C4 длиной 125 мс с началами 0, 2, 4, 6 с превратились в одну ноту на 6,125 с. Ветка для короткой ноты допускает объединение без ограничения паузы.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Подать четыре указанных события в cleanup_notes при 60 BPM. Сравнить границы до и после. В приложенных измерениях есть входы обоих движков и повтор расчёта.</p></div><div><h4>Изменение</h4><p>Начать с теста на повторные атаки и соседние полутоны. Отдельно ограничить объединение по паузе и признакам новой атаки. Проверить двойную очистку при извлечении и сборке SongIR. Ложные гармоники оценивать отдельно.</p></div><div><h4>Приёмка</h4><p>Четыре раздельные C4 остаются четырьмя. В контрольном стаккато сохраняются 16 из 16 верных атак у обоих движков. Число лишних событий не растёт. Длинная нота с кратким обрывом не дробится.</p></div></div><div><code>workers/audio_analysis/song_transcriber.py:375,425,473,479</code><code>workers/audio_analysis/audio_import.py:49,454,462</code></div></div></details>
+<details class="record" id="issue-04" data-priority="P1" data-area="Данные">
+<summary><span class="num">04</span><span class="tag P1">P1</span><b>В файл проекта попадает история других песен</b><span class="category">Данные</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 1</span><p>После занятия с practice-task сохранил «Оду к радости» в .piano.json. Внутри оказались название, дата, точность и длительность занятия по первой пьесе. Чистый профиль добавил эту запись в свой дневник при открытии файла. Это риск при передаче файла другому человеку. Внешней отправки во время аудита не было.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Завершить занятие A, открыть B, выбрать «Файлы → Сохранить проект» и проверить practiceHistory. Открыть B в новом профиле и проверить историю.</p></div><div><h4>Изменение</h4><p>Развести «Поделиться пьесой» и «Полная копия моих занятий». Для обмена исключить личную историю и оценки по умолчанию. При чтении старого файла запрашивать согласие на объединение дневников.</p></div><div><h4>Приёмка</h4><p>В файле для обмена нет данных об A. Чужой файл не меняет историю без выбора пользователя. Личная копия восстанавливается без дублей.</p></div></div><div><code>apps/web/src/project-panel.js:78,124</code><code>apps/web/src/main.js:623</code><code>apps/web/src/practice-history.js:62</code></div></div></details>
+<details class="record" id="issue-05" data-priority="P1" data-area="Сервер">
+<summary><span class="num">05</span><span class="tag P1">P1</span><b>Восстановление рабочей базы не подтверждено</b><span class="category">Сервер</span></summary>
+<div class="detail"><span class="eyebrow">Проверка среды · этап 1</span><p>Инструкция обещает ночную копию PostgreSQL. На Mac mini работает SQLite. Последняя найденная копия от 10 декабря 10:31 содержит 7 записей заданий против 9 в рабочей базе. В пользовательских cron и LaunchAgents нет расписания копирования Piano. Проверка quick_check обеих копий и рабочей БД прошла успешно.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сопоставить фактическую БД и даты копий с инструкцией. Сравнить только агрегаты. Установить, есть ли другие средства резервирования. Проверка целостности не подтверждает возможность восстановить весь сервис.</p></div><div><h4>Изменение</h4><p>Утвердить срок хранения. Настроить согласованный снимок через SQLite Backup API, манифест необходимых файлов, контроль возраста и проверку в отдельном каталоге. Отдельно сохранять Git и настройки. Внешнюю зашифрованную копию делать после выбора места и согласования.</p></div><div><h4>Приёмка</h4><p>Предлагаемая цель — потеря не более суток серверных изменений и восстановление за час. Тестовый экземпляр читает базу, видит связанные результаты и открывает MIDI. Локальные черновики браузера описаны отдельно.</p></div></div><div><code>docs/BACKUP_RESTORE.md:11</code><code>docs/MAC_MINI.md:10,51</code><code>tools/backup-postgres.sh</code></div></div></details>
+<details class="record" id="issue-06" data-priority="P2" data-area="Урок">
+<summary><span class="num">06</span><span class="tag P2">P2</span><b>Соседние фрагменты делят рекорд, пауза идёт в дневник</b><span class="category">Урок</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>После результата 100% за такты 13–14 поле лучшего результата для ещё не сыгранных тактов 1–2 также показало 100%. Произвольные диапазоны получают один ключ __bars__. Упражнение на 2 с с паузой 3,1 с сохранилось как 5 с.</p>
+<div class="grid"><div><h4>Проверка</h4><p>В начальной позиции выбрать цикл на два такта и завершить один круг в «Разборе». Остановить, выбрать два такта с начала и проверить лучший результат. Повторить короткую пьесу с паузой.</p></div><div><h4>Изменение</h4><p>Включить в ключ границы диапазона и прежнюю идентичность версии, режима и рук. Сохранять историю старых диапазонов без переноса их рекордов. Учитывать интервалы активной игры отдельно от пауз.</p></div><div><h4>Приёмка</h4><p>Новый диапазон пуст. Возврат к 13–14 показывает его результат. Пауза не добавляет времени. Итог по фрагментам явно отделён от проходов всей пьесы.</p></div></div><div><code>apps/web/src/main.js:1557,1690,1993,3021,3131,3690</code><code>apps/web/src/progress-store.js:57,194</code></div></div></details>
+<details class="record" id="issue-07" data-priority="P2" data-area="Данные">
+<summary><span class="num">07</span><span class="tag P2">P2</span><b>При заполненном хранилище пропадает итог</b><span class="category">Данные</span></summary>
+<div class="detail"><span class="eyebrow">Имитация отказа · этап 2</span><p>В тесте запрещена запись только для ключа прогресса. После последней ноты возникла необработанная QuotaExceededError. Карточка не появилась, в дневнике нет записи. Для чтения прогресса обработка ошибок уже есть.</p>
+<div class="grid"><div><h4>Проверка</h4><p>В тестовом браузере имитировать ошибку setItem для piano-progress при завершении practice-task.mid. Сравнить с обычным проходом.</p></div><div><h4>Изменение</h4><p>Разделить вычисление, показ и запись результата. При сбое оставить итог в памяти, предложить сохранение проекта и повтор записи. Не подтверждать успешное сохранение до завершения операции.</p></div><div><h4>Приёмка</h4><p>Итог виден даже при отказе. Ученик понимает, что не записалось. Повтор не дублирует попытку, следующая игра начинается штатно.</p></div></div><div><code>apps/web/src/progress-store.js:44,53</code><code>apps/web/src/practice-session.js:59,146</code><code>apps/web/src/main.js:3021</code></div></div></details>
+<details class="record" id="issue-08" data-priority="P2" data-area="Звук и MIDI">
+<summary><span class="num">08</span><span class="tag P2">P2</span><b>Экспорт MIDI теряет смены темпа и размера</b><span class="category">Звук и MIDI</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>В файле change.mid восемь нот. После первых четырёх долей темп меняется со 120 на 60 BPM, размер с 4/4 на 3/4. После импорта и экспорта остались все восемь нот, но только начальные 120 BPM и 4/4. При проигрывании в другом приложении меняется ритм.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Импортировать change.mid, открыть «Прогресс → Файлы», экспортировать MIDI и повторно прочитать события темпа и размера.</p></div><div><h4>Изменение</h4><p>Записывать все tempoEvents и meterEvents с позициями в тиках. Если требуется упрощённый вариант с фиксированным темпом, обозначить его отдельным выбором.</p></div><div><h4>Приёмка</h4><p>Повторное чтение даёт обе пары событий на долях 0 и 4 с погрешностью до одного тика. Длительность и позиции нот соответствуют выбранной версии.</p></div></div><div><code>apps/web/src/midi.js:64,68</code><code>apps/web/src/midi-writer.js:3,18</code><code>apps/web/src/main.js:2206</code></div></div></details>
+<details class="record" id="issue-09" data-priority="P2" data-area="Интерфейс">
+<summary><span class="num">09</span><span class="tag P2">P2</span><b>После увеличения клавиш аккорд выходит за экран</b><span class="category">Интерфейс</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>При 390 × 844 видно 50 клавиш. Белая занимает 13,4 CSS-пикселя, чёрная 8,1. При 320 пикселях ширины это 11 и 6,6. После увеличения в альбомном режиме клавиатура охватывает MIDI 51–74. Из C3 + G4 + E5 доступна только G4. В текущем масштабе аккорд целиком на экране не сыграть.</p>
+<div class="gallery"><figure><a href="evidence/zoomed.png"><img loading="lazy" src="evidence/zoomed.png" alt="Подсказка требует три клавиши, на экране только G4."></a><figcaption>Подсказка требует три клавиши, на экране только G4.</figcaption></figure><figure><a href="evidence/wait-390x844.png"><img loading="lazy" src="evidence/wait-390x844.png" alt="На ширине 390 пикселей размещены 50 клавиш."></a><figcaption>На ширине 390 пикселей размещены 50 клавиш.</figcaption></figure></div><div class="grid"><div><h4>Проверка</h4><p>На 844 × 390 открыть стартовый пример, трижды нажать «Показать меньше клавиш, крупнее», затем «Разбор». Повернуть устройство и сопоставить результат с новой загрузкой.</p></div><div><h4>Изменение</h4><p>Добавить рядом с клавиатурой кнопку «Показать аккорд», автоподбор диапазона для разбора и подсказки на краях. При смене ориентации учитывать ручной масштаб и позицию. Перемещать диапазон между аккордами, пока клавиши отпущены.</p></div><div><h4>Приёмка</h4><p>Каждая требуемая нота достижима без открытия настроек. Проверить весь аккорд касаниями на 320, 390 и 844 пикселях, затем с внешним MIDI и при повороте экрана.</p></div></div><div><code>apps/web/src/main.js:1312,2575,3549,3938,3956</code><code>apps/web/src/motion/geometry.js:5</code><code>apps/web/src/motion/paint.js:198</code></div></div></details>
+<details class="record" id="issue-10" data-priority="P2" data-area="Интерфейс">
+<summary><span class="num">10</span><span class="tag P2">P2</span><b>Ученик не видит следующий шаг после попытки</b><span class="category">Интерфейс</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>При 844 × 390 карточка имеет 178 пикселей доступной высоты при содержимом 316. При 568 × 320 доступно 124 из 306. Видны звёзды и оценка, а «Ещё раз» и «Медленнее» находятся ниже. После внутренней прокрутки кнопки работают. Подобное есть на 320 × 568.</p>
+<div class="gallery"><figure><a href="evidence/result-844.png"><img loading="lazy" src="evidence/result-844.png" alt="При 844 × 390 кнопки повтора скрыты ниже видимой части."></a><figcaption>При 844 × 390 кнопки повтора скрыты ниже видимой части.</figcaption></figure></div><div class="grid"><div><h4>Проверка</h4><p>Завершить разбор на коротком упражнении в горизонтальном окне. Проверить первый вид до прокрутки и доступность кнопок с клавиатуры.</p></div><div><h4>Изменение</h4><p>Сделать компактный итог с видимой основной кнопкой и количеством верных нот. Подробности и рекомендации оставить в раскрываемом блоке. После закрытия вернуть фокус к занятию.</p></div><div><h4>Приёмка</h4><p>На 320 × 568, 568 × 320 и 844 × 390 видны точность, действие повтора и закрытие. Для повтора не нужно догадываться о прокрутке.</p></div></div><div><code>apps/web/styles.css:887</code><code>apps/web/index.html:199,215</code></div></div></details>
+<details class="record" id="issue-11" data-priority="P2" data-area="Интерфейс">
+<summary><span class="num">11</span><span class="tag P2">P2</span><b>«Практика» означает и раздел, и режим</b><span class="category">Интерфейс</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>В новой сессии показывается учебная обработка на 0:40 в режиме просмотра. Верхняя «Практика» ставит фокус на полотно. Оцениваемая практика спрятана в настройках. Если её выбрать, нижняя кнопка «Практика» с доступным именем «Разбор по нотам» переводит в ожидание. На русской панели прогресса встречается Single pass.</p>
+<div class="gallery"><figure><a href="evidence/progress-mobile.png"><img loading="lazy" src="evidence/progress-mobile.png" alt="На панели прогресса видна английская подпись Single pass."></a><figcaption>На панели прогресса видна английская подпись Single pass.</figcaption></figure></div><div class="grid"><div><h4>Проверка</h4><p>На свежем экране нажать верхнюю «Практику», проверить режим, затем выбрать «Практика» в настройках и нажать одноимённую кнопку снизу. Открыть прогресс.</p></div><div><h4>Изменение</h4><p>Оставить сцену и палитру. Показывать явный выбор «Послушать / Разобрать / Сыграть с оценкой». Для первого входа предложить первые два такта и подпись «Учебная обработка». Для возврата — продолжение. Обновлять подпись, доступное имя и локализацию вместе.</p></div><div><h4>Приёмка</h4><p>Все режимы доступны с основной сцены. Ученик может начать с первого такта или продолжить и видит, будет ли оценка. На трёх новых пользователях проверить старт первой попытки без подсказки за 30 с.</p></div></div><div><code>apps/web/src/motion/studio.js:137,249,271</code><code>apps/web/src/motion/markup.js:26,91</code><code>apps/web/src/motion/nocturne.js:102</code><code>apps/web/src/main.js:3956</code><code>apps/web/src/loop-practice.js:22</code></div></div></details>
+<details class="record" id="issue-12" data-priority="P2" data-area="Интерфейс">
+<summary><span class="num">12</span><span class="tag P2">P2</span><b>Пробел запускает музыку вместо нажатия кнопки</b><span class="category">Интерфейс</span></summary>
+<div class="detail"><span class="eyebrow">Воспроизведено · этап 2</span><p>С фокусом на «Библиотеке» пробел запустил плеер, окно осталось закрытым. После Escape из «Прогресса» фокус оказался на body. Смена системного предпочтения уменьшения движения после первого визита не включила режим даже после перезагрузки.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Дойти Tab до «Библиотеки» и нажать пробел. Открыть и закрыть панель прогресса. В чистом профиле после первого визита включить prefers-reduced-motion и обновить страницу.</p></div><div><h4>Изменение</h4><p>Дать нативным кнопкам приоритет над глобальными клавишами, возвращать фокус вызвавшему элементу. Хранить явное пользовательское переопределение отдельно от режима «Как в системе».</p></div><div><h4>Приёмка</h4><p>Enter и пробел активируют кнопку. На сцене пробел управляет плеером. Escape возвращает фокус. Изменение системной настройки действует без ручной правки профиля и сохраняет явно выбранный пользователем режим.</p></div></div><div><code>apps/web/src/main.js:2764,2785</code><code>apps/web/src/motion/studio.js:241,295</code><code>apps/web/src/motion/preferences.js:15</code><code>apps/web/src/motion/studio.js:72</code></div></div></details>
+<details class="record" id="issue-13" data-priority="P2" data-area="Данные">
+<summary><span class="num">13</span><span class="tag P2">P2</span><b>При смене сборки офлайн-запуск может сломаться</b><span class="category">Данные</span></summary>
+<div class="detail"><span class="eyebrow">Имитация релиза · этап 3</span><p>Сборка A открылась без сети. В изолированной копии изменено имя JS-файла в HTML и манифесте. Файл sw.js остался прежним. Сборка B онлайн работала, но новый скрипт в кэш не попал. После отключения сети осталась исходная разметка без Motion.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Установить A и дождаться управления service worker. В тестовой копии сменить хеш JS и манифест. Открыть B онлайн, отключить сеть и обновить вкладку. DEV без service worker для этой проверки не подходит.</p></div><div><h4>Изменение</h4><p>Связать версию service worker с содержимым сборки. Загружать полную новую оболочку в отдельный кэш. Переключать версии только после проверки комплекта и подтверждения между занятиями. При сбое оставить прежний комплект.</p></div><div><h4>Приёмка</h4><p>Проходят сценарии A → B → офлайн, обрыв загрузки B и возврат к A. Ноты и плеер доступны, API и пользовательские задания не выдаются из кэша.</p></div></div><div><code>apps/web/assets/sw.js:18,46,117,142</code><code>vite.config.js:10,34</code><code>tests/e2e/offline.spec.js:42</code></div></div></details>
+<details class="record" id="issue-14" data-priority="P2" data-area="Звук и MIDI">
+<summary><span class="num">14</span><span class="tag P2">P2</span><b>До старта загружается 14 МБ звука</b><span class="category">Звук и MIDI</span></summary>
+<div class="detail"><span class="eyebrow">Замер · этап 3</span><p>В чистом Chromium до первого нажатия сделано 83 запроса к /piano/, включая 81 OGG. Тела ответов заняли 14 095 128 байт. В отдельном замере при игре кэш занимал 125,1 из 128 МиБ, зарегистрировано 38 вытеснений. Это риск на мобильной сети. Задержка реального телефона не измерялась.</p>
+<div class="grid"><div><h4>Проверка</h4><p>В чистом профиле замерить размеры ресурсов через 3,5 с после загрузки, затем проверить pianoDiagnostics во время игры. Сравнивать одинаковую песню и диапазон.</p></div><div><h4>Изменение</h4><p>Оставить стартовый набор для первых тактов. Подгружать нужный диапазон по ходу игры, отложить остальные уровни громкости. Предложить экономный режим и проверять, что нет повторной загрузки сразу вытесненных сэмплов.</p></div><div><h4>Приёмка</h4><p>Цель эксперимента — до 3 МБ данных пианино до первого действия. На настоящем телефоне сравнить задержку первой ноты, пропуски звука и пиковую память с текущим вариантом.</p></div></div><div><code>apps/web/src/main.js:3206</code><code>apps/web/src/audio-engine.js:455,631,699,757</code></div></div></details>
+<details class="record" id="issue-15" data-priority="P2" data-area="Сервер">
+<summary><span class="num">15</span><span class="tag P2">P2</span><b>Временные аудиофайлы остаются дольше заявленного срока</b><span class="category">Сервер</span></summary>
+<div class="detail"><span class="eyebrow">Проверка среды · этап 3</span><p>В коде указан срок 24 часа. Пять рабочих каталогов импорта объёмом около 38 МиБ оставались без новых изменений 52–63 часа. Четыре относятся к завершённым заданиям и один к ошибке. Найденная уборка подготовленных загрузок решает другую задачу. На томе Mac mini доступно около 12 ГиБ. Это показатель всего диска.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сверять возраст последних изменений в каталогах с финальным статусом задания. Содержимое рабочих записей не открывалось. Не удалять всё по возрасту папки.</p></div><div><h4>Изменение</h4><p>Отделить временный WAV и промежуточные файлы от сохранённого исходника и результата. Ввести сроки по типам и статусам, исключить активные задания и ссылки из проектов. Вначале запустить только расчёт списка и объёма, затем ввести очистку и сигнал о малом остатке.</p></div><div><h4>Приёмка</h4><p>На тестовых заданиях удаляются только разрешённые временные файлы. Повторный запуск безопасен, исходное аудио в пределах согласованного срока и итоговый MIDI доступны после восстановления.</p></div></div><div><code>workers/audio_analysis/audio_import.py:41,206</code><code>workers/api/prepared_storage.py:1,68</code><code>workers/api/reconciliation.py:150</code></div></div></details>
+<details class="record" id="issue-16" data-priority="P2" data-area="Сервер">
+<summary><span class="num">16</span><span class="tag P2">P2</span><b>Проверка состояния сервера смотрит на неиспользуемую очередь</b><span class="category">Сервер</span></summary>
+<div class="detail"><span class="eyebrow">Замер · этап 3</span><p>Оба HTTPS-адреса через Tailscale вернули 200 с проверенным сертификатом. При локальном исполнителе /api/health сообщает ok для SQLite и unavailable для Celery. На самом Mac mini главная страница ответила за 10–12 мс, а проверка состояния заняла 2,28–2,30 с. В обработчике есть безусловное обращение к брокеру.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сопоставить JOB_EXECUTOR с фактически проверяемым сервисом. По одному замеру в каждой среде нельзя судить о постоянной доступности.</p></div><div><h4>Изменение</h4><p>Разделить быстрый ответ о жизни API и готовность к работе. При локальном режиме проверять запуск исполнителя, возраст старейшего задания и доступность хранилища. Показывать Celery как отключённый. Проверить автозапуск после входа в macOS на плановом обслуживании.</p></div><div><h4>Приёмка</h4><p>Цель — локальный p95 быстрой проверки до 200 мс за 20 вызовов. При остановленном тестовом исполнителе готовность меняется. Нормальный локальный режим не выглядит аварией.</p></div></div><div><code>workers/api/main.py:87</code><code>workers/api/job_dispatch.py:113,127</code><code>workers/api/local_executor.py:39,54</code><code>docs/MAC_MINI.md:37</code></div></div></details>
+<details class="record" id="issue-17" data-priority="P2" data-area="Звук и MIDI">
+<summary><span class="num">17</span><span class="tag P2">P2</span><b>Распознанные ноты и добавленные аккорды нужно различать</b><span class="category">Звук и MIDI</span></summary>
+<div class="detail"><span class="eyebrow">Замер · этап 3</span><p>На контрольной мелодии основная модель вернула 10 событий при 8 сыгранных. Transkun вернул 7. Серверный output.mid для каждого варианта содержит ещё 12 озвученных событий Chord Guide. Они отсутствуют на учебной дорожке. Экспорт из интерфейса использует отдельный генератор.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сопоставить timelineTrack с дорожками серверного MIDI, отдельно посчитать ноты Melody, Bass и Chord Guide. Не записывать аккорды сопровождения в ошибки распознавания.</p></div><div><h4>Изменение</h4><p>Сделать точный MIDI без добавленного сопровождения вариантом по умолчанию, а аккорды — явной опцией или метками. Для ложных октав проверить уровень гармоник и уверенность модели. Перед выбором модели расширить набор до реальных согласованных записей с педалью, повторами и аккордами.</p></div><div><h4>Приёмка</h4><p>У MIDI без сопровождения и учебной дорожки совпадают ноты и начала в пределах одного тика. Для каждой модели публикуются совпадения, пропуски и лишние ноты по типу материала. Выбор по одной записи исключён.</p></div></div><div><code>workers/audio_analysis/audio_import.py:431,555</code><code>workers/audio_analysis/song_transcriber.py:921,984</code><code>apps/web/src/audio-import.js:753</code><code>apps/web/src/main.js:2206</code></div></div></details>
+<details class="record" id="issue-18" data-priority="P2" data-area="Сервер">
+<summary><span class="num">18</span><span class="tag P2">P2</span><b>DEV и рабочая версия делят ресурсы одного Mac mini</b><span class="category">Сервер</span></summary>
+<div class="detail"><span class="eyebrow">Риск · этап 3</span><p>У процессов разные базы и очереди, но один CPU, память и диск. В конфигурации рабочей службы ограничитель частоты запросов выключен. Квоты на загрузки, активные задания и параллелизм остаются. Перегрузку и возможность постороннего доступа не проверял.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сопоставить настройки двух LaunchAgent с лимитами приложения. В отдельной среде воспроизвести один обычный импорт и второй конкурентный. Сравнить память, время ожидания и отзывчивость API.</p></div><div><h4>Изменение</h4><p>Проверить разрешения устройств на оба порта. Оставить DEV для разработки. Согласовать лимиты по устройству и общий предел тяжёлых процессов, рабочим заданиям дать приоритет. Контролировать запас места перед началом работы.</p></div><div><h4>Приёмка</h4><p>На стенде второй импорт ожидает или получает понятное объяснение. Рабочая очередь продолжает выполняться. Нагрузка одного устройства не блокирует остальные. Проверены отмена и повтор.</p></div></div><div><code>workers/api/rate_limit.py:30,89</code><code>workers/api/routes_audio_import.py:86,96,206</code><code>workers/api/local_executor.py:38</code><code>docs/MAC_MINI.md:7</code></div></div></details>
+<details class="record" id="issue-19" data-priority="P3" data-area="Данные">
+<summary><span class="num">19</span><span class="tag P3">P3</span><b>Доступ с другого устройства не продолжает занятие автоматически</b><span class="category">Данные</span></summary>
+<div class="detail"><span class="eyebrow">Ограничение · этап 4</span><p>После перезагрузки возвращается Clair de Lune. Во втором профиле история пуста до импорта файла. «Недавние» хранятся в IndexedDB, прогресс в localStorage. Для DEV и рабочей версии это разные хранилища. Команда Neothesia вызывает программу на Mac mini при наличии приложения. Запуск не выполнялся.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Завершить упражнение в профиле A, открыть тот же адрес в чистом профиле B. Сравнить библиотеку и дневник до и после ручного импорта личной копии.</p></div><div><h4>Изменение</h4><p>Сначала показывать, где хранятся занятия, и предлагать продолжить последний черновик с такта, руки и темпа. На удалённых устройствах предлагать скачать MIDI. Отдельно решить, нужна ли персональная синхронизация через Mac mini. Для неё потребуются идентификация пользователя и разрешение конфликтов.</p></div><div><h4>Приёмка</h4><p>На одном устройстве восстанавливается позиция. Ручной перенос работает без подмешивания посторонней истории. При включении синхронизации два устройства не перезаписывают правки молча, DEV не видит рабочие данные.</p></div></div><div><code>apps/web/src/recent-store.js:53</code><code>apps/web/src/main.js:3758,3956</code><code>apps/web/src/project-panel.js:135</code><code>workers/api/routes_visualizers.py:66</code></div></div></details>
+<details class="record" id="issue-20" data-priority="P3" data-area="Инженерия">
+<summary><span class="num">20</span><span class="tag P3">P3</span><b>Автотесты и инструкции отстают от Motion</b><span class="category">Инженерия</span></summary>
+<div class="detail"><span class="eyebrow">Проверка кода · этап 4</span><p>Из 162 браузерных тестов 143 выполняются с принудительным классическим видом. Отдельно есть 11 в motion.spec.js, 4 проверки офлайн и 4 импорта. Чек-лист ожидает пустой экран, 88 клавиш и вход. CLAUDE.md направляет разработку на рабочий порт 4173, хотя Vite использует 4174.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Сверить beforeEach в app, canvas-visual и ui-smoke с helpers.js. Сопоставить чек-лист с чистым открытием Motion и фактическими настройками Mac mini.</p></div><div><h4>Изменение</h4><p>Каждый P1 закрывать воспроизводящим тестом уже на этапе 1. Затем прогнать общие пути в обоих интерфейсах, добавить проверки результата, масштабирования и перехода между сборками. Свести документацию к актуальной карте Mac mini, включая SQLite, запуск и откат.</p></div><div><h4>Приёмка</h4><p>На чистой машине инструкция приводит к DEV, тесты не трогают рабочие данные. Проверки Motion включают реальные пользовательские переходы. Перед релизом есть короткий ручной прогон на Safari и с физической клавиатурой.</p></div></div><div><code>tests/e2e/helpers.js:123</code><code>tests/e2e/motion.spec.js</code><code>playwright.config.js:34</code><code>docs/UI_REGRESSION_CHECKLIST.md:12</code><code>CLAUDE.md:8,17</code><code>vite.config.js:62</code></div></div></details>
+<details class="record" id="issue-21" data-priority="P3" data-area="Инженерия">
+<summary><span class="num">21</span><span class="tag P3">P3</span><b>Состояние занятия и документа меняется из разных мест</b><span class="category">Инженерия</span></summary>
+<div class="detail"><span class="eyebrow">Проверка кода · этап 4</span><p>В main.js 3 965 строк, в db.py 1 766, в styles.css 1 504. Постановка на паузу, перемотка, показ итога и запись истории распределены по разным функциям. Это усложняет согласование поведения двух интерфейсов.</p>
+<div class="grid"><div><h4>Проверка</h4><p>Проследить один путь от beginChunkAttempt через seekToBeat до finishPractice и recordHistory. Сопоставить, где очищаются счётчики и где определяется длительность.</p></div><div><h4>Изменение</h4><p>Извлекать модули вместе с исправлениями. Сначала выделить границы попытки, часы и итог, затем сохранение и восстановление документа. В БД разделять операции с очередью и проектами, сохраняя транзакции. CSS разнести по компонентам при правках.</p></div><div><h4>Приёмка</h4><p>Оба интерфейса используют одинаковые правила оценки. Ключевые переходы проверяются без DOM. Каждое извлечение проходит существующие тесты. Полная перепись проекта не требуется.</p></div></div><div><code>apps/web/src/main.js:1536,1613,3003,3685</code><code>workers/api/db.py</code><code>apps/web/styles.css</code></div></div></details></div></section>
+<section id="audio"><span class="eyebrow">Эксперимент на Mac mini</span><h2>Куда пропали повторные ноты</h2>
+<p>На Mac mini M4 использованы три сгенерированные записи по 9 с на основе локальных сэмплов Salamander v11. Один проход каждой моделью через AudioToMidiService на CPU в четыре потока, без Demucs, сети и пользовательских записей. Мелодия и аккорды звучат по 0,8 с с шагом 1 с, стаккато по 0,22 с с шагом 0,5 с. Начало на 0,2 с.</p><div class="scroll" tabindex="0" role="region" aria-label="Результаты по моделям"><table aria-label="Контрольные записи"><thead><tr><th>Запись</th><th>Модель</th><th>Сыграно</th><th>Совпало</th><th>Пропусков</th><th>Лишних</th><th>Время, с</th></tr></thead><tbody><tr><td>Мелодия</td><td>Основная</td><td>8</td><td>8</td><td>0</td><td>2</td><td>5,81</td></tr><tr><td>Мелодия</td><td>Transkun</td><td>8</td><td>7</td><td>1</td><td>0</td><td>5,23</td></tr><tr><td>Аккорды</td><td>Основная</td><td>24</td><td>24</td><td>0</td><td>4</td><td>3,83</td></tr><tr><td>Аккорды</td><td>Transkun</td><td>24</td><td>21</td><td>3</td><td>0</td><td>4,93</td></tr><tr><td>Стаккато</td><td>Основная</td><td>16</td><td>7</td><td>9</td><td>9</td><td>3,6</td></tr><tr><td>Стаккато</td><td>Transkun</td><td>16</td><td>4</td><td>12</td><td>0</td><td>4,9</td></tr></tbody></table></div>
+<p class="sub">Совпадение означает одинаковую высоту и начало с допуском ±100 мс. Каждое событие сопоставляется один раз. Пропуски и лишние события считаются на учебной дорожке после очистки. Длительности, педаль и разделение рук в метрику не входят. Время включает обработку файла, не включает передачу и очередь. По этой выборке нельзя выбирать лучшую модель для всего репертуара.</p><p class="hint"><b>До очистки Transkun вернул все 16 событий, после неё осталось четыре.</b> На сохранённом входе первого прохода cleanup_notes проверено условие паузы от 0 до 15 мс для ветки коротких нот. Вместо 4 совпадений Transkun сохранил 16, основная модель вместо 7 сохранила 16 и по-прежнему дала 9 лишних. Это проверка гипотезы на одном этапе. Изменение не внесено в приложение.</p><div class="filelinks"><a href="evidence/practice-task.mid" download>MIDI из четырёх нот ↓</a><a href="evidence/change.mid" download>MIDI со сменой темпа и размера ↓</a><a href="evidence/measurements.json" download>Измерения и события JSON ↓</a></div></section>
+<section id="tests"><h2>Проверки и границы аудита</h2><div class="checks"><article><b>Сборка и анализ</b><p>TypeScript для исходников и тестов, Vite и сверка файлов сборки прошли. Ruff проверил формат 62 файлов. mypy не нашёл ошибок в 19 файлах API.</p></article><article><b>Штатные тесты</b><p>54 проверки JavaScript, 306 Python и 162 браузерных теста прошли. Пропущено 15 в Python, из них 8 требуют Linux /proc и 7 требуют PostgreSQL. Штатный браузерный импорт использует fake_heavy.</p></article><article><b>Дополнительная проверка</b><p>21 диагностический сценарий Playwright, в том числе 16 размеров окна, касания, перезагрузка, два профиля, переполнение хранилища и смена сборки. Это наблюдения, отдельно от числа прошедших тестов.</p></article><article><b>Плавность</b><p>По 4,3 с воспроизведения, 385 нот в примере. В Chromium на Mac mini при 1440 × 900 и 390 × 844 получено около 60 кадров/с. Время рисования p95 равно 0,5 мс при бюджете 8 мс. Интервал между кадрами p95 равен 16,8 мс. Данные рендера не измеряют задержку аудио.</p></article><article><b>Что стоит сохранить</b><p>Два цвета для партий, подсветка клавиш, видимая шкала, общий музыкальный документ и отдельный DEV. На всех 16 размерах у видимых органов управления на стартовой сцене центры доступны для нажатия, выхода за границы окна не обнаружено.</p></article></div><p>Срез main 63234f2 от 12 декабря 2026 года. Рабочая среда и DEV на Mac mini указывают на одну ревизию. На рабочем сервере ещё до аудита отсутствовал отслеживаемый ZIP-архив Neothesia. Это состояние сохранено. Проверены два HTTPS-адреса через Tailscale с MacBook, сертификаты и доступность API. Доступ со всех устройств сети отдельно не подтверждался.</p><p>Сборка, статические проверки, штатные тесты и дополнительные эксперименты выполнялись в изолированных каталогах на Mac mini. Рабочие данные проверены только на чтение по агрегатам и метаданным. Код приложения, службы и настройки не изменены. Релиза не было. Папка отчёта добавлена в DEV и в локальную копию на MacBook.</p><p>Мобильные проверки выполнены в Chromium с эмуляцией размеров и касаний. Не охвачены физические телефоны и MIDI-клавиатура, Safari, Firefox, VoiceOver, YouTube, Demucs, длительная нагрузка, полный аудит безопасности, перезагрузка сервера и восстановление из копии. Интервью с учениками не проводились.</p></section>
+</main><footer><div class="row">Piano Trainer · 63234f2<span class="spacer"></span><a href="README.md">Открыть Markdown</a><a href="#top">Наверх ↑</a></div></footer>
+<script>
+const entries=Array.from(document.querySelectorAll(".record"))
+const tabs=Array.from(document.querySelectorAll("button[data-pick]"))
+const area=document.getElementById("area")
+const expand=document.getElementById("expand")
+let priority=""
+function updateExpand(){
+  const shown=entries.filter(e=>!e.hidden)
+  expand.disabled=shown.length===0
+  expand.textContent=shown.length&&shown.every(e=>e.open)?"Свернуть все":"Раскрыть все"
+}
+function filter(){
+  for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.pick===priority))
+  for(const t of entries)t.hidden=!!((priority&&t.dataset.priority!==priority)||(area.value&&t.dataset.area!==area.value))
+  const n=entries.filter(e=>!e.hidden).length
+  document.getElementById("count").textContent=n?"Показано "+n+" из "+entries.length:"Совпадений нет. Выберите другую область или нажмите «Все»."
+  updateExpand()
+}
+for(const b of tabs)b.addEventListener("click",()=>{
+  priority=b.dataset.pick
+  if(!priority)area.value=""
+  filter()
+})
+area.addEventListener("change",filter)
+for(const t of entries)t.addEventListener("toggle",updateExpand)
+expand.addEventListener("click",()=>{
+  const shown=entries.filter(e=>!e.hidden)
+  const value=!shown.every(e=>e.open)
+  for(const t of shown)t.open=value
+  updateExpand()
+})
+function reveal(){
+  const el=entries.find(e=>"#"+e.id===location.hash)
+  if(!el)return
+  priority=""
+  area.value=""
+  filter()
+  el.open=true
+  el.scrollIntoView({block:"start"})
+  el.querySelector("summary").focus({preventScroll:true})
+}
+window.addEventListener("hashchange",reveal)
+for(const a of document.querySelectorAll(".lead a"))a.addEventListener("click",()=>{if(location.hash===a.hash)reveal()})
+let beforePrint=[]
+window.addEventListener("beforeprint",()=>{
+  beforePrint=entries.map(e=>e.open)
+  for(const e of entries){e.hidden=false;e.open=true}
+})
+window.addEventListener("afterprint",()=>{
+  entries.forEach((e,i)=>e.open=beforePrint[i])
+  filter()
+})
+filter()
+reveal()
+
+</script></body></html>

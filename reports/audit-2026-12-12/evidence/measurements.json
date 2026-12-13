@@ -1,0 +1,2896 @@
+{
+  "revision": "63234f2425f1f969377630cee4c8a9d6e7260f51",
+  "date": "2026-12-12",
+  "environment": "Isolated Chromium on Mac mini. Synthetic input only.",
+  "tests": {
+    "js": 54,
+    "python": 306,
+    "skippedPython": 15,
+    "playwright": 162,
+    "diagnosticScenarios": 21
+  },
+  "practice": {
+    "normal": {
+      "start": {
+        "title": "practice-task",
+        "beat": "0:00",
+        "status": "Пауза",
+        "summary": "Single pass · Обе руки · Играем.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "learn"
+      },
+      "end": {
+        "title": "practice-task",
+        "beat": "0:02",
+        "status": "Воспроизвести",
+        "summary": "Ожидание · 100% · Хорошо — можно поднять темп.",
+        "shown": true,
+        "last": {
+          "title": "practice-task",
+          "accuracy": 100,
+          "tempo": 100,
+          "fragment": "Вся песня",
+          "seconds": 2,
+          "at": "2026-12-12T13:31:10.404Z"
+        },
+        "mode": "wait",
+        "active": "BUTTON"
+      },
+      "errors": [],
+      "result": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 0\n\nТемп повышен до 105 %\nВернуть прежний\n\nХорошо — можно поднять темп.\n\nЕщё раз\nМедленнее"
+    },
+    "late": {
+      "start": {
+        "title": "practice-task",
+        "beat": "0:01",
+        "status": "Пауза",
+        "summary": "Single pass · Обе руки · Играем.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "learn"
+      },
+      "end": {
+        "title": "practice-task",
+        "beat": "0:02",
+        "status": "Воспроизвести",
+        "summary": "Ожидание · 50% · Сыграйте этот фрагмент ещё раз, медленнее.",
+        "shown": true,
+        "last": {
+          "title": "practice-task",
+          "accuracy": 50,
+          "tempo": 100,
+          "fragment": "Вся песня",
+          "seconds": 1,
+          "at": "2026-12-12T13:31:11.784Z"
+        },
+        "mode": "wait",
+        "active": "BUTTON"
+      },
+      "errors": [],
+      "result": "×\n★★★\nНеплохое начало\n\n50 % точность\n\nВерно 2 · Пропущено 0 · Лишние 0\n\nТемп снижен до 90 %\nВернуть прежний\n\nСыграйте этот фрагмент ещё раз, медленнее.\n\nЕщё раз\nМедленнее"
+    },
+    "seek": {
+      "start": {
+        "title": "practice-task",
+        "beat": "0:00",
+        "status": "Пауза",
+        "summary": "Single pass · Обе руки · Играем.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "learn"
+      },
+      "end": {
+        "title": "practice-task",
+        "beat": "0:02",
+        "status": "Воспроизвести",
+        "summary": "Ожидание · 125% · Хорошо — можно поднять темп.",
+        "shown": true,
+        "last": {
+          "title": "practice-task",
+          "accuracy": 125,
+          "tempo": 100,
+          "fragment": "Вся песня",
+          "seconds": 3,
+          "at": "2026-12-12T13:31:15.337Z"
+        },
+        "mode": "wait",
+        "active": "BUTTON"
+      },
+      "errors": [],
+      "result": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 5 · Пропущено 0 · Лишние 0\n\nТемп повышен до 105 %\nВернуть прежний\n\nХорошо — можно поднять темп.\n\nЕщё раз\nМедленнее"
+    },
+    "pause": {
+      "start": {
+        "title": "practice-task",
+        "beat": "0:00",
+        "status": "Пауза",
+        "summary": "Single pass · Обе руки · Играем.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "learn"
+      },
+      "end": {
+        "title": "practice-task",
+        "beat": "0:02",
+        "status": "Воспроизвести",
+        "summary": "Ожидание · 100% · Хорошо — можно поднять темп.",
+        "shown": true,
+        "last": {
+          "title": "practice-task",
+          "accuracy": 100,
+          "tempo": 100,
+          "fragment": "Вся песня",
+          "seconds": 5,
+          "at": "2026-12-12T13:31:21.217Z"
+        },
+        "mode": "wait",
+        "active": "BUTTON"
+      },
+      "errors": [],
+      "result": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 0\n\nТемп повышен до 105 %\nВернуть прежний\n\nХорошо — можно поднять темп.\n\nЕщё раз\nМедленнее"
+    },
+    "quota": {
+      "start": {
+        "title": "practice-task",
+        "beat": "0:00",
+        "status": "Пауза",
+        "summary": "Single pass · Обе руки · Играем.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "learn"
+      },
+      "end": {
+        "title": "practice-task",
+        "beat": "0:02",
+        "status": "Воспроизвести",
+        "summary": "Ожидание · 100% · Хорошо — можно поднять темп.",
+        "shown": false,
+        "last": null,
+        "mode": "wait",
+        "active": "BUTTON"
+      },
+      "errors": [
+        "Simulated full storage"
+      ],
+      "result": null
+    }
+  },
+  "barRanges": {
+    "name": "Такты 13–14",
+    "best": "100 %",
+    "newName": "Такты 1–2",
+    "newBest": "100 %"
+  },
+  "edits": {
+    "before": "C4 · правая",
+    "edit": "C#4 · правая",
+    "switched": "Ода к радости",
+    "dialogs": 0,
+    "again": "C4 · правая"
+  },
+  "profiles": {
+    "snapshot": {
+      "song": "Ода к радости",
+      "other": [
+        "practice-task"
+      ],
+      "keys": [
+        "version",
+        "documentId",
+        "revision",
+        "savedAt",
+        "provenance",
+        "song",
+        "arrangement",
+        "baseArrangement",
+        "harmony",
+        "baseHarmony",
+        "progress",
+        "audioJob",
+        "practiceHistory"
+      ]
+    },
+    "reopen": "Clair de Lune",
+    "otherProfile": null,
+    "restored": "Ода к радости",
+    "importedHistory": "practice-task"
+  },
+  "viewports": [
+    {
+      "viewport": "390x844",
+      "keys": 50,
+      "whiteKeyCSSpx": 13.4,
+      "blackKeyCSSpx": 8.1,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "1440x900",
+      "keys": 61,
+      "whiteKeyCSSpx": 40.0,
+      "blackKeyCSSpx": 24.0,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "568x320",
+      "keys": 50,
+      "whiteKeyCSSpx": 19.6,
+      "blackKeyCSSpx": 11.8,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "320x568",
+      "keys": 50,
+      "whiteKeyCSSpx": 11.0,
+      "blackKeyCSSpx": 6.6,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "360x640",
+      "keys": 50,
+      "whiteKeyCSSpx": 12.4,
+      "blackKeyCSSpx": 7.4,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "412x915",
+      "keys": 50,
+      "whiteKeyCSSpx": 14.2,
+      "blackKeyCSSpx": 8.5,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "667x375",
+      "keys": 50,
+      "whiteKeyCSSpx": 23.0,
+      "blackKeyCSSpx": 13.8,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "740x360",
+      "keys": 50,
+      "whiteKeyCSSpx": 25.5,
+      "blackKeyCSSpx": 15.3,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "768x1024",
+      "keys": 50,
+      "whiteKeyCSSpx": 26.5,
+      "blackKeyCSSpx": 15.9,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "812x375",
+      "keys": 61,
+      "whiteKeyCSSpx": 22.5,
+      "blackKeyCSSpx": 13.5,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "844x390",
+      "keys": 61,
+      "whiteKeyCSSpx": 23.4,
+      "blackKeyCSSpx": 14.1,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "915x412",
+      "keys": 61,
+      "whiteKeyCSSpx": 25.4,
+      "blackKeyCSSpx": 15.3,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "1024x768",
+      "keys": 61,
+      "whiteKeyCSSpx": 28.4,
+      "blackKeyCSSpx": 17.1,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "1280x720",
+      "keys": 61,
+      "whiteKeyCSSpx": 35.5,
+      "blackKeyCSSpx": 21.3,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "480x360",
+      "keys": 50,
+      "whiteKeyCSSpx": 16.5,
+      "blackKeyCSSpx": 9.9,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    },
+    {
+      "viewport": "820x1180",
+      "keys": 61,
+      "whiteKeyCSSpx": 22.8,
+      "blackKeyCSSpx": 13.7,
+      "startControlCentersBlocked": [],
+      "startControlsOutOfBounds": []
+    }
+  ],
+  "resultCard": [
+    {
+      "viewport": "390x844",
+      "contentHeight": 299,
+      "viewportHeight": 299,
+      "initiallyHidden": [],
+      "retryAfterScroll": true
+    },
+    {
+      "viewport": "320x568",
+      "contentHeight": 323,
+      "viewportHeight": 240,
+      "initiallyHidden": [
+        "resultRetryButton",
+        "resultSlowerButton"
+      ],
+      "retryAfterScroll": true
+    },
+    {
+      "viewport": "568x320",
+      "contentHeight": 306,
+      "viewportHeight": 124,
+      "initiallyHidden": [
+        "resultTempoUndo",
+        "resultRetryButton",
+        "resultSlowerButton"
+      ],
+      "retryAfterScroll": true
+    },
+    {
+      "viewport": "844x390",
+      "contentHeight": 316,
+      "viewportHeight": 178,
+      "initiallyHidden": [
+        "resultTempoUndo",
+        "resultRetryButton",
+        "resultSlowerButton"
+      ],
+      "retryAfterScroll": true
+    },
+    {
+      "viewport": "768x1024",
+      "contentHeight": 313,
+      "viewportHeight": 313,
+      "initiallyHidden": [],
+      "retryAfterScroll": true
+    },
+    {
+      "viewport": "1440x900",
+      "contentHeight": 336,
+      "viewportHeight": 336,
+      "initiallyHidden": [],
+      "retryAfterScroll": true
+    }
+  ],
+  "keyboardZoom": {
+    "viewport": "844x390",
+    "count": 24,
+    "low": 51,
+    "high": 74,
+    "illuminated": [
+      "67"
+    ],
+    "prompt": "Нажмите C3 + G4 + E5"
+  },
+  "navigation": {
+    "start": [
+      "demo",
+      "Разбор",
+      "Разбор по нотам",
+      "0:40",
+      ""
+    ],
+    "clicked": [
+      "demo",
+      "Разбор",
+      "Разбор по нотам",
+      "0:40",
+      "rollCanvas"
+    ],
+    "settingsMode": [
+      "practice",
+      "Практика",
+      "Разбор по нотам",
+      "0:40",
+      ""
+    ],
+    "clickedPractice": [
+      "wait",
+      "Разбор",
+      "Разбор по нотам",
+      "0:40",
+      "learn"
+    ],
+    "sidebar": [
+      "wait",
+      "Разбор",
+      "Разбор по нотам",
+      "0:00",
+      "motionClose"
+    ],
+    "esc": [
+      "wait",
+      "Разбор",
+      "Разбор по нотам",
+      "0:00",
+      ""
+    ],
+    "afterTab": [
+      "wait",
+      "Разбор",
+      "Разбор по нотам",
+      "0:00",
+      ""
+    ]
+  },
+  "spaceOnLibrary": {
+    "openDialogs": 0,
+    "player": "Пауза"
+  },
+  "midi": {
+    "before": {
+      "t": [
+        {
+          "beat": 0,
+          "bpm": 120
+        },
+        {
+          "beat": 4,
+          "bpm": 60
+        }
+      ],
+      "m": [
+        {
+          "beat": 0,
+          "numerator": 4,
+          "denominator": 4
+        },
+        {
+          "beat": 4,
+          "numerator": 3,
+          "denominator": 4
+        }
+      ],
+      "props": [
+        "title",
+        "format",
+        "ticksPerBeat",
+        "timeSignature",
+        "tempoEvents",
+        "meterEvents",
+        "tracks",
+        "notes",
+        "durationBeats"
+      ],
+      "len": 8
+    },
+    "after": {
+      "t": [
+        {
+          "beat": 0,
+          "bpm": 120
+        }
+      ],
+      "m": [
+        {
+          "beat": 0,
+          "numerator": 4,
+          "denominator": 4
+        }
+      ],
+      "props": [
+        "title",
+        "format",
+        "ticksPerBeat",
+        "timeSignature",
+        "tempoEvents",
+        "meterEvents",
+        "tracks",
+        "notes",
+        "durationBeats"
+      ],
+      "len": 8
+    }
+  },
+  "offline": {
+    "offlineBefore": true,
+    "version": 1,
+    "cachedB": false,
+    "onlineAfter": true,
+    "offlineAfter": false,
+    "failed": [
+      "/assets/index-audit-rev2.js"
+    ]
+  },
+  "preload": {
+    "resources": 87,
+    "count": 83,
+    "sampleBytes": 14095128,
+    "other": 429954
+  },
+  "render": [
+    {
+      "width": 1440,
+      "height": 900,
+      "deviceScaleFactor": 1,
+      "profile": {
+        "fps": 60,
+        "p95Gap": 16.8,
+        "render": {
+          "frames": 263,
+          "window": 240,
+          "budgetMs": 8,
+          "p50": 0.20000004768371582,
+          "p95": 0.5,
+          "p99": 0.7999999523162842,
+          "max": 0.9000000953674316,
+          "worst": 1.9000000953674316,
+          "meanMs": 0.2716666618982951,
+          "overBudgetFrames": 0,
+          "withinBudget": true
+        },
+        "notes": {
+          "total": 385,
+          "inChunk": 385,
+          "inRollWindow": 21,
+          "handMode": "both",
+          "neededRange": {
+            "minPitch": 37,
+            "maxPitch": 88
+          }
+        },
+        "samples": {
+          "entries": 30,
+          "bytes": 131219456,
+          "limitBytes": 134217728,
+          "decodingBytes": 0,
+          "pinnedBytes": 69179904,
+          "activeBytes": 16909824,
+          "evicted": 38,
+          "rejected": 0
+        }
+      },
+      "reducedBefore": false,
+      "reducedAfter": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "profile": {
+        "fps": 60,
+        "p95Gap": 16.8,
+        "render": {
+          "frames": 262,
+          "window": 240,
+          "budgetMs": 8,
+          "p50": 0.20000004768371582,
+          "p95": 0.5,
+          "p99": 0.6000001430511475,
+          "max": 0.7999999523162842,
+          "worst": 4.299999952316284,
+          "meanMs": 0.21375000178813935,
+          "overBudgetFrames": 0,
+          "withinBudget": true
+        },
+        "notes": {
+          "total": 385,
+          "inChunk": 385,
+          "inRollWindow": 21,
+          "handMode": "both",
+          "neededRange": {
+            "minPitch": 37,
+            "maxPitch": 88
+          }
+        },
+        "samples": {
+          "entries": 30,
+          "bytes": 131219456,
+          "limitBytes": 134217728,
+          "decodingBytes": 0,
+          "pinnedBytes": 69179904,
+          "activeBytes": 23023616,
+          "evicted": 38,
+          "rejected": 0
+        }
+      },
+      "reducedBefore": false,
+      "reducedAfter": false
+    }
+  ],
+  "server": {
+    "sqliteQuickCheck": "ok",
+    "latestLocatedCopyJobs": 7,
+    "liveJobs": 9,
+    "importDirs": 5,
+    "approxImportMiB": 38,
+    "diskFreeGiB": 12,
+    "healthLocalSeconds": {
+      "prod": 2.295,
+      "dev": 2.282
+    },
+    "healthTailscaleSeconds": {
+      "prod": 2.478,
+      "dev": 2.305
+    }
+  },
+  "audioProtocol": [
+    "На Mac mini M4 использованы три сгенерированные записи по 9 с на основе локальных сэмплов Salamander v11. Один проход каждой моделью через AudioToMidiService на CPU в четыре потока, без Demucs, сети и пользовательских записей. Мелодия и аккорды звучат по 0,8 с с шагом 1 с, стаккато по 0,22 с с шагом 0,5 с. Начало на 0,2 с.",
+    "Совпадение означает одинаковую высоту и начало с допуском ±100 мс. Каждое событие сопоставляется один раз. Пропуски и лишние события считаются на учебной дорожке после очистки. Длительности, педаль и разделение рук в метрику не входят. Время включает обработку файла, не включает передачу и очередь. По этой выборке нельзя выбирать лучшую модель для всего репертуара.",
+    "На сохранённом входе первого прохода cleanup_notes проверено условие паузы от 0 до 15 мс для ветки коротких нот. Вместо 4 совпадений Transkun сохранил 16, основная модель вместо 7 сохранила 16 и по-прежнему дала 9 лишних. Это проверка гипотезы на одном этапе. Изменение не внесено в приложение."
+  ],
+  "transcription": [
+    {
+      "case": "scale",
+      "engine": "piano_transcription",
+      "seconds": 5.81,
+      "bpm": 60.093,
+      "expected": 8,
+      "found": 10,
+      "matched": 8,
+      "extra": 2,
+      "missing": 0,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 10,
+        "Bass": 0,
+        "Chord Guide": 12
+      },
+      "input": [
+        [
+          0.2,
+          60,
+          0.8
+        ],
+        [
+          1.2,
+          63,
+          0.8
+        ],
+        [
+          2.2,
+          66,
+          0.8
+        ],
+        [
+          3.2,
+          69,
+          0.8
+        ],
+        [
+          4.2,
+          72,
+          0.8
+        ],
+        [
+          5.2,
+          69,
+          0.8
+        ],
+        [
+          6.2,
+          63,
+          0.8
+        ],
+        [
+          7.2,
+          60,
+          0.8
+        ]
+      ],
+      "output": [
+        [
+          0.1872,
+          60,
+          0.7488
+        ],
+        [
+          1.1857,
+          63,
+          0.7488
+        ],
+        [
+          1.1857,
+          75,
+          1.3105
+        ],
+        [
+          2.1841,
+          66,
+          0.7488
+        ],
+        [
+          3.245,
+          69,
+          0.6864
+        ],
+        [
+          4.2434,
+          72,
+          0.6864
+        ],
+        [
+          5.2419,
+          69,
+          4.7426
+        ],
+        [
+          6.2403,
+          63,
+          0.6864
+        ],
+        [
+          6.2403,
+          75,
+          3.7442
+        ],
+        [
+          7.2388,
+          60,
+          2.7457
+        ]
+      ],
+      "matches": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          5,
+          6
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          9
+        ]
+      ]
+    },
+    {
+      "case": "scale",
+      "engine": "transkun",
+      "seconds": 5.23,
+      "bpm": 60.093,
+      "expected": 8,
+      "found": 7,
+      "matched": 7,
+      "extra": 0,
+      "missing": 1,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 7,
+        "Bass": 0,
+        "Chord Guide": 12
+      },
+      "input": [
+        [
+          0.2,
+          60,
+          0.8
+        ],
+        [
+          1.2,
+          63,
+          0.8
+        ],
+        [
+          2.2,
+          66,
+          0.8
+        ],
+        [
+          3.2,
+          69,
+          0.8
+        ],
+        [
+          4.2,
+          72,
+          0.8
+        ],
+        [
+          5.2,
+          69,
+          0.8
+        ],
+        [
+          6.2,
+          63,
+          0.8
+        ],
+        [
+          7.2,
+          60,
+          0.8
+        ]
+      ],
+      "output": [
+        [
+          0.1872,
+          60,
+          0.1248
+        ],
+        [
+          1.1857,
+          63,
+          0.1248
+        ],
+        [
+          2.1841,
+          66,
+          0.1248
+        ],
+        [
+          3.1826,
+          69,
+          0.1248
+        ],
+        [
+          4.2434,
+          72,
+          0.1248
+        ],
+        [
+          5.2419,
+          69,
+          0.1248
+        ],
+        [
+          7.2388,
+          60,
+          0.1248
+        ]
+      ],
+      "matches": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          7,
+          6
+        ]
+      ]
+    },
+    {
+      "case": "chords",
+      "engine": "piano_transcription",
+      "seconds": 3.83,
+      "bpm": 60.093,
+      "expected": 24,
+      "found": 28,
+      "matched": 24,
+      "extra": 4,
+      "missing": 0,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 28,
+        "Bass": 0,
+        "Chord Guide": 8
+      },
+      "input": [
+        [
+          0.2,
+          48,
+          0.8
+        ],
+        [
+          0.2,
+          63,
+          0.8
+        ],
+        [
+          0.2,
+          69,
+          0.8
+        ],
+        [
+          1.2,
+          54,
+          0.8
+        ],
+        [
+          1.2,
+          60,
+          0.8
+        ],
+        [
+          1.2,
+          69,
+          0.8
+        ],
+        [
+          2.2,
+          57,
+          0.8
+        ],
+        [
+          2.2,
+          63,
+          0.8
+        ],
+        [
+          2.2,
+          72,
+          0.8
+        ],
+        [
+          3.2,
+          51,
+          0.8
+        ],
+        [
+          3.2,
+          60,
+          0.8
+        ],
+        [
+          3.2,
+          66,
+          0.8
+        ],
+        [
+          4.2,
+          48,
+          0.8
+        ],
+        [
+          4.2,
+          63,
+          0.8
+        ],
+        [
+          4.2,
+          69,
+          0.8
+        ],
+        [
+          5.2,
+          54,
+          0.8
+        ],
+        [
+          5.2,
+          60,
+          0.8
+        ],
+        [
+          5.2,
+          69,
+          0.8
+        ],
+        [
+          6.2,
+          57,
+          0.8
+        ],
+        [
+          6.2,
+          63,
+          0.8
+        ],
+        [
+          6.2,
+          72,
+          0.8
+        ],
+        [
+          7.2,
+          48,
+          0.8
+        ],
+        [
+          7.2,
+          63,
+          0.8
+        ],
+        [
+          7.2,
+          69,
+          0.8
+        ]
+      ],
+      "output": [
+        [
+          0.1872,
+          48,
+          0.7488
+        ],
+        [
+          0.1872,
+          60,
+          0.7488
+        ],
+        [
+          0.1872,
+          63,
+          0.7488
+        ],
+        [
+          0.1872,
+          69,
+          0.7488
+        ],
+        [
+          0.1872,
+          75,
+          1.4353
+        ],
+        [
+          1.1857,
+          54,
+          0.7488
+        ],
+        [
+          1.1857,
+          60,
+          0.7488
+        ],
+        [
+          1.1857,
+          69,
+          0.7488
+        ],
+        [
+          2.1841,
+          57,
+          0.7488
+        ],
+        [
+          2.1841,
+          63,
+          0.7488
+        ],
+        [
+          2.1841,
+          72,
+          0.7488
+        ],
+        [
+          2.2465,
+          69,
+          0.6864
+        ],
+        [
+          3.1826,
+          51,
+          0.7488
+        ],
+        [
+          3.1826,
+          60,
+          0.7488
+        ],
+        [
+          3.1826,
+          66,
+          0.7488
+        ],
+        [
+          4.181,
+          48,
+          0.7488
+        ],
+        [
+          4.181,
+          63,
+          0.7488
+        ],
+        [
+          4.181,
+          69,
+          0.7488
+        ],
+        [
+          5.2419,
+          54,
+          0.6864
+        ],
+        [
+          5.2419,
+          60,
+          0.6864
+        ],
+        [
+          5.2419,
+          69,
+          0.6864
+        ],
+        [
+          6.2403,
+          57,
+          0.6864
+        ],
+        [
+          6.2403,
+          63,
+          0.6864
+        ],
+        [
+          6.2403,
+          69,
+          0.6864
+        ],
+        [
+          6.2403,
+          72,
+          0.6864
+        ],
+        [
+          7.1764,
+          63,
+          2.8081
+        ],
+        [
+          7.1764,
+          69,
+          2.8081
+        ],
+        [
+          7.2388,
+          48,
+          2.7457
+        ]
+      ],
+      "matches": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          5,
+          7
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          9,
+          12
+        ],
+        [
+          10,
+          13
+        ],
+        [
+          11,
+          14
+        ],
+        [
+          12,
+          15
+        ],
+        [
+          13,
+          16
+        ],
+        [
+          14,
+          17
+        ],
+        [
+          15,
+          18
+        ],
+        [
+          16,
+          19
+        ],
+        [
+          17,
+          20
+        ],
+        [
+          18,
+          21
+        ],
+        [
+          19,
+          22
+        ],
+        [
+          20,
+          24
+        ],
+        [
+          21,
+          27
+        ],
+        [
+          22,
+          25
+        ],
+        [
+          23,
+          26
+        ]
+      ]
+    },
+    {
+      "case": "chords",
+      "engine": "transkun",
+      "seconds": 4.93,
+      "bpm": 60.093,
+      "expected": 24,
+      "found": 21,
+      "matched": 21,
+      "extra": 0,
+      "missing": 3,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 21,
+        "Bass": 0,
+        "Chord Guide": 8
+      },
+      "input": [
+        [
+          0.2,
+          48,
+          0.8
+        ],
+        [
+          0.2,
+          63,
+          0.8
+        ],
+        [
+          0.2,
+          69,
+          0.8
+        ],
+        [
+          1.2,
+          54,
+          0.8
+        ],
+        [
+          1.2,
+          60,
+          0.8
+        ],
+        [
+          1.2,
+          69,
+          0.8
+        ],
+        [
+          2.2,
+          57,
+          0.8
+        ],
+        [
+          2.2,
+          63,
+          0.8
+        ],
+        [
+          2.2,
+          72,
+          0.8
+        ],
+        [
+          3.2,
+          51,
+          0.8
+        ],
+        [
+          3.2,
+          60,
+          0.8
+        ],
+        [
+          3.2,
+          66,
+          0.8
+        ],
+        [
+          4.2,
+          48,
+          0.8
+        ],
+        [
+          4.2,
+          63,
+          0.8
+        ],
+        [
+          4.2,
+          69,
+          0.8
+        ],
+        [
+          5.2,
+          54,
+          0.8
+        ],
+        [
+          5.2,
+          60,
+          0.8
+        ],
+        [
+          5.2,
+          69,
+          0.8
+        ],
+        [
+          6.2,
+          57,
+          0.8
+        ],
+        [
+          6.2,
+          63,
+          0.8
+        ],
+        [
+          6.2,
+          72,
+          0.8
+        ],
+        [
+          7.2,
+          48,
+          0.8
+        ],
+        [
+          7.2,
+          63,
+          0.8
+        ],
+        [
+          7.2,
+          69,
+          0.8
+        ]
+      ],
+      "output": [
+        [
+          0.1872,
+          69,
+          1.1233
+        ],
+        [
+          1.1857,
+          54,
+          0.1248
+        ],
+        [
+          1.1857,
+          60,
+          0.1248
+        ],
+        [
+          2.1841,
+          57,
+          0.1248
+        ],
+        [
+          2.1841,
+          63,
+          0.1248
+        ],
+        [
+          2.1841,
+          72,
+          0.1248
+        ],
+        [
+          3.1826,
+          51,
+          0.7488
+        ],
+        [
+          3.1826,
+          60,
+          0.1248
+        ],
+        [
+          3.1826,
+          66,
+          0.1248
+        ],
+        [
+          4.181,
+          48,
+          0.7488
+        ],
+        [
+          4.181,
+          63,
+          0.1248
+        ],
+        [
+          4.181,
+          69,
+          0.1248
+        ],
+        [
+          5.1795,
+          54,
+          0.1248
+        ],
+        [
+          5.1795,
+          60,
+          0.1248
+        ],
+        [
+          5.1795,
+          69,
+          0.1248
+        ],
+        [
+          6.1779,
+          57,
+          0.1248
+        ],
+        [
+          6.1779,
+          63,
+          0.1248
+        ],
+        [
+          6.1779,
+          72,
+          0.1248
+        ],
+        [
+          7.1764,
+          48,
+          0.7488
+        ],
+        [
+          7.1764,
+          63,
+          0.1248
+        ],
+        [
+          7.1764,
+          69,
+          0.1248
+        ]
+      ],
+      "matches": [
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          4,
+          2
+        ],
+        [
+          6,
+          3
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          8,
+          5
+        ],
+        [
+          9,
+          6
+        ],
+        [
+          10,
+          7
+        ],
+        [
+          11,
+          8
+        ],
+        [
+          12,
+          9
+        ],
+        [
+          13,
+          10
+        ],
+        [
+          14,
+          11
+        ],
+        [
+          15,
+          12
+        ],
+        [
+          16,
+          13
+        ],
+        [
+          17,
+          14
+        ],
+        [
+          18,
+          15
+        ],
+        [
+          19,
+          16
+        ],
+        [
+          20,
+          17
+        ],
+        [
+          21,
+          18
+        ],
+        [
+          22,
+          19
+        ],
+        [
+          23,
+          20
+        ]
+      ]
+    },
+    {
+      "case": "staccato",
+      "engine": "piano_transcription",
+      "seconds": 3.6,
+      "bpm": 120.185,
+      "expected": 16,
+      "found": 16,
+      "matched": 7,
+      "extra": 9,
+      "missing": 9,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 16,
+        "Bass": 0,
+        "Chord Guide": 16
+      },
+      "input": [
+        [
+          0.2,
+          60,
+          0.22
+        ],
+        [
+          0.7,
+          60,
+          0.22
+        ],
+        [
+          1.2,
+          60,
+          0.22
+        ],
+        [
+          1.7,
+          60,
+          0.22
+        ],
+        [
+          2.2,
+          63,
+          0.22
+        ],
+        [
+          2.7,
+          63,
+          0.22
+        ],
+        [
+          3.2,
+          63,
+          0.22
+        ],
+        [
+          3.7,
+          63,
+          0.22
+        ],
+        [
+          4.2,
+          69,
+          0.22
+        ],
+        [
+          4.7,
+          69,
+          0.22
+        ],
+        [
+          5.2,
+          69,
+          0.22
+        ],
+        [
+          5.7,
+          69,
+          0.22
+        ],
+        [
+          6.2,
+          60,
+          0.22
+        ],
+        [
+          6.7,
+          60,
+          0.22
+        ],
+        [
+          7.2,
+          60,
+          0.22
+        ],
+        [
+          7.7,
+          60,
+          0.22
+        ]
+      ],
+      "output": [
+        [
+          0.2184,
+          60,
+          1.6537
+        ],
+        [
+          2.2153,
+          63,
+          0.156
+        ],
+        [
+          2.2153,
+          70,
+          0.2184
+        ],
+        [
+          2.2153,
+          75,
+          0.312
+        ],
+        [
+          2.7146,
+          63,
+          0.156
+        ],
+        [
+          2.7146,
+          70,
+          0.2496
+        ],
+        [
+          2.7146,
+          75,
+          0.3432
+        ],
+        [
+          3.2138,
+          63,
+          0.156
+        ],
+        [
+          3.2138,
+          70,
+          0.2496
+        ],
+        [
+          3.2138,
+          75,
+          0.312
+        ],
+        [
+          3.713,
+          63,
+          0.156
+        ],
+        [
+          3.713,
+          70,
+          0.2184
+        ],
+        [
+          3.713,
+          75,
+          0.312
+        ],
+        [
+          4.2123,
+          69,
+          1.6537
+        ],
+        [
+          6.2092,
+          60,
+          1.6537
+        ],
+        [
+          7.9253,
+          55,
+          2.0593
+        ]
+      ],
+      "matches": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          10
+        ],
+        [
+          8,
+          13
+        ],
+        [
+          12,
+          14
+        ]
+      ]
+    },
+    {
+      "case": "staccato",
+      "engine": "transkun",
+      "seconds": 4.9,
+      "bpm": 120.185,
+      "expected": 16,
+      "found": 4,
+      "matched": 4,
+      "extra": 0,
+      "missing": 12,
+      "tracks": {
+        "Metadata": 0,
+        "Melody": 4,
+        "Bass": 0,
+        "Chord Guide": 16
+      },
+      "input": [
+        [
+          0.2,
+          60,
+          0.22
+        ],
+        [
+          0.7,
+          60,
+          0.22
+        ],
+        [
+          1.2,
+          60,
+          0.22
+        ],
+        [
+          1.7,
+          60,
+          0.22
+        ],
+        [
+          2.2,
+          63,
+          0.22
+        ],
+        [
+          2.7,
+          63,
+          0.22
+        ],
+        [
+          3.2,
+          63,
+          0.22
+        ],
+        [
+          3.7,
+          63,
+          0.22
+        ],
+        [
+          4.2,
+          69,
+          0.22
+        ],
+        [
+          4.7,
+          69,
+          0.22
+        ],
+        [
+          5.2,
+          69,
+          0.22
+        ],
+        [
+          5.7,
+          69,
+          0.22
+        ],
+        [
+          6.2,
+          60,
+          0.22
+        ],
+        [
+          6.7,
+          60,
+          0.22
+        ],
+        [
+          7.2,
+          60,
+          0.22
+        ],
+        [
+          7.7,
+          60,
+          0.22
+        ]
+      ],
+      "output": [
+        [
+          0.1872,
+          60,
+          1.6537
+        ],
+        [
+          2.2153,
+          63,
+          1.6537
+        ],
+        [
+          4.2123,
+          69,
+          1.6537
+        ],
+        [
+          6.2092,
+          60,
+          1.6537
+        ]
+      ],
+      "matches": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          8,
+          2
+        ],
+        [
+          12,
+          3
+        ]
+      ]
+    }
+  ],
+  "cleanupInputOutputSeconds": {
+    "isolated": {
+      "input": [
+        [
+          60,
+          0,
+          0.125
+        ],
+        [
+          60,
+          2,
+          2.125
+        ],
+        [
+          60,
+          4,
+          4.125
+        ],
+        [
+          60,
+          6,
+          6.125
+        ]
+      ],
+      "output": [
+        [
+          60,
+          0.0,
+          6.125
+        ]
+      ]
+    },
+    "transkun": [
+      {
+        "input": [
+          [
+            60,
+            0.2026,
+            0.3568
+          ],
+          [
+            60,
+            0.7042,
+            0.85
+          ],
+          [
+            60,
+            1.2026,
+            1.3578
+          ],
+          [
+            60,
+            1.7036,
+            1.8479
+          ],
+          [
+            63,
+            2.2073,
+            2.3573
+          ],
+          [
+            63,
+            2.7052,
+            2.849
+          ],
+          [
+            63,
+            3.2063,
+            3.3542
+          ],
+          [
+            63,
+            3.7052,
+            3.8583
+          ],
+          [
+            69,
+            4.2068,
+            4.3526
+          ],
+          [
+            69,
+            4.7063,
+            4.8573
+          ],
+          [
+            69,
+            5.2063,
+            5.3552
+          ],
+          [
+            69,
+            5.7062,
+            5.8578
+          ],
+          [
+            60,
+            6.2057,
+            6.3516
+          ],
+          [
+            60,
+            6.7047,
+            6.8578
+          ],
+          [
+            60,
+            7.2057,
+            7.3516
+          ],
+          [
+            60,
+            7.7042,
+            7.8583
+          ]
+        ],
+        "output": [
+          [
+            60,
+            0.1872,
+            1.8409
+          ],
+          [
+            63,
+            2.2153,
+            3.869
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ]
+        ]
+      },
+      {
+        "input": [
+          [
+            60,
+            0.1872,
+            1.8409
+          ],
+          [
+            63,
+            2.2153,
+            3.869
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ]
+        ],
+        "output": [
+          [
+            60,
+            0.1872,
+            1.8409
+          ],
+          [
+            63,
+            2.2153,
+            3.869
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ]
+        ]
+      }
+    ],
+    "piano_transcription": [
+      {
+        "input": [
+          [
+            60,
+            0.2122,
+            0.3607
+          ],
+          [
+            60,
+            0.7096,
+            0.8581
+          ],
+          [
+            60,
+            1.2083,
+            1.3581
+          ],
+          [
+            60,
+            1.7083,
+            1.8581
+          ],
+          [
+            63,
+            2.2057,
+            2.3594
+          ],
+          [
+            70,
+            2.2096,
+            2.4193
+          ],
+          [
+            75,
+            2.2096,
+            2.5391
+          ],
+          [
+            63,
+            2.707,
+            2.8594
+          ],
+          [
+            70,
+            2.7109,
+            2.9492
+          ],
+          [
+            75,
+            2.7109,
+            3.0495
+          ],
+          [
+            63,
+            3.207,
+            3.3607
+          ],
+          [
+            70,
+            3.2109,
+            3.4596
+          ],
+          [
+            75,
+            3.2109,
+            3.5391
+          ],
+          [
+            63,
+            3.707,
+            3.8607
+          ],
+          [
+            70,
+            3.7109,
+            3.9388
+          ],
+          [
+            75,
+            3.7109,
+            4.0299
+          ],
+          [
+            69,
+            4.2148,
+            4.362
+          ],
+          [
+            69,
+            4.7148,
+            4.862
+          ],
+          [
+            69,
+            5.2148,
+            5.362
+          ],
+          [
+            69,
+            5.7148,
+            5.862
+          ],
+          [
+            60,
+            6.2096,
+            6.362
+          ],
+          [
+            60,
+            6.7083,
+            6.862
+          ],
+          [
+            60,
+            7.2083,
+            7.362
+          ],
+          [
+            60,
+            7.7096,
+            7.862
+          ],
+          [
+            55,
+            7.9245,
+            10.0
+          ]
+        ],
+        "output": [
+          [
+            60,
+            0.2184,
+            1.8721
+          ],
+          [
+            63,
+            2.2153,
+            2.3713
+          ],
+          [
+            70,
+            2.2153,
+            2.4337
+          ],
+          [
+            75,
+            2.2153,
+            2.5274
+          ],
+          [
+            63,
+            2.7146,
+            2.8706
+          ],
+          [
+            70,
+            2.7146,
+            2.9642
+          ],
+          [
+            75,
+            2.7146,
+            3.0578
+          ],
+          [
+            63,
+            3.2138,
+            3.3698
+          ],
+          [
+            70,
+            3.2138,
+            3.4634
+          ],
+          [
+            75,
+            3.2138,
+            3.5258
+          ],
+          [
+            63,
+            3.713,
+            3.869
+          ],
+          [
+            70,
+            3.713,
+            3.9314
+          ],
+          [
+            75,
+            3.713,
+            4.025
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ],
+          [
+            55,
+            7.9253,
+            9.9846
+          ]
+        ]
+      },
+      {
+        "input": [
+          [
+            60,
+            0.2184,
+            1.8721
+          ],
+          [
+            63,
+            2.2153,
+            2.3713
+          ],
+          [
+            70,
+            2.2153,
+            2.4337
+          ],
+          [
+            75,
+            2.2153,
+            2.5274
+          ],
+          [
+            63,
+            2.7146,
+            2.8706
+          ],
+          [
+            70,
+            2.7146,
+            2.9642
+          ],
+          [
+            75,
+            2.7146,
+            3.0578
+          ],
+          [
+            63,
+            3.2138,
+            3.3698
+          ],
+          [
+            70,
+            3.2138,
+            3.4634
+          ],
+          [
+            75,
+            3.2138,
+            3.5258
+          ],
+          [
+            63,
+            3.713,
+            3.869
+          ],
+          [
+            70,
+            3.713,
+            3.9314
+          ],
+          [
+            75,
+            3.713,
+            4.025
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ],
+          [
+            55,
+            7.9253,
+            9.9846
+          ]
+        ],
+        "output": [
+          [
+            60,
+            0.2184,
+            1.8721
+          ],
+          [
+            63,
+            2.2153,
+            2.3713
+          ],
+          [
+            70,
+            2.2153,
+            2.4337
+          ],
+          [
+            75,
+            2.2153,
+            2.5274
+          ],
+          [
+            63,
+            2.7146,
+            2.8706
+          ],
+          [
+            70,
+            2.7146,
+            2.9642
+          ],
+          [
+            75,
+            2.7146,
+            3.0578
+          ],
+          [
+            63,
+            3.2138,
+            3.3698
+          ],
+          [
+            70,
+            3.2138,
+            3.4634
+          ],
+          [
+            75,
+            3.2138,
+            3.5258
+          ],
+          [
+            63,
+            3.713,
+            3.869
+          ],
+          [
+            70,
+            3.713,
+            3.9314
+          ],
+          [
+            75,
+            3.713,
+            4.025
+          ],
+          [
+            69,
+            4.2123,
+            5.866
+          ],
+          [
+            60,
+            6.2092,
+            7.8629
+          ],
+          [
+            55,
+            7.9253,
+            9.9846
+          ]
+        ]
+      }
+    ]
+  },
+  "replayFirstPassSeconds": {
+    "isolated": {
+      "current": [
+        [
+          60,
+          0.0,
+          6.125
+        ]
+      ],
+      "gapBound": [
+        [
+          60,
+          0.0,
+          0.125
+        ],
+        [
+          60,
+          2.0,
+          2.125
+        ],
+        [
+          60,
+          4.0,
+          4.125
+        ],
+        [
+          60,
+          6.0,
+          6.125
+        ]
+      ]
+    },
+    "transkun": {
+      "current": [
+        [
+          60,
+          0.1872,
+          1.8409
+        ],
+        [
+          63,
+          2.2153,
+          3.869
+        ],
+        [
+          69,
+          4.2123,
+          5.866
+        ],
+        [
+          60,
+          6.2092,
+          7.8629
+        ]
+      ],
+      "gapBound": [
+        [
+          60,
+          0.1872,
+          0.3432
+        ],
+        [
+          60,
+          0.7176,
+          0.8425
+        ],
+        [
+          60,
+          1.2169,
+          1.3729
+        ],
+        [
+          60,
+          1.7161,
+          1.8409
+        ],
+        [
+          63,
+          2.2153,
+          2.3713
+        ],
+        [
+          63,
+          2.7146,
+          2.8394
+        ],
+        [
+          63,
+          3.2138,
+          3.3386
+        ],
+        [
+          63,
+          3.713,
+          3.869
+        ],
+        [
+          69,
+          4.2123,
+          4.3371
+        ],
+        [
+          69,
+          4.7115,
+          4.8675
+        ],
+        [
+          69,
+          5.2107,
+          5.3667
+        ],
+        [
+          69,
+          5.7099,
+          5.866
+        ],
+        [
+          60,
+          6.2092,
+          6.3652
+        ],
+        [
+          60,
+          6.7084,
+          6.8644
+        ],
+        [
+          60,
+          7.2076,
+          7.3636
+        ],
+        [
+          60,
+          7.7069,
+          7.8629
+        ]
+      ]
+    },
+    "piano_transcription": {
+      "current": [
+        [
+          60,
+          0.2184,
+          1.8721
+        ],
+        [
+          63,
+          2.2153,
+          2.3713
+        ],
+        [
+          70,
+          2.2153,
+          2.4337
+        ],
+        [
+          75,
+          2.2153,
+          2.5274
+        ],
+        [
+          63,
+          2.7146,
+          2.8706
+        ],
+        [
+          70,
+          2.7146,
+          2.9642
+        ],
+        [
+          75,
+          2.7146,
+          3.0578
+        ],
+        [
+          63,
+          3.2138,
+          3.3698
+        ],
+        [
+          70,
+          3.2138,
+          3.4634
+        ],
+        [
+          75,
+          3.2138,
+          3.5258
+        ],
+        [
+          63,
+          3.713,
+          3.869
+        ],
+        [
+          70,
+          3.713,
+          3.9314
+        ],
+        [
+          75,
+          3.713,
+          4.025
+        ],
+        [
+          69,
+          4.2123,
+          5.866
+        ],
+        [
+          60,
+          6.2092,
+          7.8629
+        ],
+        [
+          55,
+          7.9253,
+          9.9846
+        ]
+      ],
+      "gapBound": [
+        [
+          60,
+          0.2184,
+          0.3744
+        ],
+        [
+          60,
+          0.7176,
+          0.8737
+        ],
+        [
+          60,
+          1.2169,
+          1.3729
+        ],
+        [
+          60,
+          1.7161,
+          1.8721
+        ],
+        [
+          63,
+          2.2153,
+          2.3713
+        ],
+        [
+          70,
+          2.2153,
+          2.4337
+        ],
+        [
+          75,
+          2.2153,
+          2.5274
+        ],
+        [
+          63,
+          2.7146,
+          2.8706
+        ],
+        [
+          70,
+          2.7146,
+          2.9642
+        ],
+        [
+          75,
+          2.7146,
+          3.0578
+        ],
+        [
+          63,
+          3.2138,
+          3.3698
+        ],
+        [
+          70,
+          3.2138,
+          3.4634
+        ],
+        [
+          75,
+          3.2138,
+          3.5258
+        ],
+        [
+          63,
+          3.713,
+          3.869
+        ],
+        [
+          70,
+          3.713,
+          3.9314
+        ],
+        [
+          75,
+          3.713,
+          4.025
+        ],
+        [
+          69,
+          4.2123,
+          4.3683
+        ],
+        [
+          69,
+          4.7115,
+          4.8675
+        ],
+        [
+          69,
+          5.2107,
+          5.3667
+        ],
+        [
+          69,
+          5.7099,
+          5.866
+        ],
+        [
+          60,
+          6.2092,
+          6.3652
+        ],
+        [
+          60,
+          6.7084,
+          6.8644
+        ],
+        [
+          60,
+          7.2076,
+          7.3636
+        ],
+        [
+          60,
+          7.7069,
+          7.8629
+        ],
+        [
+          55,
+          7.9253,
+          9.9846
+        ]
+      ]
+    }
+  }
+}
