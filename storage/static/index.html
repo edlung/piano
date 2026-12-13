@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Piano Trainer</title>
-    <link rel="manifest" href="/assets/manifest-DQPW41pu.json">
+    <link rel="manifest" href="/assets/manifest-C1bit9hk.json">
     <meta name="theme-color" content="#0c0d15">
     <link rel="icon" href="/assets/mark-DoHYX2dl.svg">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <script>
       // Service worker registration with a controlled update (D8): a new
       // worker installs and waits; the page offers the switch and only then
@@ -54,8 +55,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-BjUUwv62.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-C_3Fnxfb.css">
+    <script type="module" crossorigin src="/assets/index-DpKSrSJf.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DtXchgCs.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
@@ -361,6 +362,7 @@
               <div><dt>Задержка звука</dt><dd id="latencyValue">0 мс</dd></div>
             </dl>
             <button id="latencyButton" type="button" title="Если ноты засчитываются как поздние — откалибруйте">Калибровать задержку</button>
+            <button id="latencyResetButton" type="button" title="Снова засчитывать нажатия без поправки" hidden>Сбросить поправку</button>
           </section>
         </div>
 
@@ -475,6 +477,10 @@
               <button id="shareCopy" type="button">Поделиться пьесой без оценок</button>
               <button id="personalCopy" type="button">Личная копия с дневником всех пьес</button>
               <button id="loadProjectButton" type="button">Открыть проект</button>
+              <label id="openArrangement" class="fileButton" for="arrangementFile" title="Открыть ранее скачанную аранжировку">
+                <input id="arrangementFile" type="file" accept=".json,application/json">
+                <span>Открыть аранжировку (.json)</span>
+              </label>
             </div>
           </section>
           <section class="sidebarSection">
@@ -483,16 +489,6 @@
               <button id="exportMidiButton" type="button" disabled>Скачать MIDI</button>
               <button id="exportJsonButton" type="button" disabled>Скачать аранжировку (.json)</button>
               <button id="exportReportButton" type="button" disabled>Скачать отчёт о практике</button>
-            </div>
-          </section>
-          <section class="sidebarSection">
-            <h2>Другие программы</h2>
-            <div class="buttonColumn">
-              <button id="openNeothesiaButton" type="button" disabled title="Открыть ноты в установленной программе Neothesia">Открыть в Neothesia</button>
-              <label class="fileButton sidebarFileButton" for="arrangementFile" title="Открыть ранее скачанную аранжировку">
-                <input id="arrangementFile" type="file" accept=".json,application/json">
-                <span>Открыть аранжировку (.json)</span>
-              </label>
             </div>
           </section>
         </div>
@@ -544,10 +540,11 @@
           <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Ссылка YouTube</button>
           <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Аудиофайл</button>
         </div>
-        <label class="audioImportField" id="youtubeImportPanel">
-          <span>Ссылка на видео</span>
-          <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
-        </label>
+        <div class="audioImportField" id="youtubeImportPanel">
+          <label for="youtubeUrlInput">Ссылка на видео</label>
+          <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" aria-describedby="youtubeUrlError">
+          <p class="audioImportError" id="youtubeUrlError" hidden role="alert"></p>
+        </div>
         <label class="audioDropzone" id="audioDropzone">
           <input id="audioUploadInput" type="file" accept=".mp3,.wav,.flac,.m4a,audio/mpeg,audio/wav,audio/flac,audio/mp4" aria-label="Выберите аудиофайл">
           <span id="audioDropzoneText">Перетащите аудио сюда или выберите файл</span>
