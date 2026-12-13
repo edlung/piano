@@ -37,9 +37,6 @@
 .dayRail {grid-template-columns:repeat(7,minmax(0,1fr))}
 .studioPanel .dayRail button {padding:5px 0;position:relative;display:grid;justify-items:center;gap:4px;min-height:59px}
 .dayRail button[aria-current] b {color:var(--lilac)}
-.dayRail button.visited::after {
-  content:"";width:4px;height:4px;background:var(--mint);position:absolute;bottom:3px;border-radius:100%
-}
 .dayDetail,.fingerSequence {display:flex;flex-direction:column;gap:8px}
 .fingerSequence>div>div {display:flex;gap:3px;flex-wrap:wrap;margin-top:5px}
 .fingerSequence span {

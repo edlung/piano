@@ -99,7 +99,7 @@ export function createStudio(api) {
   const library=app.library=createLibrary(app);
   const training=app.workshop=workshop(app);
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={home:renderHome,teacher:renderTeacher,technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -108,7 +108,7 @@ export function createStudio(api) {
     if (state.playing) api.togglePause();
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=(id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages","home","teacher","technique","ear"].includes(id)?"plan":id))));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
@@ -144,6 +144,7 @@ export function createStudio(api) {
     elements.chunkSelect.dispatchEvent(new Event("change"));
     guide.start(task);
     api.startPlayback();
+    if(task.week) void app.library.schedule();
   }
   function listen(beat) {
     prepare();
@@ -183,6 +184,7 @@ export function createStudio(api) {
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
   function score(result,tempo) {
+    checkpoints.scoreWeek(result);
     drill.score(result,tempo);
     duet.score(result,tempo);
     training.score(result,tempo);

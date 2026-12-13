@@ -1,0 +1,62 @@
+.studioDialog .academyWeek {
+  border-color:#b7a0ff38;
+  background:radial-gradient(ellipse at 95% 0%,#986bfa20,transparent 55%),#1d1e31;
+}
+.weekHead,.weekJump {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.weekHead h3 {margin-top:3px;font-size:20px}
+.studioPanel .weekCount {
+  display:grid;place-items:center;position:relative;isolation:isolate;flex:none;
+  width:51px;aspect-ratio:1;color:#f1eeff;border-radius:50%;font-size:14px;
+  font-variant-numeric:tabular-nums;background:conic-gradient(var(--mint) var(--angle),#ffffff1a var(--angle));
+}
+.weekCount::before {content:"";position:absolute;inset:4px;border-radius:50%;background:#222336;z-index:-1}
+.studioDialog .academyWeek .dayRail button {
+  align-content:center;gap:1px;min-height:71px;font-size:16px;line-height:1.3;
+}
+.academyWeek .dayRail span {display:block;color:#aaa8c1;font:700 14px/16px system-ui}
+.academyWeek .dayRail button[data-state=done] {background:#77efd913;border-color:#77efd93d}
+.academyWeek .dayRail button[data-state=done] span,.academyWeek .dayRail button[data-state=next] span,
+.studioDialog .weekEarned {color:var(--mint)}
+.academyWeek .dayRail button[data-state=retry] span,.studioDialog .weekRetry {color:#ffd09f}
+.studioDialog .academyWeek .dayRail button[aria-pressed=true] {
+  background:#aa90ff25;box-shadow:inset 0 0 0 1px var(--lilac);border-color:var(--lilac);color:white
+}
+.studioDialog .academyWeek .dayRail button[aria-current] b {color:#e3d7ff}
+.academyWeek .dayDetail {padding:14px;background:#13142487;border-radius:14px;gap:5px;overflow-wrap:anywhere}
+.studioDialog .academyWeek .dayDetail p {color:#e2d8ff}
+.studioDialog .academyWeek .weekChange {color:#cfc0ff;border-color:transparent;background:none}
+.weekSummary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.weekSummary>div {display:grid;gap:1px;background:#13142487;padding:10px 8px;border-radius:11px}
+.weekSummary strong {font-size:19px;font-variant-numeric:tabular-nums}
+.studioPanel .weekJump {background:linear-gradient(115deg,#a98aff1a,#65f1db09);border:1px solid #b6a2fd40;border-radius:16px;gap:6px}
+.studioPanel .weekJump .weekGo {
+  border-color:transparent;background:transparent;display:flex;flex:1;min-width:0;gap:11px;align-items:center;
+  padding:11px 13px;text-align:left;line-height:1.35;
+}
+.weekGo>span:last-child {display:grid;gap:3px}
+.studioPanel .weekGo small {color:#c8b4ff}
+.studioPanel .weekJump .weekCount {width:41px;font-size:12px}
+.studioPanel .weekJump .weekBrowse {flex:none;margin-right:10px;min-height:44px;padding:7px 11px;font-size:13px}
+.studioPanel .academyWeek .weekStart {min-height:46px}
+@media(max-width:450px) {
+  .weekHead h3 {font-size:17px}
+  .studioDialog .weekHead .academyKicker {font-size:10px;letter-spacing:.04em}
+  .studioPanel .weekCount {width:43px}
+  .studioPanel .weekJump .weekGo {gap:8px;font-size:13px;padding:10px 6px 10px 9px}
+  .studioPanel .weekGo small {font-size:11px}
+  .studioPanel .weekJump .weekBrowse {margin-right:6px;font-size:12px;padding:6px}
+  .academyWeek .dayDetail {padding:10px}
+  .weekSummary>div {padding:8px 5px}
+  .studioPanel .weekSummary small {font-size:11px}
+}
+@media(max-width:370px), (max-height:680px) {
+  .studioPanel .academyWeek {gap:8px}
+  .studioPanel .academyWeek .weekHead h3 {font-size:16px;line-height:1.2}
+  .studioDialog .academyWeek .dayRail button {min-height:60px;padding:2px 0}
+  .studioDialog .academyWeek .lessonCount {font-size:13px;min-height:38px}
+  .academyWeek .dayDetail {gap:4px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .academyWeek .dayRail button {transition:box-shadow .18s,background .18s}
+  .motion:not(.reduced) .academyWeek .dayDetail>strong {animation:academyEntry .25s ease-out}
+}

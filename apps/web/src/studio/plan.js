@@ -1,3 +1,4 @@
+import {resumeWeek} from "./week-view.js";
 import {launchers} from "./launchers.js";
 import {recurringBoundary} from "./passages.js";
 import { renderResume } from "./resume-line.js";
@@ -12,7 +13,8 @@ export function renderPriority(panel,app,course) {
   const {next,choice,due,chosenBy,layout}=course;
   const modes=app.checkpoints.order();
   const fixed=chosenBy==="manual" || chosenBy==="locked";
-  if(next && layout.playable.length && (fixed || !modes.length)) {
+  const continuing=!fixed && !modes.length && resumeWeek(panel,app);
+  if(!continuing && next && layout.playable.length && (fixed || !modes.length)) {
     const reason={manual:"Ваша цель",locked:"Продолжите занятие",weak:"Недавние ошибки",
       start:"Начните здесь",due:"Пора повторить · "+due?.accuracy+" %"};
     const go=action(panel,"",()=>app.run(next),"priorityPlay");
@@ -26,6 +28,7 @@ export function renderPriority(panel,app,course) {
     const button=renderResume(panel,app,kind);
     if(!index && !(fixed && next)) button?.classList.add("priorityResume");
   }
+  if(fixed || modes.length) resumeWeek(panel,app);
 }
 
 export function renderPlan(panel, app) {

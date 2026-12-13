@@ -1,3 +1,4 @@
+import {mergeWeeks,restoreWeek} from "./week-record.js";
 import {entryKey} from "../practice-history.js";
 import {combineJournal} from "./journal.js";
 import {loadProject,updateProject} from "../project-store.js";
@@ -31,8 +32,14 @@ export function reconcile(local,remote,advance=false) {
   if(local.documentId!==remote.documentId || !a?.study?.score || a.study.score!==b?.study?.score ||
     !a.journal || !b.journal || !Number.isSafeInteger(remote.revision) || musicalData(local)!==musicalData(remote)) return null;
   const journal=combineJournal(a.journal,b.journal);
+  const localWeek=restoreWeek(a.study.week),remoteWeek=restoreWeek(b.study.week);
+  // Unrelated programmes represent different choices. Neither can silently
+  // replace the other in a concurrent write.
+  if(!advance && localWeek && remoteWeek && localWeek.id!==remoteWeek.id) return null;
+  const week=mergeWeeks(localWeek,remoteWeek);
+  const gained=week && JSON.stringify(week.marks)!==JSON.stringify(remoteWeek?.marks);
   // Position-only conflicts still require the user's choice.
-  if(!advance && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
+  if(!advance && !gained && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
     !journal.recitals.some(r=>!b.journal.recitals?.some(old=>old.id===r.id))) return null;
   const cells=new Map(),routes={};
   for(const study of [b.study,a.study]) {
@@ -49,7 +56,7 @@ export function reconcile(local,remote,advance=false) {
   const rows=new Map();
   for(const row of [...b.sessions,...a.sessions]) rows.set(entryKey(row),row);
   const sessions=[...rows.values()].sort((x,y)=>Date.parse(x.at)-Date.parse(y.at));
-  const summary={...a.study,cells:[...cells.values()],routes};
+  const summary={...a.study,cells:[...cells.values()],routes,week:week??undefined};
   const lesson={...a,study:summary,journal,sessions:sessions.slice(-24)};
   return {...local,progress:mergeProgress(local.progress,remote.progress),revision:remote.revision+1,
     provenance:{...local.provenance,lesson}};

@@ -2,6 +2,7 @@ import {loadHistory} from "../practice-history.js";
 import {layoutFor} from "./lesson-path.js";
 import {reviewDates} from "./mastery.js";
 import {newestRoute,progressCells,restoreCells} from "./study-record.js";
+import {mergeWeeks,restoreWeek,recordWeek} from "./week-record.js";
 import {scope} from "./import-cache.js";
 
 const storageKey=(owner,id)=>"piano-trainer:study:v1:"+JSON.stringify([owner,id]);
@@ -40,7 +41,8 @@ export function studyProgress(app) {
       routes[kind]=newestRoute(kind,layout,...kept.map(value=>value.routes?.[kind]));
     }
     const seed=kept.flatMap(value=>restoreCells(value.cells,layout,context));
-    return {routes,seed};
+    const week=mergeWeeks(kept[0]?.week,kept[1]?.week,layout);
+    return {routes,seed,week};
   }
   function records({layout,context},seed,rows) {
     const matching=rows.filter(r=>r?.documentId===context.documentId &&
@@ -52,7 +54,7 @@ export function studyProgress(app) {
     return reviewDates(sessions,Date.now(),seed);
   }
   function build(ctx,remote,rows,changes={}) {
-    const {routes,seed}=collect(ctx,remote);
+    const {routes,seed,week}=collect(ctx,remote);
     for(const kind of kinds) {
       if(!Object.hasOwn(changes,kind)) continue;
       const at=Math.max(Date.now(),(routes[kind]?.at??0)+1);
@@ -60,7 +62,7 @@ export function studyProgress(app) {
     }
     const data=records(ctx,seed,rows);
     const cells=progressCells(data);
-    return {version:1,score:ctx.layout.score,cells,routes};
+    return {version:1,score:ctx.layout.score,cells,routes,...(week?{week}:{})};
   }
   function reviews(rows) {
     const ctx=current();
@@ -87,7 +89,7 @@ export function studyProgress(app) {
     const record=newestRoute(kind,ctx.layout,{at,options});
     if(!record) return;
     const routes={...(valid?prior.routes:{}),[kind]:record};
-    save(ctx.key,{version:1,score:ctx.layout.score,cells:valid?prior.cells:[],routes});
+    save(ctx.key,{version:1,score:ctx.layout.score,cells:valid?prior.cells:[],routes,...(valid && prior.week?{week:prior.week}:{})});
   }
   function finish(changes) {
     if(!doc.documentId || !doc.song) return;
@@ -112,5 +114,32 @@ export function studyProgress(app) {
     if(remote.version!==1 || remote.score!==ctx.layout.score) return;
     save(ctx.key,build(ctx,remote,loadHistory(localStorage)));
   }
-  return {order,reviews,remember,finish,route,snapshot,merge};
+  function week() {
+    if(!doc.documentId || !doc.arrangement) return null;
+    const {key,layout}=current();
+    const data=read(key);
+    return data?.version===1 && data.score===layout.score ? restoreWeek(data.week,layout) : null;
+  }
+  function updateWeek(change) {
+    if(!doc.documentId || !doc.arrangement) return null;
+    const {key,layout}=current();
+    const prior=read(key);
+    const valid=prior?.version===1 && prior.score===layout.score;
+    const plan=restoreWeek(change(valid?restoreWeek(prior.week,layout):null),layout);
+    if(!plan) return null;
+    save(key,{version:1,score:layout.score,week:plan,cells:valid?prior.cells:[],routes:valid?prior.routes:{}});
+    return plan;
+  }
+  function focusWeek(plan,index,previousId,leadIn=true) {
+    return updateWeek(current=>{
+      if((current?.id??null)!==previousId) return null;
+      const active=current?.id===plan.id?current:plan;
+      return {...active,focus:{index,leadIn,at:Math.max(Date.now(),(active.focus?.at??0)+1)}};
+    });
+  }
+  function scoreWeek(summary) {
+    if(summary.insight?.week) return updateWeek(plan=>recordWeek(plan,summary));
+    return null;
+  }
+  return {order,reviews,remember,finish,route,snapshot,merge,week,focusWeek,scoreWeek};
 }

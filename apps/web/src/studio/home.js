@@ -59,7 +59,7 @@ export function renderHome(panel,app) {
     const note=node("section",panel,"","studioBlock");
     node("h3",note,"Совет преподавателя · такт "+(advice.bar+1));
     node("p",note,advice.why);
-    action(note,"Открыть программу недели",()=>app.open("teacher"));
+    action(note,"Открыть программу недели",()=>app.open("week"));
   }
   const foot=node("div",panel,"","labButtons");
   action(foot,"Репертуар",()=>app.open("repertoire"));

@@ -1,4 +1,5 @@
-import {action,node,hands,rangeName} from "./elements.js";
+import {renderWeek} from "./week-view.js";
+import {action,node,hands} from "./elements.js";
 import {dayKey} from "../practice-history.js";
 import {recurringBoundary} from "./passages.js";
 import {recurring} from "./mentor.js";
@@ -116,7 +117,7 @@ export function weekProgramme(course,advice,now=new Date()) {
   });
 }
 
-export function renderTeacher(panel,app) {
+export function renderTeacher(panel,app,weekFirst=false) {
   const course=app.guide.current();
   if(!course.layout.playable.length) return node("p",panel,"Откройте пьесу с нотами.");
   const advice=teacherAdvice(course);
@@ -135,26 +136,6 @@ export function renderTeacher(panel,app) {
   action(box,"Отработать такт · "+target.tempo+" %",()=>app.run(target),"primaryButton");
   const jump=recurring(course.sessions).find(r=>r.from && r.repeat>=2);
   if(jump) action(box,"Упражнение · "+app.pitchName(jump.from)+" → "+app.pitchName(jump.pitch),()=>app.open("technique"));
-  const week=node("section",panel,"","studioBlock academyWeek");
-  node("h3",week,"Программа на неделю");
-  node("small",week,"Точки отмечают дни с завершёнными проходами. Задания обновляются по результатам игры.");
-  const rail=node("div",week,"","dayRail");
-  const info=node("div",week,"","dayDetail");
-  info.setAttribute("aria-live","polite");
-  const days=weekProgramme(course,advice);
-  function choose(d) {
-    for(const [i,b] of Array.from(rail.children).entries()) b.setAttribute("aria-pressed",String(d===days[i]));
-    info.replaceChildren();
-    node("strong",info,d.title);
-    node("p",info,rangeName(d.first,d.last)+" · "+hands[d.hand]+" · "+d.tempo+" % · "+(d.mode==="wait"?"Ожидание":"С оценкой"));
-    if(d.completed) node("small",info,"Завершено проходов за день · "+d.completed);
-    action(info,"Сыграть задание",()=>app.run(d),"primaryButton");
-  }
-  for(const d of days) {
-    const b=action(rail,"",()=>choose(d),d.completed?"visited":"");
-    node("small",b,d.date.toLocaleDateString("ru-RU",{weekday:"short"}));node("b",b,d.date.getDate());
-    if(d.today) b.setAttribute("aria-current","date");
-  }
-  choose(days.find(d=>d.today)??days[0]);
-  action(week,"К плану занятия",()=>app.open("plan"));
+  const week=renderWeek(panel,app,course,weekProgramme(course,advice));
+  if(weekFirst) panel.prepend(week);
 }

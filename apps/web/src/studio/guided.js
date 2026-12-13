@@ -1,5 +1,6 @@
 import { dayKey,loadHistory } from "../practice-history.js";
 import { buildLesson,layoutFor,lessonStamp,progressFor,qualifying,tasksFor,validChoice } from "./lesson-path.js";
+import {weekProgress,weekTask,reasonFor} from "./week-record.js";
 import {scope} from "./import-cache.js";
 import { action,node } from "./elements.js";
 
@@ -47,26 +48,47 @@ export function guidedLesson(app) {
   }
   function start(task) {
     clear();
-    if(!task.choice) return;
-    active={task,song:doc.song,version:doc.version,day:dayKey(new Date())};
+    if(!task.choice && !task.week) return;
+    active={task,song:doc.song,version:doc.version,day:dayKey(new Date()),profile:scope()};
   }
   function valid() {
-    return active && active.song===doc.song && active.version===doc.version && active.day===dayKey(new Date());
+    if(!active || active.song!==doc.song || active.version!==doc.version || active.profile!==scope()) return false;
+    return active.task.week ? app.checkpoints.week()?.id===active.task.week.id : active.day===dayKey(new Date());
   }
   function leadIn() {
-    return valid() ? active.task.mode==="practice" && active.task.choice.leadIn : undefined;
+    return valid() ? active.task.mode==="practice" && (active.task.week?active.task.leadIn:active.task.choice.leadIn) : undefined;
   }
   function grade(first,last,mode,hand) {
     const score=layoutFor(doc).score;
     if(!valid() || state.attempt.shortened) return {score};
     const task=active.task;
     if(task.first!==first || task.last!==last || task.hand!==hand || task.mode!==mode) return {score};
+    if(task.week) return {score,week:{...task.week,minimum:state.attempt.minimumTempo}};
     const lesson=lessonStamp(task,state.attempt.minimumTempo);
     return {score,lesson,goalTempo:task.goalTempo};
   }
   function result(summary) {
     control.hidden=true;
-    if(!valid() || !summary.insight?.lesson) return;
+    if(!valid()) return;
+    if(active.task.week) {
+      const {id,index}=active.task.week;
+      const stamp=summary.insight?.week;
+      const plan=app.checkpoints.week();
+      if(stamp?.id!==id || stamp.index!==index || !plan?.marks[index].last) return;
+      const {completed,next}=weekProgress(plan);
+      const mark=plan.marks[index];
+      const why=reasonFor(index,active.task,mark.last);
+      const retry=!!why && !mark.best;
+      follow=retry?active.task:weekTask(plan,next,active.task.weekLeadIn??true);
+      line.textContent=retry?why:"Программа недели · Зачтено "+completed+" из 7";
+      label.textContent=retry?"Повторить задание "+(index+1)+" · "+active.task.tempo+" %":
+        follow?"День "+(next+1)+" · "+follow.title:"Неделя пройдена · Итоги";
+      control.classList.toggle("reached",!retry);
+      control.hidden=false;
+      elements.resultRetryButton.classList.remove("primaryButton");
+      return;
+    }
+    if(!summary.insight?.lesson) return;
     const {task}=active;
     const {today,layout}=current();
     const {next,completed}=progressFor(tasksFor(task.choice,layout),today);
@@ -87,7 +109,13 @@ export function guidedLesson(app) {
     elements.resultRetryButton.classList.remove("primaryButton");
   }
   function advance() {
-    if(!valid() || !follow) return app.open("plan");
+    if(!valid()) return app.open("plan");
+    if(active.task.week) {
+      const plan=app.checkpoints.week();
+      if(!follow || plan.marks[follow.week.index].best) return app.open("teacher");
+      if(!app.checkpoints.focusWeek(plan,follow.week.index,plan.id,follow.weekLeadIn)) return app.open("teacher");
+    }
+    if(!follow) return app.open("plan");
     app.run(follow);
   }
   return {clear,current,select,start,leadIn,grade,result};

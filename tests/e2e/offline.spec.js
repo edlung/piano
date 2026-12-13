@@ -121,10 +121,15 @@ test.describe("offline shell", () => {
     // Exercise an in-place upgrade. WebKit ephemeral contexts can evict
     // *all* cache entries during a navigation with no registered worker.
     await page.evaluate(async () => {
-      const ready = new Promise(resolve=>navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true}));
       const registration = await navigator.serviceWorker.register("/sw.js?upgrade-test", {updateViaCache:"none"});
       const next = registration.installing ?? registration.waiting;
       if (!next) throw Error("Expected an updated worker");
+      // The update banner only offers a switch after installation.
+      if (next.state === "installing") {
+        await new Promise(resolve=>next.addEventListener("statechange",resolve,{once:true}));
+      }
+      if (next.state !== "installed") throw Error("Expected the update to wait, got "+next.state);
+      const ready = new Promise(resolve=>navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true}));
       next.postMessage({type:"SKIP_WAITING"});
       await ready;
     });
