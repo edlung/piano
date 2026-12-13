@@ -1,4 +1,4 @@
-import {mergeWeeks,restoreWeek} from "./week-record.js";
+import {mergeWeeks,restoreWeek,follows} from "./week-record.js";
 import {entryKey} from "../practice-history.js";
 import {combineJournal} from "./journal.js";
 import {loadProject,updateProject} from "../project-store.js";
@@ -35,9 +35,11 @@ export function reconcile(local,remote,advance=false) {
   const localWeek=restoreWeek(a.study.week),remoteWeek=restoreWeek(b.study.week);
   // Unrelated programmes represent different choices. Neither can silently
   // replace the other in a concurrent write.
-  if(!advance && localWeek && remoteWeek && localWeek.id!==remoteWeek.id) return null;
+  if(!advance && localWeek && remoteWeek && localWeek.id!==remoteWeek.id &&
+    !follows(localWeek,remoteWeek) && !follows(remoteWeek,localWeek)) return null;
   const week=mergeWeeks(localWeek,remoteWeek);
-  const gained=week && JSON.stringify(week.marks)!==JSON.stringify(remoteWeek?.marks);
+  const gained=week && (JSON.stringify(week.marks)!==JSON.stringify(remoteWeek?.marks) ||
+    JSON.stringify(week.history)!==JSON.stringify(remoteWeek?.history));
   // Position-only conflicts still require the user's choice.
   if(!advance && !gained && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
     !journal.recitals.some(r=>!b.journal.recitals?.some(old=>old.id===r.id))) return null;

@@ -50,7 +50,7 @@ function results(i,task,...marks) {
   return {last,best};
 }
 
-export function restoreWeek(plan,layout=null) {
+function restoreOne(plan,layout) {
   if(!plan || plan.version!==1 || !validTime(plan.created) ||
     typeof plan.id!=="string" || !plan.id || plan.id.length>128 ||
     typeof plan.score!=="string" || !plan.score || layout && plan.score!==layout.score ||
@@ -66,6 +66,48 @@ export function restoreWeek(plan,layout=null) {
   return {version:1,score,id,created,day,tasks,marks,focus};
 }
 
+const limit=12;
+const same=(a,b)=>a.id===b.id && a.score===b.score && a.created===b.created &&
+  a.day===b.day && JSON.stringify(a.tasks)===JSON.stringify(b.tasks);
+
+// Archive only the seven best passes. No nested history, last retries or playback
+// state. A delayed save from a second device can improve an archived result.
+function retain(plan,rows) {
+  const unique=new Map();
+  for(const row of rows) {
+    if(!row || row.score!==plan.score || row.id===plan.id || row.created>=plan.created) continue;
+    const older=unique.get(row.id);
+    if(older && !same(older,row)) continue;
+    const marks=row.tasks.map((task,i)=>({
+      best:results(i,task,row.marks[i].best,older?.marks[i]?.best).best,
+    }));
+    if(marks.every(m=>m.best)) {
+      const {version,id,created,day,score,tasks}=row;
+      unique.set(id,{version,id,created,day,score,tasks,marks});
+    }
+  }
+  const history=[...unique.values()].sort((a,b)=>b.created-a.created ||
+    (a.id>b.id?1:-1)).slice(0,limit);
+  return history.length?{...plan,history}:plan;
+}
+
+export function restoreWeek(value,layout=null) {
+  const plan=restoreOne(value,layout);
+  if(!plan || !Array.isArray(value.history)) return plan;
+  return retain(plan,value.history.slice(0,limit).map(row=>restoreOne(row,layout)));
+}
+
+export function follows(plan,previous) {
+  return !!previous && !!plan?.history?.some(row=>same(row,previous));
+}
+
+// Called at launch, never during the preview. Replacing a partial week keeps
+// previous completions, but does not add the abandoned week to the history.
+export function continueWeek(plan,previous) {
+  if(!previous || !plan || previous.score!==plan.score) return plan;
+  return retain(plan,[...(previous.history??[]),previous]);
+}
+
 export function newWeek(layout,days,day,created=Date.now()) {
   return restoreWeek({version:1,id:crypto.randomUUID(),created,day,score:layout.score,tasks:days},layout);
 }
@@ -75,11 +117,16 @@ export function newWeek(layout,days,day,created=Date.now()) {
 export function mergeWeeks(local,remote,layout=null) {
   const a=restoreWeek(local,layout),b=restoreWeek(remote,layout);
   if(!a || !b) return a??b;
-  if(a.id!==b.id) return a.created>b.created || a.created===b.created && a.id>b.id?a:b;
-  if(a.score!==b.score || a.day!==b.day || JSON.stringify(a.tasks)!==JSON.stringify(b.tasks)) return a;
+  if(a.id!==b.id) {
+    const [newer,older]=a.created>b.created || a.created===b.created && a.id>b.id?[a,b]:[b,a];
+    const rows=[...(newer.history??[]),...(older.history??[])];
+    if(follows(newer,older)) rows.push(older);
+    return retain(newer,rows);
+  }
+  if(!same(a,b)) return a;
   const marks=a.tasks.map((task,i)=>results(i,task,a.marks[i].last,a.marks[i].best,b.marks[i].last,b.marks[i].best));
   const focus=[a.focus,b.focus].filter(Boolean).sort((x,y)=>y.at-x.at || x.index-y.index)[0]??null;
-  return {...a,marks,focus};
+  return retain({...a,marks,focus},[...(a.history??[]),...(b.history??[])]);
 }
 
 export function weekProgress(plan) {

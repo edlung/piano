@@ -224,3 +224,141 @@ test("the 320px agenda opens from My Day and an unrelated pass earns no credit",
   expect(await page.locator(".studioContent").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await shot(page,"compact");
 });
+
+async function complete(p) {
+  for(let i=0;i<7;i++) {
+    await attack(p,i?next(p):start(p));
+    await expect(next(p)).toContainText("Зачтено "+(i+1)+" из 7");
+  }
+  await next(p).click();
+  await expect(p.locator(".weekTip")).toBeVisible();
+}
+async function returnToWeek(p) {
+  await open(p);
+  await btn(p,"Открыть программу недели").click();
+}
+const historyButton=p=>p.locator(".weekHistory");
+const noOverflow=async p=>expect(await p.locator(".studioContent").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+
+test("series keeps two real completions, lets you inspect each week offline and go back to the selected day",async({page:p,context})=>{
+  await setup(p);
+  await complete(p);
+  await expect(historyButton(p)).toHaveText("История недель · 1");
+  await btn(p,"Составить следующую неделю").click();
+  await expect(btn(p,"По совету")).toHaveAttribute("aria-pressed","true");
+  await btn(p,"По плану").click();
+  await expect(btn(p,"По плану")).toHaveAttribute("aria-pressed","true");
+  await btn(p,"По совету").click();
+  await complete(p);
+  await expect(historyButton(p)).toContainText("· 2");
+  await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  try {
+    await p.reload();await expect(p.locator("#title")).toHaveText("Cantabile");
+    await returnToWeek(p);
+    await day(p,2).click();
+    await historyButton(p).click();
+    await expect(btn(p,"Вернуться к программе")).toBeFocused();
+    const buttons=p.locator(".weekGraph button");
+    await expect(buttons).toHaveCount(2);
+    await expect(p.locator(".weekCompare")).toContainText("Тот же фрагмент");
+    await expect(p.locator(".weekPasses li")).toHaveCount(7);
+    await buttons.nth(1).click();
+    await expect(p.locator(".weekSnapshot")).toContainText("первая сохранённая неделя");
+    await expect(start(p)).toHaveCount(0);
+    await btn(p,"Вернуться к программе").click();
+    await expect(day(p,2)).toHaveAttribute("aria-pressed","true");
+    await expect(historyButton(p)).toBeFocused();
+    await expect(p.locator(".weekCount")).toHaveText("7/7");
+  } finally {await context.setOffline(false);}
+});
+
+test("series travels to another device with no old diary and survives a partial replacement",async({page:p,browser,baseURL})=>{
+  const second=await browser.newContext({baseURL,viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  try {
+    await setup(p);
+    await complete(p);
+    await btn(p,"Составить следующую неделю").click();
+    await day(p,1).click();await attack(p,start(p));
+    await expect(next(p)).toContainText("Зачтено 1 из 7");
+    await p.locator("#resultCloseButton").click();
+    await p.evaluate(()=>localStorage.removeItem("piano-trainer:history:v1"));
+    const name="history-"+randomUUID(),password=randomUUID();
+    await open(p);await login(p,name,password,true);
+    const transfer=dialog(p).getByLabel(/локальную программу этой пьесы/);
+    await expect(transfer).not.toBeChecked();
+    await transfer.check();
+    await btn(p,"Добавить текущую пьесу").click();
+    await expect(btn(p,"Синхронизировать сейчас")).toBeVisible();
+    const other=await second.newPage();
+    await visit(other);await open(other);await login(other,name,password);
+    await dialog(other).locator(".scoreRows button").filter({hasText:"Cantabile"}).first().click();
+    await expect(other.locator("#title")).toHaveText("Cantabile");
+    expect(await book(other)).toHaveLength(0);
+    await returnToWeek(other);
+    await expect(other.locator(".weekCount")).toHaveText("1/7");
+    await expect(historyButton(other)).toHaveText("История недель · 1");
+    await historyButton(other).click();
+    await expect(other.locator(".weekPasses li")).toHaveCount(7);
+    await noOverflow(other);
+    await btn(other,"Вернуться к программе").click();
+    await btn(other,"Пересмотреть программу").click();
+    await day(other,1).click();await attack(other,start(other));
+    await expect(next(other)).toContainText("Зачтено 1 из 7");
+    await other.locator("#resultCloseButton").click();
+    await returnToWeek(other);
+    await expect(historyButton(other)).toHaveText("История недель · 1");
+  } finally {await second.close();}
+});
+
+test("series compares only like controls, explains the recommendation and applies it at launch",async({page:p})=>{
+  await setup(p);await day(p,1).click();await attack(p,start(p));
+  await expect(next(p)).toContainText("Зачтено 1 из 7");
+  await p.locator("#resultCloseButton").click();
+  // Populate a three-week record with different best marks, including an older
+  // faster control, without changing the song's layout or the daily diary.
+  await p.evaluate(id=>{
+    const key=Object.keys(localStorage).find(k=>k.startsWith("piano-trainer:study:v1:") && JSON.parse(localStorage[k]).week?.id===id);
+    const data=JSON.parse(localStorage[key]),plan=data.week;
+    const build=(n,day,accuracy,rhythm,tempo)=>{
+      const tasks=plan.tasks.map((t,i)=>({...t,tempo:i===6?tempo:80}));
+      const marks=tasks.map((t,i)=>({best:{accuracy:i===6?accuracy:98,extras:0,minimum:t.tempo,
+        rhythm:t.mode==="wait"?null:i===6?rhythm:i===3 && n===0?68:95,at:plan.created-n+1}}));
+      return {...plan,tasks,marks,day,id:n?crypto.randomUUID():id,created:plan.created-n};
+    };
+    data.week={...build(0,"2026-12-13",98,96,95),history:[build(1,"2026-12-06",92,85,95),build(2,"2026-11-29",93,84,100)]};
+    localStorage[key]=JSON.stringify(data);
+  },(await book(p))[0].insight.week.id);
+  await returnToWeek(p);
+  await expect(p.locator(".weekTip")).toContainText("Укрепите ритм");
+  await shot(p,"advice");
+  await p.setViewportSize({width:390,height:844});
+  await historyButton(p).click();
+  await expect(p.locator(".weekCompare")).toContainText("+6 п. п.");
+  await expect(p.locator(".weekCompare")).toContainText("+11 п. п.");
+  await noOverflow(p);await shot(p,"progress");
+  await p.setViewportSize({width:320,height:620});
+  await noOverflow(p);
+  await p.locator(".weekGraph button").nth(1).click();
+  await expect(p.locator(".weekCompare")).toContainText("Темп изменился");
+  await expect(p.locator(".weekCompare")).toContainText("−5 п. п.");
+  await expect(p.locator(".weekCompare td.up")).toHaveCount(0);
+  await noOverflow(p);await shot(p,"small-history");
+  await btn(p,"Вернуться к программе").click();
+  await btn(p,"Составить следующую неделю").click();
+  await expect(p.locator(".dayDetail")).toContainText("Выровняйте пульс");
+  await expect(p.locator(".dayDetail")).toContainText("75 %");
+  await btn(p,"По плану").click();
+  await expect(p.locator(".dayDetail")).not.toContainText("Выровняйте пульс");
+  await btn(p,"Оставить текущую программу").click();
+  await expect(historyButton(p)).toContainText("· 3");
+  await btn(p,"Составить следующую неделю").click();
+  await noOverflow(p);
+  await attack(p,start(p));
+  await expect(next(p)).toContainText("Зачтено 1 из 7");
+  await p.locator("#resultCloseButton").click();
+  await returnToWeek(p);
+  await expect(historyButton(p)).toHaveText("История недель · 3");
+  await day(p,0).click();
+  await expect(p.locator(".dayDetail")).toContainText("Выровняйте пульс");
+});

@@ -1,3 +1,5 @@
+import {nextWeek} from "./week-coach.js";
+import {summary,historyView} from "./week-series.js";
 import {dayKey} from "../practice-history.js";
 import {action,node,hands,rangeName} from "./elements.js";
 import {scope} from "./import-cache.js";
@@ -56,26 +58,23 @@ function goalLine(index,task) {
     (goal.tempo==null?". Ритм свободный.":". Ритм от "+pct(goal.rhythm)+", темп не ниже "+pct(goal.tempo)+" весь проход.");
 }
 
-function summary(box,plan) {
-  const marks=plan.marks.map(m=>m.best);
-  const mean=xs=>Math.round(xs.reduce((sum,v)=>sum+v,0)/xs.length);
-  const row=node("div",box,"","weekSummary");
-  const rhythm=marks.map(m=>m.rhythm).filter(Number.isFinite);
-  for(const [label,value] of [["Точность",pct(mean(marks.map(m=>m.accuracy)))],
-    ["Ритм",rhythm.length?pct(mean(rhythm)):"—"],["Контроль",pct(marks[6].minimum)]]) {
-    const item=node("div",row);
-    node("small",item,label);node("strong",item,value);
-  }
-  node("small",box,"Средние оценки лучших проходов и минимальный темп контроля. Ожидание не входит в расчёт ритма.");
-}
-
-export function renderWeek(panel,app,course,days) {
+export function renderWeek(panel,app,course,days,phrase) {
   const saved=app.checkpoints.week();
   const owner=scope();
   const box=node("section",panel,"","studioBlock academyWeek");
   if(saved) panel.prepend(box);
   let leadIn=saved?.focus?.leadIn??true;
-  function draw(plan,replacing=false) {
+  const coach=nextWeek(saved,course.layout);
+  function showTop(button) {
+    button?.focus({preventScroll:true});
+    box.scrollIntoView({block:"start"});
+  }
+  function preview(preferred) {
+    const tasks=preferred?(coach.tasks??phrase(coach.bar)):days;
+    draw(make(tasks),true,preferred);
+    showTop(box.querySelector(".weekOptions [aria-pressed=true],.dayRail [aria-pressed=true]"));
+  }
+  function draw(plan,replacing=false,preferred=false,selected=null) {
     box.replaceChildren();
     if(!plan) return node("p",box,"Обновите план после выбора такта с нотами.");
     const {completed,next}=weekProgress(plan);
@@ -85,10 +84,37 @@ export function renderWeek(panel,app,course,days) {
     node("small",title,shortDate(dateAt(plan.day,0))+" — "+shortDate(dateAt(plan.day,6))+" · "+completed+" из 7","academyKicker");
     node("h3",title,done?"Неделя пройдена":replacing?"Новая программа":"Программа на неделю");
     meter(head,completed);
-    if(done) summary(box,plan);
-    else node("small",box,replacing?"После запуска эта программа заменит предыдущую. Дневник и карта освоения сохранятся.":
-      saved?"Выбирайте любой день. Пропущенные задания сохраняются.":
+    if(done) {
+      summary(box,plan);
+      const tip=node("div",box,"","weekTip");
+      node("small",tip,"Совет на следующую неделю","academyKicker");
+      node("strong",tip,coach.title);
+      node("p",tip,coach.detail);
+      action(tip,"Составить следующую неделю",()=>preview(true),"primaryButton weekChange");
+    } else if(replacing) {
+      if(coach) {
+        const options=node("div",box,"","weekOptions");
+        options.setAttribute("role","group");
+        options.setAttribute("aria-label","Основа новой программы");
+        for(const [label,option] of [["По совету",true],["По плану",false]]) {
+          const b=action(options,label,()=>preview(option));
+          b.setAttribute("aria-pressed",String(preferred===option));
+        }
+        node("small",box,preferred?coach.title+" · "+coach.detail:
+          "Задания по текущему плану занятия с учётом последних попыток.","weekRationale");
+      }
+      node("small",box,coach?"Итоги сохранятся в истории после запуска новой программы.":
+        "Новая программа заменит незавершённую при запуске. История, дневник и карта освоения сохранятся.");
+    } else node("small",box,saved?"Выбирайте любой день. Пропущенные задания сохраняются.":
       "С первого запуска задания закрепятся за пьесой. Начните сегодня или выберите другой день.");
+    const entries=done?[plan,...(plan.history??[])]:plan.history??[];
+    if(!replacing && entries.length) {
+      const label=done && entries.length>1?"Сравнить в истории недель":"История недель";
+      action(box,label+" · "+entries.length,()=>historyView(box,entries,()=>{
+        draw(plan,false,false,index);
+        showTop(box.querySelector(".weekHistory"));
+      }),"weekHistory");
+    }
     const rail=node("div",box,"","dayRail");
     rail.setAttribute("role","group");rail.setAttribute("aria-label","Семь заданий преподавателя");
     const info=node("div",box,"","dayDetail");
@@ -130,22 +156,16 @@ export function renderWeek(panel,app,course,days) {
       node("span",b,best?"✓":last?"↻":i===next?"●":"·").setAttribute("aria-hidden","true");
       if(dayKey(date)===dayKey(new Date())) b.setAttribute("aria-current","date");
     }
-    choose(done?6:next);
-    if(saved && !replacing) {
-      action(box,done?"Составить следующую неделю":"Пересмотреть программу",()=>{
-        draw(make(),true);
-        box.querySelector("button[aria-pressed=true]")?.focus({preventScroll:true});
-        box.scrollIntoView({block:"start"});
-      },"weekChange");
-    }
+    choose(selected??(done?6:next));
+    if(saved && !replacing && !done) action(box,"Пересмотреть программу",()=>preview(false),"weekChange");
     if(replacing) action(box,"Оставить текущую программу",()=>{
-      draw(saved);box.querySelector("button[aria-pressed=true]")?.focus();
+      draw(saved);showTop(box.querySelector(".weekChange"));
     });
     node("small",box,app.library.linked()?"Прогресс передаётся вместе с пьесой через библиотеку.":
       "Прогресс хранится здесь. Добавьте пьесу в «Мои пьесы», чтобы продолжать на другом устройстве.");
     action(box,"К плану занятия",()=>app.open("plan"));
   }
-  const make=()=>newWeek(course.layout,days,dayKey(new Date()),Math.max(Date.now(),(saved?.created??0)+1));
+  const make=(tasks=days)=>newWeek(course.layout,tasks,dayKey(new Date()),Math.max(Date.now(),(saved?.created??0)+1));
   draw(saved??make());
   return box;
 }

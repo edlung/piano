@@ -24,9 +24,9 @@
 .studioDialog .academyWeek .dayRail button[aria-current] b {color:#e3d7ff}
 .academyWeek .dayDetail {padding:14px;background:#13142487;border-radius:14px;gap:5px;overflow-wrap:anywhere}
 .studioDialog .academyWeek .dayDetail p {color:#e2d8ff}
-.studioDialog .academyWeek .weekChange {color:#cfc0ff;border-color:transparent;background:none}
+.studioDialog .academyWeek .weekChange:not(.primaryButton) {color:#cfc0ff;border-color:transparent;background:none}
 .weekSummary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.weekSummary>div {display:grid;gap:1px;background:#13142487;padding:10px 8px;border-radius:11px}
+.weekSummary>div {display:grid;grid-template-rows:1fr auto;gap:1px;background:#13142487;padding:10px 8px;border-radius:11px}
 .weekSummary strong {font-size:19px;font-variant-numeric:tabular-nums}
 .studioPanel .weekJump {background:linear-gradient(115deg,#a98aff1a,#65f1db09);border:1px solid #b6a2fd40;border-radius:16px;gap:6px}
 .studioPanel .weekJump .weekGo {

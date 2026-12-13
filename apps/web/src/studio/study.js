@@ -2,7 +2,7 @@ import {loadHistory} from "../practice-history.js";
 import {layoutFor} from "./lesson-path.js";
 import {reviewDates} from "./mastery.js";
 import {newestRoute,progressCells,restoreCells} from "./study-record.js";
-import {mergeWeeks,restoreWeek,recordWeek} from "./week-record.js";
+import {mergeWeeks,restoreWeek,recordWeek,continueWeek} from "./week-record.js";
 import {scope} from "./import-cache.js";
 
 const storageKey=(owner,id)=>"piano-trainer:study:v1:"+JSON.stringify([owner,id]);
@@ -120,6 +120,12 @@ export function studyProgress(app) {
     const data=read(key);
     return data?.version===1 && data.score===layout.score ? restoreWeek(data.week,layout) : null;
   }
+  function guestWeek() {
+    if(!doc.documentId || !doc.arrangement) return false;
+    const {layout}=current();
+    const data=read(storageKey("local",doc.documentId));
+    return data?.version===1 && data.score===layout.score && !!restoreWeek(data.week,layout);
+  }
   function updateWeek(change) {
     if(!doc.documentId || !doc.arrangement) return null;
     const {key,layout}=current();
@@ -133,7 +139,7 @@ export function studyProgress(app) {
   function focusWeek(plan,index,previousId,leadIn=true) {
     return updateWeek(current=>{
       if((current?.id??null)!==previousId) return null;
-      const active=current?.id===plan.id?current:plan;
+      const active=current?.id===plan.id?current:continueWeek(plan,current);
       return {...active,focus:{index,leadIn,at:Math.max(Date.now(),(active.focus?.at??0)+1)}};
     });
   }
@@ -141,5 +147,5 @@ export function studyProgress(app) {
     if(summary.insight?.week) return updateWeek(plan=>recordWeek(plan,summary));
     return null;
   }
-  return {order,reviews,remember,finish,route,snapshot,merge,week,focusWeek,scoreWeek};
+  return {order,reviews,remember,finish,route,snapshot,merge,week,guestWeek,focusWeek,scoreWeek};
 }

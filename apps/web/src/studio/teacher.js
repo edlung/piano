@@ -136,6 +136,9 @@ export function renderTeacher(panel,app,weekFirst=false) {
   action(box,"Отработать такт · "+target.tempo+" %",()=>app.run(target),"primaryButton");
   const jump=recurring(course.sessions).find(r=>r.from && r.repeat>=2);
   if(jump) action(box,"Упражнение · "+app.pitchName(jump.from)+" → "+app.pitchName(jump.pitch),()=>app.open("technique"));
-  const week=renderWeek(panel,app,course,weekProgramme(course,advice));
+  // Old boundary errors should not pull a fresh phrase back to the previous one.
+  const phrase=bar=>weekProgramme({...course,choice:{...course.choice,tempo:100},sessions:[]},
+    {bar,hand:"both",tempo:85});
+  const week=renderWeek(panel,app,course,weekProgramme(course,advice),phrase);
   if(weekFirst) panel.prepend(week);
 }

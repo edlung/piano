@@ -148,7 +148,7 @@ export function createLibrary(app) {
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock");
     node("h3",cloud,"Личная библиотека на Mac mini");
-    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
+    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок, недельные программы с итогами и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
     if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
     else {
@@ -161,12 +161,15 @@ export function createLibrary(app) {
       const guest=guestHistory(localStorage).filter(r=>r.documentId===doc.documentId);
       let transferred=false;
       try {transferred=!!localStorage.getItem("piano:guest-import:"+doc.documentId);} catch {transferred=true;}
-      if(guest.length && (!linked() || !transferred)) {
+      const weeks=app.checkpoints.guestWeek();
+      if((guest.length || weeks) && (!linked() || !transferred)) {
         const label=node("label",cloud,"","carryHistory");
         transfer=/** @type {HTMLInputElement} */(node("input",label));
         transfer.type="checkbox";
-        transfer.checked=!linked() && currentGuest(doc.documentId) && guest.every(r=>r.attemptId) && !transferred;
-        node("span",label,"Добавить мои локальные попытки этой пьесы ("+guest.length+") и этапы в профиль");
+        transfer.checked=guest.length>0 && !linked() && currentGuest(doc.documentId) && guest.every(r=>r.attemptId) && !transferred;
+        const items=guest.length?"локальные попытки этой пьесы ("+guest.length+"), этапы"+(weeks?" и недельные программы":""):
+          "локальную программу этой пьесы и историю недель";
+        node("span",label,"Добавить в профиль "+items);
       }
       const copy = !!(linked()?.conflict);
       const send = action(cloud,copy ? "Сохранить отдельную копию" : linked() ? "Синхронизировать сейчас" : "Добавить текущую пьесу",async()=>{

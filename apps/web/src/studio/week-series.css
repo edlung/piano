@@ -1,0 +1,55 @@
+.weekTip,.weekCompare,.weekSnapshot,.weekPasses {display:grid;gap:9px;min-width:0}
+.weekTip,.weekCompare {
+  padding:14px;border-radius:14px;border:1px solid #78e4d12b;
+  background:linear-gradient(115deg,#79ebcd10,#8564e310),#181a2c;
+}
+.weekTip>strong {font-size:18px;letter-spacing:-.02em}
+.studioDialog .weekTip p {font-size:14px;color:#e0ddf3}
+.studioDialog .weekHistory {color:var(--mint);border-color:#8af4de38}
+.weekOptions {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.studioDialog .weekOptions [aria-pressed=true] {border-color:var(--lilac);background:#bd9cff20}
+.studioDialog .weekRationale {color:#e0ddf3}
+.weekGraph {
+  display:flex;align-items:stretch;overflow-x:auto;gap:6px;padding:3px;
+  scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#6d648f transparent;
+}
+.studioDialog .weekGraph button {
+  display:grid;flex:1 0 64px;max-width:110px;gap:4px;padding:7px 4px;
+  font-size:13px;line-height:1.2;scroll-snap-align:start;font-variant-numeric:tabular-nums;
+}
+.studioDialog .weekGraph [aria-pressed=true] {border-color:var(--mint);background:#75e4d015;color:var(--mint)}
+.weekBar {display:flex;align-items:end;justify-content:center;height:46px}
+.weekBar:before {content:"";height:var(--value);width:54%;border-radius:5px;background:linear-gradient(#c4a9ff,#7666ce)}
+.weekGraph [aria-pressed=true] .weekBar:before {background:linear-gradient(#91ffdb,#43a8ac)}
+.weekCompare table {border-collapse:collapse;width:100%;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
+.weekCompare :is(th,td) {text-align:right;padding:5px 0}
+.weekCompare tr :first-child {text-align:left}
+.weekCompare tr+tr,.weekCompare tbody {border-top:1px solid #ffffff16}
+.weekCompare thead th {color:var(--faint);font-size:12px;font-weight:500}
+.weekCompare .up,.weekPasses strong {color:var(--mint)}
+.weekCompare .down {color:#ffd09f}
+.weekPasses {padding:0;margin:0;list-style:none;counter-reset:week-day}
+.weekPasses li {counter-increment:week-day;display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:#12132482}
+.weekPasses li::before {
+  content:counter(week-day);flex:none;display:grid;place-items:center;width:26px;height:26px;
+  background:#b99dfa19;color:var(--lilac);border-radius:50%;font-weight:650;font-size:13px;
+}
+.weekPasses li>div {display:grid;gap:2px;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.weekPasses strong {margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:450px) {
+  .weekTip,.weekCompare {padding:10px;gap:7px}
+  .weekCompare table,.studioDialog .weekPasses small {font-size:12px}
+  .weekCompare thead th {font-size:11px}
+  .weekPasses li {padding:8px;gap:7px}
+  .weekPasses li>div,.weekPasses strong {font-size:13px}
+  .studioDialog .weekGraph button {flex-basis:58px}
+}
+@media(max-width:350px) {
+  .weekCompare {padding:8px}
+  .weekCompare table {font-size:11px}
+  .weekCompare thead th {font-size:10px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .weekSnapshot>.weekSummary,
+  .motion:not(.reduced) .weekTip>strong {animation:academyEntry .24s ease-out}
+}
