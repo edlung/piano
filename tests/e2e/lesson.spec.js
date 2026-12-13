@@ -51,6 +51,120 @@ test("late start measures the suffix without claiming a whole song",async({page}
   expect((await diary(page)).at(-1)).toMatchObject({partial:true,accuracy:100});
   await expect(page.locator("#attemptCount")).toHaveText("0");
 });
+test("a pause and a faster ending leave the next pass whole",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  await loadFile(page,Buffer.from(writeArrangementMidi({
+    tempoEvents:[{beat:0,bpm:200}],timeSignature:{numerator:4,denominator:4},meterEvents:[],
+  },{rightHand:[60,62,64,65,67,69,71,72].map((pitch,startBeat)=>({pitch,velocity:90,startBeat,durationBeats:.9})),leftHand:[]})));
+  await expect(page.locator("#title")).toHaveText("step");
+  await page.keyboard.press("2");
+  await expect(page.locator("#modeSelect")).toHaveValue("practice");
+  const play=page.locator("#play"),timeline=page.locator("#timeline"),card=page.locator("#resultCard");
+  await play.click();
+  await expect.poll(async()=>Number(await timeline.getAttribute("aria-valuenow"))).toBeGreaterThan(2);
+  await page.keyboard.press("Space");
+  await expect(page.locator("#practiceSummary")).toContainText("Пауза");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("]");
+  await expect(page.locator("#tempoSlider")).toHaveValue("105");
+  await expect(card).toBeVisible();
+  // The attempt counts for the slowest speed played, not for the last one set.
+  expect((await diary(page)).at(-1)).toMatchObject({tempo:100});
+  await expect(page.locator("#attemptCount")).toHaveText("1");
+  await expect(timeline).toHaveAttribute("aria-valuenow","0");
+  await page.locator("#resultCloseButton").click();
+  await play.click();
+  await expect(card).toBeHidden();
+  await expect(card).toBeVisible();
+  expect((await diary(page)).at(-1).partial).toBeUndefined();
+  await expect(page.locator("#attemptCount")).toHaveText("2");
+});
+test("speeding up on the way keeps the chosen speed and records the slowest",async({page})=>{
+  await start(page);
+  for(let i=0;i<4;i++) await page.keyboard.press("[");
+  await expect(page.locator("#tempoSlider")).toHaveValue("80");
+  await page.locator("#learn").click();
+  await key(page,60);await key(page,62);
+  await page.keyboard.press("]");
+  await key(page,64);await key(page,65);
+  await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
+  expect((await diary(page)).at(-1)).toMatchObject({tempo:80,accuracy:100});
+  await expect(page.locator("#tempoSlider")).toHaveValue("85");
+  await expect(page.locator("#resultTempo")).toBeHidden();
+});
+test("a measured delay is kept and leaves the step-by-step mode alone",async({page})=>{
+  await page.goto("/");
+  await page.evaluate(()=>localStorage.setItem("piano-trainer:latency:v1","180"));
+  await start(page);
+  await page.locator("#learn").click();
+  for(const pitch of [60,62,64,65]) await key(page,pitch);
+  await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
+  await expect(page.locator("#resultCounts")).toContainText("Лишние 0");
+  await page.locator("#resultCloseButton").click();
+  await page.locator('[data-panel=progress]').click();
+  await expect(page.locator("#latencyValue")).toHaveText("+180 мс");
+  await page.getByRole("button",{name:"Сбросить поправку"}).click();
+  await expect(page.locator("#latencyValue")).toHaveText("0 мс");
+  await expect(page.locator("#latencyResetButton")).toBeHidden();
+  await expect(page.locator("#latencyButton")).toBeFocused();
+  await page.reload();
+  await page.locator('[data-panel=progress]').click();
+  await expect(page.locator("#latencyValue")).toHaveText("0 мс");
+});
+test("calibration answers every tap and leaves the waiting music alone",async({page})=>{
+  await start(page);
+  await page.locator('[data-panel=progress]').click();
+  const status=page.locator("#inputStatus"),calibrate=page.locator("#latencyButton");
+  await page.keyboard.press("2");
+  await calibrate.click();
+  await expect(status).toContainText("8 раз");
+  await page.locator('.key[data-pitch="60"]').click();
+  await expect(status).toContainText("сначала нажмите ▶");
+  await calibrate.click();
+  await page.keyboard.press("3");
+  await calibrate.click();
+  await expect(status).toContainText("сейчас музыка ждёт вас");
+  // The note goes to the lesson, not to the calibration left open.
+  await page.keyboard.press("Escape");
+  await page.locator("#play").click();
+  for(const pitch of [60,62,64,65]) await key(page,pitch);
+  await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
+});
+test("the first start waits for the sound: no note and no beat of the count-in is lost",async({page})=>{
+  await page.addInitScript(()=>{
+    // A phone or a Bluetooth output: the sound runs some time after it is asked for.
+    const Context=window.AudioContext,log=[];
+    const follow=(context,source,kind)=>{
+      const start=source.start.bind(source),stop=source.stop.bind(source),entry={kind:kind(),at:0,sound:false,cancelled:false};
+      source.start=(at,...rest)=>{Object.assign(entry,{kind:kind(),at,sound:context.state==="running"});log.push(entry);return start(at,...rest);};
+      source.stop=at=>{if(at<entry.at)entry.cancelled=true;return stop(at);};
+      return source;
+    };
+    Object.assign(window,{heard:kind=>log.filter(e=>e.kind===kind && e.sound && !e.cancelled).length,lost:()=>log.filter(e=>!e.sound || e.cancelled).length});
+    window.AudioContext=class extends Context {
+      constructor() {super();void this.suspend();}
+      resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>done(super.resume()),500);});}
+      createBufferSource() {return follow(this,super.createBufferSource(),()=>"note");}
+      createOscillator() {const source=super.createOscillator();return follow(this,source,()=>source.type==="square"?"click":"note");}
+    };
+  });
+  await page.goto("/");
+  await loadFile(page);
+  await expect(page.locator("#title")).toHaveText("step");
+  const heard=kind=>page.evaluate(k=>/** @type {any} */(window).heard(k),kind),lost=()=>page.evaluate(()=>/** @type {any} */(window).lost());
+  // Loading the piece has not started the sound: the key that starts the music does.
+  await page.evaluate(()=>{
+    /** @type {HTMLElement} */(document.querySelector("#countInToggle")).click();
+    Object.assign(window,{mayStart:true});/** @type {HTMLElement} */(document.activeElement)?.blur();
+  });
+  await page.keyboard.press("Space");
+  await expect(page.locator("#playButton")).toHaveAttribute("aria-label","Пауза");
+  await expect(page.locator("#playButton")).toHaveAttribute("aria-label","Воспроизвести");
+  expect(await heard("click")).toBe(4);
+  expect(await heard("note")).toBe(4);
+  expect(await lost()).toBe(0);
+});
 test("seeking backwards splits the scored runs",async({page})=>{
   await start(page);
   await page.locator("#learn").click();

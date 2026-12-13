@@ -105,6 +105,7 @@ document.addEventListener("visibilitychange", () => {
 document.body.classList.toggle("noDocument", !doc.arrangement);
 player.renderStartScreen();
 player.renderHistoryUi();
+player.updateLatencyUi();
 // The roll follows its box, not only the window: opening the side panel or
 // the settings sheet changes it too.
 if (typeof ResizeObserver === "function") {

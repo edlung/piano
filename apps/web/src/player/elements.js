@@ -192,6 +192,7 @@ export const elements = {
   inputStatus: dom.el("#inputStatus"),
   latencyValue: dom.el("#latencyValue"),
   latencyButton: dom.button("#latencyButton"),
+  latencyReset: dom.button("#latencyResetButton"),
   editorStatus: dom.el("#editorStatus"),
   pitchDown: dom.button("#pitchDownButton"),
   pitchUp: dom.button("#pitchUpButton"),

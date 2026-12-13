@@ -1,6 +1,33 @@
 const DEFAULT_REQUIRED_SAMPLES = 8;
 const DEFAULT_ACCEPTANCE_BEATS = 0.5;
 const DEFAULT_MAX_LATENCY_MS = 250;
+const STORAGE_KEY = "piano-trainer:latency:v1";
+
+/**
+ * The delay measured on this device.  It describes the speakers and the
+ * keyboard in front of the player, so it stays here and is not synchronised.
+ *
+ * @param {Pick<Storage, "getItem">} storage
+ */
+export function loadLatencyMs(storage) {
+  try {
+    return clampLatency(JSON.parse(storage.getItem(STORAGE_KEY) ?? "0"));
+  } catch {
+    return 0;  // no storage, or a damaged value
+  }
+}
+
+/**
+ * @param {Pick<Storage, "setItem">} storage
+ * @param {number} latencyMs
+ */
+export function saveLatencyMs(storage, latencyMs) {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(clampLatency(latencyMs)));
+  } catch {
+    // The correction still works until the page is closed.
+  }
+}
 
 export function createLatencyProfile(options = {}) {
   return {
@@ -82,7 +109,7 @@ export function latencyProgress(profile) {
 
 export function formatLatencyMs(latencyMs) {
   const rounded = Math.round(Number(latencyMs) || 0);
-  return rounded > 0 ? `+${rounded} ms` : `${rounded} ms`;
+  return rounded > 0 ? `+${rounded} мс` : `${rounded} мс`;
 }
 
 function median(values) {

@@ -33,8 +33,8 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
       pedal();
     } else if(command===0x90 && velocity>0) {
       notes.add(pitch);
-      play(pitch,velocity);
       elements.inputStatus.textContent="MIDI: "+pitchName(pitch);
+      play(pitch,velocity);
     } else if(command===0x80 || (command===0x90 && velocity===0)) {
       notes.delete(pitch);
       release(pitch);

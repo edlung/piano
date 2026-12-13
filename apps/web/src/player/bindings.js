@@ -277,6 +277,7 @@ export function createBindings(player) {
   elements.undo.addEventListener("click", player.undoEdit);
   elements.resetProgress.addEventListener("click", player.resetProgress);
   elements.latencyButton.addEventListener("click", player.toggleLatencyCalibration);
+  elements.latencyReset.addEventListener("click", player.resetLatency);
   elements.nextLowConfidence.addEventListener("click", player.selectNextLowConfidence);
   elements.nextLowChord.addEventListener("click", player.selectNextLowChord);
   elements.acceptNote.addEventListener("click", player.acceptSelectedNote);

@@ -19,9 +19,22 @@ export function createLessonResults({
 }) {
   const pulse=adaptivePulse();
   elements.metronomeToggle.addEventListener("change",pulse.reset);
+
+  /**
+   * The speed an attempt counts for: the slowest one played.  The slider can
+   * move until the last bar, so its final position proves nothing.
+   */
+  function playedTempo() {
+    const slowest = state.attempt.minimumTempo;
+    return Number.isFinite(slowest) ? slowest : Number(elements.tempoSlider.value);
+  }
+
   function finishPractice() {
     onFinish();
     state.attempt.pause();
+    // The next ▶ repeats this pass. A pause or a new tempo on the way has moved
+    // the start to the place where it happened.
+    state.beatAtStart = state.attempt.start;
     if (elements.modeSelect.value === "demo") {
       pulse.reset();
       updateStats();
@@ -36,19 +49,19 @@ export function createLessonResults({
     // Close the evaluation before computing its totals and per-note detail.
     practice.missesAt(targetNotes(),Number.POSITIVE_INFINITY);
     const expected = targetNotes().length;
-    const speed = Number(elements.tempoSlider.value);
-    const scored = practice.summarize(expected, speed);
-    const summary = state.attempt.shortened ? scored : assess(scored, speed);
+    const setting = Number(elements.tempoSlider.value);
+    const tempo = playedTempo();
+    const scored = practice.summarize(expected, tempo);
+    const summary = state.attempt.shortened ? scored : assess(scored, tempo, setting);
     updateStats();
     const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
     elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
     // Announce practice result (only final, not every repeat iteration)
-    const playedTempo = Number(elements.tempoSlider.value);
     if (state.attempt.shortened) {
       pulse.reset();
-      if (expected > 0) recordHistory(summary, playedTempo, { partial: true });
+      if (expected > 0) recordHistory(summary, tempo, { partial: true });
       if (shouldContinueLoop(state.currentRepeat, state.repeatCount)) return true;
-      const result = buildAttemptResult(summary, { partial: true, tempoPercent: playedTempo });
+      const result = buildAttemptResult(summary, { partial: true, tempoPercent: tempo });
       result.title = expected ? "Участок пройден" : "Здесь нет нот";
       result.countsText = "Верно " + summary.hits + " из " + expected + " · Лишние " + summary.extras;
       result.segment = true;
@@ -58,16 +71,16 @@ export function createLessonResults({
       return false;
     }
     const again = shouldContinueLoop(state.currentRepeat, state.repeatCount);
-    const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: playedTempo });
+    const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: tempo, setting });
     if(!summary.insight?.passage?.short) practice.recordResult({
       chunkId: progressRange(selectedChunk()),
       summary,
-      tempoPercent: playedTempo,
+      tempoPercent: tempo,
       identity: progressIdentity(),
     });
     updateSaveWarning();
-    recordHistory(summary, playedTempo);
-    onScore(summary,playedTempo);
+    recordHistory(summary, tempo);
+    onScore(summary,tempo);
     setTempoPercent(summary.nextTempoPercent);
     updateUi();
     updateRecentProgress();
@@ -80,12 +93,18 @@ export function createLessonResults({
     return again;
   }
 
-  function assess(summary, tempo) {
+  /** `tempo` is what was played, `setting` where the slider stands now. */
+  function assess(summary, tempo, setting) {
     const insight = analyseAttempt(targetNotes(), practice.evaluation, barIndexAtBeat, elements.modeSelect.value, practice.extraBeats);
     const chunk = selectedChunk();
     const timing=insight.mode==="practice" ? timingEvidence(targetNotes(),practice.evaluation.timingErrorsByNote,
       barIndexAtBeat,b=>state.attempt.secondsAt(doc.timeMap,b)) : undefined;
     let guide = coachTempo(summary, insight, practice.progress.chunks[progressRange(chunk)]?.history, tempo);
+    if (tempo !== setting && guide.next >= tempo && summary.accuracy >= 80) {
+      // Sped up on the way and played well: keep the speed chosen by hand.
+      guide = {next:setting,tip:insight.mode==="wait" ? guide.tip
+        : `Темп менялся, засчитан самый медленный · ${tempo} %. Повторите в одном темпе.`};
+    }
     const first = barIndexAtBeat(chunk.startBeat);
     const last = barIndexAtBeat(Math.max(chunk.startBeat,chunk.endBeat-1e-6));
     const hand=elements.handModeSelect.value;
@@ -94,19 +113,19 @@ export function createLessonResults({
     if(options.enabled && elements.metronomeToggle.checked && insight.mode==="practice" &&
       !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
       !(typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) {
-      const signature=JSON.stringify([doc.documentId,doc.version,chunk.startBeat,chunk.endBeat,hand,tempo,options.limit]);
-      guide=pulse.decide({summary,insight,tempo,signature,limit:options.limit,minimum:state.attempt.minimumTempo});
+      const signature=JSON.stringify([doc.documentId,doc.version,chunk.startBeat,chunk.endBeat,hand,setting,options.limit]);
+      guide=pulse.decide({summary,insight,tempo:setting,signature,limit:options.limit,minimum:tempo});
     } else pulse.reset();
-    if((typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) guide={next:tempo,tip:"Темп курса сохранён."};
+    if((typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) guide={next:setting,tip:"Темп курса сохранён."};
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
-      nextTempoPercent:lesson.recital||lesson.passage?tempo:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
+      nextTempoPercent:lesson.recital||lesson.passage?setting:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
   }
 
-  function buildAttemptResult(summary, { partial, tempoPercent }) {
+  function buildAttemptResult(summary, { partial, tempoPercent, setting = tempoPercent }) {
     const missedIds = practice.evaluation.missedNoteIds;
     const missedNotes = targetNotes().filter((note) => missedIds.has(note.id));
     const weakSpots = weakSpotsFromMisses(missedNotes, barIndexAtBeat);
-    const model = attemptResultModel({ summary, tempoPercent, partial, weakSpots });
+    const model = attemptResultModel({ summary, tempoPercent: setting, partial, weakSpots });
     const review=reviewAttempt(doc,state,practice,elements.modeSelect.value,elements.handModeSelect.value,tempoPercent,partial);
     return { ...model, review, weakSpots, summary, chunkId: selectedChunk().id, segment: false, start: null };
   }
@@ -122,7 +141,7 @@ export function createLessonResults({
     if (hits + misses + extras === 0) {
       return null;
     }
-    const tempo = Number(elements.tempoSlider.value);
+    const tempo = playedTempo();
     const summary = practice.summarize(hits + misses, tempo);
     recordHistory(summary, tempo, { partial: true,recital });
     if(recital) syncLibrary();

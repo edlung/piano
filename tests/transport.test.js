@@ -154,6 +154,33 @@ function ids(events) {
 }
 
 // ---------------------------------------------------------------------------
+// Another clock takes over: the position, the count-in and a pause stay
+// ---------------------------------------------------------------------------
+
+{
+  const transport = createTransport({ timeMap: steadyMap, lookaheadSec: 0.12 });
+  transport.setNotes(quarterNotes());
+  transport.start({ beat: 4, now: 100, countInBeats: 4 });
+  const before = transport.generation;
+  assert.deepEqual(transport.tick(100).clicks.map((click) => click.beat), [0]);
+
+  // 0.25 s into the count-in the same moment is called 7 on the new clock.
+  assert.ok(transport.rebase(100.25, 7) > before, "events of the old clock are void");
+  assert.equal(round(transport.currentBeat(7)), 0.5);
+  assert.equal(transport.startBeat, 4, "unlike a seek, the start does not move");
+  assert.equal(transport.isCountingIn(7), true);
+  const heard = [];
+  for (const now of [7, 7.5, 8, 8.5, 8.7]) heard.push(...transport.tick(now).events);
+  assert.deepEqual(ids(heard), ["n4"], "no note of the count-in bar is played");
+  assert.equal(round(heard[0].time), 8.75, "3.5 beats after the switch");
+
+  transport.pause(9.25);
+  transport.rebase(9.25, 300);
+  assert.equal(transport.paused, true);
+  assert.equal(round(transport.currentBeat(400)), 5, "a pause holds its beat");
+}
+
+// ---------------------------------------------------------------------------
 // Tempo scale: position is preserved, pending events are invalidated
 // ---------------------------------------------------------------------------
 

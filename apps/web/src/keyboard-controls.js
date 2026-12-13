@@ -1,7 +1,9 @@
 import {lanes} from "./motion/geometry.js";
 import {pitchName,isBlackPitch} from "./piano-utils.js";
 import {pitchWindowContains,revealPitch} from "./pitch-window.js";
-import {cancelLatencyCalibration,formatLatencyMs,latencyProgress,recordLatencyTap,startLatencyCalibration} from "./latency-calibration.js";
+import {
+  cancelLatencyCalibration,createLatencyProfile,formatLatencyMs,latencyProgress,recordLatencyTap,saveLatencyMs,startLatencyCalibration,
+} from "./latency-calibration.js";
 
 const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
@@ -103,8 +105,8 @@ export function createKeyboardControls({
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       const pitch = state.focusedKeyPitch;
-      triggerInputPitch(pitch, 84);
       elements.inputStatus.textContent = `Клавиатура: ${pitchName(pitch)}`;
+      triggerInputPitch(pitch, 84);
       window.setTimeout(() => {
         releaseKey(pitch);
         state.activePitches.delete(pitch);
@@ -121,12 +123,28 @@ export function createKeyboardControls({
       return;
     }
     state.latency = startLatencyCalibration(state.latency);
-    elements.inputStatus.textContent = "Калибровка: нажмите ▶ и 8 раз нажмите любую клавишу точно на щелчок метронома.";
+    elements.inputStatus.textContent = (musicWaits()
+      ? "Калибровка: сейчас музыка ждёт вас. Выберите прослушивание или игру с оценкой, нажмите"
+      : "Калибровка: нажмите") + " ▶ и 8 раз нажмите любую клавишу точно на щелчок метронома.";
     updateLatencyUi();
   }
 
+  /** The correction outlives the page, so there must be a way back to none. */
+  function resetLatency() {
+    state.latency = createLatencyProfile();
+    saveLatencyMs(localStorage, 0);
+    elements.inputStatus.textContent = "Поправка задержки сброшена.";
+    elements.latencyButton.focus();
+    updateLatencyUi();
+  }
+
+  /** In wait mode the playhead holds a note until its key comes: a tap there measures nothing. */
+  function musicWaits() {
+    return elements.modeSelect.value === "wait";
+  }
+
   function handleLatencyTap() {
-    if (!state.latency.active) {
+    if (!state.latency.active || musicWaits()) {
       return false;
     }
     if (!state.playing || isCountingIn()) {
@@ -141,6 +159,7 @@ export function createKeyboardControls({
       return true;
     }
     if (result.done) {
+      saveLatencyMs(localStorage, state.latency.latencyMs);
       elements.inputStatus.textContent = `Задержка откалибрована: ${formatLatencyMs(state.latency.latencyMs)}`;
     } else {
       const progress = latencyProgress(state.latency);
@@ -153,7 +172,8 @@ export function createKeyboardControls({
   function updateLatencyUi() {
     elements.latencyValue.textContent = formatLatencyMs(state.latency.latencyMs);
     elements.latencyButton.textContent = state.latency.active ? "Отменить калибровку" : "Калибровать задержку";
+    elements.latencyReset.hidden = state.latency.active || Math.round(state.latency.latencyMs) === 0;
   }
 
-  return {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,handleLatencyTap,updateLatencyUi};
+  return {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi};
 }
