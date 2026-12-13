@@ -16,6 +16,14 @@ function mount(parent, id, html, first = false) {
 }
 
 export function installMarkup() {
+  for(const [id,name] of [
+    ["audioImportYoutubeTab","link"],["audioImportFileTab","music"],["audioDropzone","upload"],
+  ]) {
+    const image=document.createElement("i");
+    image.className="onlyMotion intakeSign";
+    image.innerHTML=icon(name);
+    document.getElementById(id).prepend(image);
+  }
   const workspace = document.querySelector(".workspace");
   mount(
     workspace,

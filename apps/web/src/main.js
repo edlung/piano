@@ -149,7 +149,7 @@ player.studio = createStudio({
   openResult:async result=>{if(await player.drafts.allowChange()){player.studio.close();player.loadAudioImportResultImpl(result);}},
 });
 player.view = installMotion({
-  studio:player.studio,
+  studio:player.studio,updateEditor:player.updateEditor,listenToSelectedNote:player.listenToSelectedNote,
   prefs: motion, elements, doc, state, audio, renderer, draw:player.draw, currentBeat:player.currentBeat, seekToBeat:player.seekToBeat, applyAudioPolicy:player.applyAudioPolicy,
   songEndBeat:player.songEndBeat, togglePlayback:player.togglePlayback, togglePause:player.togglePause, stopPlayback:player.stopPlayback, startPlayback:player.startPlayback, setPracticeMode:player.setPracticeMode, buildKeyboard:player.buildKeyboard,
   selectBarRange:player.selectBarRange, resetBarSelection:player.resetBarSelection, setLoopEnabled:player.setLoopEnabled, loopEnabled:player.loopEnabled, selectedChunk:player.selectedChunk,

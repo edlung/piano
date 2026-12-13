@@ -1,3 +1,5 @@
+import {catalog} from "./catalog.js";
+import {node} from "../studio/elements.js";
 import { icon } from "./icons.js";
 
 /**
@@ -47,6 +49,9 @@ export function createSheets(app, controls) {
     };
     parent.append(button);
   }
+  function section(title) {
+    node("h3",body,title,"sheetSection");
+  }
   function option(name, title) {
     const label = document.createElement("label");
     label.className = "option";
@@ -79,6 +84,7 @@ export function createSheets(app, controls) {
       app.seekToBeat(cursor);
       app.startPlayback();
     };
+    section("Режим игры");
     for (const [id, name, tip] of [
       ["demo", "Послушать", "Послушайте пьесу без оценки"],
       ["wait", "Разобрать", "Музыка ждёт, пока вы сыграете нужные ноты"],
@@ -88,21 +94,24 @@ export function createSheets(app, controls) {
         "<span><b>" + name + "</b><small>" + tip + "</small></span>", () => choose(id), "importChoice");
       body.lastElementChild.setAttribute("aria-pressed",String(el.modeSelect.value === id));
     }
-    action(icon("piano")+" Курс с нуля · от первой ноты до пьесы",()=>app.studio.open("course"));
     action("Разобрать с начала · 2 такта", () => choose("wait", true), "primaryButton");
+    section("Программы и упражнения");
+    action(icon("piano")+" Курс с нуля · от первой ноты до пьесы",()=>app.studio.open("course"));
     action(icon("learn")+" Наизусть · Игра без подсказок",()=>app.studio.open("memory"));
     action(icon("hand")+" Дуэт · Игра с другой рукой",()=>app.studio.open("duet"));
     action(icon("chart")+" План на сегодня и карта ошибок",()=>app.studio.open("plan"));
-    action("Запись исполнения, микрофон и нотный стан",()=>app.studio.open("tools"));
-    action("Упражнения и аккорды",()=>app.studio.open("mentor"));
-    if(app.doc.song?.analysis?.waveform) action("Сравнить запись с MIDI",()=>app.studio.open("compare"));
+    action(icon("sound")+" Запись исполнения, микрофон и нотный стан",()=>app.studio.open("tools"));
+    action(icon("music")+" Упражнения и аккорды",()=>app.studio.open("mentor"));
+    if(app.doc.song?.analysis?.waveform) action(icon("sliders")+" Сравнить запись с MIDI",()=>app.studio.open("compare"));
   }
   function library() {
     app.renderStartScreen();
-    action(icon("books")+" Мои пьесы · Mac mini и офлайн",()=>app.studio.open("shelf"));
+    action(icon("books")+"<span>Мои пьесы · Mac mini и офлайн</span>"+icon("chevron"),()=>app.studio.open("shelf"),"openShelf");
     borrow(".startInner");
-    action(icon("plus") + " Импортировать", () => open("import"), "primaryButton");
-    action("Мои файлы и экспорт", () => controls.sidebar("tabFiles"));
+    pending.push(catalog(app.examples));
+    const row=node("div",body,"","fileActions");
+    action(icon("plus") + " Импортировать", () => open("import"), "primaryButton",row);
+    action("Мои файлы и экспорт", () => controls.sidebar("tabFiles"),"",row);
   }
   body.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
@@ -115,10 +124,12 @@ export function createSheets(app, controls) {
         run,
         "importChoice",
       );
+    section("Готовые ноты");
     item("upload", "MIDI или проект", "MIDI, MusicXML, MXL и JSON", () => el.file.click());
+    section("Распознавание на Mac mini");
     item("music", "Аудиофайл", "Распознать ноты из своей записи", () => audio("file"));
     item("books","Очередь записей","Распознать несколько файлов по очереди",()=>app.studio.open("batch"));
-    item("play", "Ссылка YouTube", "Открыть форму распознавания", () => audio("youtube"));
+    item("link", "Ссылка YouTube", "Открыть форму распознавания", () => audio("youtube"));
     function audio(source) {
       app.openAudioImportDialog();
       if (!app.importRunning()) app.setAudioImportSource(source);
@@ -127,17 +138,20 @@ export function createSheets(app, controls) {
   function settings() {
     action(icon("metro")+" Устройство и умный метроном",()=>app.studio.open("device"));
     action(icon("hand")+" Мой профиль и цели",()=>app.studio.open("profile"));
+    section("Воспроизведение");
     borrow("#modeSegment");
     borrow(".chunkControl");
     borrow(".tempoControl");
     borrow(".zoomControls");
     borrow('label[for="countInToggle"]');
     option("volume", "Громкость");
+    section("Клавиатура и дорожка");
     option("names", "Названия нот");
     option("fingers", "Подсказки пальцев · 1 — большой, 5 — мизинец");
     option("follow", "Следовать за нотами при увеличении");
     option("bg", "Ночной пейзаж");
     option("sparks", "Искры");
+    section("Трафик и анимация");
     option("economy", "Экономить трафик аудио");
     option("reduced", "Уменьшить движение");
     const system = document.createElement("button");
@@ -150,6 +164,7 @@ export function createSheets(app, controls) {
       open("settings");
     };
     body.append(system);
+    section("Инструменты");
     action(icon("midi") + " MIDI-клавиатура", app.connectMidi);
     const row = document.createElement("div");
     row.className = "fileActions";
@@ -164,6 +179,7 @@ export function createSheets(app, controls) {
     if (app.state.playing) app.togglePause();
     close();
     body.replaceChildren();
+    dialog.dataset.sheet=name;
     document.getElementById("motionHeading").textContent = {
       lesson: "Как заниматься",
       settings: "Настройки",

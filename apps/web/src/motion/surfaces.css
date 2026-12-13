@@ -1,0 +1,148 @@
+@import "./desk.css";
+@import "./catalog.css";
+@import "./intake.css";
+
+/* Shared geometry and motion across the player, overlays and teaching studio. */
+body:not(.motion) .onlyMotion, body.motion .classicTabLabel {display:none!important}
+body.motion {
+  --paper:#181926;
+  --veil:#242538;
+  --quiet:#b9bacc;
+  --sheet-line:#d7d6ff20;
+  --tint:#c6afff;
+  --glow:#75ecd8;
+  --sheet-radius:22px;
+  --sheet-pad:clamp(15px,3.7vw,24px);
+  --panel-wash:radial-gradient(ellipse at 96% 0,#8278c724,transparent 60%),linear-gradient(150deg,#1d1e2e,#13141f);
+  --sheet-shadow:0 20px 80px #05051299;
+  --sheet-ease:cubic-bezier(.2,.76,.18,1);
+}
+body.motion :is(dialog,.panel,.resultCard) {
+  color:#f6f5ff;--muted:var(--quiet);--mint:var(--glow);--faint:var(--quiet);--lilac:var(--tint);
+  scrollbar-width:thin;scrollbar-color:#b8aed140 transparent;
+}
+.motion :is(dialog,.panel,.resultCard) :is(button,input,textarea,select) {font-family:inherit}
+.motion :is(dialog,.panel,.resultCard) button:not([disabled]) {touch-action:manipulation}
+.motion :is(dialog,.panel,.resultCard,.noteToolbar) :focus-visible {
+  outline:2px solid var(--glow);outline-offset:2px
+}
+.motion :is(.panel,.motionDialog,.audioImportDialog,.studioDialog,.resultCard,.noteToolbar) button {
+  transition:background-color .17s,border-color .17s,color .17s,box-shadow .17s,scale .18s var(--sheet-ease);
+}
+.motion :is(.panel,.motionDialog,.audioImportDialog,.studioDialog,.resultCard,.noteToolbar) button:active:not(:disabled) {
+  scale:.978;
+}
+.motion :is(.panel,.motionDialog,.audioImportDialog,.studioDialog,.resultCard,.noteToolbar) :is(input,select) {accent-color:var(--tint)}
+.motion :is(.panel,.motionDialog,.audioImportDialog,.studioDialog,.resultCard) :is(select,input:not([type=radio],[type=range],[type=checkbox],[type=file])) {
+  border-radius:11px;border:1px solid var(--sheet-line);background:#11121f;color:var(--text);
+  min-height:40px;min-width:0;
+}
+.motion :is(.panel,dialog,.resultCard) button.primaryButton:not(:disabled) {
+  background:linear-gradient(112deg,#cebeff,#b49afa);color:#1b1631;border-color:transparent;font-weight:650;
+}
+.motion :is(.panel,dialog,.resultCard) button.primaryButton:hover:not(:disabled) {background:#d5c4ff}
+.motion :is(.panel,dialog,.resultCard) button:disabled {cursor:default}
+body.motion dialog {
+  background:var(--panel-wash);
+  border:1px solid #e3dfff24;border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow);
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - max(26px,env(safe-area-inset-top) + env(safe-area-inset-bottom) + 12px));
+  overscroll-behavior:contain;
+}
+body.motion dialog:is(.motionDialog,.studioDialog) {max-height:min(92dvh,940px)}
+body.motion dialog::backdrop {background:#030411ac;backdrop-filter:blur(11px)}
+body.motion :is(.motionDialog>header,.studioHead) {
+  background:linear-gradient(115deg,#22223a,#1c1d2f 70%);padding-inline:var(--sheet-pad);
+  padding-top:16px;border-bottom:1px solid var(--sheet-line);
+}
+body.motion :is(.studioDialog,.motionDialog) h2,.motion #audioImportDialogTitle,.motion .deskHeader h2 {
+  font-size:clamp(20px,3vw,24px);line-height:1.2;font-weight:670;letter-spacing:-.035em;
+}
+.motion :is(.motionDialog>header,.studioHead,.deskHeader,.audioImportDialog .dialogHeader) button:is([aria-label^="Закрыть"],#motionClose,.studioClose,#audioImportCloseButton) {
+  display:grid;place-items:center;flex:0 0 auto;border:1px solid var(--sheet-line);border-radius:50%;
+  background-color:#ebeeff09;color:#e5e3ff;width:38px;height:38px;min-height:38px;padding:0;line-height:1;
+}
+.motion :is(.motionDialog>header,.studioHead,.deskHeader,.audioImportDialog .dialogHeader) button:hover:not(:disabled) {background-color:#dedcff19}
+.motion .studioTabs {gap:clamp(11px,2.6vw,21px)}
+.motion .studioTabs button {min-height:40px}
+.motion .studioContent {padding:17px var(--sheet-pad) 23px}
+.motion .studioDialog .studioPanel {min-width:0;overflow-wrap:anywhere}
+.motion .studioDialog .studioHead .studioLine h2 {
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.motion .studioPanel :is(.libraryLocal,.libraryAccount) h3 span {display:flex;flex:none}
+.motion .studioPanel .scoreRows>div {flex-wrap:wrap}
+.motion .studioPanel .scoreRows .studioLine {max-width:100%}
+.motion .studioDialog .studioPanel .studioBlock {min-width:0;overflow-wrap:anywhere}
+.motion .studioPanel .scoreRows :is(button,div) {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.motion .studioPanel .studioBlock:is(.libraryLocal,.libraryAccount) {gap:13px}
+.motion .studioPanel .libraryLocal {background:radial-gradient(ellipse at 89% 3%,#6155ac40,transparent 66%),#202032}
+.motion .studioPanel :is(.libraryLocal,.libraryAccount) h3 {display:flex;align-items:center;gap:10px}
+.motion .studioPanel :is(.libraryLocal,.libraryAccount) h3 svg {width:21px;height:21px;color:var(--tint)}
+.motion .studioPanel .libraryAccount h3 svg {color:var(--mint)}
+.motion .studioPanel .libraryAccount input {padding-inline:12px}
+.motion .studioPanel .scoreRows>div:not(:empty) {border-color:var(--sheet-line)}
+.motion .studioPanel .scoreRows button {text-align:left}
+.motion .studioDialog .academyLinks button {border-radius:14px}
+.motion .studioDialog .academyLead {
+  background:radial-gradient(ellipse at 100% 0,#6356b65e,transparent 62%),linear-gradient(135deg,#292641,#191b2d);
+}
+.motion .studioDialog .academyLead.dayHero {padding-block:19px}
+.motion .studioDialog .dayStats strong {font-variant-numeric:tabular-nums}
+.motion :is(.studioDialog,.motionDialog) .studioLine>* {min-width:0}
+.motion .studioDialog .studioLine>button.studioClose {flex-shrink:0}
+.motion .resultCard {
+  background:var(--panel-wash);border:1px solid #dabfff35;
+  box-shadow:var(--sheet-shadow);border-radius:20px;
+}
+.motion .resultCard button {border-radius:11px}
+.motion .resultCard #resultAccuracy {color:var(--glow);font-variant-numeric:tabular-nums}
+.motion .noteToolbar {border-color:#b3a3ee50;background:#1e2034f7;box-shadow:0 10px 40px #0908188a;border-radius:15px}
+.motion .noteToolbar button {border-radius:9px;min-height:36px}
+.motion .noteToolbarLabel {color:var(--tint)}
+.motion .shortcutList {border-top:1px solid var(--sheet-line)}
+.motion .shortcutList div {padding:11px 0;align-items:center}
+.motion .shortcutList dt {color:var(--tint);font-variant-numeric:tabular-nums;font-weight:600}
+.motion :is(#unsavedDialog,#confirmDialog,.shortcutsDialog) {padding:var(--sheet-pad)}
+.motion :is(#unsavedDialog,#confirmDialog,.shortcutsDialog) button {min-height:42px;border-radius:12px}
+.motion :is(#unsavedDialog,#confirmDialog) p {margin-block:14px;color:var(--quiet);line-height:1.5}
+.motion #saveWarning {background:#30263a;border-color:#ffd1875c;border-radius:14px}
+.motion .toast {border-radius:14px;box-shadow:0 12px 38px #0906166e}
+@keyframes motionReveal {from {opacity:0;translate:0 7px}}
+@keyframes motionScale {from {transform:scaleY(.04)}}
+@keyframes motionSweep {from {transform:scaleX(.02)}}
+@keyframes motionTurn {from {opacity:.15;translate:var(--travel,8px) 0}}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .studioPanel,
+  .motion:not(.reduced) .panel .tabPanel:not([hidden]),
+  .motion:not(.reduced) #motionBody {animation:motionTurn .225s var(--sheet-ease) both}
+  .motion:not(.reduced) :is(.studioPanel,.tabPanel,#motionBody)>:is(section,.importChoice,.studioBlock):nth-child(2) {
+    animation:motionReveal .255s .025s var(--sheet-ease) backwards;
+  }
+  .motion:not(.reduced) :is(.studioPanel,.tabPanel,#motionBody)>:is(section,.importChoice,.studioBlock):nth-child(3) {
+    animation:motionReveal .285s .04s var(--sheet-ease) backwards;
+  }
+  .motion:not(.reduced) .noteToolbar:not([hidden]) {animation:motionReveal .18s var(--sheet-ease)}
+}
+@media(max-width:540px) {
+  .motion .studioDialog .studioContent {padding:12px 12px 18px}
+  .motion .studioDialog .studioTabs {gap:6px;justify-content:space-between}
+  .motion .studioDialog .studioTabs button {font-size:12px;flex-shrink:1}
+  .motion .studioDialog .studioHead {padding:12px 12px 0}
+  .motion .shortcutList div {grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);overflow-wrap:anywhere}
+  .motion .noteToolbar {flex-wrap:wrap;max-width:calc(100% - 16px);justify-content:center;gap:4px}
+  .motion .noteToolbar button {padding-inline:7px}
+}
+@media(max-height:480px) {
+  body.motion :is(.motionDialog>header,.studioHead) {padding-top:8px}
+  body.motion .studioTabs {margin-top:2px}
+  body.motion .studioDialog .studioTabs button {min-height:33px}
+}
+@media(pointer:coarse) {
+  .motion :is(.panel,.studioPanel,.motionDialog,.audioImportForm) button:not(.monthChart button,.dayRail button,.weekGraph button) {min-height:42px}
+  .motion :is(.panel,.studioPanel,.motionDialog,.audioImportForm) :is(input[type=text],input[type=password],input[type=search],input[type=url],select) {font-size:16px}
+}
+@media(prefers-reduced-motion:reduce) {
+  body.motion :is(dialog,.panel,.noteToolbar,.resultCard),body.motion dialog::backdrop,
+  body.motion :is(dialog,.panel,.noteToolbar,.resultCard) * {animation:none!important;transition:none!important}
+}

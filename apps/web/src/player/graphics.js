@@ -189,6 +189,7 @@ export function createGraphics(player) {
       player.positionNoteToolbar();
     }
     player.updateReviewUi();
+    player.view?.desk.selection();
   }
 
   function updateProgressUi() {

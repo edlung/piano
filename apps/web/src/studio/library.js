@@ -1,3 +1,4 @@
+import {icon} from "../motion/icons.js";
 import { createSync } from "./sync.js";
 import { shelfSessions } from "./lesson-path.js";
 import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
@@ -8,6 +9,13 @@ import {scope} from "./import-cache.js";
 import {scoreBadge} from "./home.js";
 import {overview,fetchOverview,importGuest,keep,makeJournal} from "./journal.js";
 import { node, action } from "./elements.js";
+
+function label(section,text,glyph) {
+  const heading=node("h3",section,text);
+  const sign=node("span",heading,"","onlyMotion");
+  sign.innerHTML=icon(glyph);
+  heading.prepend(sign);
+}
 
 function owner() {
   return isAuthenticated() ? getStoredUser()?.user_id : null;
@@ -127,8 +135,8 @@ export function createLibrary(app) {
     const refresh = ()=>{ if (panel.isConnected) app.open("shelf"); };
     const message = node("p",panel,"","notice");
     message.setAttribute("role","status");
-    const local = node("section",panel,"","studioBlock");
-    node("h3",local,"На этом устройстве");
+    const local = node("section",panel,"","studioBlock libraryLocal");
+    label(local,"На этом устройстве","folder");
     node("p",local,"Копия из библиотеки обновляется после синхронизации. Локальную копию можно закрепить повторно.");
     const badge=node("strong",local,"","syncBadge");
     badge.setAttribute("role","status");
@@ -146,8 +154,8 @@ export function createLibrary(app) {
     pin.disabled=!doc.song;
     action(local,"Репертуар и цели",()=>app.open("repertoire"));
     const saved = node("div",local,"","scoreRows");
-    const cloud = node("section",panel,"","studioBlock");
-    node("h3",cloud,"Личная библиотека на Mac mini");
+    const cloud = node("section",panel,"","studioBlock libraryAccount");
+    label(cloud,"Личная библиотека на Mac mini","lock");
     node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. Передаются ноты, позиция, карта тактов, этапы тренировок, недельные программы с итогами и до 24 записей дневника. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
     if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);

@@ -115,10 +115,16 @@ export function createStudio(api) {
     if (state.playing) api.togglePause();
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
+    const previous=tabs.querySelector("[aria-pressed=true]");
     for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["profile","month","course","device","memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");
+    const current=tabs.querySelector("[aria-pressed=true]");
+    if(previous && current && (previous.compareDocumentPosition(current)&Node.DOCUMENT_POSITION_PRECEDING)) {
+      panel.style.setProperty("--travel","-8px");
+    }
+    panel.dataset.section=id;
     pages[id](panel,app);
     if (!dialog.open) dialog.showModal();
     body.scrollTop=0;

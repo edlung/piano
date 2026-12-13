@@ -1,5 +1,17 @@
 const rewind = '<path d="M4 4v5h5M4.3 8.4a9 9 0 1 1-.85 7.9"/>';
 const icons = {
+  chevron:'<path d="m9 5 7 7-7 7"/>',
+  folder:'<path d="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/>',
+  sliders:'<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+  save:'<path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 3v6h8V4M7 21v-8h10v8"/>',
+  share:'<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-3m-6 7 6 3"/>',
+  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
+  code:'<path d="m7 7-5 5 5 5m10 0 5-5-5-5M14 4l-4 16"/>',
+  download:'<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3M12 3v12m-5-5 5 5 5-5"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/>',
+  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  sound:'<path d="M2 12v1m4-6v10m4-14v18m4-15v12m4-9v6m4-4v2"/>',
+  link:'<path d="m9 15 6-6m-4-2 3-3a4.3 4.3 0 0 1 6 6l-3 3m-4 4-3 3a4.3 4.3 0 0 1-6-6l3-3"/>',
   piano:
     '<rect x="2" y="4.5" width="20" height="15" rx="2.5"/><path d="M9 13v6m6-6v6"/><path stroke-width="3" d="M8.8 5v7m6.4-7v7"/>',
   books: '<path d="M3 4v16M7.5 4v16M12 7v13M15.5 4l5 15.5"/>',

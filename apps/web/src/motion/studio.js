@@ -1,4 +1,5 @@
 import { installMarkup } from "./markup.js";
+import {createDesk} from "./desk.js";
 import { icon } from "./icons.js";
 import { installTimeline } from "./timeline.js";
 import { createSheets } from "./sheets.js";
@@ -59,6 +60,7 @@ function menus() {
 export function installMotion(app) {
   const { doc, state, prefs, elements: el } = app;
   installMarkup();
+  const desk=createDesk(app);
   const track = installTimeline(app, seek);
   const sheets = createSheets(app, { volume, apply, changeView, sidebar });
   const importAnchor = document.createComment("import progress");
@@ -127,11 +129,13 @@ export function installMotion(app) {
       requestAnimationFrame(entrance);
     }
     track.measure();
+    desk.refresh();
     sync();
   }
   function sync() {
     if (!prefs.enabled) return;
     const on = state.playing;
+    desk.transport();
     symbol("play", on ? "pause" : "play", on ? "Пауза" : "Воспроизвести", " (Пробел)");
     for (const side of ["left", "right"]) {
       const selected = el.handModeSelect.value;
@@ -154,6 +158,7 @@ export function installMotion(app) {
     if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
     const changed = prefs.enabled !== enabled;
     prefs.enabled = enabled;
+    desk.layout();
     if (changed) app.buildKeyboard();
     apply();
     if (enabled) {
@@ -173,7 +178,8 @@ export function installMotion(app) {
       app.toggleSidebar();
     }
     if (id) $(id).click();
-    $("motionClose").focus();
+    desk.refresh();
+    $("motionClose").focus({preventScroll:true});
   }
   function seek(beat) {
     if (!doc.arrangement) return;
@@ -317,6 +323,7 @@ export function installMotion(app) {
         $("motionClose").click();
         return;
       }
+      if (e.target instanceof Element && e.target.closest("#sidePanel")) return;
       if (e.key === "Escape" && focus) {
         e.preventDefault();
         setFocus(false);
@@ -341,6 +348,7 @@ export function installMotion(app) {
     changeView(prefs.enabled);
   }
   return {
+    desk,
     start,
     sync,
     songChanged,

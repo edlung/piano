@@ -1,0 +1,130 @@
+.motion .motionDialog {width:min(522px,96vw);overflow-x:hidden}
+.motion .motionDialog[data-sheet=library] {width:min(738px,96vw)}
+.motion .motionDialog[data-sheet=settings] {width:min(552px,96vw)}
+.motion #motionBody {
+  padding:17px var(--sheet-pad) var(--sheet-pad);gap:10px;grid-template-columns:minmax(0,1fr);
+}
+.motion #motionBody button {border-radius:12px;white-space:normal;line-height:1.35}
+.motion #motionBody button svg {flex:none}
+.motion #motionBody :is(.fileActions button,button.importChoice,button.openShelf),.motion #motionBody>button {
+  display:flex;align-items:center;gap:10px;justify-content:center;min-height:46px;
+}
+.motion #motionBody .fileActions {grid-template-columns:repeat(2,minmax(0,1fr))}
+.motion #motionBody .sheetSection,.motion #motionBody .startSubtitle {
+  color:#eeebff;letter-spacing:-.01em;font-size:15px;line-height:1.3;margin:9px 0 0;font-weight:650;
+}
+.motion #motionBody .sheetSection:first-child {margin:0}
+.motion #motionBody button.importChoice {
+  gap:14px;min-height:75px;border:1px solid var(--sheet-line);background:#e4dcff08;
+  padding:13px 14px;justify-content:start;border-radius:16px;
+}
+.motion #motionBody button.importChoice svg {
+  width:44px;height:44px;padding:10px;border-radius:13px;background:#b89bff19;color:var(--tint);
+}
+.motion #motionBody button.importChoice:after {
+  content:"";display:block;flex:none;margin:0 4px 0 auto;width:7px;height:7px;
+  border:solid #cfc9e5;border-width:1.5px 1.5px 0 0;rotate:45deg;
+}
+.motion #motionBody :is(button.importChoice,.exampleList button,.openShelf):hover {
+  border-color:#b39cff9e;background-color:#c5b4ff17;
+}
+.motion #motionBody button.importChoice[aria-pressed=true] {
+  background:linear-gradient(115deg,#9a7edf30,#a48bff0d);border-color:#b59cfb9c;
+}
+.motion #motionBody button.importChoice[aria-pressed=true]:after {
+  width:6px;height:12px;border-width:0 2px 2px 0;border-color:var(--glow);margin-right:7px;
+}
+.motion #motionBody :is(.importChoice,.openShelf) b {font-size:15px;font-weight:650}
+.motion #motionBody .importChoice small {line-height:1.4;font-size:13px}
+.motion #motionBody button.importChoice:nth-child(3) svg,.motion [data-sheet=import] #motionBody .importChoice:nth-child(4) svg {
+  background:#6ff3d819;color:var(--glow);
+}
+.motion [data-sheet=lesson] #motionBody>button:not(.importChoice,.primaryButton) {justify-content:start;text-align:left}
+.motion [data-sheet=lesson] #motionBody>button:not(.importChoice) svg {color:var(--tint)}
+.motion #motionBody .option,.motion #motionBody .practiceToggle {gap:12px;min-height:44px;line-height:1.45}
+.motion #motionBody :is(.option,.practiceToggle) input[type=checkbox] {
+  appearance:none;display:block;border:1px solid #dadcff38;width:42px;height:24px;flex:none;
+  border-radius:18px;background:#35364b;cursor:pointer;position:relative;margin:0;
+  transition:background .2s;
+}
+.motion #motionBody :is(.option,.practiceToggle) input[type=checkbox]:before {
+  content:"";position:absolute;inset:2px auto auto 2px;width:18px;height:18px;border-radius:50%;
+  background:#d6d6e8;box-shadow:0 1px 4px #0a0b1836;transition:translate .22s var(--sheet-ease);
+}
+.motion #motionBody :is(.option,.practiceToggle) input:checked {background:var(--tint)}
+.motion #motionBody :is(.option,.practiceToggle) input:checked:before {translate:18px 0;background:#241f36}
+.motion #motionBody .tempoControl {padding:10px;border-radius:14px;background:#0e0e1c75}
+.motion #motionBody :is(.tempoControl,.zoomControls) button {min-width:38px}
+.motion #motionBody .tempoControl input {max-width:100%}
+.motion #motionBody .tempoControl .tempoPreset {padding:0 12px}
+.motion #motionBody .modeSegment button {font-size:13px}
+.motion #motionBody button.openShelf {
+  justify-content:start;text-align:left;padding:17px;border:1px solid #baa6ef50;font-size:16px;font-weight:650;
+  min-height:82px;border-radius:16px;background:linear-gradient(98deg,#282447 6%,#23213eb8 59%,#191a3085),
+    url("./art/nocturne.webp") center 64%/cover;
+}
+.motion #motionBody .openShelf svg:first-child {color:var(--tint);width:25px;height:25px}
+.motion #motionBody .openShelf svg:last-child {margin-left:auto}
+.motion #motionBody .startSubtitle {margin:8px 0 10px}
+.motion #motionBody .exampleSearch {
+  border:1px solid var(--sheet-line);display:flex;align-items:center;gap:10px;background:#10111d99;
+  border-radius:12px;margin-bottom:12px;padding:0 13px;color:var(--quiet);
+}
+.motion #motionBody .exampleSearch:focus-within {outline:2px solid var(--glow);outline-offset:1px}
+.motion #motionBody .exampleSearch input {
+  flex:1;min-width:0;height:42px;border:0;background:none;padding:0;outline:none;box-shadow:none;
+}
+.motion #motionBody .exampleSearch input::placeholder {color:#a7a6c0}
+.motion #motionBody .exampleSearch span {font-size:12px;font-variant-numeric:tabular-nums}
+.motion #motionBody .emptySearch {padding:14px 0 20px;font-size:14px;color:var(--quiet)}
+.motion #motionBody .exampleList,.motion #motionBody .recentList {
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:5px;
+}
+.motion #motionBody .exampleList button {
+  height:100%;background:#e5e1ff08;grid-template-columns:64px minmax(0,1fr);
+  gap:4px 12px;padding:11px;min-height:92px;border:1px solid var(--sheet-line);border-radius:15px;
+}
+.motion #motionBody .exampleList button:before {content:none}
+.motion #motionBody .exampleList strong {font-size:15px;line-height:1.25;letter-spacing:-.02em;align-self:end}
+.motion #motionBody .exampleList small {margin:0;line-height:1.38}
+.motion #motionBody .exampleList small:nth-of-type(2) {display:none}
+.motion #motionBody .exampleStars {display:block;margin-bottom:2px;letter-spacing:2px}
+.motion .exampleRoll {
+  --sky:#aa99ff;--lake:#3e3478;grid-area:1/1/3/2;position:relative;width:64px;height:64px;
+  align-self:center;border:7px solid transparent;overflow:hidden;border-radius:12px;
+  color:#f7f8ff;background:linear-gradient(154deg,var(--sky),var(--lake)) border-box;
+  box-shadow:inset 0 0 0 80px #1a174014;
+}
+.motion .exampleList li:nth-child(3n+1) .exampleRoll {--sky:#46c6bb;--lake:#235074}
+.motion .exampleList li:nth-child(3n) .exampleRoll {--sky:#d795cc;--lake:#594798}
+.motion .exampleList li:nth-child(4) .exampleRoll {--sky:#82a6ef;--lake:#343784}
+.motion .exampleList li:nth-child(5) .exampleRoll {--sky:#d8a272;--lake:#9e577c}
+.motion .exampleRoll i {height:3px;display:block;position:absolute;background:currentColor;border-radius:5px;box-shadow:0 1px 4px #1e1d5250}
+.motion #motionBody .recentList button[data-recent] {padding-right:38px;white-space:normal;overflow-wrap:anywhere}
+.motion #motionBody button.recentForget {width:32px!important;min-height:32px!important;font-size:19px;border-radius:50%}
+.motion #motionBody .continueCard {border-radius:15px;overflow-wrap:anywhere}
+.motion #motionBody .continueCard>div {min-width:0}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) #motionBody .exampleList li {animation:motionReveal .32s var(--sheet-ease) backwards}
+  .motion:not(.reduced) #motionBody .exampleList li:nth-child(n+3) {animation-delay:.04s}
+  .motion:not(.reduced) #motionBody .exampleList li:nth-child(n+5) {animation-delay:.08s}
+  .motion:not(.reduced) .exampleRoll i {transition:translate .22s var(--sheet-ease)}
+  .motion:not(.reduced) button:hover .exampleRoll i:nth-child(odd) {translate:0 -2px}
+}
+@media(max-width:670px) {
+  .motion #motionBody .exampleList,.motion #motionBody .recentList {grid-template-columns:minmax(0,1fr)}
+  .motion #motionBody .exampleList button {min-height:80px;padding:8px 11px}
+  .motion #motionBody .fileActions button {padding-inline:7px;font-size:13px}
+  .motion #motionBody button.openShelf {min-height:68px;padding:12px;font-size:14px}
+  .motion #motionBody .exampleList .exampleStars {display:inline;letter-spacing:1px}
+}
+@media(max-width:380px) {
+  .motion #motionBody .importChoice {gap:10px;padding:10px}
+  .motion #motionBody button.importChoice svg {width:35px;height:35px;padding:7px}
+  .motion #motionBody .fileActions {grid-template-columns:minmax(0,1fr)}
+  .motion #motionBody .continueCard {display:grid;grid-template-columns:minmax(0,1fr)}
+}
+@media(forced-colors:active) {
+  .motion #motionBody :is(.option,.practiceToggle) input[type=checkbox] {appearance:auto}
+  .motion #motionBody :is(.option,.practiceToggle) input[type=checkbox]:before {content:none}
+}

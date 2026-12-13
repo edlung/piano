@@ -1,0 +1,82 @@
+.motion #audioImportDialog {
+  width:min(668px,96vw);padding:0;scroll-padding-block:95px 82px;
+}
+.motion .audioImportForm {
+  grid-template-columns:minmax(0,1fr);gap:12px;padding-inline:var(--sheet-pad);
+}
+.motion .audioImportForm>* {min-width:0}
+.motion .audioImportForm .dialogHeader,.motion .audioImportForm .dialogActions {
+  position:sticky;z-index:3;background:#1a1b2c;
+  margin-inline:calc(-1 * var(--sheet-pad));padding:14px var(--sheet-pad);
+}
+.motion .audioImportForm .dialogHeader {
+  top:0;align-items:center;background:linear-gradient(117deg,#26263e,#1b1c2f);border-bottom:1px solid var(--sheet-line);
+}
+.motion .audioImportForm .dialogHeader p {font-size:13px;line-height:1.38;max-width:55ch}
+.motion .audioImportForm .dialogActions {bottom:0;border-top:1px solid var(--sheet-line);background:#181928}
+.motion .audioImportForm .dialogActions button {min-height:44px;border-radius:12px;padding:8px 15px}
+.motion .audioImportForm .dialogActions .primaryButton {min-width:150px}
+.motion .audioImportForm button.primaryButton:disabled {background:#bda4ff2b;color:#c3b7de;opacity:1}
+.motion .audioImportForm .audioImportOptions {
+  background:#0f101d80;border-radius:15px;border-color:var(--sheet-line);padding:4px;
+}
+.motion .audioImportOptions button {display:flex;gap:8px;align-items:center;justify-content:center;min-height:40px;border-radius:11px}
+.motion .audioImportOptions button.active {color:#251a3f;background:#c7b4ff}
+.motion .intakeSign {display:grid;place-items:center;flex:none;pointer-events:none}
+.motion .intakeSign svg {width:19px;height:19px}
+.motion .audioImportForm .audioDropzone {
+  padding:11px;gap:5px;min-height:106px;grid-template-columns:minmax(0,1fr);
+  border-radius:16px;border:1px dashed #bdabf492;
+  background:linear-gradient(95deg,#292344de,#21213ac9),url("./art/nocturne.webp") center 62%/cover;
+}
+.motion .audioDropzone .intakeSign {color:var(--glow);margin-bottom:2px}
+.motion .audioDropzone .intakeSign svg {width:26px;height:26px}
+.motion .audioDropzone :is(span,small) {min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.motion .audioDropzone small {color:#d5d1e9}
+.motion .audioImportForm .audioDropzone:is(:hover,:focus-within) {border-color:var(--glow);box-shadow:0 0 0 2px #7de4dd4a}
+.motion .audioImportForm :is(.clipFields,.choiceGroup) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.motion .audioImportForm .choiceGroup legend {color:#f4f2ff;font-size:15px;letter-spacing:-.01em;margin-bottom:9px}
+.motion .audioImportForm .choice {
+  min-width:0;padding:11px 12px;border-radius:14px;background:#dddbff05;gap:10px;
+  transition:background .2s,border-color .2s;
+}
+.motion .audioImportForm .choice:hover {background:#dddbff10}
+.motion .audioImportForm .choice:has(input:checked) {border-color:#b6a2ffad;background:#b6a2ff14}
+.motion .audioImportForm .choice input {width:16px;height:16px;flex:none;margin:2px 0 0;accent-color:#c8b6ff}
+.motion .audioImportForm .choice span {gap:4px;min-width:0}
+.motion .audioImportForm .choice small {line-height:1.38}
+.motion .audioImportForm .clipDetails {padding:10px 13px;border:1px solid var(--sheet-line);border-radius:12px}
+.motion .clipDetails summary {color:var(--tint);line-height:1.45}
+.motion .audioImportForm .clipFields label {min-width:0}
+.motion .audioImportForm .audioDisclaimer {border:0;background:none;padding:0;line-height:1.45}
+.motion .audioImportProgress {
+  padding:16px;border-radius:14px;border:1px solid #80d4cd38;background:#76ffde08;
+}
+.motion #audioImportProgressBar {background:linear-gradient(90deg,#8d85fc,#76ffda);transition:width .42s var(--sheet-ease)}
+.motion .audioImportForm :is(.audioImportError,.audioImportSuccess) {padding:13px;border-radius:12px;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference) {
+  .motion:not(.reduced) .audioImportForm :is(.audioDropzone,.audioImportField,.audioImportProgress):not([hidden]) {
+    animation:motionReveal .23s var(--sheet-ease);
+  }
+  .motion:not(.reduced) .audioDropzone:hover .intakeSign {translate:0 -3px}
+  .motion:not(.reduced) .audioDropzone .intakeSign {transition:translate .25s var(--sheet-ease)}
+}
+@media(max-width:560px) {
+  .motion #audioImportDialog {scroll-padding-block:125px 85px}
+  .motion .audioImportForm .choiceGroup {grid-template-columns:minmax(0,1fr)}
+  .motion .audioImportForm .choice {padding:10px}
+  .motion .audioImportOptions button {padding-inline:5px;gap:6px;font-size:13px}
+  .motion .audioImportForm .dialogActions button {flex:1;min-width:0;padding-inline:6px}
+  .motion .audioImportForm .dialogActions button.primaryButton {flex:1.5;min-width:0}
+  .motion .audioImportForm .dialogHeader {gap:10px}
+  .motion .audioImportForm .dialogHeader p {font-size:12px}
+  .motion .audioImportForm {gap:12px}
+}
+@media(max-width:370px) {
+  .motion .audioImportOptions .intakeSign {display:none}
+}
+@media(max-height:545px) {
+  .motion #audioImportDialog {scroll-padding-block:14px 70px}
+  .motion .audioImportForm .dialogHeader {position:static}
+  .motion .audioImportForm .dialogActions {padding-block:8px}
+}

@@ -76,55 +76,6 @@
 #motionBody :is(#startScreenTitle, .startLead, .startActions) {
   display: none;
 }
-#motionBody .exampleList {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 4px;
-}
-#motionBody .exampleList button {
-  display: grid;
-  padding: 10px 10px 10px 62px;
-  position: relative;
-  background: transparent;
-  border: 0;
-  border-radius: 11px;
-  text-align: left;
-  gap: 4px;
-  align-content: center;
-  min-height: 60px;
-  width: 100%;
-}
-#motionBody .exampleList button:hover {
-  background: #ffffff0d;
-}
-#motionBody .exampleList button:before {
-  content: "";
-  width: 41px;
-  height: 41px;
-  border-radius: 9px;
-  background: url("./art/moon.svg") center/cover;
-  position: absolute;
-  left: 9px;
-  top: 50%;
-  translate: 0 -50%;
-}
-#motionBody li:nth-child(3n + 1) button:before {
-  filter: hue-rotate(145deg);
-}
-#motionBody li:nth-child(3n) button:before {
-  filter: hue-rotate(58deg);
-}
-#motionBody .exampleList small:last-child {
-  display: none;
-}
-#motionBody .exampleList strong {
-  font-size: 15px;
-  font-weight: 580;
-}
-#motionBody .exampleList small {
-  color: var(--muted);
-  font-size: 12px;
-}
 #motionBody .exampleStars {
   color: var(--accent);
   font-size: 11px;
