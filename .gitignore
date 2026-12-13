@@ -23,15 +23,16 @@ dist/
 test-results/
 pw-browsers/
 
-storage/piano.db
+storage/*.db
+storage/*.db-*
+storage/*.sqlite*
 storage/resource_budget.json
 
 # Environment
 .env
-.env.prod
-.env.prod.ci
-.env.prod.dryrun
-.env.prod.local
+.env.*
+!.env.example
+!.env.*.example
 
 # Vite build metadata
 storage/static/.vite/
@@ -40,3 +41,8 @@ storage/static/.vite/
 storage/logs/
 storage/dev-static/
 storage/piano-dev.db*
+
+# Keep the portable version of the original interactive prototype
+!prototypes/motion/dist/
+prototypes/motion/dist/*
+!prototypes/motion/dist/Piano.html
