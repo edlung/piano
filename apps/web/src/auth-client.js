@@ -8,7 +8,7 @@
 const TOKEN_KEY = "piano_auth_token";
 const USER_KEY = "piano_auth_user";
 
-let _onAuthChange = null;
+const authListeners = new Set();
 const EXPIRED_OWNER="piano:expired-owner";
 export const expiredOwner=()=>localStorage.getItem(EXPIRED_OWNER);
 export function localProfile() {
@@ -55,13 +55,12 @@ function clearStorage() {
 // ---------------------------------------------------------------------------
 
 export function onAuthChange(callback) {
-  _onAuthChange = callback;
+  authListeners.add(callback);
+  return ()=>authListeners.delete(callback);
 }
 
 function notifyAuthChange() {
-  if (typeof _onAuthChange === "function") {
-    _onAuthChange(isAuthenticated());
-  }
+  for (const listener of authListeners) listener(isAuthenticated());
 }
 
 // ---------------------------------------------------------------------------

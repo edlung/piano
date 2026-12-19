@@ -127,6 +127,7 @@ export function installMotion(app) {
     pic.style.filter = "hue-rotate(" + (example?.id === "clair" ? 0 : doc.song.title.length * 19) + "deg)";
     if (doc.song !== lastSong) {
       lastSong = doc.song;
+      queueMicrotask(entry.refresh);
       sheets.close();
       requestAnimationFrame(entrance);
     }

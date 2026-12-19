@@ -1,6 +1,53 @@
-import { YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
+import { estimateImport,estimateMessage,YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
 
 export function createImportForm({state,elements,abandon,setRunningUi,idleText}) {
+  const budget=elements.audioImportDialog?.querySelector?.("#importBudget");
+  let generation=0,timer,controller;
+  function showBudget() {
+    if(!budget)return;
+    const token=++generation;
+    clearTimeout(timer);
+    controller?.abort();
+    budget.hidden=true;
+    const file=state.audioImportSource==="file"?state.audioImportFile:null;
+    const url=state.audioImportSource==="youtube"?elements.youtubeUrlInput.value.trim():"";
+    const {clip,runDemucs}=importOptions();
+    if(clip.error || validateAudioImportInput({file,url}))return;
+    const short=budget.querySelector("#budgetShorter");
+    const midi=budget.querySelector("#budgetMidi");
+    const hint=budget.querySelector("p");
+    budget.hidden=false;
+    short.hidden=midi.hidden=true;
+    hint.textContent="Проверяем место до отправки записи…";
+    timer=setTimeout(async()=>{
+      controller=new AbortController();
+      try {
+        const value=await estimateImport({file,runDemucs,clipStart:clip.start,clipEnd:clip.end},controller.signal);
+        if(token!==generation)return;
+        hint.textContent=estimateMessage(value)+(clip.end==null?" Без конца отрывка считаем запас на 10 минут.":"");
+        midi.hidden=!!value.ready;
+        if(value.shorterSeconds) {
+          short.hidden=false;
+          short.textContent="Взять "+value.shorterSeconds+" с";
+          short.onclick=()=>{
+            const end=(clip.start||0)+value.shorterSeconds;
+            elements.audioClipEnd.value=Math.floor(end/60)+":"+String(end%60).padStart(2,"0");
+            elements.audioClipEnd.closest("details").open=true;
+            updateAudioImportForm();
+          };
+        }
+      } catch (err) {
+        if(token===generation){hint.textContent=estimateMessage(null);midi.hidden=false;}
+      }
+    },320);
+  }
+  if(budget) {
+    budget.querySelector("#budgetMidi").onclick=()=>{abandon();elements.audioImportDialog.close();elements.file.click();};
+    elements.audioImportDialog.addEventListener("input",ev=>{
+      if(ev.target.matches('#audioClipStart,#audioClipEnd,input[name="audioKind"]'))showBudget();
+    });
+    elements.audioImportDialog.addEventListener("close",()=>{generation++;clearTimeout(timer);controller?.abort();});
+  }
   function resetAudioImportModal() {
     abandon();
     state.audioImportJobId = null;
@@ -88,6 +135,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     elements.youtubeUrlError.textContent = list ? error : "";
     elements.youtubeUrlError.hidden = !list;
     elements.youtubeUrlInput.ariaInvalid = String(list);
+    showBudget();
   }
 
   /** What is on the recording and which model to use, from the radio cards. */

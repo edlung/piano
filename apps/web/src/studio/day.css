@@ -1,3 +1,4 @@
+@import "./lesson-practice.css";
 .dayRoute,.dayTask,.dayOutcome {display:grid;min-width:0;gap:9px;grid-template-columns:minmax(0,1fr)}
 .dayRoute {padding-top:13px;border-top:1px solid #d6ddff24;margin-top:6px;isolation:isolate}
 .dayRoute .dayTask strong,.dayOutcome strong {font-weight:650;letter-spacing:-.015em;font-size:16px;line-height:1.35;overflow-wrap:anywhere}

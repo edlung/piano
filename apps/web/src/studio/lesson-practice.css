@@ -1,0 +1,44 @@
+/* Lesson controls share the reading order in the classic and Motion layouts. */
+.sectionPractice,.tempoSteps {
+  flex:1 0 100%;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  padding:9px 0;
+}
+.sectionPractice {display:grid;grid-template-columns:minmax(0,1fr);text-align:left}
+.sectionPractice progress {width:100%;height:7px;accent-color:var(--mint)}
+.tempoSteps small,.sectionPractice small {flex-basis:100%;line-height:1.45;font-variant-numeric:tabular-nums}
+.tempoSteps:has(small) {border-block:1px solid #dbd3ff27}
+.tempoSteps button,.sectionPractice button,.queueEdit button,.queuePick,.agenda button,#importBudget button,.pathRecap button.fixMiss {
+  white-space:normal;
+  min-height:44px;
+  overflow-wrap:anywhere;
+  line-height:1.32;
+  height:auto;
+}
+.studioDialog .agenda .queueEdit {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.studioDialog .agendaItem {width:100%;padding:12px 14px}
+.studioDialog .agenda .queuePick {text-align:left;justify-content:flex-start}
+.resultCard .dayOutcome .tempoSteps .speedUp,.resultCard .pathRecap .fixMiss {
+  background:#b8f6e8;color:#142a29;font-weight:650;
+}
+#importBudget {border-left:3px solid #84c9c0;padding:0 12px;margin-block:8px}
+#importBudget .sidebarHint {line-height:1.45;margin-block:4px}
+#importBudget button {margin-right:6px;border:1px solid #8274a6;border-radius:12px;padding:6px 10px}
+.resultCard .pathRecap button[hidden],#importBudget[hidden],#importBudget button[hidden] {display:none}
+:is(.sectionPractice,.tempoSteps,.queueEdit,#importBudget) button:focus-visible {
+  outline:3px solid var(--mint);outline-offset:2px;
+}
+@media(max-width:520px) {
+  .studioDialog .agenda .queueEdit button {flex:1 0 auto;padding:7px 10px;font-size:13px}
+  .studioDialog .agenda .queueEdit button:first-child {flex-basis:100%}
+  .studioDialog .agenda .agendaTime {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .studioDialog .agenda .agendaTime button {min-width:0;padding:4px 2px;font-size:13px}
+  .resultCard .dayOutcome .tempoSteps button {padding-inline:8px;font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body.motion:not(.reduced) .tempoSteps .speedUp {animation:motionReveal .22s var(--sheet-ease)}
+}

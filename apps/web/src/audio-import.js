@@ -315,6 +315,26 @@ async function requestJson(url, init = {}, { signal, timeoutMs } = {}) {
   }
 }
 
+function clipSeconds(start,end) {
+  return end==null?600:Math.max(1,Math.min(600,Math.ceil(end-(start||0))));
+}
+
+export function estimateImport({file,runDemucs,clipStart,clipEnd},signal) {
+  const body={sourceType:file?"file":"youtube",size:file?.size??0,runDemucs:!!runDemucs,seconds:clipSeconds(clipStart,clipEnd)};
+  if(body.size>100*1024*1024)throw Error("Файл больше 100 МиБ. Выберите меньший файл или откройте MIDI.");
+  return requestJson("/api/audio-import/estimate",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body),cache:"no-store"},{signal,timeoutMs:8000});
+}
+
+export function estimateMessage(budget) {
+  if(!budget || budget.unknown || typeof budget.ready!=="boolean")
+    return "Не удалось проверить место. Повторите позже или откройте MIDI.";
+  if(budget.ready)return "Места хватает · нужно около "+budget.requiredMiB+" МиБ на "+budget.duration+" с.";
+  const advice=budget.shorterSeconds?"Выберите отрывок до "+budget.shorterSeconds+" с.":
+    "Сокращение отрывка на сервере не поможет. Выберите меньший файл.";
+  return "Не хватает "+budget.missingMiB+" МиБ. "+advice+" Можно открыть MIDI или отложить импорт.";
+}
+
 /**
  * Prepare an import: the server stages the source and returns an expiring,
  * non-executing reservation ``{jobId, capability?, expiresAt, status:
@@ -336,9 +356,11 @@ export async function prepareAudioImport(
   if (error) {
     throw new Error(error);
   }
-  const seconds=clipEnd==null?600:Math.ceil(clipEnd-(clipStart||0));
+  const seconds=clipSeconds(clipStart,clipEnd);
   const headers={"X-Piano-Seconds":String(seconds),"X-Piano-Stems":runDemucs?"1":"0"};
   try {
+    const budget=await estimateImport({file,runDemucs,clipStart,clipEnd},signal);
+    if(!budget?.ready)throw new Error(estimateMessage(budget));
     return file
       ? await requestJson(
           "/api/audio-import/jobs",

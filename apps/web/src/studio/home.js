@@ -1,3 +1,5 @@
+import {sessionCursor} from "./diary.js";
+import {preparedQueue} from "./queue-draft.js";
 import {renderHub} from "./hub.js";
 import {action,node} from "./elements.js";
 import {dayKey} from "../practice-history.js";
@@ -44,9 +46,10 @@ export function renderHome(panel,app) {
   const due=new Set(data.filter(r=>r.due<=0).map(r=>r.bar)).size;
   const learned=data.filter(r=>r.streak && r.side==="both").length;
   phraseCover(head,doc);
-  const continuation=app.day.pending();
+  const continuation=sessionCursor();
   node("p",head,attempts.length?"Сегодня сыграно проходов · "+attempts.length:
-    continuation && !continuation.closed?"Продолжите сохранённое занятие":"Начните с короткой разминки");
+    continuation && (!continuation.closed || continuation.route?.promise)?"Продолжите сохранённое занятие":
+      preparedQueue()?"Ваша очередь готова":"Выберите удобную длительность");
   const metrics=node("div",head,"","dayStats");
   for(const [label,value,page] of [
     ["Обе руки",learned+" / "+layout.playable.length,"mastery"],

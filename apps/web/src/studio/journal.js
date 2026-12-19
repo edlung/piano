@@ -1,3 +1,5 @@
+import {phraseEnd} from "./daily-plan.js";
+import {mergeSpeeds} from "./speed-record.js";
 import {combineStage} from "./performance.js";
 import {authFetchJson} from "../auth-client.js";
 import {eventId,diaryEvents,diaryZone} from "./diary.js";
@@ -84,7 +86,7 @@ export function combineJournal(local,remote) {
   for(const r of [same?remote.recitals:null,local?.recitals]) {
     if(Array.isArray(r)) for(const m of r) if(m?.id) recitals.set(m.id,m);
   }
-  return {...local,goal:setting,zone:remote.zone||local?.zone,stage:combineStage(local?.stage,same?remote.stage:null),
+  return {...local,goal:setting,speeds:mergeSpeeds(local?.speeds,same?remote.speeds:null),zone:remote.zone||local?.zone,stage:combineStage(local?.stage,same?remote.stage:null),
     incompleteUntil:Math.max(local?.incompleteUntil||0,remote.incompleteUntil||0),
     recitals:[...recitals.values()].sort((a,b)=>b.at-a.at).slice(0,12),
     events:unionEvents([local?.events,remote.events])};
@@ -115,6 +117,7 @@ export function makeJournal(app,rows,study) {
   const current={version:1,score:study.score,zone:zoneOf(overview()),events:eventsFor(mine),
     incompleteUntil:mine.some(r=>!r.attemptId)&&!old?now+7*day:0,
     bridge:recurringBoundary(sessions)??null,
+    opening:{first:layout.first,last:phraseEnd(doc,layout.first)},
     seconds:Math.ceil(doc.timeMap.beatToSeconds(doc.endBeat())),bars:layout.playable.length,
     covered:new Set(cells.filter(r=>r.side==="both" && r.streak).map(r=>r.bar)).size,
     review:cells.filter(r=>Number.isInteger(r.bar)).map(r=>({bar:r.bar,hand:r.side,when:now+r.due*day,accuracy:r.accuracy})).slice(0,5),

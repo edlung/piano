@@ -112,7 +112,7 @@ export function createLessonResults({
     const lesson=gradeLesson(first,last,insight.mode,hand);
     const options=pulseSettings();
     if(options.enabled && elements.metronomeToggle.checked && insight.mode==="practice" &&
-      !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
+      !lesson.dailyControl && !lesson.paced && !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
       !(typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) {
       const signature=JSON.stringify([doc.documentId,doc.version,chunk.startBeat,chunk.endBeat,hand,setting,options.limit]);
       guide=pulse.decide({summary,insight,tempo:setting,signature,limit:options.limit,minimum:tempo});
@@ -121,10 +121,14 @@ export function createLessonResults({
     if(lesson.recital) {
       if(insight.flow==null)insight.rhythm=null;
       const info={...insight,hand,...lesson};
+      const missing=targetNotes().filter(n=>practice.evaluation.missedNoteIds.has(n.id))
+        .reduce((beat,n)=>Math.min(beat,n.startBeat),Infinity);
       lesson.recital=evaluateTake(summary,info,tempo,chunk.id==="__full__" && state.attempt.start<=chunk.startBeat+.001);
+      if(Number.isFinite(missing) && summary.hits && !lesson.recital.qualified)
+        lesson.recital.missedBar=barIndexAtBeat(missing);
     }
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
-      nextTempoPercent:lesson.recital||lesson.passage?setting:guide.next,message:lesson.recital?.reason??(lesson.passage?"Темп сохранён.":guide.tip)};
+      nextTempoPercent:lesson.recital||lesson.passage||lesson.dailyControl||lesson.paced||lesson.week?setting:guide.next,message:lesson.recital?.reason??(lesson.passage?"Темп сохранён.":guide.tip)};
   }
 
   function buildAttemptResult(summary, { partial, tempoPercent, setting = tempoPercent }) {
@@ -195,6 +199,8 @@ export function createLessonResults({
       elements.resultSlowerButton.classList.remove("primaryButton");
       elements.resultRetryButton.classList.add("primaryButton");
     }
+    const guided=elements.resultCard.querySelector(".dayOutcome:not([hidden]) .dayNext,.pathRecap .fixMiss:not([hidden])");
+    if(take && guided)elements.resultRetryButton.classList.remove("primaryButton");
     reviewButton.hidden=silent || !result.review;
     const expressive=document.getElementById("resultExpression");
     if(expressive) expressive.hidden=silent || !result.review?.expression;
@@ -212,7 +218,7 @@ export function createLessonResults({
     elements.resultCard.scrollTop = 0;
     const primary=elements.resultCard.querySelector(".dayOutcome:not([hidden]) button") ??
       elements.resultCard.querySelector(".lessonContinue:not([hidden]), .recallRecap:not([hidden]) .recallNext");
-    (primary??elements.resultRetryButton).focus({preventScroll:true});
+    (guided??primary??elements.resultRetryButton).focus({preventScroll:true});
     updatePracticeOverlay();
   }
 

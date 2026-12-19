@@ -110,14 +110,14 @@ test("three local scores retain their order across a reload and skip",async({pag
   await expect(p.locator(".agendaItem")).toHaveCount(3);
   await button(p,"Закрепить первой").last().click();
   await button(p,"Начать очередь · 3 из 3").click();
-  await expect(p.locator(".pathStrip")).toBeVisible();
+  await expect(p.locator(".key.waitTarget")).toHaveCount(1);
   await p.locator("#play").click();
   await p.reload();await expect(p.locator("#title")).toHaveText("Carol");
   await p.locator("#home").click();await button(p,"Пропустить пьесу").click();
   expect((await diary(p)).route.line.length).toBe(2);
   await p.locator(".dayStart").click();
   await expect(p.locator("#title")).toHaveText("Atlas");
-  await expect(p.locator(".pathStrip")).toBeVisible();
+  await expect(p.locator(".key.waitTarget")).toHaveCount(1);
 });
 
 test("a signed-in queue can continue from a different browser",async({page:p,browser,baseURL})=>{
@@ -139,7 +139,7 @@ test("a signed-in queue can continue from a different browser",async({page:p,bro
         await p.locator(".studioClose").click();
         await pageOf(p,"Репертуар");await box(p).getByLabel("В работе").check();
         await button(p,"Начать очередь · 1 из 1").click();
-        await expect(p.locator(".pathStrip")).toBeVisible();
+        await expect(p.locator(".key.waitTarget")).toHaveCount(1);
         await p.locator("#play").click();
         await expect.poll(async()=> (await diary(p)).dirty).toBe(false);
       }
@@ -147,7 +147,7 @@ test("a signed-in queue can continue from a different browser",async({page:p,bro
     await expect.poll(async()=> (await diary(other)).route?.line?.length).toBe(1);
     await other.locator("#home").click();await other.locator(".dayStart").click();
     await expect(other.locator("#title")).toHaveText("River");
-    await expect(other.locator(".pathStrip")).toBeVisible();
+    await expect(other.locator(".key.waitTarget")).toHaveCount(1);
     expect((await diary(other)).cursor.id).toBe((await diary(p)).cursor.id);
   } finally {await ctx.close();}
 });

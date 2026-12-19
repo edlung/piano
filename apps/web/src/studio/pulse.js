@@ -13,6 +13,10 @@ export function setPulse(value) {
 
 // Decisions happen at the boundary of two complete, comparable passes. The
 // transport and evaluation clock are never retimed mid-note.
+export function stablePulse(summary,insight) {
+  return summary.expected>=4 && Number.isFinite(insight.rhythm) && Number.isFinite(insight.flow) &&
+    summary.accuracy>=90 && !summary.extras && insight.rhythm>=85 && insight.flow>=85;
+}
 export function adaptivePulse() {
   let previous=null;
   function reset() { previous=null; }
@@ -20,7 +24,7 @@ export function adaptivePulse() {
     const {flow,rhythm}=insight;
     const enough=summary.expected>=4 && Number.isFinite(rhythm) && Number.isFinite(flow);
     const fixed=tempo===minimum;
-    const stable=fixed && enough && summary.accuracy>=90 && !summary.extras && rhythm>=85 && flow>=85;
+    const stable=fixed && stablePulse(summary,insight);
     const repeat=stable && previous===signature;
     previous=stable && !repeat?signature:null;
     const hold=tip=>({next:tempo,tip:"Метроном · "+tip});

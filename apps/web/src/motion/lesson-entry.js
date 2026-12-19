@@ -1,3 +1,4 @@
+import {watchQueue} from "../studio/queue-draft.js";
 import {learner,nextLesson} from "../studio/learner.js";
 import {sessionCursor,onDiaryChange} from "../studio/diary.js";
 import {courseExercise} from "../studio/course.js";
@@ -48,14 +49,15 @@ export function lessonEntry(app) {
     const preview=doc.song?.title==="Clair de Lune" && !document.body.classList.contains("hasEdits") &&
       (!state.currentRecentId || state.currentRecentId===initialDemo);
     const restored=active && saved.id===initialSession && state.currentRecentId===initialPiece;
-    const ready=preview || !!doc.song?.exerciseKind || restored;
+    const ready=preview || !!doc.song?.exerciseKind || restored || (active && saved.block!=="course" && !document.body.classList.contains("hasEdits"));
     banner.hidden=!idle || !ready || !login.hidden || dismissed===lastKey ||
       (!active && (!preview || !nextLesson(profile))) || !el.waitPrompt.hidden;
     if(banner.hidden)return;
     const step=active?(saved.block==="course"?saved.index:0):nextLesson(profile);
     const first=!active && step===1;
     const title=step?courseExercise(active?saved:profile,step).title:rangeName(saved.first,saved.last);
-    label.textContent=first?"Сыграть первую ноту":"Продолжить · "+title;
+    label.textContent=first?"Сыграть первую ноту":active && saved.block==="phrase" && !saved.steps && !saved.elapsed?
+      "Разобрать · "+title:"Продолжить · "+title;
     detail.textContent=first?"Курс с нуля · "+profile.minutes+" мин":step?
       "Курс · шаг "+step+" из 8":(saved.mode==="wait"?"Разбор ":"Темп ")+saved.tempo+" % · цель "+saved.target+" % · "+(saved.hand==="left"?"Левая":saved.hand==="right"?"Правая":"Обе руки");
     file.hidden=!first;
@@ -66,10 +68,11 @@ export function lessonEntry(app) {
   function refresh() {
     saved=studio.day.pending();
     profile=learner();
-    lastKey=saved?saved.id+"-"+saved.steps:profile.style;
+    lastKey=saved?[saved.route?.ref,saved.score,saved.block,saved.first,saved.steps].join("/"):profile.style;
     sync();
   }
   onDiaryChange(refresh);
+  watchQueue(refresh);
   window.addEventListener("pageshow",refresh);
   window.addEventListener("storage",ev=>{
     if(ev.key?.startsWith("piano-trainer:learner:") || ev.key?.startsWith("piano_auth_"))refresh();

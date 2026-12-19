@@ -1,5 +1,7 @@
-import {localPieces} from "./itinerary.js";
-import {combineStage,confirmed} from "./performance.js";
+import {eventId} from "./diary.js";
+import {queueState,watchQueue,saveDraft,chooseDraft,syncQueue} from "./queue-draft.js";
+import {localPieces,slotTitle,makeLine} from "./itinerary.js";
+import {combineStage,confirmed,familiar} from "./performance.js";
 import {sessionCursor} from "./diary.js";
 import {action,node,hands} from "./elements.js";
 import {makeJournal,keep,previous,overview,fetchOverview} from "./journal.js";
@@ -24,7 +26,7 @@ export function storeRecital(app,result,tempo) {
   if(!take || app.state.attempt.shortened || !result.expected)return "";
   const journal=current(app);
   const mark={id:crypto.randomUUID(),at:Date.now(),tempo,accuracy:result.accuracy,rhythm:result.insight.rhythm,
-    flow:result.insight.flow,complete:take.complete,qualified:take.qualified,label:take.label};
+    flow:result.insight.flow,hits:take.hits,expected:take.expected,complete:take.complete,qualified:take.qualified,label:take.label};
   const row=m=>({tempo:m.tempo,accuracy:m.accuracy,insight:{score:journal.score,first:0,last:app.doc.barCount()-1,
     mode:"practice",hand:"both",rhythm:m.rhythm}});
   const change=comparison([...(journal.recitals??[])].filter(m=>m.complete).reverse().map(row),row(mark));
@@ -33,8 +35,7 @@ export function storeRecital(app,result,tempo) {
   return take.complete?change||"Первый контроль в этом темпе.":"";
 }
 
-// Allocate complete minutes. A full take must fit, including time to start.
-// Reserve one minute per other piece, then spend the remainder on review.
+// Each slot is a ceiling on practice time, never the length of a performance.
 export function programme(rows,minutes,now=Date.now(),order=[]) {
   const tasks=rows.filter(r=>r.journal?.goal?.active && r.journal.seconds>0 &&
     r.journal.goal.tempo>=40 && r.journal.goal.tempo<=120).map(r=>{
@@ -47,16 +48,12 @@ export function programme(rows,minutes,now=Date.now(),order=[]) {
   }).sort((a,b)=>priority(a)-priority(b) || a.rank-b.rank || (a.point?.when??Infinity)-(b.point?.when??Infinity) || a.title.localeCompare(b.title))
     .slice(0,Math.min(3,minutes));
   function priority(t){const i=order.indexOf(t.documentId);return i<0?Infinity:i;}
-  let left=minutes;
-  const plan=tasks.map((task,i)=>{
-    const max=left-(tasks.length-i-1);
-    const full=task.rank>=2 && task.whole<=max*60;
-    const length=full?Math.ceil(task.whole/60):Math.min(max,Math.max(1,Math.floor(left/(tasks.length-i))));
-    left-=length;
-    return {...task,full,minutes:length};
+  return tasks.map((task,i)=>{
+    const allowance=Math.floor(minutes/tasks.length)+Number(i<minutes%tasks.length);
+    const j=task.journal;
+    const full=familiar(j,j.goal.tempo) && task.rank>=2 && task.whole<=allowance*60;
+    return {...task,full,minutes:allowance};
   });
-  if(left && plan.length) plan[0].minutes+=left;
-  return plan;
 }
 
 export function renderRepertoire(panel,app) {
@@ -69,7 +66,7 @@ export function renderRepertoire(panel,app) {
   const agenda=node("div",panel,"","studioBlock agenda");
   const items=node("div",agenda,"","scoreRows");
   const details=node("section",panel,"","studioBlock");
-  let order=[],locals=[],pinned=null;
+  let locals=[],latest=[],replaceIndex=null;
   let rows=overview(),minutes=app.day?.minutes()??learner().minutes;
   if(active) {
     node("strong",block,doc.song.title);
@@ -87,6 +84,12 @@ export function renderRepertoire(panel,app) {
       const goal={active:enabled.checked,tempo:Number(tempo.value),changed:Date.now()};
       keep(doc.documentId,{...journal,goal});
       journal=previous(doc.documentId);
+      const draft=queueState().draft;
+      const ref=eventId(doc.documentId);
+      if(draft?.line.some(t=>t.ref===ref && t.score===journal.score)) {
+        const line=draft.line.filter(t=>goal.active || t.ref!==ref).map(t=>t.ref===ref?{...t,tempo:goal.tempo}:t);
+        saveDraft(line.length?{...draft,line,pinned:draft.pinned && line[0].ref===draft.line[0].ref}:null);
+      }
       app.library.schedule();
       draw();history();
     }
@@ -95,7 +98,7 @@ export function renderRepertoire(panel,app) {
     const start=action(block,"Сыграть целиком без подсказок",()=>{
       store();
       if(tempo.value && tempo.reportValidity()) app.workshop.recital(Number(tempo.value),count.checked);
-    },"primaryButton");
+    });
     start.disabled=!journal.bars;
     const check=node("label",block,"","carryHistory");
     const count=/** @type {HTMLInputElement} */(node("input",check));
@@ -125,31 +128,87 @@ export function renderRepertoire(panel,app) {
   }
   history();
   const title=node("h3",agenda,"Занятие на сегодня");
-  const options=node("div",agenda,"","labButtons");
+  const options=node("div",agenda,"","labButtons agendaTime");
   agenda.prepend(title,options);
-  for(const n of durations) action(options,n+" мин",()=>{app.day?.resize(n);minutes=n;draw();});
+  function persist(selection,pinned=false) {
+    if(user!==scope() || selection.length>3)return;
+    const balanced=selection.map((t,i)=>({...t,minutes:Math.floor(minutes/selection.length)+Number(i<minutes%selection.length)}));
+    replaceIndex=null;
+    saveDraft(balanced.length?{line:makeLine(app,balanced),pinned,minutes}:null);
+  }
+  for(const n of durations)action(options,n+" мин",()=>{
+    minutes=n;
+    if(!sessionCursor() || sessionCursor().closed)app.day?.resize(n);
+    if(latest.length)persist(latest,queueState().draft?.pinned);
+    else draw();
+  });
+  const labelFor=v=>v?v.minutes+" мин · "+v.line.map(s=>slotTitle(app,s)).join(" → "):"Без очереди";
   function draw() {
+    if(user!==scope())return;
+    const {draft,conflict,dirty}=queueState();
+    if(draft)minutes=draft.minutes;
+    const pinned=!!draft?.pinned;
+    const focused=items.contains(document.activeElement)?document.activeElement.textContent:"";
     items.replaceChildren();
     for(const b of options.children) b.setAttribute("aria-pressed",String(b.textContent===minutes+" мин"));
     const link=app.library.linked();
     const all=rows.filter(r=>link?r.id!==link.id:!active || r.documentId!==doc.documentId);
     if(journal) all.unshift({id:null,title:doc.song.title,journal,documentId:doc.documentId});
     for(const local of locals)if(!all.some(t=>t.documentId===local.documentId))all.push(local);
-    const plan=programme(all,minutes,Date.now(),order);
+    const available=all.filter(row=>row.journal?.goal?.active);
+    const byRef=new Map(available.map(row=>[eventId(row.documentId),row]));
+    const now=Date.now();
+    const plan=draft?draft.line.map((slot,i)=>{
+      const found=byRef.get(slot.ref);
+      const budget=Math.floor(minutes/draft.line.length)+Number(i<minutes%draft.line.length);
+      const match=found?.journal?.score===slot.score && programme([found],budget,now)[0];
+      return match || {slot,title:slotTitle(app,slot),unavailable:true,minutes:budget};
+    }):programme(available,minutes,now);
+    latest=plan;
+    const chosen=new Set(plan.map(t=>t.unavailable?t.slot.ref:eventId(t.documentId)));
+    const rest=available.filter(t=>!chosen.has(eventId(t.documentId)));
+    if(conflict) {
+      node("strong",items,"Очередь изменена на другом устройстве");
+      action(items,"Оставить здесь · "+labelFor(draft),()=>chooseDraft(true));
+      action(items,"Принять другую · "+labelFor(conflict.draft),()=>chooseDraft(false));
+    } else if(draft) {
+      node("small",items,user==="local"?"Выбор сохранён на этом устройстве":dirty?"Выбор ожидает синхронизации":"Выбор сохранён в профиле");
+    }
     const current=sessionCursor();
-    if(current && !current.closed && current.route?.line?.length) {
-      action(items,"Продолжить очередь",()=>app.day.quickStart(),"primaryButton");
+    if(current && !current.closed) {
+      action(items,current.route?.line?.length?"Продолжить очередь":"Продолжить занятие",()=>app.day.quickStart(),"primaryButton");
       action(items,"Изменить порядок или завершить",()=>app.open("home"));
-    } else if(plan.length) {
-      action(items,"Начать очередь · "+plan.length+" из "+all.filter(r=>r.journal?.goal?.active).length,
-        ()=>{if(user===scope())app.day.startLine(plan);},"primaryButton");
-      node("small",items,"Сначала повторение и стыки, затем контроль, если хватает времени. Задание недели учитывается при открытии.");
+      node("small",items,"Ниже можно подготовить следующее занятие. Текущая игра сохранится.");
+    } else if(plan.length && !conflict) {
+      if(current?.route?.promise)action(items,"Продолжить с сохранённого места",()=>app.day.quickStart(),"primaryButton");
+      action(items,"Начать очередь · "+plan.length+" из "+(rest.length+plan.length),
+        ()=>{if(user===scope())app.day.startLine(plan,minutes);},current?.route?.promise?"":"primaryButton");
+      node("small",items,"Доступно "+minutes+" мин игры. Остаток перейдёт к следующей пьесе.");
     }
     if(!plan.length) node("p",items,"Отметьте пьесу «В работе» и задайте целевой темп. Можно выбрать несколько пьес через библиотеку.");
-    for(const t of plan) {
+    for(const [i,t] of plan.entries()) {
+      const controls=node("div",items,"","labButtons queueEdit");
+      controls.setAttribute("role","group");
+      controls.setAttribute("aria-label","Очередь · "+t.title);
+      const pin=action(controls,pinned && !i?"Открепить":"Закрепить первой",()=>{
+        persist([t,...plan.filter(other=>other!==t)],i!==0 || !pinned);
+      });
+      pin.setAttribute("aria-pressed",String(pinned && !i));
+      if(i>Number(pinned))action(controls,"Выше",()=>{
+        const list=plan.slice();
+        [list[i-1],list[i]]=[list[i],list[i-1]];
+        persist(list,pinned);
+      });
+      if(rest.length)action(controls,"Заменить",()=>{replaceIndex=i;draw();});
+      if(plan.length>1)action(controls,"Убрать",()=>persist(plan.filter(p=>p!==t),pinned && i!==0));
+      if(t.unavailable) {
+        const missing=node("strong",items,t.title+" · Нет этой редакции. Откройте файл или поставьте другой первым.");
+        controls.before(missing);
+        continue;
+      }
       const reason=t.due?"Пора повторить такт "+(t.point.bar+1)+" · "+(hands[t.point.hand]??"Наизусть"):
         t.rank===1?"Стык тактов "+(t.journal.bridge.bar+1)+"–"+(t.journal.bridge.bar+2):
-        t.full?"Контрольный проход · "+clock(t.whole-8):"Фрагмент · на всю пьесу нужно "+clock(t.whole-8);
+        t.full?"Контрольный проход":"Разобрать первую фразу";
       const go=action(items,"",async()=>{
         if(user!==scope()) return;
         if(t.local)await app.openRecent(t.local);
@@ -166,23 +225,31 @@ export function renderRepertoire(panel,app) {
           leadIn:true,tempo:t.journal.goal.tempo,score:t.journal.score,weak:true});
         else app.open("plan");
       },"agendaItem");
-      if(plan.length>1) {
-        const controls=node("div",items,"","labButtons");
-        const move=()=>{
-          order=[...new Set([pinned,t.documentId,...plan.map(p=>p.documentId)].filter(Boolean))];
-          draw();
-        };
-        const pin=action(controls,pinned===t.documentId?"Открепить":"Закрепить первой",()=>{
-          pinned=pinned===t.documentId?null:t.documentId;move();
-        });
-        pin.setAttribute("aria-pressed",String(pinned===t.documentId));
-        if(plan.indexOf(t)>(pinned?1:0))action(controls,"Поднять в очереди",move);
-      }
-      node("strong",go,t.minutes+" мин · "+t.title);
-      node("small",go,reason+" · "+t.journal.goal.tempo+" %"+(t.full?" · Начать с отсчётом":""));
+      controls.before(go);
+      node("strong",go,t.title+" · до "+t.minutes+" мин");
+      node("small",go,reason+" · "+(t.full?t.journal.goal.tempo:Math.max(40,t.journal.goal.tempo-15))+
+        " % · Музыка "+clock(t.whole-8)+(t.full?" + отсчёт":" · в своём темпе"));
     }
+    if(rest.length) {
+      const picking=replaceIndex!==null && !!plan[replaceIndex];
+      node("strong",items,picking?"Вместо «"+plan[replaceIndex].title+"»":"Ещё в работе · "+rest.length);
+      if(picking)action(items,"Отмена замены",()=>{replaceIndex=null;draw();});
+      for(const row of rest) {
+        const add=action(items,(picking?"Выбрать":plan.length<3?"Добавить":"Вместо последней")+" · "+row.title,()=>{
+          const next=plan.slice();
+          const index=picking?replaceIndex:Math.min(2,plan.length);
+          next[index]=programme([row],minutes,now)[0];
+          persist(next,pinned && index!==0);
+        },"queuePick");
+        if(picking && row===rest[0])add.focus();
+      }
+    }
+    if(draft)action(items,"Вернуть рекомендации",()=>saveDraft(null));
+    if(focused && replaceIndex===null)Array.from(items.querySelectorAll("button")).find(b=>b.textContent===focused)?.focus({preventScroll:true});
   }
   draw();
+  app.disposeWithPanel(watchQueue(draw));
+  void syncQueue();
   void localPieces(app).then(list=>{
     if(panel.isConnected && user===scope()){locals=list;draw();}
   });

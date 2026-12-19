@@ -1,3 +1,7 @@
+import {previous} from "./journal.js";
+import {preparedQueue,watchQueue,syncQueue,saveDraft} from "./queue-draft.js";
+import {paced,recordSpeed,tempoControls} from "./tempo-steps.js";
+import {isLink} from "./sections.js";
 import {scope} from "./import-cache.js";
 import {courseExercise} from "./course.js";
 import {learner,durations,nextLesson} from "./learner.js";
@@ -6,7 +10,7 @@ import {loadProject} from "../project-store.js";
 import {layoutFor} from "./lesson-path.js";
 import {weekTask} from "./week-record.js";
 import {eventId,plainTask,routeFor,alternatives} from "./diary.js";
-import {afterSlot,beginLine,choiceLabel,prepareSlot,queueControls,slotTitle} from "./itinerary.js";
+import {enqueue,optionalPractice,afterSlot,beginLine,choiceLabel,prepareSlot,queueControls,slotTitle} from "./itinerary.js";
 import {startAgain,seal,exampleFor} from "./daily-plan.js";
 import {recordSection,offerRecall} from "./stage.js";
 import {sessionCursor,saveCursor,syncDiary,watchDiary,diaryStatus} from "./diary.js";
@@ -19,6 +23,9 @@ const clock=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 const today=()=>dayKey(new Date());
 const lengthKey=()=> "piano:today:"+scope();
 function caption(row) {
+  if(row.route?.cause==="done" && !row.closed)return "Ритм · "+hands[row.hand];
+  if(paced(row))return "По ступеням";
+  if(isLink(row))return "Проверьте переход";
   if(row.route?.join && row.block==="control")return "Соедините фразы";
   if(row.block==="recital")return "Целиком без подсказок";
   return row.block==="course"?"Курс · шаг "+row.index+" · "+courseExercise(row,row.index).title:
@@ -58,8 +65,16 @@ export function daySession(app) {
     const saved=draft();
     if(saved && !saved.closed) {
       const update=valid();
-      const changed=saveCursor({...saved,minutes:value});
+      const delta=(value-saved.minutes)*60;
+      const changed=saveCursor(routeFor({...saved,minutes:value},saved.route?.until?
+        {until:Math.min(value*60,Math.max(saved.elapsed+1,saved.route.until+delta))}:{}));
       if(update)live.row=changed;
+    }
+    else if(preparedQueue()) {
+      const queue=preparedQueue();
+      const line=queue.line.map((item,i)=>({...item,
+        seconds:60*(Math.floor(value/queue.line.length)+Number(i<value%queue.line.length))}));
+      saveDraft({...queue,minutes:value,line});
     }
     else try {sessionStorage.setItem(lengthKey(),JSON.stringify({value,day:today()}));} catch { /* no persistent override */ }
   }
@@ -89,7 +104,7 @@ export function daySession(app) {
     const elapsed=Math.max(live.row.elapsed,Math.min(86400,live.from+Math.round(seconds)));
     if(elapsed!==live.row.elapsed)live.row=saveCursor(routeFor({...live.row,elapsed},{intent:"progress"}));
   }
-  function pause() {progress(state.attempt.seconds);}
+  function pause() {if(live)live.paused=true;progress(state.attempt.seconds);}
   function attachBridge(id) {
     const row=draft();
     if(row?.id===id && !row.closed && matches(row))live={row,song:doc.song,version:doc.version,from:row.elapsed,who:scope(),bridge:true};
@@ -131,12 +146,16 @@ export function daySession(app) {
     if(!reason && row.route?.join && row.block==="control" && app.workshop.boundary(row))
       reason="На стыке повторяется задержка. Отработайте переход или повторите фразы вместе.";
     if(!reason && row.block==="control")recordSection(app,row);
-    let next=advanceDay(routeFor(row,{intent:"progress",failures:reason?Math.min(20,(row.route?.failures??0)+1):0}),!reason,learner(),doc);
+    const ladder=paced(row);
+    if(ladder)recordSpeed(app,row,result,!!reason || live.paused || state.attempt.changedTempo);
+    const task=routeFor(row,{intent:"progress",failures:reason?Math.min(20,(row.route?.failures??0)+1):0});
+    let next=advanceDay(task,!reason && !ladder,learner(),doc);
     next=afterSlot(doc,next,!reason);
+    if(!reason)next=optionalPractice(doc,row,next);
     if(!next.closed && (!remaining(next) || (matches(next) && !fit(doc,prepareSlot(app,next)))))next=seal(next,"time");
     if(next.closed && !next.route?.promise)next=seal(next,"done");
     if(next.closed)try {sessionStorage.removeItem(lengthKey());} catch { /* no override */ }
-    recap={row:saveCursor(next),result,reason};
+    recap={row:saveCursor(next),result,reason,played:row};
     live=null;
   }
   function outcome(result) {
@@ -145,10 +164,15 @@ export function daySession(app) {
     if(!recap || result!==recap.result)return;
     for(const b of elements.resultCard.querySelectorAll(".lessonContinue"))b.hidden=true;
     const {row,reason}=recap;
-    elements.resultCard.querySelector(".resultActions").hidden=!row.closed;
+    elements.resultCard.querySelector(".resultActions").hidden=true;
+    const fix=elements.resultCard.querySelector(".fixMiss");
+    if(fix)fix.hidden=true;
     elements.resultTempo.hidden=true;
     box.replaceChildren();
-    node("small",box,row.closed?"Итог занятия":(reason||"Блок пройден")+" · Осталось "+clock(remaining(row)));
+    const take=result.insight?.recital;
+    if(take && !take.silent)elements.resultCard.querySelector(".pathRecap").hidden=true;
+    const outcome=row.route?.cause==="done"?"План выполнен":reason || (take?"":"Блок пройден");
+    node("small",box,row.closed?"Итог занятия":[outcome,"Осталось "+clock(remaining(row))].filter(Boolean).join(" · "));
     if(row.closed) {
       node("strong",box,summary(row));
       action(box,"К моему дню",()=>app.open("home"));
@@ -157,11 +181,20 @@ export function daySession(app) {
       const next=same?fit(doc,prepareSlot(app,row)):row;
       if(next) {
         const name=next.block==="course"?caption(next):caption(next)+" · "+rangeName(next.first,next.last)+" · "+pace(next);
-        action(box,(!same?"Дальше · "+slotTitle(app,next):reason?"Повторить":"Продолжить")+" · "+name,()=>resume(next),"primaryButton dayNext");
+        if(same && row.block==="recital" && Number.isInteger(take?.missedBar) && reason) {
+          const bar=take.missedBar;
+          action(box,"Разобрать такт "+(bar+1),()=>warmup(row,{...row,first:bar,last:bar}),"primaryButton dayNext");
+          action(box,"Повторить целиком",()=>resume(next));
+        } else if(same && row.block==="recital" && result.insight?.mode==="wait")
+          action(box,"Вернуться к контролю · "+next.tempo+" %",()=>resume(next),"primaryButton dayNext");
+        else if(same && paced(next))action(box,"Остаться на "+next.tempo+" % · "+rangeName(next.first,next.last),
+          ()=>resume(next),"primaryButton dayNext");
+        else action(box,(row.route?.cause==="done"?"По желанию":!same?"Дальше · "+slotTitle(app,next):reason?"Повторить":"Продолжить")+" · "+name,()=>resume(next),"primaryButton dayNext");
       }
       else node("strong",box,"Целиком фраза не поместится. Контроль можно пройти завтра.");
       const controls=node("div",box,"","labButtons");
-      if(same && row.route?.failures>=2 && row.block!=="course") {
+      if(same && next)tempoControls(controls,app,next,resume,recap.played);
+      if(same && !paced(row) && row.route?.failures>=2 && row.block!=="course") {
         action(controls,"Медленно по нотам",()=>warmup(row,row));
         action(controls,"Перенести",()=>closeDay(row));
       }
@@ -245,18 +278,37 @@ export function daySession(app) {
     }
     return false;
   }
+  function recommendation() {
+    const saved=draft();
+    const line=preparedQueue();
+    const profile=learner();
+    const choice=planFor(app,profile,minutes(),saved,false,doc.documentId?previous(doc.documentId):null);
+    if(line && (!saved || (saved.closed && !saved.route?.promise)) && choice.task.route?.origin!=="choice") {
+      const task=enqueue(baseline(profile,line.minutes),line.line);
+      return {task,why:"Ваша очередь · "+line.line.length+" пьес. "+(task.block==="phrase"?"Начните с подсказками.":"Проверка без подсказок."),prepared:true};
+    }
+    return {...choice,prepared:false};
+  }
   function pending() {
     const current=draft();
     if(current && doc.arrangement && app.guide.lastChoice()>current.changed && app.guide.current().chosenBy==="manual") {
       return {...planFor(app,learner(),minutes(),current).task,id:current.id};
     }
-    if(!current?.closed || !current.route?.promise)return current;
+    if(!current || current.closed && !current.route?.promise) {
+      if(!doc.arrangement || doc.song?.exerciseKind)return current;
+      const choice=recommendation();
+      if(choice.prepared || choice.task.block!=="course")return matches(choice.task)?prepareSlot(app,choice.task):choice.task;
+      return current;
+    }
+    if(!current.closed)return current;
     return {...current.route.promise,id:current.id,closed:false,route:current.route};
   }
   async function quickStart() {
     const saved=draft();
-    if(saved && (!saved.closed || saved.route?.promise)) {
-      const {task}=planFor(app,learner(),minutes(),saved);
+    const first=recommendation();
+    if(first.prepared)return activateQueue(first.task);
+    if(first.task.block!=="course" || (saved && (!saved.closed || saved.route?.promise))) {
+      const {task}=first;
       if(!matches(task) && !task.project && !task.example && !task.route?.ref)return app.open("home");
       return resume(task);
     }
@@ -273,11 +325,16 @@ export function daySession(app) {
     saveCursor(row);
     app.open("home");
   }
-  function startLine(plan) {
-    const row=beginLine(app,learner(),minutes(),plan,draft());
+  function startLine(plan,length=minutes()) {
+    if(draft() && !draft().closed)return app.open("home");
+    return activateQueue(beginLine(app,learner(),length,plan,null));
+  }
+  function activateQueue(row) {
     const prior=draft();
+    if(prior && !prior.closed)return app.open("home");
     const back=prior?.closed?prior.route?.promise:prior;
     const saved=saveCursor(back?routeFor(row,{back:plainTask(back),backRef:prior.route?.ref}):row);
+    if(preparedQueue())saveDraft(null);
     return resume(saved);
   }
   function warmup(row,from) {
@@ -319,8 +376,8 @@ export function daySession(app) {
     function draw() {
       player?.stop();
       area.replaceChildren();
-      const last=draft(),profile=learner();
-      const {task,why}=planFor(app,profile,minutes(),last);
+      const last=draft();
+      const {task,why,prepared}=recommendation();
       const active=task.id===last?.id && !last?.closed;
       const same=matches(task);
       const pick=same?fit(doc,prepareSlot(app,task)):task;
@@ -329,18 +386,20 @@ export function daySession(app) {
       if(last?.closed && dayKey(new Date(last.changed))===today())node("p",area,summary(last),"daySummary");
       node("small",area,caption(row),"academyKicker");
       node("strong",area,[title,hands[row.hand],rangeName(row.first,row.last),pace(row)].filter(Boolean).join(" · "));
-      node("p",area,!same?"Откройте сохранённую версию или продолжите на исходном устройстве. Если вы изменили ноты, начните с текущей версии.":
+      node("p",area,!same && prepared?why+" Проверим доступность пьесы при старте.":!same?"Откройте сохранённую версию или продолжите на исходном устройстве. Если вы изменили ноты, начните с текущей версии.":
         !pick?"Полная фраза не помещается в оставшееся время. Завершите занятие или измените длительность.":
         (row.deferred?"На контроль не хватит времени. Повторите один такт без зачёта.":why)+" По нотам "+clock(duration(doc,row))+
         (row.lead?" с отсчётом":"")+(row.mode==="wait"?" · в своём темпе":""));
       const name=active?"Продолжить · осталось "+Math.ceil(remaining(row)/60)+" мин":last?.route?.promise?"Продолжить · "+rangeName(row.first,row.last):"Начать "+row.minutes+" минут";
-      const go=action(area,same?pick?name:"Закончить и перенести":row.project?"Открыть сохранённую версию":row.example?"Открыть встроенный пример":row.route?.ref && row.route?.ref!==eventId(doc.documentId)?"Найти на устройстве":"Открыть мои пьесы",()=>{
+      const go=action(area,prepared?"Начать очередь · "+row.minutes+" мин":same?pick?name:"Закончить и перенести":row.project?"Открыть сохранённую версию":row.example?"Открыть встроенный пример":row.route?.ref && row.route?.ref!==eventId(doc.documentId)?"Найти на устройстве":"Открыть мои пьесы",()=>{
         if(!same && !row.project && !row.example && (!row.route?.ref || row.route.ref===eventId(doc.documentId)))return app.open("shelf");
+        if(prepared)return activateQueue(task);
         if(!pick)return closeDay({...row,deferred:true});
         return resume(row);
       },"primaryButton dayStart");
       go.disabled=busy;
       const controls=node("div",area,"","dayActions");
+      if(same && pick && !prepared)tempoControls(controls,app,row,resume);
       if(same && row.block!=="course")offerRecall(app,controls,row);
       if(!same && row.route?.line?.length)node("small",area,"Без сети можно поставить первой доступную пьесу. Место в очереди сохранится.");
       if(alternatives().length) {
@@ -354,26 +413,42 @@ export function daySession(app) {
           });
         }
       }
-      queueControls(controls,app,row,replace);
+      if(prepared)action(controls,"Изменить очередь",()=>app.open("repertoire"));
+      else queueControls(controls,app,row,replace);
       const prior=row.route?.previous;
       if(same && prior && !row.route?.back && prior.last<row.first && !row.deferred)
         action(controls,"Сначала повторить "+(prior.first+1)+"–"+(prior.last+1),()=>warmup(row,prior));
-      if(row.route?.back && !row.deferred) {
+      if(row.route?.back && !row.deferred && !paced(row)) {
         const back=row.route.back;
         action(controls,"Вернуться · "+(back.block==="course"?caption(back):rangeName(back.first,back.last)),()=>{
           const restored={...back,id:row.id,started:row.started,changed:row.changed,closed:false,steps:row.steps,elapsed:row.elapsed,minutes:row.minutes};
           replace(routeFor(restored,{intent:"replace",ref:row.route.backRef??row.route.ref}));
         });
       }
-      if(row.block==="ear" && same) {
+      if(same && ["phrase","ear","review"].includes(row.block)) {
         const {start,end}=bounds(doc,row);
         player=preview(app,controls,"Послушать фразу",()=>({notes:doc.onsetsIn(start,end,row.hand),first:start,last:end,tempo:row.tempo}));
+      }
+      if(same && !["week","course","recital"].includes(row.block) && row.route?.cause!=="done") {
+        const full=routeFor({...row,block:"recital",mode:"practice",first:0,last:doc.barCount()-1,lead:true,hand:"both",
+          tempo:row.target,week:null,deferred:false},{join:false,previous:null,back:null,failures:0,intent:"replace"});
+        const time=duration(doc,full);
+        if(time<=remaining(full) && (!full.route.until || time<=full.route.until-full.elapsed))
+          action(controls,"Проверить целиком · "+clock(time)+" с отсчётом",()=>prepared?activateQueue(full):resume(full));
+        else {
+          node("small",area,"Для контроля целиком нужно "+clock(time)+" с отсчётом.");
+          const longer=durations.find(n=>n>row.minutes && n*60>=row.elapsed+time);
+          if(longer)action(controls,"Продлить до "+longer+" мин и сыграть целиком",()=>{
+            const extended=routeFor({...full,minutes:longer},full.route.until?{until:row.elapsed+time}:{});
+            return prepared?activateQueue(extended):resume(extended);
+          });
+        }
       }
       if(!same && doc.arrangement && !doc.song?.exerciseKind)action(controls,"Работать с текущей версией",()=>app.open("bridge"));
       const lengths=node("div",area,"","labButtons dayLengths");
       lengths.hidden=true;
       const shorter=action(controls,"Сегодня меньше времени",()=>{lengths.hidden=!lengths.hidden;shorter.setAttribute("aria-expanded",String(!lengths.hidden));});
-      for(const n of durations)action(lengths,n+" мин",()=>{resize(n);draw();}).setAttribute("aria-pressed",String(n===minutes()));
+      for(const n of durations)action(lengths,n+" мин",()=>{resize(n);draw();}).setAttribute("aria-pressed",String(n===row.minutes));
       action(controls,"Заменить",()=>app.open("change"));
       action(controls,"Свободная игра",()=>{clear();app.prepare();});
       if(active)action(controls,"Завершить",()=>closeDay(task));
@@ -386,10 +461,14 @@ export function daySession(app) {
       if(snapshot!==key && !touched){snapshot=key;draw();}
     });
     app.disposeWithPanel(()=>player?.stop());
+    app.disposeWithPanel(watchQueue(()=>{if(!touched && area.isConnected)draw();}));
+    void syncQueue();
     void syncDiary();
     return ()=>{if(!touched && area.isConnected)draw();};
   }
   return {render,change,attachBridge,minutes,resize,start,startLine,pending,quickStart,choose,replace,record,score,pause,outcome,clear,
     retryReason:result=>recap?.result===result?recap.reason:"",
-    grade:()=>valid() && !live.bridge && live.row.block==="control"?{dailyControl:true}:{},hide(){box.hidden=true;}};
+    grade:()=>valid() && !live.bridge?{goalTempo:live.row.target,
+      ...(live.row.block==="control"?{dailyControl:true}:paced(live.row)?{paced:true}:{})}:{},
+    hide(){box.hidden=true;}};
 }

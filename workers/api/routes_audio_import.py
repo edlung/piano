@@ -34,10 +34,11 @@ import os
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.types import Receive
 
 from workers.api.auth import decode_access_token, get_current_user_optional
@@ -60,7 +61,7 @@ from workers.api.db import (
     db_transition_job,
     utcnow,
 )
-from workers.api.host_capacity import admission
+from workers.api.host_capacity import admission, forecast
 from workers.api.job_dispatch import enqueue_job, revoke_queued_task
 from workers.api.job_lifecycle import (
     guest_capability_expiry,
@@ -153,6 +154,22 @@ async def _read_youtube(receive: Receive) -> tuple[str, bool, str, ClipRange | N
     url = youtube_audio_service.validate_url(str(payload.get("url", "")))
     clip = normalize_clip(payload.get("clipStart"), payload.get("clipEnd"))
     return url, bool(payload.get("runDemucs", False)), _validate_model(payload.get("backend", "auto")), clip
+
+
+class ImportPreview(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    sourceType: Literal["youtube", "file"]
+    size: int = Field(ge=0, le=MAX_UPLOAD_BYTES)
+    seconds: int = Field(ge=1, le=600)
+    runDemucs: bool
+
+
+@router.post("/audio-import/estimate")
+def estimate_import(data: ImportPreview, _rate: None = Depends(create_limit(60, 60))) -> dict:  # noqa: B008
+    # No names, URLs or audio. Include a conservative multipart envelope.
+    size = data.size + UPLOAD_OVERHEAD_BYTES if data.sourceType == "file" else 0
+    hint = {"sourceType": data.sourceType, "clipEnd": data.seconds, "runDemucs": data.runDemucs}
+    return forecast(STORAGE_DIR, size, hint)
 
 
 @router.post("/audio-import/jobs")

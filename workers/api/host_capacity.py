@@ -14,13 +14,14 @@ from workers.api.snapshot_budget import MIB, estimate, leases, protected_databas
 from workers.audio_analysis.managed_process import JobCancelled
 
 
-def capacity(path: Path = Path("storage"), reserve: int = 0) -> dict[str, int | bool]:
+def capacity(path: Path = Path("storage"), reserve: int = 0, *, exact: bool = False) -> dict[str, int | bool]:
     floor = max(0, int(os.getenv("PIANO_DISK_RESERVE_MB", "2048" if sys.platform == "darwin" else "0")))
     while not path.exists() and path != path.parent:
         path = path.parent
     free = shutil.disk_usage(path).free
     basic = os.access(path, os.W_OK) and free >= floor * MIB + reserve
     data: dict[str, int | bool] = {"freeMiB": free // MIB, "reserveMiB": floor, "available": basic}
+    minimum = floor * MIB
     db = protected_database()
     if db is not None:
         try:
@@ -34,7 +35,42 @@ def capacity(path: Path = Path("storage"), reserve: int = 0) -> dict[str, int | 
                 importReady=basic and free >= minimum + reserve,
                 fullImportReady=basic and free >= minimum + estimate(),
             )
+    if exact:
+        # Only used inside the server. Round solely for display.
+        data["headroom"] = free - max(floor * MIB, minimum) - reserve
+        data["usable"] = os.access(path, os.W_OK) and not data.get("snapshotUnknown", False)
     return data
+
+
+def forecast(path: Path, size: int, job: dict) -> dict:
+    """Read active reservations without reserving space for a preview."""
+    protected = protected_database() is not None
+    with leases(shared_directory() if protected else None, 0) as pending:
+        budget = capacity(path, pending, exact=True)
+        available = int(budget["headroom"])
+        if not budget["usable"]:
+            return {"ready": False, "unknown": True}
+
+        def cost(seconds: int) -> int:
+            return estimate(size, {**job, "clipStart": 0, "clipEnd": seconds}) if protected else size
+
+        duration = int(job["clipEnd"])
+        need = cost(duration)
+        # Longest usable whole-second clip, including the original source bytes.
+        lo, hi = 0, duration
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if cost(mid) <= available:
+                lo = mid
+            else:
+                hi = mid - 1
+        return {
+            "ready": need <= available,
+            "requiredMiB": (need + MIB - 1) // MIB,
+            "missingMiB": (max(0, need - available) + MIB - 1) // MIB,
+            "shorterSeconds": lo if 3 <= lo < duration else None,
+            "duration": duration,
+        }
 
 
 @contextmanager

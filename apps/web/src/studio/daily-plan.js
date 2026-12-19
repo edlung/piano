@@ -1,3 +1,5 @@
+import {familiar} from "./performance.js";
+import {sectionStep} from "./sections.js";
 import {weekProgress,weekTask} from "./week-record.js";
 import {courseExercise} from "./course.js";
 import {nextLesson} from "./learner.js";
@@ -67,7 +69,7 @@ export function seal(row,cause) {
     row=routeFor({...row,...original,id:row.id,started:row.started,steps:row.steps,elapsed:row.elapsed,changed:row.changed,minutes:row.minutes},
       {...row.route,back:null});
   }
-  const carry=cause!=="done" && row.block!=="course";
+  const carry=cause!=="done" && row.route?.cause!=="done" && row.block!=="course";
   const promise=carry?plainTask({...row,closed:false,deferred:false}):null;
   return routeFor({...row,closed:true,deferred:carry},{cause,promise,intent:"finish"});
 }
@@ -82,7 +84,7 @@ export function piece(row,app,choice,last=phraseEnd(app.doc,choice.anchor)) {
     lead:pulse,score:choice.score,project:app.library.linked()?.id??null,example,week:null,deferred:false};
 }
 
-export function planFor(app,profile,minutes,saved,manual=false) {
+export function planFor(app,profile,minutes,saved,manual=false,journal=null) {
   const row=baseline(profile,minutes);
   const {doc}=app;
   const plan=doc.arrangement?app.guide.current():null;
@@ -105,8 +107,16 @@ export function planFor(app,profile,minutes,saved,manual=false) {
   if(playable && (plan.choice.weak || plan.due || plan.chosenBy==="locked")) {
     return {task:piece(row,app,plan.choice),why:plan.due?"Пришло время повторить знакомый такт.":"Здесь в прошлый раз понадобилась помощь."};
   }
-  if(playable && app.state.currentRecentId) {
-    return {task:piece(row,app,plan.choice),why:"Начните с фразы открытой пьесы."};
+  if(playable && app.state.currentRecentId && (exampleFor(app)!=="clair" || plan.sessions?.length)) {
+    const edition=journal?.score===plan.choice.score?journal:null;
+    const tempo=edition?.goal?.tempo??plan.choice.tempo;
+    const task=piece(row,app,{...plan.choice,tempo});
+    if(profile.goal==="piece" && familiar(edition,tempo)) {
+      const control={...task,block:"recital",first:0,last:doc.barCount()-1,hand:"both",tempo,lead:true,mode:"practice"};
+      if(duration(doc,control)<=remaining(row))
+        return {task:control,why:"Вы уже проходили эту пьесу. Проверьте её без подсказок."};
+    }
+    return {task,why:plan.sessions?.length?"Продолжите работу над фразой.":"Новая пьеса. Сыграйте первую фразу с подсказками."};
   }
   const next=nextLesson(profile);
   if(next || !playable)return {task:course(row,next||8),why:next===1?"Начните с одной ноты по подсказке.":"Продолжите курс в своём темпе."};
@@ -127,6 +137,10 @@ export function fit(doc,row) {
 // consolidation at the end, never a cycle back to the first phrase.
 function following(done,doc) {
   if(!doc || done.week || done.deferred)return {...done,closed:true};
+  const step=sectionStep(done,doc,task=>duration(doc,task)<=Math.min(remaining(task),
+    task.route.until?task.route.until-task.elapsed:Infinity));
+  if(step?.offer)return step.offer;
+  if(step?.resume)done=step.resume;
   const prior=done.route?.previous;
   if(!done.route?.join && prior && prior.score===done.score && prior.last+1===done.first &&
      prior.target===done.target && done.hand==="both") {
