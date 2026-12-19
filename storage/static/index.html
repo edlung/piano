@@ -55,8 +55,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-CcSATI3-.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DrnG6Mfa.css">
+    <script type="module" crossorigin src="/assets/index-BG10aDpU.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-dDxHyTDX.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
@@ -533,10 +533,21 @@
         <header class="dialogHeader">
           <div>
             <h2 id="audioImportDialogTitle">Ноты из записи</h2>
-            <p id="audioImportDialogDesc">Вставьте ссылку или загрузите файл — программа распознает ноты фортепиано.</p>
+            <p id="audioImportDialogDesc">Mac mini распознает ноты из файла или по ссылке. Без передачи в OpenAI · $0.</p>
           </div>
           <button id="audioImportCloseButton" type="button" aria-label="Закрыть импорт" title="Закрыть">×</button>
         </header>
+        <div class="pianoGoals">
+          <label>Цель импорта
+            <select id="importGoal"><option value="score">Снять исполнение</option><option value="piano">Сделать версию для пианино</option></select>
+          </label>
+          <label hidden id="importLevelField">Сложность
+            <select id="importLevel"><option value="0">Первые шаги</option><option value="1" selected>Две руки</option><option value="2">Концертная</option></select>
+          </label>
+          <button id="importTry" hidden type="button">Проба 25 с</button>
+          <button id="importAll" hidden type="button">Вся запись</button>
+          <small id="importFragment" aria-live="polite" hidden></small>
+        </div>
         <div class="audioImportOptions" role="tablist" aria-label="Источник записи">
           <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Ссылка YouTube</button>
           <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Аудиофайл</button>
@@ -544,6 +555,7 @@
         <div class="audioImportField" id="youtubeImportPanel">
           <label for="youtubeUrlInput">Ссылка на видео</label>
           <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" aria-describedby="youtubeUrlError">
+          <label id="linkPermission" hidden><input type="checkbox" id="linkConsent"> Мне разрешено скачать и обработать эту запись. Если доступ ограничен, выберите свой аудиофайл.</label>
           <p class="audioImportError" id="youtubeUrlError" hidden role="alert"></p>
         </div>
         <label class="audioDropzone" id="audioDropzone">
@@ -555,10 +567,12 @@
         <fieldset class="choiceGroup">
           <legend>Что на записи?</legend>
           <label class="choice"><input type="radio" name="audioKind" id="audioKindSolo" value="solo" checked><span><strong>Только фортепиано</strong><small>Быстрее и точнее для сольной игры</small></span></label>
-          <label class="choice"><input type="radio" name="audioKind" id="audioKindBand" value="band"><span><strong>Песня с вокалом, группой</strong><small>Сначала отделим фортепиано — дольше на 2–4 мин</small></span></label>
+          <label class="choice" id="audioMixField" hidden><input type="radio" name="audioKind" id="audioKindMix" value="mix"><span><strong>Песня · общий микс</strong><small>Меньше места на диске. Распознаём всё звучание вместе.</small></span></label>
+          <label class="choice"><input type="radio" name="audioKind" id="audioKindBand" value="band"><span><strong>Песня с вокалом, группой</strong><small>Попробуем разделить вокал, бас, ударные и остальные инструменты. Без весов HTDemucs используем общий микс.</small></span></label>
         </fieldset>
         <input id="audioImportDemucsToggle" type="checkbox" hidden aria-hidden="true" tabindex="-1">
 
+        <details class="clipDetails" id="modelOptions" open><summary>Настройки распознавания</summary>
         <fieldset class="choiceGroup">
           <legend>Модель распознавания</legend>
           <label class="choice"><input type="radio" name="audioModel" id="audioModelMain" value="piano_transcription" checked><span><strong>Основная</strong><small>Проверена на длинных записях</small></span></label>
@@ -566,6 +580,7 @@
           <label class="choice"><input type="radio" name="audioModel" id="audioModelCompare" value="compare"><span><strong>Сравнить обе</strong><small>Дольше, с картой расхождений и возможных обертонов</small></span></label>
           <label class="choice"><input type="radio" name="audioModel" id="audioModelMerge" value="ensemble"><span><strong>Объединить модели</strong><small>Дополнить ноты из Transkun и отсеять вероятные обертоны</small></span></label>
         </fieldset>
+        </details>
         <select id="audioImportModel" hidden aria-hidden="true" tabindex="-1">
           <option value="piano_transcription">Piano Transcription Inference</option>
           <option value="transkun">Transkun V2</option>

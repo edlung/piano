@@ -68,6 +68,7 @@ from workers.audio_analysis.audio_import import (
 )
 from workers.audio_analysis.managed_process import JobCancelled, cancellation_scope
 from workers.audio_analysis.resource_budget import effective_max_processing
+from workers.audio_analysis.stem_review import check_mix
 
 logger = logging.getLogger("piano.job_runner")
 
@@ -458,7 +459,8 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
 
     await attempt.stage("transcribing_melody")
     result = await attempt.run_blocking(
-        audio_to_midi_service.transcribe_to_midi,
+        check_mix,
+        audio_to_midi_service,
         str(wav_path),
         job_id,
         work_dir,

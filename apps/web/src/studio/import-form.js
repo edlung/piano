@@ -1,3 +1,4 @@
+import {bindGoal} from "./import-goal.js";
 import { estimateImport,estimateMessage,YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
 
 export function createImportForm({state,elements,abandon,setRunningUi,idleText}) {
@@ -33,6 +34,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
             const end=(clip.start||0)+value.shorterSeconds;
             elements.audioClipEnd.value=Math.floor(end/60)+":"+String(end%60).padStart(2,"0");
             elements.audioClipEnd.closest("details").open=true;
+            elements.audioClipEnd.dispatchEvent(new Event("input"));
             updateAudioImportForm();
           };
         }
@@ -41,6 +43,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
       }
     },320);
   }
+  bindGoal(elements,updateAudioImportForm);
   if(budget) {
     budget.querySelector("#budgetMidi").onclick=()=>{abandon();elements.audioImportDialog.close();elements.file.click();};
     elements.audioImportDialog.addEventListener("input",ev=>{
@@ -55,6 +58,8 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     state.audioImportFile = null;
     state.audioImportSource = "youtube";
     elements.youtubeUrlInput.value = "";
+    const consent=elements.audioImportDialog?.querySelector?.("#linkConsent");
+    if(consent)consent.checked=false;
     elements.audioUploadInput.value = "";
     elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
     elements.audioImportProgress.hidden = true;
@@ -85,8 +90,6 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
       state.audioImportFile = null;
       elements.audioUploadInput.value = "";
       elements.audioDropzoneText.textContent = "Перетащите аудио сюда или выберите файл";
-    } else {
-      elements.youtubeUrlInput.value = "";
     }
     updateAudioImportForm();
   }

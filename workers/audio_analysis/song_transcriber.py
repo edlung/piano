@@ -30,7 +30,7 @@ from workers.audio_analysis.audio_pipeline import (
     sha256_file,
 )
 from workers.audio_analysis.managed_process import JobCancelled, checkpoint, run_managed
-from workers.audio_analysis.transcription_backends import resolve_backend
+from workers.audio_analysis.transcription_backends import PianoTranscriptionBackend, resolve_backend
 
 LOGGER = logging.getLogger(__name__)
 
@@ -207,6 +207,9 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
     else:
         melody = extract_melody(Path(stems.vocals), analysis, cfg)
         checkpoint()
+        if not melody and Path(stems.other) != Path(stems.vocals):
+            melody = extract_melody(Path(stems.other), analysis, cfg)
+            checkpoint()
         bass = extract_bass(Path(stems.bass), analysis, cfg)
         checkpoint()
         chords = detect_harmony(Path(stems.other), analysis, melody, bass, cfg)
@@ -317,8 +320,12 @@ def separate_audio(input_audio: str | Path, work_dir: str | Path, run_demucs: bo
         try:
             found = run_demucs_separation(source, workspace)
             checkpoint()
+        except JobCancelled:
+            raise
         except Exception as exc:  # pragma: no cover - depends on local ML stack
             checkpoint()
+            if isinstance(exc, OSError) and exc.errno in (28, 69, 122):
+                raise
             LOGGER.warning("Demucs separation failed; falling back to mix: %s", exc)
             metadata["error"] = str(exc)
     else:
@@ -546,10 +553,14 @@ def song_ir_to_dict(song_ir: SongIR) -> dict[str, Any]:
 def _backend_notes(path: Path, bpm: float, backend_name: str, role: str, limit: int) -> list[dict[str, Any]]:
     samples, sample_rate = read_wav_mono(path)
     backend = resolve_backend(backend_name)
-    if role == "bass":
+    # The piano models already hear both registers. The bass method is a
+    # deliberate no-op on a mix. Here we have an isolated stem instead.
+    if role == "bass" and not isinstance(backend, PianoTranscriptionBackend):
         events = backend.transcribe_bass(samples, sample_rate, bpm)
     else:
         events = backend.transcribe_melody(samples, sample_rate, bpm)
+    if role == "bass":
+        events = [event for event in events if 21 <= int(event["pitch"]) <= 60]
     return events[:limit]
 
 

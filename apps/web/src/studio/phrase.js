@@ -1,3 +1,4 @@
+import {practiceHint} from "./piano-practice.js";
 import {expressionHint} from "./expression-view.js";
 import { node,action,hands } from "./elements.js";
 import { groupPerformance,hardest,timingLabel,canTrain } from "./phrase-data.js";
@@ -109,6 +110,7 @@ export function renderPhrase(panel,app,row) {
     const trainable=canTrain(row,bar,app.doc);
     const goal=Math.max(40,Math.min(100,Math.round(row.tempo*.8/5)*5));
     if(trainable) {
+      practiceHint(content,app,bar);
       const drill=action(details,"Повторить 3 раза",()=>app.drill.start(bar.index,row.hand,goal,leadIn),"primaryButton");
       node("span",drill,"Начать с "+goal+" %");
       const label=node("label",content,"","phraseLead");

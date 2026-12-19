@@ -1,3 +1,4 @@
+import {clearVersions} from "./piano-history.js";
 import { node, action } from "./elements.js";
 import { cached, clearImports, fingerprint, rememberImport, scope, withSource } from "./import-cache.js";
 import {
@@ -145,7 +146,7 @@ export function createBatch(app) {
     for(const row of rows) if(row.owner===scope()) addLine(row);
     node("p",wrap,"В браузере хранятся ноты для 8 последних импортов. Повтор с теми же настройками доступен из кэша 30 дней. Звук в кэш не попадает.");
     action(wrap,"Очистить кэш распознавания",async()=>{
-      try {await clearImports();message.textContent="Кэш очищен.";}
+      try {await clearImports();clearVersions();message.textContent="Кэш очищен.";}
       catch {message.textContent="Кэш недоступен.";}
     });
   }

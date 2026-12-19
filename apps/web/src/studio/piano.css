@@ -1,0 +1,39 @@
+.pianoGoals,.pianoFields,.pianoButtons,.pianoRibbon{display:flex;gap:8px;flex-wrap:wrap;align-items:end;min-width:0}
+.pianoGoals>label,.pianoFields>label,.pianoBox>label{flex:1 1 88px;display:grid;gap:6px;min-width:0;font-size:13px;color:var(--muted)}
+.pianoGoals>label:first-child{flex-basis:260px}
+.pianoGoals #importLevelField{flex:1 1 155px}
+.pianoGoals select{font-size:15px}
+.pianoGoals:has(#importLevelField:not([hidden])){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end
+}
+.pianoGoals #importFragment{grid-column:1/-1}
+#audioMixField:not([hidden])+.choice{grid-column:1/-1}
+.pianoGoals button[aria-pressed=true]{border-color:#66dfcd99;background:#76efc915;color:#92ffe9}
+#importFragment{flex-basis:100%;line-height:1.3;font-size:13px;color:var(--muted)}
+@media(max-width:600px){.pianoGoals>label{grid-column:1/-1}}
+.pianoBox>label{flex-basis:auto}
+.pianoBox .pianoStrip{position:relative;overflow:hidden;border-radius:12px;border:1px solid #c3b0ee24;background:#10101c}
+.pianoBox .pianoStrip canvas{display:block;height:60px;object-fit:fill;background:none}
+.pianoStrip::after{content:"";position:absolute;background:#fff;top:0;bottom:0;width:2px;left:var(--at);pointer-events:none}
+.pianoBox .pianoStrip .listenBar{inset:0;position:absolute;height:100%;opacity:0;cursor:pointer;margin:0}
+.pianoStrip:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+#audioMixField[hidden],.pianoGoals [hidden],.pianoBox[hidden],.pianoBox [hidden]{display:none}
+.pianoBox{min-width:0;overflow-wrap:anywhere}
+.pianoBox :is(input:not([type=range]),select),.pianoGoals select{box-sizing:border-box;min-height:44px;padding:8px 9px;max-width:100%;width:100%;min-width:0;border-radius:12px;color:inherit;background:#111522;border:1px solid #8893c14d;font:inherit;font-size:16px}
+.pianoBox button,.pianoGoals button,.pianoEntry{min-height:44px;white-space:normal;line-height:1.35;flex:1 1 auto;font-size:14px}
+.pianoBox :is(canvas,img){width:100%;background:white;object-fit:contain;border-radius:10px}
+.pianoBox .reviewBar{border-color:#f7bf73aa;color:#ffd393}
+.pianoRibbon button{flex:1 1 64px;padding:6px;min-height:40px;font-size:13px}
+.pianoBox [aria-pressed=true]{background:#7ee7d127;color:#92ffe9;border-color:#90e2cfaa}
+.pianoBox .pianoCursor{display:none}
+.pianoBox :focus-visible,.pianoGoals :focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.pianoBox summary,.audioImportForm summary{cursor:pointer;padding:8px 0}
+.pianoBox>small,.pianoBox p,#linkPermission{font-size:13px;line-height:1.45;white-space:normal}
+.pianoBox h3:focus{outline:none}
+.pianoBox .listenBar{width:100%;min-height:28px}
+.phraseAdvice{padding:8px;font-size:14px;line-height:1.4}
+.phraseAdvice summary{cursor:pointer;color:var(--mint)}
+.phraseAdvice .pianoButtons{margin-top:8px}
+.sheetResults section{display:grid;gap:8px}
+@media(prefers-reduced-motion:no-preference){.pianoRibbon [aria-pressed=true]{animation:pianoAppear .22s ease-out}
+@keyframes pianoAppear{from{opacity:.4;transform:translateY(3px)}}}

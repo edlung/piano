@@ -1,0 +1,111 @@
+import {jobAuthHeaders} from "../audio-import.js";
+import {node,action} from "./elements.js";
+import {phrasePlayer} from "./phrase-audio.js";
+import {sourceFile} from "./source.js";
+
+export function comparison(box,app,score,info,getNotes){
+  const map=score.map;
+  const src=sourceFile(app.doc.song);
+  const start=src?.start??0;
+  const max=map.beatToSeconds(app.doc.endBeat()||score.bars.at(-1).b);
+  const player=phrasePlayer(app);
+  const strip=node("div",box,"","pianoStrip");
+  const canvas=/** @type {HTMLCanvasElement} */(node("canvas",strip));
+  canvas.width=1140;canvas.height=124;canvas.setAttribute("aria-hidden","true");
+  function paint(notes){
+    const ctx=canvas.getContext("2d");
+    ctx.clearRect(0,0,1140,124);
+    const x=beat=>1140*map.beatToSeconds(beat)/max;
+    for(const bar of score.bars){
+      ctx.fillStyle=bar.review?"#e5bd7438":"#ffffff12";ctx.fillRect(x(bar.a),0,1.5,124);
+    }
+    for(const n of notes){
+      ctx.fillStyle=n.generated?"#f6bc72":n.hand==="right"?"#c7a6ff":"#6bdcc9";
+      const y=Math.max(6,Math.min(112,62-(n.pitch-60)*1.75));
+      ctx.fillRect(x(n.startBeat),y,Math.max(3,x(n.startBeat+n.durationBeats)-x(n.startBeat)-1),6);
+    }
+  }
+  const bar=/** @type {HTMLInputElement} */(node("input",strip,"","listenBar"));
+  bar.type="range";bar.step=".01";bar.min="0";bar.max=String(max);
+  bar.setAttribute("aria-label","Общая позиция прослушивания");
+  const time=node("small",box);
+  const clock=seconds=>Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
+  function position(t) {
+    bar.value=String(t);
+    strip.style.setProperty("--at",Math.min(100,100*t/max)+"%");
+    time.textContent=clock(t)+" / "+clock(max)+" · Такт "+(1+app.doc.barIndexAtBeat(map.secondsToBeat(t)));
+  }
+  const group=node("div",box,"","pianoButtons");
+  const cursor=node("span",box,"","pianoCursor");
+  const original=new Audio();
+  let url="",request=0,pending;
+  function stop() {
+    request++;
+    pending?.abort();
+    original.pause();
+    player.stop();
+    originalButton.setAttribute("aria-pressed","false");
+  }
+  const originalButton=action(group,"Оригинал",async()=>{
+    const playing=!original.paused;
+    stop();
+    if(playing)return;
+    const id=request;
+    try{
+      if(!url) {
+        let blob=src?.file;
+        if(!blob) {
+          pending=new AbortController();
+          const response=await fetch("/api/files/"+encodeURIComponent(info.job)+"/preview.wav",
+            {cache:"no-store",headers:jobAuthHeaders(info.job,info.capability),signal:pending.signal});
+          if(!response.ok)throw Error();
+          blob=await response.blob();
+        }
+        if(id!==request)return;
+        url=URL.createObjectURL(blob);
+        original.src=url;
+      }
+      original.currentTime=start+bar.valueAsNumber;
+      await original.play();
+      if(id===request)originalButton.setAttribute("aria-pressed","true");
+    }catch{if(id===request)app.notify("Исходник недоступен. Откройте аудиофайл для сравнения.");}
+  });
+  originalButton.disabled=!src?.file&&!info?.job;
+  originalButton.setAttribute("aria-pressed","false");
+  original.ontimeupdate=()=>{
+    if(original.paused)return;
+    const t=original.currentTime-start;
+    if(t>=max||src?.end!=null&&original.currentTime>=src.end){stop();position(0);}
+    else position(Math.max(0,t));
+  };
+  original.onended=()=>{stop();position(0);};
+  for(const [index,label] of ["Распознано","Для пианино"].entries()){
+    const button=action(group,label,()=>{
+      const playing=button.getAttribute("aria-pressed")==="true";
+      stop();
+      if(playing)return;
+      if(bar.valueAsNumber>=max-.1)position(0);
+      const from=bar.valueAsNumber;
+      const events=[];
+      for(const n of index?getNotes():score.notes){
+        const t=map.beatToSeconds(n.startBeat+n.durationBeats);
+        if(t<=from)continue;
+        const time=Math.max(from,map.beatToSeconds(n.startBeat));
+        events.push({pitch:n.pitch,velocity:n.velocity,time,length:t-time});
+      }
+      player.play({music:events,start:from,duration:max-from},"music",button,cursor,1,position);
+    });
+    button.setAttribute("aria-pressed","false");
+  }
+  bar.oninput=()=>{stop();position(bar.valueAsNumber);};
+  const hidden=()=>{if(document.hidden)stop();};
+  document.addEventListener("visibilitychange",hidden);
+  app.disposeWithPanel(()=>{
+    stop();document.removeEventListener("visibilitychange",hidden);
+    original.onended=original.ontimeupdate=null;
+    original.removeAttribute("src");original.load();
+    if(url)URL.revokeObjectURL(url);
+  });
+  position(0);
+  return {stop,paint,seek:beat=>{stop();position(map.beatToSeconds(beat));}};
+}

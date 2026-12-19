@@ -36,6 +36,10 @@ export function repeatFragment(panel,app,slider) {
     if(!wrap.isConnected || doc.song!==song) return;
     app.close();
     audioImport.openAudioImportDialog();
+    const purpose=elements.audioImportDialog.querySelector("#importGoal");
+    if(purpose?.value==="piano"){
+      purpose.value="score";purpose.dispatchEvent(new Event("change"));
+    }
     audioImport.setAudioImportSource("file");
     audioImport.setAudioImportFile(file.file);
     elements.audioClipStart.value=time(from);

@@ -177,7 +177,7 @@ function getJobCapability(jobId) {
  * @param {string|null} [capability]
  * @returns {Record<string, string>}
  */
-function jobAuthHeaders(jobId, capability = null) {
+export function jobAuthHeaders(jobId, capability = null) {
   /** @type {Record<string, string>} */
   const headers = {};
   const cap = capability ?? getJobCapability(jobId);
@@ -810,6 +810,7 @@ export function timelineTrackToSong(track) {
   })).filter((note) => Number.isFinite(note.pitch));
   const noteEndBeat = Math.max(0, ...notes.map((note) => note.startBeat + note.durationBeats));
   const sourceDurationBeats = durationFromAnalysis(track.analysis, tempo);
+  const meter=/^([1-9]|1[0-6])\/(2|4|8|16)$/.exec(track.analysis?.meter??"");
   const durationBeats = Math.max(noteEndBeat, sourceDurationBeats);
   return {
     title: track.name || "Generated MIDI",
@@ -818,7 +819,7 @@ export function timelineTrackToSong(track) {
     pedalEvents: track.analysis?.pedal ?? [],
     ticksPerBeat: 480,
     durationBeats,
-    timeSignature: { numerator: 4, denominator: 4 },
+    timeSignature: meter?{numerator:Number(meter[1]),denominator:Number(meter[2])}:{ numerator: 4, denominator: 4 },
     tempoEvents: track.analysis?.tempoEvents?.length ? track.analysis.tempoEvents : [{ beat: 0, bpm: tempo }],
     notes,
     tracks: [

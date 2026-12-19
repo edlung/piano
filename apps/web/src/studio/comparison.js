@@ -3,11 +3,24 @@ import {renderDisputes} from "./disputes.js";
 import { listenToSource } from "./source.js";
 import { node,action } from "./elements.js";
 
+export function mixReviewText(review){
+  if(review.reason==="no_notes")return "После разделения ноты не найдены. Сохранён общий микс.";
+  if(review.reason==="unavailable")return "Сверка с миксом не завершилась. Сохранены разделённые партии.";
+  return (review.selected==="mix"?"В общем миксе лучше слышна недостающая партия. Сохранён микс.":"После сверки оставлены раздельные партии.")+
+    " Интервалы с нажатиями по регистрам · микс "+review.mix+" · дорожки "+review.stems+".";
+}
+
 // Render peak amplitude, both note passes and the inferred pedal on one timeline.
 export function renderRecording(panel,app) {
   const {doc}=app;
   const song=doc.song;
   const data=song?.analysis;
+  if(song) action(panel,"Сделать версию для пианино",()=>app.open("arrange"),"pianoEntry");
+  if(data?.modelWarning)node("p",panel,"Одна модель не нашла нот или не завершила обработку. Сохранён результат другой модели.");
+  if(data?.mixReview)node("p",panel,mixReviewText(data.mixReview));
+  if(data?.separation?.requested)node("p",panel,data.separation.fallback_to_mix?
+    "Разделение не удалось. Использован общий микс.":
+    "Дорожки разделены. До объединения · ведущая партия "+data.parts?.lead+" · бас "+data.parts?.bass);
   if (!song || song.sourceType!=="audio_import") {
     node("h3",panel,"Сравнение записи и MIDI");
     node("p",panel,"При импорте записи выберите «Сравнить обе». Здесь появятся звуковая волна, ноты двух моделей и участки для проверки.");

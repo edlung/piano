@@ -1,0 +1,1849 @@
+{
+  "A": {
+    "pilot": {
+      "all": {
+        "cases": 12,
+        "ok": 8,
+        "seconds": 192.35,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 204,
+          "ref": 570,
+          "pred": 253,
+          "octaves": 0,
+          "precision": 0.8063,
+          "recall": 0.3579,
+          "f1": 0.4957,
+          "medianMs": 10.0,
+          "releaseMs": 29.5,
+          "lead": [
+            174,
+            270
+          ],
+          "bass": [
+            30,
+            120
+          ],
+          "pad": [
+            0,
+            180
+          ]
+        },
+        "100": {
+          "hits": 204,
+          "ref": 570,
+          "pred": 253,
+          "octaves": 0,
+          "precision": 0.8063,
+          "recall": 0.3579,
+          "f1": 0.4957,
+          "medianMs": 10.0,
+          "releaseMs": 29.5,
+          "lead": [
+            174,
+            270
+          ],
+          "bass": [
+            30,
+            120
+          ],
+          "pad": [
+            0,
+            180
+          ]
+        }
+      },
+      "solo": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 50.25,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 88,
+          "octaves": 0,
+          "precision": 0.9659,
+          "recall": 0.9444,
+          "f1": 0.9551,
+          "medianMs": 9.0,
+          "releaseMs": 30.5,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 88,
+          "octaves": 0,
+          "precision": 0.9659,
+          "recall": 0.9444,
+          "f1": 0.9551,
+          "medianMs": 9.0,
+          "releaseMs": 30.5,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 3,
+        "ok": 1,
+        "seconds": 47.88,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 20,
+          "ref": 150,
+          "pred": 32,
+          "octaves": 0,
+          "precision": 0.625,
+          "recall": 0.1333,
+          "f1": 0.2198,
+          "medianMs": 16.0,
+          "releaseMs": 45.0,
+          "lead": [
+            20,
+            60
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        },
+        "100": {
+          "hits": 20,
+          "ref": 150,
+          "pred": 32,
+          "octaves": 0,
+          "precision": 0.625,
+          "recall": 0.1333,
+          "f1": 0.2198,
+          "medianMs": 16.0,
+          "releaseMs": 45.0,
+          "lead": [
+            20,
+            60
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        }
+      },
+      "band": {
+        "cases": 3,
+        "ok": 2,
+        "seconds": 47.79,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 40,
+          "ref": 150,
+          "pred": 64,
+          "octaves": 0,
+          "precision": 0.625,
+          "recall": 0.2667,
+          "f1": 0.3738,
+          "medianMs": 12.25,
+          "releaseMs": 39.75,
+          "lead": [
+            40,
+            60
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        },
+        "100": {
+          "hits": 40,
+          "ref": 150,
+          "pred": 64,
+          "octaves": 0,
+          "precision": 0.625,
+          "recall": 0.2667,
+          "f1": 0.3738,
+          "medianMs": 12.25,
+          "releaseMs": 39.75,
+          "lead": [
+            40,
+            60
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        }
+      },
+      "dense": {
+        "cases": 3,
+        "ok": 2,
+        "seconds": 46.43,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 59,
+          "ref": 180,
+          "pred": 69,
+          "octaves": 0,
+          "precision": 0.8551,
+          "recall": 0.3278,
+          "f1": 0.4739,
+          "medianMs": 10.0,
+          "releaseMs": 26.25,
+          "lead": [
+            59,
+            90
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        },
+        "100": {
+          "hits": 59,
+          "ref": 180,
+          "pred": 69,
+          "octaves": 0,
+          "precision": 0.8551,
+          "recall": 0.3278,
+          "f1": 0.4739,
+          "medianMs": 10.0,
+          "releaseMs": 26.25,
+          "lead": [
+            59,
+            90
+          ],
+          "bass": [
+            0,
+            30
+          ],
+          "pad": [
+            0,
+            60
+          ]
+        }
+      }
+    },
+    "held": {
+      "all": {
+        "cases": 24,
+        "ok": 22,
+        "seconds": 352.22,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 501,
+          "ref": 1092,
+          "pred": 741,
+          "octaves": 1,
+          "precision": 0.6761,
+          "recall": 0.4588,
+          "f1": 0.5466,
+          "medianMs": 11.5,
+          "releaseMs": 39.75,
+          "lead": [
+            441,
+            492
+          ],
+          "bass": [
+            60,
+            240
+          ],
+          "pad": [
+            0,
+            360
+          ]
+        },
+        "100": {
+          "hits": 502,
+          "ref": 1092,
+          "pred": 741,
+          "octaves": 1,
+          "precision": 0.6775,
+          "recall": 0.4597,
+          "f1": 0.5477,
+          "medianMs": 11.5,
+          "releaseMs": 39.75,
+          "lead": [
+            442,
+            492
+          ],
+          "bass": [
+            60,
+            240
+          ],
+          "pad": [
+            0,
+            360
+          ]
+        }
+      },
+      "solo": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 88.76,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 163,
+          "ref": 168,
+          "pred": 170,
+          "octaves": 0,
+          "precision": 0.9588,
+          "recall": 0.9702,
+          "f1": 0.9645,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            103,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 163,
+          "ref": 168,
+          "pred": 170,
+          "octaves": 0,
+          "precision": 0.9588,
+          "recall": 0.9702,
+          "f1": 0.9645,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            103,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 6,
+        "ok": 5,
+        "seconds": 89.2,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 89,
+          "ref": 288,
+          "pred": 153,
+          "octaves": 0,
+          "precision": 0.5817,
+          "recall": 0.309,
+          "f1": 0.4036,
+          "medianMs": 13.5,
+          "releaseMs": 36.5,
+          "lead": [
+            89,
+            108
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        },
+        "100": {
+          "hits": 89,
+          "ref": 288,
+          "pred": 153,
+          "octaves": 0,
+          "precision": 0.5817,
+          "recall": 0.309,
+          "f1": 0.4036,
+          "medianMs": 13.5,
+          "releaseMs": 36.5,
+          "lead": [
+            89,
+            108
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        }
+      },
+      "band": {
+        "cases": 6,
+        "ok": 5,
+        "seconds": 86.87,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 86,
+          "ref": 288,
+          "pred": 169,
+          "octaves": 1,
+          "precision": 0.5089,
+          "recall": 0.2986,
+          "f1": 0.3764,
+          "medianMs": 15.5,
+          "releaseMs": 37.0,
+          "lead": [
+            86,
+            108
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        },
+        "100": {
+          "hits": 86,
+          "ref": 288,
+          "pred": 169,
+          "octaves": 1,
+          "precision": 0.5089,
+          "recall": 0.2986,
+          "f1": 0.3764,
+          "medianMs": 15.5,
+          "releaseMs": 37.0,
+          "lead": [
+            86,
+            108
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        }
+      },
+      "dense": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 87.39,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 163,
+          "ref": 348,
+          "pred": 249,
+          "octaves": 0,
+          "precision": 0.6546,
+          "recall": 0.4684,
+          "f1": 0.5461,
+          "medianMs": 10.5,
+          "releaseMs": 64.25,
+          "lead": [
+            163,
+            168
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        },
+        "100": {
+          "hits": 164,
+          "ref": 348,
+          "pred": 249,
+          "octaves": 0,
+          "precision": 0.6586,
+          "recall": 0.4713,
+          "f1": 0.5494,
+          "medianMs": 10.5,
+          "releaseMs": 64.25,
+          "lead": [
+            164,
+            168
+          ],
+          "bass": [
+            0,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        }
+      }
+    }
+  },
+  "B": {
+    "pilot": {
+      "all": {
+        "cases": 12,
+        "ok": 12,
+        "seconds": 339.94,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 419,
+          "ref": 570,
+          "pred": 516,
+          "octaves": 0,
+          "precision": 0.812,
+          "recall": 0.7351,
+          "f1": 0.7716,
+          "medianMs": 11.0,
+          "releaseMs": 34.75,
+          "lead": [
+            264,
+            270
+          ],
+          "bass": [
+            83,
+            120
+          ],
+          "pad": [
+            72,
+            180
+          ]
+        },
+        "100": {
+          "hits": 419,
+          "ref": 570,
+          "pred": 516,
+          "octaves": 0,
+          "precision": 0.812,
+          "recall": 0.7351,
+          "f1": 0.7716,
+          "medianMs": 11.0,
+          "releaseMs": 34.75,
+          "lead": [
+            264,
+            270
+          ],
+          "bass": [
+            83,
+            120
+          ],
+          "pad": [
+            72,
+            180
+          ]
+        }
+      },
+      "solo": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 46.35,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 88,
+          "octaves": 0,
+          "precision": 0.9659,
+          "recall": 0.9444,
+          "f1": 0.9551,
+          "medianMs": 9.0,
+          "releaseMs": 30.5,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 88,
+          "octaves": 0,
+          "precision": 0.9659,
+          "recall": 0.9444,
+          "f1": 0.9551,
+          "medianMs": 9.0,
+          "releaseMs": 30.5,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 103.07,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 115,
+          "ref": 150,
+          "pred": 145,
+          "octaves": 0,
+          "precision": 0.7931,
+          "recall": 0.7667,
+          "f1": 0.7797,
+          "medianMs": 13,
+          "releaseMs": 41.0,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            35,
+            60
+          ]
+        },
+        "100": {
+          "hits": 115,
+          "ref": 150,
+          "pred": 145,
+          "octaves": 0,
+          "precision": 0.7931,
+          "recall": 0.7667,
+          "f1": 0.7797,
+          "medianMs": 13,
+          "releaseMs": 41.0,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            35,
+            60
+          ]
+        }
+      },
+      "band": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 98.05,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 91,
+          "ref": 150,
+          "pred": 125,
+          "octaves": 0,
+          "precision": 0.728,
+          "recall": 0.6067,
+          "f1": 0.6618,
+          "medianMs": 13.5,
+          "releaseMs": 39,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            13,
+            30
+          ],
+          "pad": [
+            18,
+            60
+          ]
+        },
+        "100": {
+          "hits": 91,
+          "ref": 150,
+          "pred": 125,
+          "octaves": 0,
+          "precision": 0.728,
+          "recall": 0.6067,
+          "f1": 0.6618,
+          "medianMs": 13.5,
+          "releaseMs": 39,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            13,
+            30
+          ],
+          "pad": [
+            18,
+            60
+          ]
+        }
+      },
+      "dense": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 92.47,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 128,
+          "ref": 180,
+          "pred": 158,
+          "octaves": 0,
+          "precision": 0.8101,
+          "recall": 0.7111,
+          "f1": 0.7574,
+          "medianMs": 9.5,
+          "releaseMs": 27.5,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            19,
+            60
+          ]
+        },
+        "100": {
+          "hits": 128,
+          "ref": 180,
+          "pred": 158,
+          "octaves": 0,
+          "precision": 0.8101,
+          "recall": 0.7111,
+          "f1": 0.7574,
+          "medianMs": 9.5,
+          "releaseMs": 27.5,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            19,
+            60
+          ]
+        }
+      }
+    },
+    "held": {
+      "all": {
+        "cases": 24,
+        "ok": 24,
+        "seconds": 760.6,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 655,
+          "ref": 1092,
+          "pred": 924,
+          "octaves": 1,
+          "precision": 0.7089,
+          "recall": 0.5998,
+          "f1": 0.6498,
+          "medianMs": 11.0,
+          "releaseMs": 39.0,
+          "lead": [
+            476,
+            492
+          ],
+          "bass": [
+            146,
+            240
+          ],
+          "pad": [
+            33,
+            360
+          ]
+        },
+        "100": {
+          "hits": 656,
+          "ref": 1092,
+          "pred": 924,
+          "octaves": 1,
+          "precision": 0.71,
+          "recall": 0.6007,
+          "f1": 0.6508,
+          "medianMs": 11.0,
+          "releaseMs": 39.0,
+          "lead": [
+            477,
+            492
+          ],
+          "bass": [
+            146,
+            240
+          ],
+          "pad": [
+            33,
+            360
+          ]
+        }
+      },
+      "solo": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 99.72,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 163,
+          "ref": 168,
+          "pred": 170,
+          "octaves": 0,
+          "precision": 0.9588,
+          "recall": 0.9702,
+          "f1": 0.9645,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            103,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 163,
+          "ref": 168,
+          "pred": 170,
+          "octaves": 0,
+          "precision": 0.9588,
+          "recall": 0.9702,
+          "f1": 0.9645,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            103,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 215.21,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 147,
+          "ref": 288,
+          "pred": 228,
+          "octaves": 0,
+          "precision": 0.6447,
+          "recall": 0.5104,
+          "f1": 0.5698,
+          "medianMs": 12.5,
+          "releaseMs": 41.5,
+          "lead": [
+            106,
+            108
+          ],
+          "bass": [
+            25,
+            60
+          ],
+          "pad": [
+            16,
+            120
+          ]
+        },
+        "100": {
+          "hits": 147,
+          "ref": 288,
+          "pred": 228,
+          "octaves": 0,
+          "precision": 0.6447,
+          "recall": 0.5104,
+          "f1": 0.5698,
+          "medianMs": 12.5,
+          "releaseMs": 41.5,
+          "lead": [
+            106,
+            108
+          ],
+          "bass": [
+            25,
+            60
+          ],
+          "pad": [
+            16,
+            120
+          ]
+        }
+      },
+      "band": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 229.35,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 147,
+          "ref": 288,
+          "pred": 241,
+          "octaves": 1,
+          "precision": 0.61,
+          "recall": 0.5104,
+          "f1": 0.5558,
+          "medianMs": 14.75,
+          "releaseMs": 39.5,
+          "lead": [
+            104,
+            108
+          ],
+          "bass": [
+            26,
+            60
+          ],
+          "pad": [
+            17,
+            120
+          ]
+        },
+        "100": {
+          "hits": 147,
+          "ref": 288,
+          "pred": 241,
+          "octaves": 1,
+          "precision": 0.61,
+          "recall": 0.5104,
+          "f1": 0.5558,
+          "medianMs": 14.75,
+          "releaseMs": 39.5,
+          "lead": [
+            104,
+            108
+          ],
+          "bass": [
+            26,
+            60
+          ],
+          "pad": [
+            17,
+            120
+          ]
+        }
+      },
+      "dense": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 216.32,
+        "reservedUSD": 0.0,
+        "50": {
+          "hits": 198,
+          "ref": 348,
+          "pred": 285,
+          "octaves": 0,
+          "precision": 0.6947,
+          "recall": 0.569,
+          "f1": 0.6256,
+          "medianMs": 10.25,
+          "releaseMs": 57.0,
+          "lead": [
+            163,
+            168
+          ],
+          "bass": [
+            35,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        },
+        "100": {
+          "hits": 199,
+          "ref": 348,
+          "pred": 285,
+          "octaves": 0,
+          "precision": 0.6982,
+          "recall": 0.5718,
+          "f1": 0.6288,
+          "medianMs": 10.5,
+          "releaseMs": 57.0,
+          "lead": [
+            164,
+            168
+          ],
+          "bass": [
+            35,
+            60
+          ],
+          "pad": [
+            0,
+            120
+          ]
+        }
+      }
+    }
+  },
+  "C": {
+    "pilot": {},
+    "held": {}
+  },
+  "D": {
+    "pilot": {
+      "all": {
+        "cases": 12,
+        "ok": 12,
+        "seconds": 133.12,
+        "reservedUSD": 0.62056,
+        "50": {
+          "hits": 419,
+          "ref": 570,
+          "pred": 467,
+          "octaves": 0,
+          "precision": 0.8972,
+          "recall": 0.7351,
+          "f1": 0.8081,
+          "medianMs": 11.0,
+          "releaseMs": 29.25,
+          "lead": [
+            264,
+            270
+          ],
+          "bass": [
+            83,
+            120
+          ],
+          "pad": [
+            72,
+            180
+          ]
+        },
+        "100": {
+          "hits": 419,
+          "ref": 570,
+          "pred": 467,
+          "octaves": 0,
+          "precision": 0.8972,
+          "recall": 0.7351,
+          "f1": 0.8081,
+          "medianMs": 11.0,
+          "releaseMs": 29.25,
+          "lead": [
+            264,
+            270
+          ],
+          "bass": [
+            83,
+            120
+          ],
+          "pad": [
+            72,
+            180
+          ]
+        }
+      },
+      "solo": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 24.97,
+        "reservedUSD": 0.12032,
+        "50": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 86,
+          "octaves": 0,
+          "precision": 0.9884,
+          "recall": 0.9444,
+          "f1": 0.9659,
+          "medianMs": 9.0,
+          "releaseMs": 28.0,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 85,
+          "ref": 90,
+          "pred": 86,
+          "octaves": 0,
+          "precision": 0.9884,
+          "recall": 0.9444,
+          "f1": 0.9659,
+          "medianMs": 9.0,
+          "releaseMs": 28.0,
+          "lead": [
+            55,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 35.64,
+        "reservedUSD": 0.16574,
+        "50": {
+          "hits": 115,
+          "ref": 150,
+          "pred": 125,
+          "octaves": 0,
+          "precision": 0.92,
+          "recall": 0.7667,
+          "f1": 0.8364,
+          "medianMs": 13,
+          "releaseMs": 26.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            35,
+            60
+          ]
+        },
+        "100": {
+          "hits": 115,
+          "ref": 150,
+          "pred": 125,
+          "octaves": 0,
+          "precision": 0.92,
+          "recall": 0.7667,
+          "f1": 0.8364,
+          "medianMs": 13,
+          "releaseMs": 26.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            35,
+            60
+          ]
+        }
+      },
+      "band": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 32.55,
+        "reservedUSD": 0.1482,
+        "50": {
+          "hits": 91,
+          "ref": 150,
+          "pred": 111,
+          "octaves": 0,
+          "precision": 0.8198,
+          "recall": 0.6067,
+          "f1": 0.6973,
+          "medianMs": 13.5,
+          "releaseMs": 39,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            13,
+            30
+          ],
+          "pad": [
+            18,
+            60
+          ]
+        },
+        "100": {
+          "hits": 91,
+          "ref": 150,
+          "pred": 111,
+          "octaves": 0,
+          "precision": 0.8198,
+          "recall": 0.6067,
+          "f1": 0.6973,
+          "medianMs": 13.5,
+          "releaseMs": 39,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            13,
+            30
+          ],
+          "pad": [
+            18,
+            60
+          ]
+        }
+      },
+      "dense": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 39.96,
+        "reservedUSD": 0.1863,
+        "50": {
+          "hits": 128,
+          "ref": 180,
+          "pred": 145,
+          "octaves": 0,
+          "precision": 0.8828,
+          "recall": 0.7111,
+          "f1": 0.7877,
+          "medianMs": 9.5,
+          "releaseMs": 25.5,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            19,
+            60
+          ]
+        },
+        "100": {
+          "hits": 128,
+          "ref": 180,
+          "pred": 145,
+          "octaves": 0,
+          "precision": 0.8828,
+          "recall": 0.7111,
+          "f1": 0.7877,
+          "medianMs": 9.5,
+          "releaseMs": 25.5,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            20,
+            30
+          ],
+          "pad": [
+            19,
+            60
+          ]
+        }
+      }
+    },
+    "held": {}
+  },
+  "E": {
+    "pilot": {
+      "all": {
+        "cases": 12,
+        "ok": 12,
+        "seconds": 135.58,
+        "reservedUSD": 0.73868,
+        "50": {
+          "hits": 440,
+          "ref": 570,
+          "pred": 460,
+          "octaves": 0,
+          "precision": 0.9565,
+          "recall": 0.7719,
+          "f1": 0.8544,
+          "medianMs": 10.5,
+          "releaseMs": 26.5,
+          "lead": [
+            266,
+            270
+          ],
+          "bass": [
+            96,
+            120
+          ],
+          "pad": [
+            78,
+            180
+          ]
+        },
+        "100": {
+          "hits": 440,
+          "ref": 570,
+          "pred": 460,
+          "octaves": 9,
+          "precision": 0.9565,
+          "recall": 0.7719,
+          "f1": 0.8544,
+          "medianMs": 10.5,
+          "releaseMs": 26.5,
+          "lead": [
+            266,
+            270
+          ],
+          "bass": [
+            96,
+            120
+          ],
+          "pad": [
+            78,
+            180
+          ]
+        }
+      },
+      "solo": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 27.61,
+        "reservedUSD": 0.15386,
+        "50": {
+          "hits": 87,
+          "ref": 90,
+          "pred": 90,
+          "octaves": 0,
+          "precision": 0.9667,
+          "recall": 0.9667,
+          "f1": 0.9667,
+          "medianMs": 9.0,
+          "releaseMs": 26.0,
+          "lead": [
+            57,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 87,
+          "ref": 90,
+          "pred": 90,
+          "octaves": 0,
+          "precision": 0.9667,
+          "recall": 0.9667,
+          "f1": 0.9667,
+          "medianMs": 9.0,
+          "releaseMs": 26.0,
+          "lead": [
+            57,
+            60
+          ],
+          "bass": [
+            30,
+            30
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 36.94,
+        "reservedUSD": 0.19976,
+        "50": {
+          "hits": 124,
+          "ref": 150,
+          "pred": 129,
+          "octaves": 0,
+          "precision": 0.9612,
+          "recall": 0.8267,
+          "f1": 0.8889,
+          "medianMs": 12.0,
+          "releaseMs": 26.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            26,
+            30
+          ],
+          "pad": [
+            38,
+            60
+          ]
+        },
+        "100": {
+          "hits": 124,
+          "ref": 150,
+          "pred": 129,
+          "octaves": 0,
+          "precision": 0.9612,
+          "recall": 0.8267,
+          "f1": 0.8889,
+          "medianMs": 12.0,
+          "releaseMs": 26.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            26,
+            30
+          ],
+          "pad": [
+            38,
+            60
+          ]
+        }
+      },
+      "band": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 32.07,
+        "reservedUSD": 0.1771,
+        "50": {
+          "hits": 98,
+          "ref": 150,
+          "pred": 106,
+          "octaves": 0,
+          "precision": 0.9245,
+          "recall": 0.6533,
+          "f1": 0.7656,
+          "medianMs": 13.0,
+          "releaseMs": 28.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            18,
+            30
+          ],
+          "pad": [
+            20,
+            60
+          ]
+        },
+        "100": {
+          "hits": 98,
+          "ref": 150,
+          "pred": 106,
+          "octaves": 8,
+          "precision": 0.9245,
+          "recall": 0.6533,
+          "f1": 0.7656,
+          "medianMs": 13.0,
+          "releaseMs": 28.5,
+          "lead": [
+            60,
+            60
+          ],
+          "bass": [
+            18,
+            30
+          ],
+          "pad": [
+            20,
+            60
+          ]
+        }
+      },
+      "dense": {
+        "cases": 3,
+        "ok": 3,
+        "seconds": 38.96,
+        "reservedUSD": 0.20796,
+        "50": {
+          "hits": 131,
+          "ref": 180,
+          "pred": 135,
+          "octaves": 0,
+          "precision": 0.9704,
+          "recall": 0.7278,
+          "f1": 0.8317,
+          "medianMs": 9,
+          "releaseMs": 26,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            22,
+            30
+          ],
+          "pad": [
+            20,
+            60
+          ]
+        },
+        "100": {
+          "hits": 131,
+          "ref": 180,
+          "pred": 135,
+          "octaves": 1,
+          "precision": 0.9704,
+          "recall": 0.7278,
+          "f1": 0.8317,
+          "medianMs": 9,
+          "releaseMs": 26,
+          "lead": [
+            89,
+            90
+          ],
+          "bass": [
+            22,
+            30
+          ],
+          "pad": [
+            20,
+            60
+          ]
+        }
+      }
+    },
+    "held": {
+      "all": {
+        "cases": 24,
+        "ok": 24,
+        "seconds": 263.71,
+        "reservedUSD": 1.39306,
+        "50": {
+          "hits": 687,
+          "ref": 1092,
+          "pred": 850,
+          "octaves": 21,
+          "precision": 0.8082,
+          "recall": 0.6291,
+          "f1": 0.7075,
+          "medianMs": 11.5,
+          "releaseMs": 36.75,
+          "lead": [
+            467,
+            492
+          ],
+          "bass": [
+            172,
+            240
+          ],
+          "pad": [
+            48,
+            360
+          ]
+        },
+        "100": {
+          "hits": 712,
+          "ref": 1092,
+          "pred": 850,
+          "octaves": 44,
+          "precision": 0.8376,
+          "recall": 0.652,
+          "f1": 0.7333,
+          "medianMs": 12.0,
+          "releaseMs": 38.25,
+          "lead": [
+            469,
+            492
+          ],
+          "bass": [
+            176,
+            240
+          ],
+          "pad": [
+            67,
+            360
+          ]
+        }
+      },
+      "solo": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 51.98,
+        "reservedUSD": 0.29292,
+        "50": {
+          "hits": 165,
+          "ref": 168,
+          "pred": 168,
+          "octaves": 0,
+          "precision": 0.9821,
+          "recall": 0.9821,
+          "f1": 0.9821,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            105,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        },
+        "100": {
+          "hits": 165,
+          "ref": 168,
+          "pred": 168,
+          "octaves": 0,
+          "precision": 0.9821,
+          "recall": 0.9821,
+          "f1": 0.9821,
+          "medianMs": 10.25,
+          "releaseMs": 37.5,
+          "lead": [
+            105,
+            108
+          ],
+          "bass": [
+            60,
+            60
+          ],
+          "pad": [
+            0,
+            0
+          ]
+        }
+      },
+      "voice": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 74.84,
+        "reservedUSD": 0.36408,
+        "50": {
+          "hits": 169,
+          "ref": 288,
+          "pred": 218,
+          "octaves": 11,
+          "precision": 0.7752,
+          "recall": 0.5868,
+          "f1": 0.668,
+          "medianMs": 14.0,
+          "releaseMs": 45.0,
+          "lead": [
+            105,
+            108
+          ],
+          "bass": [
+            40,
+            60
+          ],
+          "pad": [
+            24,
+            120
+          ]
+        },
+        "100": {
+          "hits": 178,
+          "ref": 288,
+          "pred": 218,
+          "octaves": 17,
+          "precision": 0.8165,
+          "recall": 0.6181,
+          "f1": 0.7036,
+          "medianMs": 14.0,
+          "releaseMs": 47.5,
+          "lead": [
+            105,
+            108
+          ],
+          "bass": [
+            43,
+            60
+          ],
+          "pad": [
+            30,
+            120
+          ]
+        }
+      },
+      "band": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 67.0,
+        "reservedUSD": 0.35168,
+        "50": {
+          "hits": 150,
+          "ref": 288,
+          "pred": 223,
+          "octaves": 0,
+          "precision": 0.6726,
+          "recall": 0.5208,
+          "f1": 0.5871,
+          "medianMs": 15.25,
+          "releaseMs": 39.25,
+          "lead": [
+            101,
+            108
+          ],
+          "bass": [
+            28,
+            60
+          ],
+          "pad": [
+            21,
+            120
+          ]
+        },
+        "100": {
+          "hits": 164,
+          "ref": 288,
+          "pred": 223,
+          "octaves": 9,
+          "precision": 0.7354,
+          "recall": 0.5694,
+          "f1": 0.6419,
+          "medianMs": 16.75,
+          "releaseMs": 41.25,
+          "lead": [
+            102,
+            108
+          ],
+          "bass": [
+            28,
+            60
+          ],
+          "pad": [
+            34,
+            120
+          ]
+        }
+      },
+      "dense": {
+        "cases": 6,
+        "ok": 6,
+        "seconds": 69.89,
+        "reservedUSD": 0.38438,
+        "50": {
+          "hits": 203,
+          "ref": 348,
+          "pred": 241,
+          "octaves": 10,
+          "precision": 0.8423,
+          "recall": 0.5833,
+          "f1": 0.6893,
+          "medianMs": 11.0,
+          "releaseMs": 29.0,
+          "lead": [
+            156,
+            168
+          ],
+          "bass": [
+            44,
+            60
+          ],
+          "pad": [
+            3,
+            120
+          ]
+        },
+        "100": {
+          "hits": 205,
+          "ref": 348,
+          "pred": 241,
+          "octaves": 18,
+          "precision": 0.8506,
+          "recall": 0.5891,
+          "f1": 0.6961,
+          "medianMs": 11.0,
+          "releaseMs": 29.75,
+          "lead": [
+            157,
+            168
+          ],
+          "bass": [
+            45,
+            60
+          ],
+          "pad": [
+            3,
+            120
+          ]
+        }
+      }
+    }
+  }
+}

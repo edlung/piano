@@ -168,6 +168,14 @@ test.describe("production server", () => {
     expect(Array.isArray(track.notes)).toBe(true);
     expect(track.notes.length).toBeGreaterThan(0);
 
+    const preview="/api/files/"+result.prepared.jobId+"/preview.wav";
+    const denied=await page.request.get(preview);
+    expect([401,403,404]).toContain(denied.status());
+    const allowed=await page.request.get(preview,{headers:{"X-Job-Capability":result.prepared.capability}});
+    expect(allowed.status()).toBe(200);
+    expect(allowed.headers()["cache-control"]).toContain("no-store");
+    expect((await allowed.body()).subarray(0,4).toString()).toBe("RIFF");
+
     // The result loads into the app as an arrangement.
     await page.evaluate((payload) => {
       /** @type {any} */ (window).__PIANO_TRAINER_TEST__.loadAudioImportResult(payload);

@@ -442,7 +442,7 @@ class AudioToMidiService:
                 Path(result.midi_path).replace(output_midi)
                 result.midi_path = str(output_midi)
             track = result.timeline_track
-            if backend in {"compare", "ensemble"}:
+            if backend in {"compare", "ensemble"} and "comparison" in track.analysis:
                 cutoff = silent_tail(input_wav_path) if backend == "ensemble" else None
                 consensus(track, backend == "ensemble", TimelineMidiNote, silent_from=cutoff)
             if backend in {"piano_transcription", "transkun", "compare", "ensemble"}:
@@ -478,16 +478,31 @@ class AudioToMidiService:
         if backend in {"compare", "ensemble"}:
             # Both passes share the same host reservation, timeout and cancellation scope.
             preparation = SharedPreparation()
-            first = self._run_transcription(
-                input_wav_path, job_id, output, run_demucs, cancel_check, "piano_transcription", preparation
-            )
-            _raise_if_cancelled(cancel_check)
-            other = output / "transkun"
-            other.mkdir(exist_ok=True, parents=True)
-            second = self._run_transcription(
-                input_wav_path, job_id, other, run_demucs, cancel_check, "transkun", preparation
-            )
-            _raise_if_cancelled(cancel_check)
+            passes: list[AudioToMidiResult] = []
+            failures: list[Exception] = []
+            for model in ("piano_transcription", "transkun"):
+                _raise_if_cancelled(cancel_check)
+                folder = output if model == "piano_transcription" else output / model
+                folder.mkdir(exist_ok=True, parents=True)
+                try:
+                    passes.append(
+                        self._run_transcription(
+                            input_wav_path, job_id, folder, run_demucs, cancel_check, model, preparation
+                        )
+                    )
+                except JobCancelled:
+                    raise
+                except (AudioImportError, RuntimeError, subprocess.SubprocessError) as exc:
+                    failures.append(exc)
+                _raise_if_cancelled(cancel_check)
+            if not passes:
+                raise failures[0]
+            if failures:
+                surviving = passes[0]
+                surviving.timeline_track.analysis["modelWarning"] = "single_pass"
+                surviving.analysis["modelWarning"] = "single_pass"
+                return surviving
+            first, second = passes
             comparison = compare(first.timeline_track, second.timeline_track)
             first.timeline_track.analysis["comparison"] = comparison
             first.analysis["backend"] = backend
@@ -507,6 +522,8 @@ class AudioToMidiService:
                 raise AudioImportError("No usable notes were detected.")
         except AudioImportCancelled:
             raise
+        except OSError:
+            raise
         except Exception:
             if backend != "auto":
                 raise
@@ -523,6 +540,13 @@ class AudioToMidiService:
             waveform=envelope(input_wav_path),
             pedal=cleaned.metadata.get("pedal", []),
             engine=cleaned.metadata.get("backend", "auto"),
+            separation=cleaned.metadata.get("demucs", {}),
+            parts=cleaned.metadata.get("parts", {}),
+            meter=cleaned.time_signature,
+            beatGrid=cleaned.beat_grid[:10000],
+            downbeats=cleaned.downbeats[:4096],
+            harmony=[{"name": c.name, "start": c.start, "end": c.end} for c in cleaned.chords[:4096]],
+            phrases=[{"label": s.label, "start": s.start, "end": s.end} for s in cleaned.sections[:1024]],
         )
         # Match the two MIDI channels to the same deduped keys the student sees.
 
@@ -595,6 +619,7 @@ def cleanup_song_ir_for_timeline(song_ir: SongIR) -> SongIR:
     # Audio Import should preserve the transcription, not create a beginner
     # arrangement. Keep polyphony and model dynamics; only remove obvious
     # duplicates/fragments and split hands later for UI controls.
+    song_ir.metadata["parts"] = {"lead": len(song_ir.melody), "bass": len(song_ir.bass)}
     song_ir.melody = preserve_transcribed_piano_notes([*song_ir.melody, *song_ir.bass])
     song_ir.bass = []
     return song_ir

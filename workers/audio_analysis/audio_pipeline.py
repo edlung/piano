@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import warnings
 
 # Suppress noisy third-party warnings before any library imports
@@ -280,6 +281,11 @@ def run_demucs_separation(input_path: Path, workspace: Path) -> dict[str, Path]:
     """
     workspace.mkdir(parents=True, exist_ok=True)
     checkpoint()
+    if sys.platform == "darwin":
+        # The named loader and CLI may contact a registry even with a warm cache.
+        from workers.audio_analysis.local_stems import separate
+
+        return separate(input_path, workspace)
     # The in-process model call cannot be interrupted; cancellation is
     # observed at the boundaries around it.
     stem_paths = _run_demucs_python_api(input_path, workspace)
@@ -297,43 +303,57 @@ def _run_demucs_python_api(input_path: Path, workspace: Path) -> dict[str, Path]
     """
     try:
         import torch
-        import torchaudio
         from demucs import pretrained
-        from demucs.apply import apply_model
     except ImportError:
         return None
 
     try:
         model = pretrained.get_model("htdemucs")
         device = "mps" if torch.backends.mps.is_available() else "cpu"
-        model.to(device)
-
-        # Load audio
-        wav, sr = torchaudio.load(str(input_path))
-        if sr != model.samplerate:
-            wav = torchaudio.functional.resample(wav, sr, model.samplerate)
-        if wav.shape[0] > 1:
-            wav = wav.mean(dim=0, keepdim=True)
-        wav = wav.to(device)
-
-        # Separate
-        with torch.no_grad():
-            sources = apply_model(model, wav[None], device=device, shifts=1, split=True, overlap=0.25)[0]
-
-        # Save stems
-        stem_names = ["drums", "bass", "other", "vocals"]
-        stem_paths: dict[str, Path] = {}
-        stem_dir = workspace / "stems"
-        stem_dir.mkdir(parents=True, exist_ok=True)
-        for i, name in enumerate(stem_names):
-            if i < sources.shape[0]:
-                out_path = stem_dir / f"{name}.wav"
-                torchaudio.save(str(out_path), sources[i].cpu(), model.samplerate)
-                stem_paths[name] = out_path
-
-        return stem_paths
+        return split_model(input_path, workspace, model, device)
+    except OSError:
+        raise
     except Exception:
         return None
+
+
+def split_model(input_path: Path, workspace: Path, model: Any, device: str) -> dict[str, Path]:
+    import torch
+    import torchaudio
+    from demucs.apply import apply_model
+
+    model.to(device)
+
+    # FFmpeg provides mono PCM. HTDemucs expects normalized stereo.
+    # Use existing libsndfile for I/O even on torchaudio without torchcodec.
+    import soundfile as sf
+
+    samples, sr = sf.read(str(input_path), dtype="float32", always_2d=True)
+    wav = torch.from_numpy(samples.T.copy())
+    if sr != model.samplerate:
+        wav = torchaudio.functional.resample(wav, sr, model.samplerate)
+    if wav.shape[0] != model.audio_channels:
+        wav = wav.mean(dim=0, keepdim=True).expand(model.audio_channels, -1)
+    wav = wav.to(device)
+    mono = wav.mean(dim=0)
+    scale, offset = mono.std().clamp_min(1e-7), mono.mean()
+    with torch.no_grad():
+        sources = apply_model(model, ((wav - offset) / scale)[None], device=device, shifts=0, split=True, overlap=0.25)[
+            0
+        ]
+        sources = sources * scale + offset
+    stem_names = model.sources
+    stem_paths: dict[str, Path] = {}
+    stem_dir = workspace / "stems"
+    stem_dir.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(stem_names):
+        checkpoint()
+        if i < sources.shape[0]:
+            out_path = stem_dir / f"{name}.wav"
+            sf.write(str(out_path), sources[i].cpu().numpy().T, model.samplerate, subtype="PCM_16")
+            stem_paths[name] = out_path
+
+    return stem_paths
 
 
 def _find_demucs_stems(workspace: Path, song_name: str) -> dict[str, Path]:

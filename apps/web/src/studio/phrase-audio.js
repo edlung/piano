@@ -71,7 +71,7 @@ export function phrasePlayer(app) {
       cleanup();cleanup=null;
     }
   }
-  async function play(lanes,side,button,cursor,speed) {
+  async function play(lanes,side,button,cursor,speed,position=null) {
     const repeat=button.getAttribute("aria-pressed")==="true";
     stop();
     if(repeat) return;
@@ -106,6 +106,7 @@ export function phrasePlayer(app) {
         if(token!==request) return;
         const ratio=Math.max(0,Math.min(1,(context.currentTime-start)*speed/lanes.duration));
         cursor.style.left=100*ratio+"%";
+        position?.(lanes.start+ratio*lanes.duration);
         frame=requestAnimationFrame(animate);
       };
       tick();animate();

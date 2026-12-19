@@ -1,3 +1,4 @@
+import {renderPiano} from "./piano-view.js";
 import {repairController} from "./repair.js";
 import {daySession} from "./day-session.js";
 import {renderBridge} from "./bridge.js";
@@ -116,7 +117,7 @@ export function createStudio(api) {
   connectDiary();
   connectQueue();
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={arrange:renderPiano,bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   function open(id="plan") {
@@ -126,7 +127,7 @@ export function createStudio(api) {
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
     const previous=tabs.querySelector("[aria-pressed=true]");
-    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["profile","month","course","device","memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
+    for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(id==="arrange"?"compare":["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["profile","month","course","device","memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
     release();
     body.replaceChildren();
     const panel=node("div",body,"","studioPanel");

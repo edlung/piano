@@ -1,4 +1,5 @@
 import { createImportForm } from "./studio/import-form.js";
+import {goal,rememberPurpose} from "./studio/import-goal.js";
 import { fingerprint,cached,rememberImport,withSource } from "./studio/import-cache.js";
 import {
   AUDIO_IMPORT_STAGES,
@@ -127,6 +128,8 @@ export function createAudioImportUI(deps) {
   }
 
   function setRunningUi(isRunning) {
+    for(const field of elements.audioImportDialog?.querySelectorAll?.(".pianoGoals select, .pianoGoals button, #linkConsent")??[])
+      field.disabled=isRunning;
     if (elements.audioImportMinimize) {
       elements.audioImportMinimize.hidden = !isRunning;
     }
@@ -365,6 +368,7 @@ export function createAudioImportUI(deps) {
   }
 
   function present(owner,result) {
+    rememberPurpose(result,owner);
     withSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd,owner.cacheKey);
     const background = minimized && notify;
     restoreFromBackground();
@@ -384,7 +388,9 @@ export function createAudioImportUI(deps) {
     const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
     const { runDemucs, backend, clip } = importOptions();
-    const error = validateAudioImportInput({ url, file }) || clip.error || null;
+    const piano=goal(elements,url,file,backend,runDemucs,clip);
+    const error = validateAudioImportInput({ url, file }) || clip.error ||
+      (piano&&!piano.permitted?"Подтвердите право на загрузку или выберите свой аудиофайл.":null);
     if (error) {
       showAudioImportError(error);
       return;
@@ -393,7 +399,7 @@ export function createAudioImportUI(deps) {
     abandon(); // a previous import (if any) is superseded
     const token = generation;
     const owner = {
-      sourceFile:file, sourceStart:clip.start ?? 0, sourceEnd:clip.end ?? null,
+      piano, sourceFile:file, sourceStart:clip.start ?? 0, sourceEnd:clip.end ?? null,
       token,
       controller: new AbortController(),
       jobId: null,
@@ -631,7 +637,8 @@ export function createAudioImportUI(deps) {
           }
         } else {
           finishOwner(owner, jobId);
-          const message = friendlyImportError(status.error || status.message || "Распознавание не удалось. Попробуйте снова.");
+          const message = friendlyImportError(status.error || status.message || "Распознавание не удалось. Попробуйте снова.")+
+            (owner.piano?.url?" Можно выбрать свой аудиофайл. Уровень и границы пробы сохранены.":"");
           if (!reportInBackground(message)) {
             showAudioImportError(message);
           }

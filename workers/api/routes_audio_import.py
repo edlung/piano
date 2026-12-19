@@ -379,6 +379,22 @@ async def get_audio_import_result(
     return job["result"]
 
 
+@router.get("/files/{job_id}/preview.wav")
+async def preview_audio_import(
+    job_id: str,
+    request: Request,
+    current_user: dict[str, Any] | None = Depends(get_current_user_optional),  # noqa: B008
+):
+    job = await _authorized_job(job_id, current_user, _capability_from_request(request))
+    if job["status"] == JOB_STATUS_COMPLETED and job.get("jobDir") and job.get("jobPath"):
+        root = Path(job["jobDir"]).resolve()
+        attempt = Path(job["jobPath"]).resolve().parent
+        clip = attempt / "input.wav"
+        if attempt.is_relative_to(root) and clip.is_file() and not clip.is_symlink():
+            return FileResponse(clip, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+    raise HTTPException(status_code=404, detail="The original excerpt is unavailable.")
+
+
 @router.get("/files/{job_id}/output.mid")
 async def get_audio_import_midi(
     job_id: str,
