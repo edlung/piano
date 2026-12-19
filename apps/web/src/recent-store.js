@@ -109,13 +109,13 @@ export function browserAdapter() {
 
 /**
  * @param {RecentAdapter} [adapter]
- * @param {{now?: () => Date, canPrune?: (id:string) => Promise<boolean>}} [options]
+ * @param {{now?: () => Date, canPrune?: (id:string) => Promise<boolean>, visible?: (id:string) => boolean}} [options]
  */
-export function createRecentStore(adapter = browserAdapter(), { now = () => new Date(), canPrune = null } = {}) {
+export function createRecentStore(adapter = browserAdapter(), { now = () => new Date(), canPrune = null, visible = (id) => true } = {}) {
   async function list() {
     const rows = await adapter.getAll();
     return rows
-      .filter((row) => row && typeof row.id === "string")
+      .filter((row) => row && typeof row.id === "string" && visible(row.id))
       .sort((a, b) => String(b.openedAt).localeCompare(String(a.openedAt)));
   }
 

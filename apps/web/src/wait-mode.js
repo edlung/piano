@@ -4,7 +4,7 @@ export function expectedNotesAtBeat(notes, beat, tolerance = 0.001) {
 
 /**
  * Shortest gap that counts as a rest to be played out rather than skipped.
- * Anything shorter is ornament-level spacing between onsets.
+ * Measure silence after the last sounding note of the chord.
  */
 export const MIN_REST_BEATS = 0.5;
 
@@ -12,7 +12,7 @@ export const MIN_REST_BEATS = 0.5;
  * The rest between `beat` and the next expected onset, or null when the notes
  * follow each other closely enough to advance the playhead at once (D2).
  *
- * @param {Array<{startBeat: number}>} notes
+ * @param {Array<{startBeat: number, durationBeats?: number}>} notes
  * @param {number} beat
  * @param {{minRestBeats?: number, nextBeat?: number|null}} options
  * @returns {{fromBeat: number, toBeat: number, restBeats: number}|null}
@@ -22,11 +22,17 @@ export function restBetween(notes, beat, { minRestBeats = MIN_REST_BEATS, nextBe
   if (target === null || !Number.isFinite(target)) {
     return null;
   }
-  const restBeats = target - beat;
+  let end = beat;
+  for (const note of notes) {
+    if (note.startBeat <= beat + 0.001 && Number.isFinite(note.durationBeats)) {
+      end = Math.max(end, note.startBeat + note.durationBeats);
+    }
+  }
+  const restBeats = target - end;
   if (!(restBeats >= minRestBeats)) {
     return null;
   }
-  return { fromBeat: beat, toBeat: target, restBeats };
+  return { fromBeat: end, toBeat: target, restBeats };
 }
 
 export function nextExpectedBeat(notes, beat) {

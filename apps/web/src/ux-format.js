@@ -172,7 +172,7 @@ export function accuracyStars(accuracy) {
  *
  * @param {object} input
  * @param {{accuracy: number, hits: number, misses: number, extras: number,
- *          expected?: number, nextTempoPercent?: number}} input.summary
+ *          expected?: number, nextTempoPercent?: number, insight?: {mode?:string}}} input.summary
  * @param {number} input.tempoPercent the tempo the attempt was played at
  * @param {boolean} [input.partial] the attempt was stopped before the end
  * @param {Array<{firstBar: number, lastBar: number, misses: number}>} [input.weakSpots]
@@ -184,9 +184,12 @@ export function accuracyStars(accuracy) {
  */
 export function attemptResultModel({ summary, tempoPercent, partial = false, weakSpots = [] }) {
   const accuracy = Math.max(0, Math.min(100, Math.round(Number(summary.accuracy) || 0)));
-  const stars = accuracyStars(accuracy);
+  const extra = Number(summary.extras) || 0;
+  const found = Number(summary.hits) || 0;
+  const hasExtras = extra > 0;
+  const stars = hasExtras ? Math.min(2, accuracyStars(100 * found / (found + extra + (summary.misses || 0)))) : accuracyStars(accuracy);
   const titles = ["Попробуйте ещё раз — медленнее", "Неплохое начало", "Хорошо!", "Отлично!"];
-  const title = partial ? "Попытка остановлена" : titles[stars];
+  const title = partial ? "Попытка остановлена" : hasExtras ? "Повторите без лишних нот" : titles[stars];
   const countsText = [
     `Верно ${summary.hits ?? 0}`,
     `Пропущено ${summary.misses ?? 0}`,
@@ -206,11 +209,11 @@ export function attemptResultModel({ summary, tempoPercent, partial = false, wea
   const weakText = worst.length > 0
     ? `Слабые места: ${worst.map((spot) => barRangeLabel(spot.firstBar, spot.lastBar)).join(", ")}`
     : null;
-  const nextAction = accuracy >= 90 ? "next" : accuracy < 65 ? "slower" : "repeat";
+  const nextAction = hasExtras ? "repeat" : accuracy >= 90 ? "next" : accuracy < 65 ? "slower" : "repeat";
   return {
     stars,
     title,
-    accuracyText: `${accuracy} %`,
+    accuracyText: hasExtras && summary.insight?.mode === "wait" ? `${found} из ${found + (summary.misses || 0)}` : `${accuracy} %`,
     countsText,
     tempoChange,
     weakText,

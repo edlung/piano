@@ -9,7 +9,7 @@
  * @module practice-history
  */
 
-import {getStoredUser,isAuthenticated} from "./auth-client.js";
+import {localProfile} from "./auth-client.js";
 
 export const HISTORY_KEY = "piano-trainer:history:v1";
 const MAX_ENTRIES = 600;
@@ -22,7 +22,8 @@ export function currentGuest(id) {return guestDocuments.has(id);}
 export function diaryKey() {
   try {
     if(typeof localStorage==="undefined") return HISTORY_KEY;
-    if(isAuthenticated()) return HISTORY_KEY+":"+String(getStoredUser()?.user_id??"unknown");
+    const who=localProfile();
+    if(who!=="local")return HISTORY_KEY+":"+String(who);
   } catch {return HISTORY_KEY+":blocked";}
   return HISTORY_KEY;
 }

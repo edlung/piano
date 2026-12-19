@@ -31,6 +31,7 @@ async function piece(p,name="Andante") {
   const notes=pitch=>[0,4].map(startBeat=>({pitch,startBeat,durationBeats:1.5,velocity:90}));
   const data=writeArrangementMidi({tempoEvents:[{beat:0,bpm:105}]},{leftHand:notes(48),rightHand:notes(60)});
   await p.locator("#midiFile").setInputFiles({name:name+".mid",mimeType:"audio/midi",buffer:Buffer.from(data)});
+  if(name==="Adagio")await p.locator("#sameMidi").getByText("Открыть как копию").click();
   await expect(p.locator("#title")).toHaveText(name);
 }
 async function startMemory(p,stage) {

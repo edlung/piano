@@ -24,6 +24,11 @@ assert.equal(allExpectedAtBeatJudged(expectedNotesAtBeat(notes, 0), new Set(["a"
 // Rests (D2): a real rest is played out, a close gap is not
 // ---------------------------------------------------------------------------
 
+const connected = [{startBeat:0,durationBeats:.94},{startBeat:1,durationBeats:.72}];
+assert.equal(restBetween(connected,0),null,"almost tied single notes move immediately");
+const simultaneous=[{startBeat:0,durationBeats:.25},{startBeat:0,durationBeats:.875},{startBeat:2}];
+assert.deepEqual(restBetween(simultaneous,0),{fromBeat:.875,toBeat:2,restBeats:1.125});
+assert.equal(restBetween([{startBeat:0,durationBeats:3},...simultaneous],0),null);
 const withRest = [
   { id: "a", startBeat: 0 },
   { id: "b", startBeat: 0.25 },   // ornament-level gap

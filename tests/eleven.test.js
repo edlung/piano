@@ -46,6 +46,18 @@ assert.equal(week.marks.filter(m=>m.best).length,0);
 const empty={doc:{},state:{}};
 assert.equal(planFor(empty,profile,5,null).task.index,1);
 
+const controlled={...first,first:0,last:3,block:"control",elapsed:17,mode:"practice",lead:true};
+for(const minutes of [5,10,15,20,30]) {
+  const more=advanceDay({...controlled,minutes},true,profile,doc);
+  assert.deepEqual([more.first,more.last,more.steps,more.elapsed,more.closed,more.minutes],[4,7,1,17,false,minutes]);
+  assert.equal(advanceDay({...controlled,minutes,elapsed:minutes*60},true,profile,doc).closed,true);
+  const retry=advanceDay(more,false,profile,doc);
+  assert.deepEqual(retry,more);
+}
+const exhausted=advanceDay({...controlled,first:149,last:149},true,profile,doc);
+assert.equal(exhausted.block,"review");
+assert.equal(advanceDay(exhausted,true,profile,doc).closed,true);
+assert.equal(advanceDay({...controlled,week:week.id},true,profile,doc).closed,true);
 const at=Date.parse("2025-03-30T22:05:00Z");
 const row={title:"File.mid",documentId:"/private/etude",tempo:100,dayGoal:10,seconds:500,
   at:new Date(at).toISOString(),accuracy:95,insight:{score:"12-abc",mode:"practice",rhythm:80}};

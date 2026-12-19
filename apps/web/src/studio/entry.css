@@ -1,0 +1,80 @@
+/* One visible path to a lesson alongside the independent score transport. */
+.skipLink[href="#lessonLaunch"] {display:none}
+body.motion:not(.focus):has(.lessonEntry:not([hidden])) .skipLink[href="#lessonLaunch"] {display:block}
+.lessonEntry,.entryLogin {
+  position:absolute;z-index:6;top:clamp(80px,16%,156px);left:50%;translate:-50% 0;
+  max-width:calc(100% - 26px);width:max-content;
+  border:1px solid #e0daf134;border-radius:22px;background:linear-gradient(120deg,#24223bf5,#111324ed);
+  box-shadow:0 14px 48px #02041c70,inset 0 1px #ffffff0e;
+  backdrop-filter:blur(22px);color:#f4f2ff;
+}
+.lessonEntry:not([hidden]) {display:flex;align-items:center;gap:7px;padding:7px}
+body:not(.motion) :is(.lessonEntry,.entryLogin),
+body:has(#resultCard:not([hidden])) .lessonEntry,body.focus .lessonEntry {display:none}
+.lessonEntry button,.entryLogin {min-height:44px;border-radius:15px;transition:background .16s}
+.lessonEntry button {border:0;padding:8px 14px;letter-spacing:-.018em;line-height:1.24;white-space:normal}
+.lessonEntry .lessonLaunch {
+  display:flex;align-items:center;gap:12px;padding:10px 23px 10px 14px;
+  color:#19132b;text-align:left;min-width:0;
+  background:linear-gradient(110deg,#d4c5ff,#b797ff);
+}
+.lessonLaunch strong,.lessonLaunch small {display:block}
+.lessonLaunch strong {font-size:16px;font-weight:705}
+.lessonLaunch small {margin-top:3px;font-size:12px;font-weight:550;color:#433364}
+.lessonEntry .entryGlyph {display:grid;place-items:center;background:#2c1b4920;border-radius:11px;flex:none;width:34px;height:34px}
+.entryGlyph svg {display:block;width:23px;height:23px}
+.lessonEntry .entryFile,.lessonEntry .entryDismiss {color:#f5f3ff;background:none;font-size:14px}
+.lessonEntry .entryDismiss {width:44px;flex:none;font-size:24px;color:#c4bfdc;padding:0}
+.lessonEntry button:hover {background:#ffffff17}
+.lessonEntry .lessonLaunch:hover {background:#e2d8ff}
+.lessonEntry button:focus-visible,.entryLogin:focus-visible,#sameMidi button:focus-visible {outline:3px solid #81efdd;outline-offset:2px}
+.entryLogin {font-size:14px;padding:8px 18px;white-space:normal}
+#sameMidi {max-width:min(420px,92vw);border-radius:23px;padding:22px}
+#sameMidi :is(h2,p) {margin:0 0 10px;overflow-wrap:anywhere;line-height:1.45}
+#sameMidi button {min-height:46px}
+.accountForm label {font-size:13px;font-weight:540;display:grid;gap:5px;min-width:0}
+.accountForm input {width:100%}
+.studioPanel .accountForm button {min-height:44px}
+.syncHelp summary {cursor:pointer;padding:6px 0;font-size:14px;color:var(--mint)}
+.syncHelp p {max-width:62ch}
+.resultCard .resultActions[hidden] {display:none!important}
+.resultCard .dayNext:focus-visible {outline:2px solid var(--mint);outline-offset:3px}
+@media(max-width:660px) and (min-height:481px){
+  .lessonEntry:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px;padding:7px 7px 2px;top:clamp(84px,18%,138px)}
+  .lessonEntry .lessonLaunch {grid-column:1/-1;min-width:0;padding:10px 16px;gap:10px}
+  .lessonEntry .entryFile {text-align:left;padding-left:15px;font-size:14px}
+  .lessonEntry:has(.entryFile[hidden]) {display:flex;padding:7px;gap:3px}
+  .lessonEntry:has(.entryFile[hidden]) .lessonLaunch {padding-inline:10px}
+  .lessonEntry .lessonLaunch strong {font-size:15px}
+  .lessonEntry .entryGlyph {width:30px;height:30px}
+}
+@media(max-height:480px){
+  .lessonEntry:not([hidden]) {top:auto;bottom:calc(var(--keyboard-height) + 9px);padding:4px;border-radius:17px;gap:1px}
+  .lessonEntry .lessonLaunch {font-size:14px;padding:6px 13px;gap:8px}
+  .lessonEntry .lessonLaunch strong {font-size:14px}
+  .lessonEntry :is(.entryGlyph,small) {display:none}
+  .lessonEntry .entryFile {font-size:13px}
+  .studioDialog .studioContent {padding:8px 14px}
+  .studioPanel .dayHero {padding:10px 14px;display:flex;flex-direction:column;gap:7px}
+  .studioPanel .dayHero .dayRoute {order:-1;margin:0;padding:0;border:0}
+  .studioPanel .dayHero .scoreCover {display:none}
+  .studioPanel .dayHero .dayTask {gap:5px}
+  .studioPanel .dayTask .dayStart {grid-row:3;min-height:44px}
+  .dayHero .dayTask .daySummary {grid-row:6}
+  .resultCard .dayOutcome:not([hidden]) {grid-row:1;gap:6px;padding:9px;margin:0 26px 0 0}
+  .resultCard:has(.dayOutcome:not([hidden])) :is(.resultAccuracy,.resultCounts) {grid-row:auto}
+  .resultCard .dayOutcome button.dayNext {grid-row:1;min-height:44px;font-size:14px;padding:6px 10px}
+  .studioDialog .studioPanel .libraryAccount {padding:9px}
+  .studioDialog .accountForm {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:495px){
+  .resultCard .dayOutcome {padding:10px}
+  .dayOutcome .labButtons button {min-height:44px}
+  .studioPanel .dayTask .dayStart {min-height:46px}
+}
+@media(prefers-reduced-motion:no-preference){
+  body.motion:not(.reduced) .lessonEntry:not([hidden]) {animation:motionReveal .26s var(--sheet-ease)}
+}
+@media(prefers-reduced-motion:reduce){
+  .lessonEntry button,.entryLogin {transition:none}
+}

@@ -130,7 +130,7 @@ async function deliver(who,signal) {
 }
 export function syncDiary() {
   const who=scope();
-  if(!loggedIn(who))return Promise.resolve(false);
+  if(!loggedIn(who)||!getToken())return Promise.resolve(false);
   if(flight?.who===who)return flight.job;
   const controller=new AbortController();
   const deadline=setTimeout(()=>controller.abort(),12000);
@@ -152,7 +152,8 @@ export function connectDiary() {
   }
   onAuthChange(reset);
   window.addEventListener("storage",event=>{
-    if(flight && (scope()!==flight.who || flight.token!==getToken())) reset();
+    if(event.key==="piano_auth_token" || event.key==="piano_auth_user" ||
+       (flight && (scope()!==flight.who || flight.token!==getToken()))) reset();
     if(event.key===key(scope()))changed();
   });
   window.addEventListener("online",()=>schedule(0));
@@ -165,6 +166,7 @@ export function diaryStatus() {
   const {queue,dirty,ack}=read(who);
   const local=current.has(who)?" · Только в памяти вкладки":"";
   if(!loggedIn(who))return "Гостевое занятие · на этом устройстве"+local;
+  if(!getToken())return "Войдите снова. Занятие сохранено на устройстве"+local;
   const pending=queue.length+Number(dirty);
   const stamp=ack?new Date(ack).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"пока нет";
   return (navigator.onLine?"Дневник":"Без сети")+" · В очереди "+pending+" · Подтверждение "+stamp+local;

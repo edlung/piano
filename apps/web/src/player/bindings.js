@@ -171,6 +171,7 @@ export function createBindings(player) {
     if (state._seekInProgress) {
       return;  // beatAtStart is set by seekToBeat
     }
+    if (state.playing || state.paused) player.partialAttemptSummary();
     player.studio?.resetLesson();
     player.hideResultCard();
     const start = player.selectedChunk().startBeat;
@@ -190,6 +191,8 @@ export function createBindings(player) {
     player.draw();
   });
   elements.handModeSelect.addEventListener("change", () => {
+    // Close the old interval while it still belongs to its daily block.
+    if (state.playing || state.paused) player.partialAttemptSummary();
     player.studio?.resetLesson();
     if (state.playing || state.paused) player.resetActiveAttempt(player.currentBeat());
     else state.attempt.clear();

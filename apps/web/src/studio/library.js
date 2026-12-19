@@ -2,7 +2,7 @@ import {diaryStatus,watchDiary,syncDiary} from "./diary.js";
 import {icon} from "../motion/icons.js";
 import { createSync } from "./sync.js";
 import { shelfSessions } from "./lesson-path.js";
-import { register, login, logout, getStoredUser, isAuthenticated } from "../auth-client.js";
+import { register, login, logout, getStoredUser, isAuthenticated, expiredOwner } from "../auth-client.js";
 import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
 import { guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
 import {pinKey,pins} from "./offline.js";
@@ -25,7 +25,8 @@ function owner() {
 function credentials(panel, done, message) {
   const form = /** @type {HTMLFormElement} */ (node("form",panel,"","accountForm"));
   function field(placeholder, type, autocomplete) {
-    const input = /** @type {HTMLInputElement} */ (node("input",form));
+    const label=node("label",form,placeholder);
+    const input = /** @type {HTMLInputElement} */ (node("input",label));
     input.type = type;
     input.required = true;
     input.placeholder = placeholder;
@@ -158,9 +159,23 @@ export function createLibrary(app) {
     const saved = node("div",local,"","scoreRows");
     const cloud = node("section",panel,"","studioBlock libraryAccount");
     label(cloud,"Личная библиотека на Mac mini","lock");
-    node("p",cloud,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. С пьесой передаются ноты, карта тактов, программы и 24 последних разбора. В дневнике аккаунта хранятся итоги за 32 дня и текущий блок занятия. Имена несохранённых файлов не передаются. Исходное аудио и дубли остаются отдельно.");
+    const help=node("details",cloud,"","syncHelp");
+    node("summary",help,"Что синхронизируется");
+    node("p",help,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. С пьесой передаются ноты, карта тактов, программы и 24 последних разбора. В дневнике аккаунта хранятся итоги за 32 дня и текущий блок занятия. Имена несохранённых файлов не передаются. Исходное аудио и дубли остаются отдельно.");
     const account = owner();
-    if (!account) credentials(cloud,()=>{app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();},message);
+    if(!account)panel.insertBefore(cloud,local);
+    if (!account && expiredOwner()) {
+      node("p",cloud,"Срок входа истёк. Изменения ждут отправки в прежний профиль.","notice");
+      action(cloud,"Выйти из профиля",async()=>{
+        if(!await drafts.allowChange())return;
+        unbind();logout();app.loadExample("clair",false);app.renderHistoryUi();refresh();
+      });
+    }
+    const previous=expiredOwner();
+    if (!account) credentials(cloud,()=>{
+      if(previous && previous!==owner()){unbind();app.loadExample("clair",false);}
+      app.renderHistoryUi();sync.restore(app.state.currentRecentId);sync.flush();refresh();
+    },message);
     else {
       const status=node("small",cloud,"","diaryStatus");
       watchDiary(app,()=>{status.textContent=diaryStatus();});
@@ -168,7 +183,11 @@ export function createLibrary(app) {
       const info=fetchOverview().catch(()=>overview());
       const row = node("div",cloud,"","studioLine");
       node("strong",row,getStoredUser()?.username);
-      action(row,"Выйти",()=>{ unbind(); logout(); app.state.lastResult=null; app.hideResultCard(); app.renderHistoryUi(); refresh(); });
+      action(row,"Выйти",async()=>{
+        if(!await drafts.allowChange())return;
+        unbind();logout();app.state.lastResult=null;app.hideResultCard();
+        app.loadExample("clair",false);app.renderHistoryUi();refresh();
+      });
       if(linked()?.conflict) node("p",cloud,"Конфликт версий. "+(linked().detail||"Можно сохранить отдельную копию."),"notice");
       let transfer;
       const guest=guestHistory(localStorage).filter(r=>r.documentId===doc.documentId);

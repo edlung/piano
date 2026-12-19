@@ -145,6 +145,7 @@ export function createPanels(player) {
 
   const drafts = createLessonDrafts({
     doc, state, practice, controls: elements, currentBeat:player.currentBeat, panel: projectPanel, notify,
+    registerFork:(id,project)=>player.recent.remember({id,kind:"project",title:project.song.title+" · другая вкладка",payload:JSON.stringify(project)}),
     registerPreview: () => player.rememberRecent("example", "clair", { exampleId: "clair" }),
   });
 
@@ -157,7 +158,6 @@ export function createPanels(player) {
     updateStats:player.updateStats, announce:player.announce, progressIdentity:player.progressIdentity, updateUi:player.updateUi, updateRecentProgress:player.updateRecentProgress, drafts, syncLibrary: () => player.studio?.library.schedule(),
     onFinish:()=>{player.studio?.tools.recorder.finish();player.studio?.tools.backing.pause();player.studio?.duet.finish();},
     onResult:summary=>{
-      player.studio?.tools.display.celebrate(summary);
       player.studio?.drill.update();
       player.studio?.guide.result(summary);
       player.studio?.course.result(summary);
@@ -167,6 +167,18 @@ export function createPanels(player) {
       player.studio?.tools.feedback.result(summary);
       player.studio?.day.outcome(summary);
       player.studio?.repair.outcome(summary);
+      const course=player.studio?.course.report();
+      const reason=player.studio?.day.retryReason(summary) || (course?.result===summary && course.reason);
+      if(reason || summary.extras) {
+        if(reason && !summary.extras && !state.lastResult?.partial) {
+          elements.resultTitle.textContent="Попробуем ещё раз";
+          const stars=elements.resultStars;
+          stars.lastElementChild?.classList.add("off");
+          stars.setAttribute("aria-label",stars.querySelectorAll("span:not(.off)").length+" из 3 звёзд");
+        }
+        elements.resultTip.textContent=reason || "Сыграйте только подсвеченные ноты. При необходимости замедлите темп.";
+        elements.resultTip.hidden=false;
+      } else player.studio?.tools.display.celebrate(summary);
     },
     gradeLesson:(first,last,mode,hand)=>({
       ...player.studio?.repair.grade(player.targetNotes(),mode),...player.studio?.day.grade(),

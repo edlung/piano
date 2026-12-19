@@ -76,6 +76,10 @@ export async function deliver(row,owner) {
   }
   if(owner()!==row.owner) throw Error("Account changed");
   const remote=await loadProject(row.project);
+  // The server may have committed the PUT before a disconnect. A unique
+  // per-snapshot receipt lets us acknowledge that exact change after a retry.
+  if(row.change && remote.documentId===row.data.documentId &&
+      remote.provenance?.lesson?.delivery===row.change && remote.revision>=row.data.revision)return remote;
   const next=reconcile(row.data,remote);
   if(next) return await put(next);
   const describe=p=>{

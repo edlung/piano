@@ -78,9 +78,11 @@ export function createSync({owner,app,snapshot}) {
     if(!link || link.conflict) return Promise.resolve(false);
     last=JSON.stringify(app.drafts.position());
     const data=snapshot();
+    const change=uid();
+    data.provenance.lesson.delivery=change;
     data.documentId=link.documentId;
     data.revision=link.revision+1;
-    const row={id:link.writer,change:uid(),owner:link.owner,local:link.local,source:link.source,project:link.id,data};
+    const row={id:link.writer,change,owner:link.owner,local:link.local,source:link.source,project:link.id,data};
     link.sending=true;link.failed=false;link.rejected=false;emit();
     const saving=outbox.put(row).then(()=>true,()=>{
       link.sending=false;link.failed=true;emit();

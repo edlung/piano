@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="./src/studio/learner.css">
     <link rel="stylesheet" href="./src/motion/surfaces.css">
     <link rel="stylesheet" href="./src/studio/day.css">
+    <link rel="stylesheet" href="./src/studio/entry.css">
     <link rel="icon" href="./src/motion/art/mark.svg">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <script>
@@ -75,6 +76,7 @@
     </script>
   </head>
   <body class="neothesiaSkin">
+    <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
     <a class="skipLink" href="#sidePanel">Перейти к панели прогресса</a>
     <main class="shell sidebarCollapsed">
@@ -613,6 +615,15 @@
     </dialog>
 
     <script type="module" src="./src/main.js"></script>
+  <dialog id="sameMidi" aria-labelledby="sameMidiTitle" aria-describedby="sameMidiDescription">
+    <form method="dialog" class="buttonColumn">
+      <h2 id="sameMidiTitle">Знакомая пьеса</h2>
+      <p id="sameMidiDescription"></p>
+      <button value="resume" class="primaryButton" autofocus>Продолжить</button>
+      <button value="copy">Открыть как копию</button>
+      <button value="cancel">Отмена</button>
+    </form>
+  </dialog>
   <dialog id="unsavedDialog" aria-labelledby="unsavedTitle">
       <form method="dialog" class="buttonColumn">
         <h2 id="unsavedTitle">Сохранить правки?</h2>

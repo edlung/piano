@@ -108,10 +108,10 @@ class AudioPipelineTest(unittest.TestCase):
 
             self.assertIn(job.status, {"ready_for_review", "no_events_detected"})
             self.assertEqual(job.symbolicDraft["tempoMap"][0]["bpm"], 120)
-            # Backend depends on what's available (autocorr-v2 or librosa-v2)
+            # The Mac mini may have the local piano model installed.
             self.assertIn(
                 melody.output["backend"],
-                {"autocorr-v2", "librosa-v2", "basic_pitch-v2"},
+                {"autocorr-v2", "librosa-v2", "basic_pitch-v2", "piano_transcription-v2"},
             )
             # Basic Pitch may produce 0 notes on very short/simple audio
             self.assertGreaterEqual(len(melody.output["events"]), 0)

@@ -45,7 +45,7 @@ export function baseline(profile,minutes,now=Date.now()) {
     score:null,project:null,example:null,block:"phrase",first:0,last:0,hand:"both",mode:"wait",
     tempo:100,target:100,lead:false,style:profile.style,level:profile.level,index:1,week:null,aim:profile.goal,deferred:false};
 }
-function course(row,index) {
+export function course(row,index) {
   const ex=courseExercise(row,index);
   return {...row,block:"course",index,tempo:100,target:100,hand:ex.side,mode:ex.mode,lead:ex.mode==="practice",
     first:0,last:Math.floor(Math.max(...ex.notes.map(n=>n.startBeat))/4),score:null,project:null,example:null,week:null};
@@ -97,7 +97,24 @@ export function fit(doc,row) {
   return duration(doc,short)<=remaining(row)?short:null;
 }
 
-export function advanceDay(row,passed,profile) {
+// Continue through the piece once. Skip empty measures and offer one short
+// consolidation at the end, never a cycle back to the first phrase.
+function following(done,doc) {
+  if(!doc || done.week || done.deferred)return {...done,closed:true};
+  const boundary=doc.beatAtBarIndex(done.last+1);
+  const next=doc.onsetsIn(boundary,doc.endBeat(),"both")
+    .reduce((beat,n)=>n.startBeat>=boundary?Math.min(beat,n.startBeat):beat,Infinity);
+  if(!Number.isFinite(next)) {
+    const repeat={...done,block:"review",hand:"both",mode:"wait",lead:false,tempo:done.target};
+    return duration(doc,repeat)<=remaining(done)?repeat:{...done,closed:true};
+  }
+  const first=doc.barIndexAtBeat(next);
+  const task={...done,first,last:phraseEnd(doc,first),block:"phrase",hand:"both",
+    mode:"wait",lead:false,tempo:Math.max(40,done.target-15)};
+  return fit(doc,task)??{...task,closed:true,deferred:true};
+}
+
+export function advanceDay(row,passed,profile,doc=null) {
   if(!passed)return row;
   const done={...row,steps:row.steps+1};
   if(!remaining(done))return {...done,closed:true};
@@ -105,12 +122,13 @@ export function advanceDay(row,passed,profile) {
     const index=nextLesson(profile);
     return index && row.style===profile.style?course(done,index):{...done,closed:true};
   }
-  if(["review","control","recital"].includes(row.block))return {...done,closed:true};
+  if(["review","recital"].includes(row.block))return {...done,closed:true};
+  if(row.block==="control")return following(done,doc);
   if(row.block==="week" && row.index===6)return {...done,closed:true};
   const task={...done,week:null,hand:"both",mode:"practice",lead:true};
   if(["ear","warm"].includes(row.block) && (row.mode!=="practice" || row.hand!=="both")) {
     return {...task,block:"phrase",tempo:Math.max(40,row.target-10)};
   }
-  if(row.hand==="both" && row.mode==="practice" && row.tempo===row.target)return {...done,closed:true};
+  if(row.hand==="both" && row.mode==="practice" && row.tempo===row.target)return following(done,doc);
   return {...task,block:"control",tempo:row.target};
 }

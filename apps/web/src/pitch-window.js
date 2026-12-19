@@ -22,10 +22,10 @@ export const MAX_SPAN = HIGHEST_PITCH - LOWEST_PITCH + 1;
 export const MIN_TOUCH_KEY_PX = 18;
 
 /**
- * @param {{low?: number, high?: number}} window
- * @returns {{low: number, high: number, span: number}}
+ * @param {{low?: number, high?: number, compact?: boolean}} window
+ * @returns {{low: number, high: number, span: number, compact?: boolean}}
  */
-export function createPitchWindow({ low = LOWEST_PITCH, high = HIGHEST_PITCH } = {}) {
+export function createPitchWindow({ low = LOWEST_PITCH, high = HIGHEST_PITCH, compact = false } = {}) {
   let lowPitch = Math.round(Number(low));
   let highPitch = Math.round(Number(high));
   if (!Number.isFinite(lowPitch)) {
@@ -42,14 +42,14 @@ export function createPitchWindow({ low = LOWEST_PITCH, high = HIGHEST_PITCH } =
   // is still playable, then slide it back inside.
   lowPitch = Math.max(LOWEST_PITCH, Math.min(HIGHEST_PITCH, lowPitch));
   highPitch = Math.max(LOWEST_PITCH, Math.min(HIGHEST_PITCH, highPitch));
-  let span = Math.max(MIN_SPAN, Math.min(MAX_SPAN, highPitch - lowPitch + 1));
+  let span = Math.max(compact ? 12 : MIN_SPAN, Math.min(MAX_SPAN, highPitch - lowPitch + 1));
   if (lowPitch + span - 1 > HIGHEST_PITCH) {
     lowPitch = HIGHEST_PITCH - span + 1;
   }
   lowPitch = Math.max(LOWEST_PITCH, lowPitch);
   highPitch = Math.min(HIGHEST_PITCH, lowPitch + span - 1);
   span = highPitch - lowPitch + 1;
-  return { low: lowPitch, high: highPitch, span };
+  return { low: lowPitch, high: highPitch, span, ...(span<MIN_SPAN?{compact:true}:{}) };
 }
 
 /** The whole instrument. */
@@ -100,7 +100,7 @@ export function panPitchWindow(window, semitones) {
     LOWEST_PITCH,
     Math.min(HIGHEST_PITCH - current.span + 1, current.low + shift),
   );
-  return createPitchWindow({ low, high: low + current.span - 1 });
+  return createPitchWindow({ low, high: low + current.span - 1,compact:current.compact });
 }
 
 /** Move the window so `pitch` is inside it, keeping the span. */
@@ -111,9 +111,9 @@ export function revealPitch(window, pitch) {
     return current;
   }
   if (value < current.low) {
-    return createPitchWindow({ low: value, high: value + current.span - 1 });
+    return createPitchWindow({ low: value, high: value + current.span - 1,compact:current.compact });
   }
-  return createPitchWindow({ low: value - current.span + 1, high: value });
+  return createPitchWindow({ low: value - current.span + 1, high: value,compact:current.compact });
 }
 
 export function pitchWindowContains(window, pitch) {

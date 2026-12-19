@@ -1,6 +1,9 @@
 import { buildProjectSnapshot } from "./project-store.js";
 
-const lastKey = "piano-trainer:last-session:1";
+import {scope} from "./studio/import-cache.js";
+const ownerPrefix = () => scope()==="local" ? "" : "profile:"+scope()+":";
+const lastKey = () => ownerPrefix()+"piano-trainer:last-session:1";
+const scopedId = id => ownerPrefix()+id;
 const positionKey = (id) => "piano-trainer:position:1:" + id;
 
 // Positions are tiny synchronous writes on pagehide. Notes and revisions
@@ -14,13 +17,47 @@ function openDrafts() {
   });
 }
 
-export function createLessonDrafts({ doc, state, practice, controls, currentBeat, panel, notify, registerPreview }) {
+export function createLessonDrafts({ doc, state, practice, controls, currentBeat, panel, notify, registerPreview, registerFork }) {
   let database;
   let dirty = false;
   let durable = true;
   let revision = 0;
   let switching = false;
   let writes = Promise.resolve(true);
+  let opened = {};
+  const writer = crypto.randomUUID();
+  const heldElsewhere = (saved, expected) => saved && saved.writer!==writer &&
+    (saved.dirty || saved.editToken) && (saved.editToken??"legacy")!==expected;
+  // Reading and comparing the base must be in the same IndexedDB transaction
+  // as writing the snapshot. A delayed clean save cannot erase another edit.
+  async function commit(id, data, handle) {
+    let target=handle.branch??id;
+    let fork=false;
+    await transact("readwrite",store=>{
+      const req=store.get(target);
+      req.onsuccess=()=>{
+        const previous=req.result;
+        if(heldElsewhere(previous,handle.base)) {
+          target=id+"-tab-"+crypto.randomUUID();
+          fork=true;
+        }
+        data.writer=writer;
+        data.editToken=data.dirty?crypto.randomUUID():handle.base;
+        store.put(data,target);
+      };
+      return req;
+    });
+    handle.base=data.editToken;
+    if(fork) {
+      handle.branch=target;
+      if(opened===handle) {
+        state.currentRecentId=target;
+        bookmark();
+      }
+      await registerFork(target,data.project);
+      notify("В другой вкладке изменены ноты. Обе версии доступны в недавних пьесах.");
+    }
+  }
 
   async function transact(mode, run) {
     const db = await (database ??= openDrafts());
@@ -40,7 +77,8 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
   }
   // An explicit re-import of the same bytes must not overwrite a kept edit.
   // Reopening from the library keeps the existing id instead.
-  function newId(id) {
+  function newId(base) {
+    const id=scopedId(base);
     try {
       if (!JSON.parse(localStorage.getItem(positionKey(id)) ?? "null")?.dirty) return id;
     } catch { /* avoid replacing the stored entry if the index is inaccessible */ }
@@ -50,8 +88,10 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     const id = state.currentRecentId;
     if (!id || !doc.arrangement) return;
     try {
-      localStorage.setItem(positionKey(id), JSON.stringify(position()));
-      localStorage.setItem(lastKey, id);
+      const prev=quickPosition(id);
+      if(prev?.dirty && prev?.writer!==writer && prev?.editToken!==opened.base)return;
+      localStorage.setItem(positionKey(id), JSON.stringify({...position(),writer,editToken:opened.base}));
+      if(ownerPrefix()?id.startsWith(ownerPrefix()):!id.startsWith("profile:"))localStorage.setItem(lastKey(), id);
     } catch { /* The snapshot includes its own last position. */ }
   }
   function snapshot() {
@@ -63,10 +103,11 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
       dirty, position: position(),
     };
     const current = ++revision;
+    const handle = opened;
     if (dirty) durable = false;
     writes = writes.then(async () => {
       try {
-        await transact("readwrite", store => store.put(data, id));
+        await commit(id, data, handle);
         if (current === revision) durable = true;
         return true;
       } catch {
@@ -86,6 +127,7 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
   }
   function start() {
     state.currentRecentId = null;
+    opened = {};
     dirty = false;
     durable = true;
     revision++;
@@ -97,14 +139,23 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     snapshot();
   }
   function last() {
-    try { return localStorage.getItem(lastKey); } catch { return null; }
+    try { return localStorage.getItem(lastKey()); } catch { return null; }
   }
   async function forget(id) {
     await writes;
-    await transact("readwrite", store => store.delete(id));
+    let blocked=false;
+    await transact("readwrite", store => {
+      const req=store.get(id);
+      req.onsuccess=()=>{
+        if(heldElsewhere(req.result,state.currentRecentId===id?opened.base:null))blocked=true;
+        else store.delete(id);
+      };
+      return req;
+    });
+    if(blocked)throw Error("Черновик изменён в другой вкладке");
     try {
       localStorage.removeItem(positionKey(id));
-      if (last() === id) localStorage.removeItem(lastKey);
+      if (last() === id) localStorage.removeItem(lastKey());
     } catch { /* optional */ }
   }
   async function allowChange() {
@@ -137,7 +188,8 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     let draft;
     try { draft = await transact("readonly", store => store.get(id)); } catch { return null; }
     if (!draft?.project) return null;
-    draft.position = quickPosition(id) || draft.position;
+    const pos=quickPosition(id);
+    if(pos && (!draft.dirty || pos.writer===draft.writer || !draft.writer))draft.position=pos;
     return draft;
   }
   function quickPosition(id) {
@@ -157,6 +209,7 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     const identity = draft.project.progress?.identity;
     const differentMode = identity && (identity.handMode !== pos.hand || identity.evaluationMode !== pos.mode);
     await panel.loadObject(draft.project, { reloadProgress: !!differentMode });
+    opened={base:draft.editToken??(draft.dirty?"legacy":null)};
     restorePosition(id,pos,seek,bars,!!draft.dirty);
   }
   function restorePosition(id,pos,seek,bars,edited=false) {
@@ -177,7 +230,7 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) bookmark(); });
   return { position, start, saved, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
-    quickPosition, restorePosition,
+    quickPosition, restorePosition, scopedId,
     started() { if (!state.currentRecentId) registerPreview(); },
     edited() { document.body.classList.add("hasEdits"); edited(); },
   };

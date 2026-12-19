@@ -68,12 +68,12 @@ const result = attemptResultModel({
   tempoPercent: 75,
   weakSpots: [{ firstBar: 2, lastBar: 3, misses: 2 }],
 });
-assert.equal(result.stars, 3);
-assert.equal(result.title, "Отлично!");
+assert.equal(result.stars, 2);
+assert.equal(result.title, "Повторите без лишних нот");
 assert.equal(result.countsText, "Верно 23 · Пропущено 2 · Лишние 1");
 assert.equal(result.tempoChange?.text, "Темп повышен до 80 %");
 assert.equal(result.weakText, "Слабые места: такты 3–4");
-assert.equal(result.nextAction, "next");
+assert.equal(result.nextAction, "repeat");
 
 const partial = attemptResultModel({
   summary: { accuracy: 40, hits: 2, misses: 3, extras: 0, nextTempoPercent: 60 },

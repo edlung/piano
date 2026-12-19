@@ -1,10 +1,10 @@
 import { table } from "./storage.js";
-import { getStoredUser,isAuthenticated } from "../auth-client.js";
+import { localProfile } from "../auth-client.js";
 import { attachSource } from "./source.js";
 
 const database=table("transcriptions-v2");
 export function scope() {
-  return isAuthenticated()?getStoredUser()?.user_id ?? "unknown":"local";
+  return localProfile();
 }
 export async function fingerprint(file,backend,band=false,start=0,end=null) {
   if(!file?.arrayBuffer || file.size>100*1024*1024 || typeof indexedDB==="undefined" || !globalThis.crypto?.subtle) return null;

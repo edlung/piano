@@ -1,3 +1,4 @@
+import {importMidi} from "./midi-reopen.js";
 import { readScore } from "../studio/musicxml.js";
 import { createDemoMidi } from "../demo-song.js";
 import { findExample } from "../examples.js";
@@ -25,12 +26,9 @@ export function createScoreFiles(player) {
     if (!file) {
       return;
     }
-    try {
-      await openAnyFile(file);
-    } finally {
-      // Choosing the same file again must fire `change` again.
-      input.value = "";
-    }
+    // Reset before opening a dialog. An older import must never clear a newer choice.
+    input.value = "";
+    await openAnyFile(file);
   }
 
   const AUDIO_FILE = /\.(mp3|wav|flac|m4a|ogg|aac)$/i;
@@ -62,9 +60,7 @@ export function createScoreFiles(player) {
         return;
       }
       const buffer = await file.arrayBuffer();
-      if (!await player.drafts.allowChange()) return;
-      loadMidiBuffer(buffer, name);
-      player.rememberRecent("midi", buffer, buffer.slice(0));
+      await importMidi(player,buffer,name);
     } catch (error) {
       console.error(error);
       notify(fileErrorText(name, error), { type: "error" });

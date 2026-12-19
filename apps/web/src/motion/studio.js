@@ -1,3 +1,4 @@
+import {lessonEntry} from "./lesson-entry.js";
 import { installMarkup } from "./markup.js";
 import {createDesk} from "./desk.js";
 import { icon } from "./icons.js";
@@ -60,6 +61,7 @@ function menus() {
 export function installMotion(app) {
   const { doc, state, prefs, elements: el } = app;
   installMarkup();
+  const entry=lessonEntry(app);
   const desk=createDesk(app);
   const track = installTimeline(app, seek);
   const sheets = createSheets(app, { volume, apply, changeView, sidebar });
@@ -133,6 +135,7 @@ export function installMotion(app) {
     sync();
   }
   function sync() {
+    entry.sync();
     if (!prefs.enabled) return;
     const on = state.playing;
     desk.transport();
@@ -159,6 +162,7 @@ export function installMotion(app) {
     const changed = prefs.enabled !== enabled;
     prefs.enabled = enabled;
     desk.layout();
+    entry.refresh();
     if (changed) app.buildKeyboard();
     apply();
     if (enabled) {

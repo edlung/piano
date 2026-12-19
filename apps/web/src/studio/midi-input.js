@@ -32,6 +32,7 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
       if(velocity>=64) pedals.add(input); else pedals.delete(input);
       pedal();
     } else if(command===0x90 && velocity>0) {
+      if(notes.has(pitch) && elements.modeSelect?.value==="wait")return;
       notes.add(pitch);
       elements.inputStatus.textContent="MIDI: "+pitchName(pitch);
       play(pitch,velocity);

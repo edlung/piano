@@ -21,7 +21,13 @@ export function createSession(player) {
   }
 
   // Recently opened songs (IndexedDB) and the practice diary (localStorage).
-  const recent = createRecentStore(browserAdapter(), { canPrune: id => player.drafts.prune(id) });
+  const recent = createRecentStore(browserAdapter(), {
+    canPrune: id => player.drafts.prune(id),
+    visible: id => {
+      const prefix=player.drafts.scopedId("");
+      return prefix ? id.startsWith(prefix) : !id.startsWith("profile:");
+    },
+  });
 
   /**
    * D1: the document and everything derived from it — the song, its time map,

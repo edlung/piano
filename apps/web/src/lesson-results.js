@@ -175,6 +175,8 @@ export function createLessonResults({
       result,
       { tip, hasNext },
     );
+    const accuracyLabel = elements.resultAccuracy.parentElement?.querySelector("small");
+    if (accuracyLabel) accuracyLabel.textContent = result.accuracyText.includes(" из ") ? "нот найдено" : "точность";
     onResult(result.summary);
     const reviewButton=document.getElementById("resultReview");
     reviewButton.hidden=!result.review;
@@ -191,7 +193,8 @@ export function createLessonResults({
     const details = elements.resultCard.querySelector("details");
     details.open = Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
     elements.resultCard.scrollTop = 0;
-    const primary=elements.resultCard.querySelector(".lessonContinue:not([hidden]), .recallRecap:not([hidden]) .recallNext");
+    const primary=elements.resultCard.querySelector(".dayOutcome:not([hidden]) button") ??
+      elements.resultCard.querySelector(".lessonContinue:not([hidden]), .recallRecap:not([hidden]) .recallNext");
     (primary??elements.resultRetryButton).focus({preventScroll:true});
     updatePracticeOverlay();
   }
@@ -204,6 +207,8 @@ export function createLessonResults({
   }
 
   function retryFromResult({ slower = false } = {}) {
+    const daily = elements.resultCard.querySelector(".dayOutcome:not([hidden]) .dayNext");
+    if (!elements.resultCard.hidden && daily) { daily.click(); return; }
     state.beatAtStart = state.lastResult?.start ?? selectedChunk().startBeat;
     hideResultCard();
     if (slower) {

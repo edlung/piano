@@ -9,6 +9,11 @@ const TOKEN_KEY = "piano_auth_token";
 const USER_KEY = "piano_auth_user";
 
 let _onAuthChange = null;
+const EXPIRED_OWNER="piano:expired-owner";
+export const expiredOwner=()=>localStorage.getItem(EXPIRED_OWNER);
+export function localProfile() {
+  return isAuthenticated()?getStoredUser()?.user_id??"unknown":expiredOwner()??"local";
+}
 
 // ---------------------------------------------------------------------------
 // Token management
@@ -105,6 +110,7 @@ export async function login(username, password) {
     }
     throw new Error(payload.detail || `Ошибка входа: HTTP ${response.status}`);
   }
+  localStorage.removeItem(EXPIRED_OWNER);
   saveToken(payload.access_token);
   saveUser({ user_id: payload.user_id, username: payload.username });
   notifyAuthChange();
@@ -115,6 +121,7 @@ export async function login(username, password) {
  * Logout — clears stored token and user info.
  */
 export function logout() {
+  localStorage.removeItem(EXPIRED_OWNER);
   clearStorage();
   notifyAuthChange();
 }
@@ -140,6 +147,9 @@ export async function authFetch(url, options = {}) {
   if (response.status === 401 && token && token===getToken()) {
     // Only clear if we sent a token — avoids clearing on public endpoints
     // that happen to return 401 for other reasons.
+    // Keep local work in the same profile until re-login or explicit sign-out.
+    const id=getStoredUser()?.user_id;
+    if(id)localStorage.setItem(EXPIRED_OWNER,id);
     clearStorage();
     notifyAuthChange();
   }

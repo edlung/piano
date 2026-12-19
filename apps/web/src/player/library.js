@@ -33,8 +33,8 @@ export function createLibrary(player) {
     return `такт ${player.barIndexAtBeat(beat) + 1}`;
   }
 
-  function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия") {
-    const id = player.drafts.newId(recentId(kind, idSource));
+  function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия",separate=false) {
+    const id = player.drafts.newId(recentId(kind, idSource)+(separate?"-"+crypto.randomUUID():""));
     state.currentRecentId = id;
     player.drafts.snapshot();
     recent.remember({ id, kind, title, payload })

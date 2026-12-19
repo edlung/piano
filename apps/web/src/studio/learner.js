@@ -1,4 +1,4 @@
-import {authFetchJson} from "../auth-client.js";
+import {authFetchJson,getToken} from "../auth-client.js";
 import {scope} from "./import-cache.js";
 
 export const levels={new:"Начинаю",return:"Играю понемногу",regular:"Играю уверенно"};
@@ -44,7 +44,7 @@ function store(profile) {
 // response must never undo another device's course mark or cross a sign-out.
 export async function syncLearner() {
   const who=scope();
-  if(who==="local" || who==="unknown") return false;
+  if(who==="local" || who==="unknown" || !getToken()) return false;
   try {
     const remote=await authFetchJson("/api/practice/learner",{
       method:"POST",headers:{"Content-Type":"application/json"},

@@ -6,7 +6,7 @@ import {loadProject} from "../project-store.js";
 import {layoutFor} from "./lesson-path.js";
 import {weekTask} from "./week-record.js";
 import {sessionCursor,saveCursor,syncDiary,watchDiary,diaryStatus} from "./diary.js";
-import {advanceDay,baseline,bounds,duration,fit,labels,piece,planFor,remaining} from "./daily-plan.js";
+import {advanceDay,baseline,bounds,course,duration,fit,labels,piece,planFor,remaining} from "./daily-plan.js";
 import {preview} from "./listen.js";
 import {action,node,hands,rangeName} from "./elements.js";
 import {findExample} from "../examples.js";
@@ -19,9 +19,12 @@ function caption(row) {
     labels[row.block]+(row.deferred?" · контроль перенесён":"");
 }
 function summary(row) {
-  return "Завершено блоков · "+row.steps+" · Время игры "+clock(row.elapsed)+
-    (row.deferred?". В следующий раз начните с полного контроля.":row.block==="course"?
-      ". Дальше — "+(nextLesson(learner())?"шаг "+nextLesson(learner()):"своя пьеса")+".":". Завтра повторите "+rangeName(row.first,row.last).toLowerCase()+".");
+  let finish="";
+  try {finish=localStorage.getItem("piano:day-end:"+scope())===row.id?"По вашему выбору. ":"";} catch { /* optional explanation */ }
+  const reason=remaining(row)===0?"Время занятия истекло. ":finish||(row.deferred?"Продолжим в следующий раз. ":"Цель достигнута. ");
+  return reason+"Завершено блоков · "+row.steps+" · Время игры "+clock(row.elapsed)+
+    (row.block==="course"?
+      ". Дальше — "+(nextLesson(learner())?"шаг "+nextLesson(learner()):"своя пьеса")+".":". Завтра — "+rangeName(row.first,row.last).toLowerCase()+" · "+row.target+" %.");
 }
 
 export function daySession(app) {
@@ -43,11 +46,16 @@ export function daySession(app) {
   function resize(value) {
     if(!durations.includes(value))return;
     const saved=draft();
-    if(saved && !saved.closed)saveCursor({...saved,minutes:value});
+    if(saved && !saved.closed) {
+      const update=valid();
+      const changed=saveCursor({...saved,minutes:value});
+      if(update)live.row=changed;
+    }
     else try {sessionStorage.setItem(lengthKey(),JSON.stringify({value,day:today()}));} catch { /* no persistent override */ }
   }
   function closeDay(row) {
-    const closed=saveCursor({...row,closed:true});
+    if(!row.closed && !row.deferred)try {localStorage.setItem("piano:day-end:"+scope(),row.id);} catch { /* The cursor remains authoritative. */ }
+    const closed=saveCursor({...row,closed:true,deferred:row.deferred || remaining(row)>0});
     clear();
     try {sessionStorage.removeItem(lengthKey());} catch { /* private browsing */ }
     if(state.playing || state.paused)app.stopPlayback({showPartial:true});
@@ -56,10 +64,14 @@ export function daySession(app) {
     return closed;
   }
   function valid() {
-    return live && live.who===scope() && live.song===doc.song && live.version===doc.version &&
-      live.row.id===draft()?.id && !draft().closed;
+    if(!live || live.who!==scope() || live.song!==doc.song || live.version!==doc.version)return false;
+    const saved=draft();
+    return saved && !saved.closed && live.row.id===saved.id && live.row.changed===saved.changed;
   }
-  function clear() {live=null;recap=null;box.hidden=true;}
+  function clear() {
+    if(state.playing)pause();
+    live=null;recap=null;box.hidden=true;
+  }
   function progress(seconds) {
     if(!valid())return;
     const elapsed=Math.min(86400,live.from+seconds);
@@ -76,7 +88,7 @@ export function daySession(app) {
     progress(seconds);
     const row=live.row;
     if(partial)recap={row,result,reason:"Фраза прервана. Для зачёта начните блок заново."};
-    return {session:row.id,block:row.block,...(partial?{scoreVersion:row.score??layoutFor(doc).score}:{})};
+    return {session:row.id,block:row.block,dayGoal:row.minutes,...(partial?{scoreVersion:row.score??layoutFor(doc).score}:{})};
   }
   function score(result,tempo) {
     if(!valid())return;
@@ -93,25 +105,31 @@ export function daySession(app) {
       reason="Проверьте себя в темпе "+row.tempo+" %.";
     } else if(result.accuracy<80 || result.extras)reason="Нужно от 80 % точности без лишних нот.";
     else if(row.aim==="time" && i.mode==="practice" && !(i.rhythm>=60))reason="Держите пульс · цель по ритму от 60 %.";
-    let next=advanceDay(row,!reason,learner());
-    if(!next.closed && !fit(doc,next))next={...next,closed:true,deferred:!reason};
+    let next=advanceDay(row,!reason,learner(),doc);
+    if(!next.closed && !fit(doc,next))next={...next,closed:true,deferred:!!remaining(next)};
     if(next.closed)try {sessionStorage.removeItem(lengthKey());} catch { /* no override */ }
     recap={row:saveCursor(next),result,reason};
     live=null;
   }
   function outcome(result) {
     box.hidden=true;
+    elements.resultCard.querySelector(".resultActions").hidden=false;
     if(!recap || result!==recap.result)return;
     for(const b of elements.resultCard.querySelectorAll(".lessonContinue"))b.hidden=true;
     const {row,reason}=recap;
+    elements.resultCard.querySelector(".resultActions").hidden=!row.closed;
+    elements.resultTempo.hidden=true;
     box.replaceChildren();
-    node("small",box,row.closed?"Итог занятия":(reason||"Блок пройден")+" · Игра "+clock(row.elapsed));
+    node("small",box,row.closed?"Итог занятия":(reason||"Блок пройден")+" · Осталось "+clock(remaining(row)));
     if(row.closed) {
       node("strong",box,summary(row));
       action(box,"К моему дню",()=>app.open("home"));
     } else {
       const next=fit(doc,row);
-      if(next)action(box,(reason?"Повторить":"Продолжить")+" · "+caption(next),()=>start(next),"primaryButton dayNext");
+      if(next) {
+        const name=next.block==="course"?caption(next):caption(next)+" · "+rangeName(next.first,next.last);
+        action(box,(reason?"Повторить":"Продолжить")+" · "+name,()=>start(next),"primaryButton dayNext");
+      }
       else node("strong",box,"Целиком фраза не поместится. Контроль можно пройти завтра.");
       const controls=node("div",box,"","labButtons");
       action(controls,"Заменить задание",()=>app.open("change"));
@@ -125,10 +143,12 @@ export function daySession(app) {
     return !row.project || app.library.linked()?.id===row.project;
   }
   async function start(row) {
-    if(busy || row.closed)return;
+    if(busy || row.closed || (live && valid() && state.playing && live.row.id===row.id))return;
     const who=scope();
     busy=true;
     try {
+      const prior=draft();
+      if(prior?.id===row.id && (prior.closed || prior.steps>row.steps))return app.open("home");
       if(!matches(row))return app.open("home");
       const task=fit(doc,row);
       if(!task)return closeDay({...row,deferred:true});
@@ -164,6 +184,18 @@ export function daySession(app) {
       app.notify("Ноты отличаются. Выберите версию, с которой хотите заниматься.");
     } catch {app.notify("Сохранённая пьеса недоступна. Проверьте Tailscale или откройте её на исходном устройстве.");}
     app.open("home");
+  }
+  async function quickStart() {
+    const saved=draft();
+    if(saved && !saved.closed) {
+      if(!matches(saved) && !saved.project && !saved.example)return app.open("home");
+      return resume(saved);
+    }
+    // The shortcut explicitly names the next course step, even when
+    // listening to the built-in preview has added it to Recents.
+    const profile=learner(),index=nextLesson(profile);
+    if(!index)return app.open("home");
+    return resume(course(baseline(profile,minutes()),index));
   }
   function replace(row) {
     saveCursor(row);
@@ -248,6 +280,7 @@ export function daySession(app) {
     void syncDiary();
     return ()=>{if(!touched && area.isConnected)draw();};
   }
-  return {render,change,minutes,resize,start,choose,replace,record,score,pause,outcome,clear,
+  return {render,change,minutes,resize,start,quickStart,choose,replace,record,score,pause,outcome,clear,
+    retryReason:result=>recap?.result===result?recap.reason:"",
     grade:()=>valid() && live.row.block==="control"?{dailyControl:true}:{},hide(){box.hidden=true;}};
 }

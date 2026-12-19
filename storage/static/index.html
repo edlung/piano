@@ -55,10 +55,11 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-DpKSrSJf.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DtXchgCs.css">
+    <script type="module" crossorigin src="/assets/index-D8n8yrGA.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DVVbPK-f.css">
   </head>
   <body class="neothesiaSkin">
+    <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
     <a class="skipLink" href="#sidePanel">Перейти к панели прогресса</a>
     <main class="shell sidebarCollapsed">
@@ -596,6 +597,15 @@
       </form>
     </dialog>
 
+  <dialog id="sameMidi" aria-labelledby="sameMidiTitle" aria-describedby="sameMidiDescription">
+    <form method="dialog" class="buttonColumn">
+      <h2 id="sameMidiTitle">Знакомая пьеса</h2>
+      <p id="sameMidiDescription"></p>
+      <button value="resume" class="primaryButton" autofocus>Продолжить</button>
+      <button value="copy">Открыть как копию</button>
+      <button value="cancel">Отмена</button>
+    </form>
+  </dialog>
   <dialog id="unsavedDialog" aria-labelledby="unsavedTitle">
       <form method="dialog" class="buttonColumn">
         <h2 id="unsavedTitle">Сохранить правки?</h2>

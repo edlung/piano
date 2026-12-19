@@ -73,7 +73,7 @@ export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErro
 
   current.attempts += 1;
   current.bestAccuracy = Math.max(current.bestAccuracy, summary.accuracy);
-  current.bestTempoPercent = Math.max(current.bestTempoPercent, summary.accuracy >= MASTERED_ACCURACY ? tempoPercent : 0);
+  current.bestTempoPercent = Math.max(current.bestTempoPercent, !summary.extras && summary.accuracy >= MASTERED_ACCURACY ? tempoPercent : 0);
   current.mastered = current.bestAccuracy >= MASTERED_ACCURACY && current.bestTempoPercent >= MASTERED_TEMPO;
   current.lastAttempt = attempt;
   current.history = [...current.history.slice(-9), attempt];

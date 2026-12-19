@@ -150,6 +150,7 @@ player.studio = createStudio({
   openResult:async result=>{if(await player.drafts.allowChange()){player.studio.close();player.loadAudioImportResultImpl(result);}},
 });
 player.view = installMotion({
+  drafts:player.drafts,
   studio:player.studio,updateEditor:player.updateEditor,listenToSelectedNote:player.listenToSelectedNote,
   prefs: motion, elements, doc, state, audio, renderer, draw:player.draw, currentBeat:player.currentBeat, seekToBeat:player.seekToBeat, applyAudioPolicy:player.applyAudioPolicy,
   songEndBeat:player.songEndBeat, togglePlayback:player.togglePlayback, togglePause:player.togglePause, stopPlayback:player.stopPlayback, startPlayback:player.startPlayback, setPracticeMode:player.setPracticeMode, buildKeyboard:player.buildKeyboard,
@@ -176,7 +177,7 @@ if (motion.enabled && player.drafts.last()) {
     else {
       // Reload may interrupt the first IndexedDB transaction. Unedited built-in
       // pieces can be recreated from the synchronous bookmark, including offline.
-      const example = EXAMPLES.find(e => recentId("example", e.id) === resumeId);
+      const example = EXAMPLES.find(e => player.drafts.scopedId(recentId("example", e.id)) === resumeId);
       const pos = player.drafts.quickPosition(resumeId);
       if (!example || !pos || pos.dirty) return;
       player.loadExample(example.id, false);

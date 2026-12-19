@@ -318,7 +318,8 @@ export function createGraphics(player) {
         .filter((note) => note.startBeat >= beat - 0.15 && !judged.has(note.id));
     }
     pending=player.studio?.workshop.blind()?[]:player.studio?.memory.filter(pending)??pending;
-    const signature = pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
+    const resting = mode === "wait" && state.waitRest && !player.studio?.workshop.blind() && !player.studio?.memory.active?.();
+    const signature = resting ? "rest:"+state.waitRest.toBeat : pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
     if (signature === state.expectedKeySignature) {
       return;
     }
@@ -333,8 +334,16 @@ export function createGraphics(player) {
       key.classList.toggle("waitTarget", mode === "wait" && all.has(pitch));
       player.aids.label(key,byPitch.get(pitch));
     }
-    if (mode === "wait" && pending.length > 0) {
-      elements.waitPrompt.textContent = `Нажмите ${chordPrompt(pending.map((note) => note.pitch), pitchName)}`;
+    if (resting) {
+      elements.waitPrompt.textContent = "Пауза · " + Number(state.waitRest.restBeats.toFixed(1)) + " доли";
+      elements.waitPrompt.hidden = false;
+    } else if (mode === "wait" && pending.length > 0) {
+      const first = doc.song?.exerciseKind?.startsWith("course-") && pending.length===1 &&
+        pending[0].pitch===60 && player.targetNotes().length===1;
+      elements.waitPrompt.textContent = first ? "Нажмите C4 · до · большой палец" :
+        `Нажмите ${chordPrompt(pending.map((note) => note.pitch), pitchName)}`;
+      elements.waitPrompt.title=elements.keyboard.clientWidth<660?
+        (state.pitchWindow.span<24?"Показать две октавы":"Увеличить клавиши"):"Показать аккорд";
       elements.waitPrompt.hidden = false;
     } else {
       elements.waitPrompt.hidden = true;
