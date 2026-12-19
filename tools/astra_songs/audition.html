@@ -38,6 +38,13 @@ background:radial-gradient(ellipse at 84% 4%,#53427875,transparent 68%),#1b1c2b}
 #desc{min-height:44px}
 footer{margin:18px 4px;align-items:flex-start;font-size:13px}
 .copy{max-width:640px;font-size:13px}
+#phrase{padding:16px 0 0;border-top:1px solid #e8dfff24}
+#phrase summary{cursor:pointer;color:#94ebd8;font-size:15px;min-height:34px}
+#phrase label{display:grid;gap:6px;font-size:14px}
+#phrase select,#sample{width:100%;min-width:0;max-width:100%;margin-bottom:12px}
+#phrase select{appearance:auto;border-radius:12px;font:inherit;min-height:44px;color:inherit;
+  font-size:16px;background:#25243b;border:1px solid #dadeff38;padding:7px}
+#excerpt{display:inline-block;margin-top:6px}
 #links{display:flex;gap:8px;flex-wrap:wrap}
 #links a{color:#ddceff}
 #links[hidden],[hidden]{display:none}
@@ -62,12 +69,22 @@ footer{margin:18px 4px;align-items:flex-start;font-size:13px}
       <audio id="player" controls preload="metadata" aria-label="Прослушивание"></audio>
       <div aria-live="polite"><div id="counts"></div><p id="desc"></p></div>
       <div id="links"><a id="mid" download>MIDI ↓</a><a id="xml" download>MusicXML ↓</a><a id="reference" download>Эталон MIDI ↓</a></div>
+      <details id="phrase" hidden>
+        <summary>Правки Astra · такты 1–4</summary>
+        <label>Сравните сопровождение
+          <select id="variation"></select>
+        </label>
+        <audio id="sample" controls preload="none" aria-label="Выбранная фраза"></audio>
+        <p>Меняется только левая рука. Для этой фразы сохранено пять готовых ответов Astra.</p>
+        <a id="excerpt" download>Скачать MIDI фразы ↓</a>
+      </details>
     </article>
   </div>
   <footer><span class="copy">Смените версию во время воспроизведения, чтобы сравнить одну фразу. Для трёх открытых фонограмм нет проверенных эталонных нот. Все аранжировки требуют проверки на слух.</span><a href="CREDITS.md">Источники и лицензии</a></footer>
 </main>
 <script>
 const tracks=__TRACKS__;
+const phrases=__PHRASES__;
 const files=__DOWNLOADS__;
 function download(selector,path){
  const a=node(selector);
@@ -81,12 +98,29 @@ function download(selector,path){
 }
 const node=sel=>document.querySelector(sel);
 const player=node("#player");
+const sample=node("#sample"),select=node("#variation"),phrase=node("#phrase");
+sample.onplay=()=>player.pause();
+player.onplay=()=>sample.pause();
+phrase.ontoggle=()=>{if(!phrase.open)sample.pause()};
+select.onchange=()=>{
+ const path=selected+"/phrase-"+select.value,play=!sample.paused;
+ sample.pause();sample.src=path+".mp3";
+ download("#excerpt",path+".mid");
+ if(play)sample.play().catch(()=>{});
+};
+function examples(){
+ sample.pause();phrase.open=false;select.replaceChildren();
+ phrase.hidden=!phrases[selected];
+ if(phrase.hidden)return;
+ for(const [id,title] of Object.entries(phrases[selected]))select.add(new Option(title,id));
+ select.onchange();
+}
 const modes={
 source:["Оригинал","Слушайте оригинальную фонограмму в моно и сравнивайте с переложением для двух рук."],
 local:["Локально","Mac mini распознал запись, выбрал мелодию и построил сопровождение."],
 vision:["Astra Vision","Astra распознала ноты по графикам. Mac mini создал сопровождение."],
 studio:["Astra Studio","Правая рука совпадает с Vision. Astra написала левую руку, Mac mini проверил размах, скорость и пересечения."],
-hybrid:["Гибрид","В 10 фрагментах без мелодии от Vision добавлен верхний голос с Mac mini. Проверьте результат на слух с 0:16."]};
+hybrid:["Гибрид","Высота из Vision, начало нот уточнено по локальному распознаванию."]};
 function buttons(target,items,activate){
  const group=node(target);
  for(const [id,name,detail] of items){
@@ -111,7 +145,7 @@ function show(keep){
  if(!extra&&mode==="hybrid")mode="studio";
  const serial=++change;
  const continuePlaying=keep&&(!player.paused||wants);
- if(!keep)last=0;
+ if(!keep){last=0;examples();}
  else if(player.readyState)last=player.currentTime;
  wants=continuePlaying;
  player.pause();
@@ -122,7 +156,9 @@ function show(keep){
  node("#subtitle").textContent=song.artist;
  const count=song.counts[mode];
  node("#counts").textContent=count?"Нот в правой руке · "+count[0]+"     /     в левой · "+count[1]:"Исходная запись";
- node("#desc").textContent=modes[mode][1]+(extra&&["vision","studio"].includes(mode)?" В 10 из 13 фрагментов пропала правая рука. Сравните с гибридом.":"");
+ const timing=mode==="hybrid"?" Уточнено начал нот · "+song.moved+".":"";
+ const gaps=song.missing&&mode!=="local"?" В "+song.missing+" из "+song.windows+" фрагментов Vision пропустила мелодию. Гибрид добавляет верхний голос с Mac mini.":"";
+ node("#desc").textContent=modes[mode][1]+timing+gaps;
  node("#mid").hidden=node("#xml").hidden=!count;
  node("#reference").hidden=!song.original;
  const path=selected+"/"+mode;

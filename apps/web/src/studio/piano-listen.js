@@ -79,21 +79,22 @@ export function comparison(box,app,score,info,getNotes){
     else position(Math.max(0,t));
   };
   original.onended=()=>{stop();position(0);};
+  function excerpt(button,notes,from,until){
+    const playing=button.getAttribute("aria-pressed")==="true";
+    stop();
+    if(playing)return;
+    position(from);
+    const music=[];
+    for(const n of notes){
+      const t=Math.min(until,map.beatToSeconds(n.startBeat+n.durationBeats));
+      const time=Math.max(from,map.beatToSeconds(n.startBeat));
+      if(time<t)music.push({pitch:n.pitch,velocity:n.velocity,time,length:t-time});
+    }
+    player.play({music,start:from,duration:until-from},"music",button,cursor,1,position);
+  }
   for(const [index,label] of ["Распознано","Для пианино"].entries()){
     const button=action(group,label,()=>{
-      const playing=button.getAttribute("aria-pressed")==="true";
-      stop();
-      if(playing)return;
-      if(bar.valueAsNumber>=max-.1)position(0);
-      const from=bar.valueAsNumber;
-      const events=[];
-      for(const n of index?getNotes():score.notes){
-        const t=map.beatToSeconds(n.startBeat+n.durationBeats);
-        if(t<=from)continue;
-        const time=Math.max(from,map.beatToSeconds(n.startBeat));
-        events.push({pitch:n.pitch,velocity:n.velocity,time,length:t-time});
-      }
-      player.play({music:events,start:from,duration:max-from},"music",button,cursor,1,position);
+      excerpt(button,index?getNotes():score.notes,bar.valueAsNumber>=max-.1?0:bar.valueAsNumber,max);
     });
     button.setAttribute("aria-pressed","false");
   }
@@ -107,5 +108,7 @@ export function comparison(box,app,score,info,getNotes){
     if(url)URL.revokeObjectURL(url);
   });
   position(0);
-  return {stop,paint,seek:beat=>{stop();position(map.beatToSeconds(beat));}};
+  const phrase=(button,notes,first,last)=>excerpt(button,notes,
+    map.beatToSeconds(score.bars[first].a),map.beatToSeconds(score.bars[last].b));
+  return {stop,paint,phrase,seek:beat=>{stop();position(map.beatToSeconds(beat));}};
 }

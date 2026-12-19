@@ -12,6 +12,8 @@ import {handsFor,levels} from "./piano-score.js";
 import {astraScores,astraWork} from "./astra-score.js";
 import {astraControls,names} from "./astra-controls.js";
 import {scope} from "./import-cache.js";
+import {reviewBox} from "./review-box.js";
+import {phraseBox} from "./phrase-box.js";
 import {photoCheck} from "./sheet-review.js";
 
 const sessions=new WeakMap();
@@ -34,7 +36,7 @@ export function renderPiano(panel,app){
   const info=purpose(song);
   const scores=astraScores(doc);
   const meta=song.analysis?.astra;
-  const preferred=scores.hybrid?"hybrid":scores.studio?"studio":scores.vision?"vision":"local";
+  const preferred=scores.hybrid?.review.length?"hybrid":scores.studio?"studio":scores.vision?"vision":"local";
   const key=JSON.stringify([scope(),doc.documentId,layoutFor(doc).score]);
   const initial=info?.level??meta?.level;
   if(sessions.get(song)?.key!==key)sessions.set(song,{key,variants:new Map(),mode:preferred,
@@ -52,7 +54,8 @@ export function renderPiano(panel,app){
   if(data?.mixReview)node("p",head,mixReviewText(data.mixReview));
   if(info?.mix&&!meta)node("small",head,"Общий микс · обе руки определены по высоте и движению голосов.");
   if(data?.separation?.requested)node("p",head,data.separation.fallback_to_mix?
-    "Разделение недоступно. Распознан общий микс.":"Дорожки разделены · ведущая партия "+data.parts?.lead+" · бас "+data.parts?.bass+" до объединения.");
+    "Разделение недоступно. Распознан общий микс.":"Demucs · "+(data.separation.leadSource==="other"?"Инструменты":"Вокал")+" "+(data.parts?.lead??0)+
+    " · бас "+(data.parts?.bass??0)+" · ударные "+(data.separation.drumAttacks?.length??0)+" атак · гармония "+(data.separation.chordCount??0)+" аккордов.");
   if(data?.modelWarning)node("p",head,"Сохранены ноты одной модели. Вторая не вернула пригодного результата.");
   const refreshAstra=astraControls(head,meta,scores,session,change,([a,b])=>{
     const index=ms=>Math.min(count,1+doc.barIndexAtBeat(doc.timeMap.secondsToBeat(ms/1000)));
@@ -73,6 +76,10 @@ export function renderPiano(panel,app){
   let current,work,preview=null,paused=false,timer;
   const version=()=>current.history.at(-1);
   const listen=comparison(head,app,active,info,()=>preview?.notes??current?.history.at(-1)?.notes??[]);
+  const reviews=reviewBox(head,scores.local,i=>{
+    from.value=to.value=String(i+1);
+    range();
+  });
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
@@ -94,7 +101,10 @@ export function renderPiano(panel,app){
       throw Error("Укажите начало и конец в пределах пьесы.");
     return {first,last,hand:hand.selectedIndex?"right":"left"};
   };
+  const phrasing=phraseBox(box,app,()=>({score,version:version(),selection:selection()}),
+    showPreview,message,()=>{clear();draw();});
   function clear(){
+    phrasing.clear();
     preview=null;confirm.hidden=true;message.textContent="";listen.stop();
   }
   function range(){
@@ -103,21 +113,28 @@ export function renderPiano(panel,app){
       const {first}=selection();
       listen.seek(score.bars[first].a);
       draw();
-    }catch(err){message.textContent=err.message;}
+    }catch(err){draw();message.textContent=err.message;}
   }
-  from.onchange=to.onchange=hand.onchange=range;
+  // A blur-time redraw can replace the target between pointerdown and
+  // click in WebKit. Invalidate the preview when the value changes.
+  from.oninput=to.oninput=hand.onchange=range;
   command.oninput=()=>{clear();draw();};
+  function showPreview(result,selected,origin=""){
+    preview=result;
+    listen.seek(score.bars[selected.first].a);
+    message.textContent=(origin?origin+" · ":"")+"Предпросмотр · "+rangeName(selected.first,selected.last)+" · "+(hand.selectedIndex?"правая":"левая")+
+      ". Было нот "+version().notes.length+", станет "+preview.notes.length+". Сравните оба варианта.";
+    confirm.hidden=false;
+    draw();
+    confirm.scrollIntoView({block:"nearest"});
+  }
   function edit(text){
     try{
       clear();
       const selected=selection();
+      if(phrasing.choose(text)){draw();return;}
       const changes=propose(score,version(),selected,text);
-      preview={...applyEdits(score,version(),selected,changes),edit:{selection:selected,changes}};
-      listen.seek(score.bars[selected.first].a);
-      message.textContent="Предпросмотр · "+rangeName(selected.first,selected.last)+" · "+(hand.selectedIndex?"правая":"левая")+
-        ". Было нот "+version().notes.length+", станет "+preview.notes.length+". Послушайте «Для пианино».";
-      confirm.hidden=false;
-      draw();
+      showPreview({...applyEdits(score,version(),selected,changes),edit:{selection:selected,changes}},selected);
     }catch(err){message.textContent=err.message;}
   }
   action(choices,"Одиночный бас",()=>{hand.selectedIndex=0;edit("Одиночный бас");});
@@ -126,6 +143,14 @@ export function renderPiano(panel,app){
   const undo=action(choices,"Отменить правку",()=>{if(current.history.length>1)current.history.pop();clear();draw();store();});
   function store(){
     if(!saveVersions(current.id,current.history))message.textContent="Правки временные. Скачайте MIDI перед закрытием.";
+  }
+  for(const [i,label] of ["До правки","После правки"].entries()){
+    const play=action(confirm,label,()=>{
+      if(!preview)return;
+      const {first,last}=preview.edit.selection;
+      listen.phrase(play,i?preview.notes:version().notes,first,last);
+    });
+    play.setAttribute("aria-pressed","false");
   }
   action(confirm,"Принять правку",()=>{
     if(!preview)return;
@@ -164,6 +189,7 @@ export function renderPiano(panel,app){
   function draw(){
     if(!current?.history.length)return;
     const v=preview??version();
+    phrasing.refresh();
     refreshAstra(current.history[0].localLeft);
     const added=v.notes.filter(n=>n.generated).length;
     status.textContent="Версия "+v.revision+" · "+(v.notes.length-added)+" из исходника · "+added+" добавлено · "+
@@ -171,6 +197,7 @@ export function renderPiano(panel,app){
     const first=Math.max(0,Math.min(count-1,Math.floor(from.valueAsNumber-1)||0));
     const bar=score.bars[first];
     selectedCaption.textContent=rangeName(first,Math.max(first,Math.min(count-1,Math.floor(to.valueAsNumber-1)||0)))+" · занятие";
+    const marked=reviews(score,v);
     listen.paint(v.notes);
     timeline.replaceChildren();
     for(const b of score.bars.slice(Math.max(0,first-2),first+6)){
@@ -178,12 +205,12 @@ export function renderPiano(panel,app){
         from.value=to.value=String(b.i+1);range();timeline.querySelector("[aria-pressed=true]")?.focus({preventScroll:true});
       });
       btn.setAttribute("aria-pressed",String(b.i===first));
-      btn.classList.toggle("reviewBar",b.review);
+      btn.classList.toggle("reviewBar",b.review||marked.has(b.i));
     }
     const part=v.notes.filter(n=>n.startBeat>=bar.a&&n.startBeat<bar.b);
     caption.textContent="Такт "+(first+1)+(bar.section?" · "+bar.section+" (предположение)":"")+
       (bar.pattern&&Number(bar.pattern)!==first+1?" · повтор рисунка такта "+bar.pattern:"")+
-      (bar.review?" · проверьте на слух":"")+" · "+(bar.chord?.inferred?"гармония предположительная":"по анализу")+
+      (bar.review||marked.has(first)?" · проверьте на слух":"")+" · "+(bar.chord?.inferred?"гармония предположительная":"по анализу")+
       ". "+(part.map(n=>(n.generated?"+":"")+app.pitchName(n.pitch)).join(" ")||"Пауза")+" · + добавленная нота.";
     undo.disabled=current.history.length<2||!!preview;
     for(const button of save.querySelectorAll("button"))button.disabled=!!preview||!v.notes.length;
@@ -202,7 +229,7 @@ export function renderPiano(panel,app){
     clearTimeout(timer);clear();paused=false;
     session.level=level.selectedIndex;session.span=span.selectedIndex+5;
     score=scores[session.mode];
-    const variant=(meta?session.mode+"-":"")+session.level+"-"+session.span;
+    const variant=(meta?session.mode+(session.mode==="hybrid"?"-2-":"-"):"")+session.level+"-"+session.span;
     if(!session.variants.has(variant))session.variants.set(variant,{id:key+variant,history:[],work:astraWork(score,session.level,session.span)});
     current=session.variants.get(variant);work=current.work;
     hold.textContent="Приостановить";hold.hidden=false;box.hidden=save.hidden=true;

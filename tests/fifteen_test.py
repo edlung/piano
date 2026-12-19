@@ -219,6 +219,8 @@ def test_thin_separation_review_keeps_selected_midi(tmp_path, outcome, selected)
         if not split:
             notes.append(SimpleNamespace(start=2, pitch=75 if outcome == "upper_only" else 44))
         info = {"tempo": 120, "parts": {"lead": 9, "bass": 1}}
+        if split:
+            info["separation"] = {"drumAttacks": [75, 640]}
         f = folder / "output.mid"
         f.write_bytes(b"stems" if split else b"mix")
         return SimpleNamespace(midi_path=str(f), timeline_track=SimpleNamespace(notes=notes, analysis=info))
@@ -227,6 +229,8 @@ def test_thin_separation_review_keeps_selected_midi(tmp_path, outcome, selected)
     if selected:
         result = check_mix(*args)
         assert result.timeline_track.analysis["mixReview"]["selected"] == selected
+        if outcome == "full":
+            assert result.timeline_track.analysis["separation"]["drumAttacks"] == [75, 640]
         assert Path(result.midi_path).read_bytes() == selected.encode()
     else:
         with pytest.raises(JobCancelled if outcome == "cancel" else OSError):

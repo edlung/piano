@@ -82,7 +82,7 @@ export function mapScore(doc) {
     }
     bar.review ||= bar.chord.inferred&&!bar.chord.bass;
   }
-  return {bars,map:doc.timeMap,notes};
+  return {bars,map:doc.timeMap,notes,harmony:Array.isArray(meta.harmony)?meta.harmony:[]};
 }
 
 function candidates(bar,level,span,anchor){

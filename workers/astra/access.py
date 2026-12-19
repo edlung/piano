@@ -14,6 +14,7 @@ class Options:
     style: str
     span: int
     cents: int
+    parts: bool = False
 
     @property
     def consent(self):
@@ -24,11 +25,11 @@ def options(code):
     if not isinstance(code, str):
         return None
     m = re.fullmatch(
-        r"astra-(vision|studio)-([012])-(flow|pulse|sparse)-([5-9]|1[0-2])-(50|100|200|500|1000|2500)", code
+        r"astra-(vision|studio)-([012])-(flow|pulse|sparse)-([5-9]|1[0-2])-(50|100|200|500|1000|2500)(-parts)?", code
     )
     if not m:
         return None
-    return Options(m[1], int(m[2]), m[3], int(m[4]), int(m[5]))
+    return Options(m[1], int(m[2]), m[3], int(m[4]), int(m[5]), bool(m[6]))
 
 
 def limit():

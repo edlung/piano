@@ -1,3 +1,4 @@
+import {alignOnsets} from "./onset-match.js";
 import {composer,mapScore,playability} from "./piano-score.js";
 
 const tick=b=>Math.round(b*480);
@@ -42,14 +43,15 @@ export function astraScores(doc) {
     if(left.length)scores.studio={...vision,left,gaps:ranges(meta.gaps)};
   }
   const review=ranges(meta.melodyGaps);
-  if(review.length){
+  const timing=alignOnsets(notes,local.notes,local.map,limit);
+  if(review.length||timing.moved){
     const upper=local.notes.filter(n=>{
       if(n.hand!=="right"||n.pitch<55)return false;
       const ms=Math.round(local.map.beatToSeconds(n.startBeat)*1000);
       return review.some(([a,b])=>ms>=a&&ms<b);
     });
-    if(upper.length){
-      const hybrid=map([...notes,...upper]);
+    if(upper.length||timing.moved){
+      const hybrid=map([...timing.notes,...upper]);
       for(const score of [vision,hybrid]){
         for(const bar of score.bars){
           const start=score.map.beatToSeconds(bar.a)*1000;
@@ -57,7 +59,7 @@ export function astraScores(doc) {
           bar.review ||= review.some(([a,b])=>start<b&&end>a);
         }
       }
-      scores.hybrid={...scores.studio,...hybrid,review};
+      scores.hybrid={...scores.studio,...hybrid,review,moved:timing.moved,matched:timing.matched,filled:upper.length};
     }
   }
   return scores;

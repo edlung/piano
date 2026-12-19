@@ -35,7 +35,7 @@ export function bindAstra(elements, refresh, load, running=()=>false) {
     get("astraNotice").textContent=studio?
       "Astra читает ноты по графикам и пишет левую руку. Mac mini сохраняет мелодию и проверяет партии.":
       "Astra читает ноты по графикам. Сопровождение создаёт Piano Trainer на Mac mini.";
-    get("astraConsentText").textContent="Разрешаю передать в OpenAI "+(studio?"графики звучания, ноты и гармонию":"графики звучания")+" этой записи в пределах выбранного лимита.";
+    get("astraConsentText").textContent="Разрешаю передать в OpenAI "+(studio?"графики звучания, ноты, ритм и гармонию":"графики звучания")+" этой записи в пределах выбранного лимита.";
     consent.disabled=!available||running();
   }
   async function availability(){
@@ -66,7 +66,14 @@ export function bindAstra(elements, refresh, load, running=()=>false) {
     if(!demo)availability();
   };
   get("openAstra").onclick=()=>{choose("astra");get("astraExamples").focus();};
-  get("astraLocal").onclick=()=>choose("piano");
+  get("astraLocal").onclick=()=>{
+    const parts=get("astraParts").checked;
+    const full=get("importAll").getAttribute("aria-pressed")==="true";
+    choose("piano");
+    if(full)get("importAll").click();
+    if(parts)get("audioKindBand").checked=true;
+    refresh();
+  };
   get("astraExamples").onclick=()=>select(true);
   get("astraOwn").onclick=()=>select(false);
   goal.addEventListener("change",()=>{reset();refresh();});
@@ -113,13 +120,14 @@ export function bindAstra(elements, refresh, load, running=()=>false) {
   }
   function code(){
     if(!enabled()||demo)return null;
-    return ["astra",mode.value,get("importLevel").value,get("astraStyle").value,get("astraSpan").value,get("astraLimit").value].join("-");
+    return ["astra",mode.value,get("importLevel").value,get("astraStyle").value,get("astraSpan").value,get("astraLimit").value].join("-")+(get("astraParts").checked?"-parts":"");
   }
   function resume(code){
     if(!code?.startsWith("astra-"))return;
     const [,method,level,style,span,cap]=code.split("-");
     choose("astra");
     for(const [id,value] of Object.entries({astraMode:method,importLevel:level,astraStyle:style,astraSpan:span,astraLimit:cap}))get(id).value=value;
+    get("astraParts").checked=code.endsWith("-parts");
     select(false);
   }
   return {clear,reset,sync,offline,validate,code,resume};

@@ -63,6 +63,10 @@ def check_mix(service: Any, path: str, job_id: str, work: Path, split: bool, can
         if prefer:
             Path(other.midi_path).replace(result.midi_path)
             choice.midi_path = result.midi_path
+            # The direct mix won on pitched notes. Keep the isolated beat guide.
+            guide = meta.get("separation", {}).get("drumAttacks")
+            if guide:
+                choice.timeline_track.analysis.setdefault("separation", {})["drumAttacks"] = guide
         choice.timeline_track.analysis["mixReview"] = {
             "selected": "mix" if prefer else "stems",
             "stems": prior,

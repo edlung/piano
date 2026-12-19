@@ -50,6 +50,23 @@ def reference(index, path):
     midi.save(str(path))
 
 
+def phrases(output, albums, downloads):
+    script = Path(__file__).with_name("phrase_clips.mjs")
+    clips = json.loads(subprocess.check_output(["node", str(script)]))
+    choices = {}
+    for song, case in clips.items():
+        if song not in albums:
+            continue
+        choices[song] = {}
+        for action, variant in case["arrangements"].items():
+            name = f"{song}/phrase-{action}"
+            downloads[name + ".mid"] = variant["midi"]
+            (output / (name + ".mid")).write_bytes(base64.b64decode(variant["midi"]))
+            (output / (name + ".mp3")).write_bytes(performance(case, action))
+            choices[song][action] = variant["title"]
+    return choices
+
+
 def render(root, *, reuse=False):
     output = root / "listening"
     albums = {c["id"]: c for c in json.loads((root / "performances.json").read_text())}
@@ -113,6 +130,9 @@ def render(root, *, reuse=False):
                 artist=caption,
                 original=song not in ALBUM,
                 counts=counts,
+                missing=case.get("missing", 0),
+                windows=case.get("windows", 0),
+                moved=case.get("moved", 0),
                 duration=case["duration"] / 1000,
             )
         )
@@ -127,9 +147,11 @@ def render(root, *, reuse=False):
         for name in names:
             path = output / song / name
             downloads[song + "/" + name] = base64.b64encode(path.read_bytes()).decode("ascii")
+    choices = phrases(output, albums, downloads)
     if template.exists():
         (output / "index.html").write_text(
             template.read_text()
+            .replace("__PHRASES__", json.dumps(choices, ensure_ascii=False))
             .replace("__TRACKS__", json.dumps(display, ensure_ascii=False))
             .replace("__DOWNLOADS__", json.dumps(downloads))
         )

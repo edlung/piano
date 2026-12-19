@@ -55,8 +55,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-Dv6bUl38.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CpCswi2D.css">
+    <script type="module" crossorigin src="/assets/index-B0Xy8OpZ.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Bdaifv4A.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
@@ -559,7 +559,7 @@
             <button type="button" id="astraOwn" aria-pressed="false">Своя запись</button>
           </div>
           <div id="astraCollection">
-            <p>Послушайте исходник и сравните три версии. Без новых запросов в OpenAI.</p>
+            <p>Послушайте исходник и сравните четыре версии. Без новых запросов в OpenAI.</p>
             <div class="astraTracks">
               <button type="button" data-song="pop"><span>Летний поезд</span><small>Поп · 2:13</small></button>
               <button type="button" data-song="swing"><span>Старая пристань</span><small>Свинг · 2:13</small></button>
@@ -574,6 +574,7 @@
               <label>Размах руки<select id="astraSpan"><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>11</option><option>12</option></select></label>
               <label>Лимит на запись<select id="astraLimit"><option value="50">$0,50</option><option value="100">$1</option><option value="200" selected>$2</option><option value="500">$5</option><option value="1000">$10</option><option value="2500">$25</option></select></label>
             </div>
+            <label class="astraPermission"><input type="checkbox" id="astraParts"><span>Разделить песню через Demucs · вокал, бас, ударные и гармония. Больше времени и места на Mac mini.</span></label>
             <p id="astraNotice"></p>
             <small id="astraEstimate"></small>
             <small id="astraAccess" role="status"></small>
@@ -589,6 +590,11 @@
           <label for="youtubeUrlInput">Ссылка на видео</label>
           <input id="youtubeUrlInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" aria-describedby="youtubeUrlError">
           <label id="linkPermission" hidden><input type="checkbox" id="linkConsent"> Мне разрешено скачать и обработать эту запись. Если доступ ограничен, выберите свой аудиофайл.</label>
+          <div id="videoJourney" class="videoJourney" hidden>
+            <button type="button" id="videoToPiano">Из песни в занятие</button>
+            <button type="button" id="videoInspect" hidden>Проверить ссылку и цену</button>
+            <small role="status" id="videoDetails"></small>
+          </div>
           <p class="audioImportError" id="youtubeUrlError" hidden role="alert"></p>
         </div>
         <label class="audioDropzone" id="audioDropzone">

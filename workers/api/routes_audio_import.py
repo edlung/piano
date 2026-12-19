@@ -272,12 +272,12 @@ async def prepare_audio_import_job(
                 backend = _validate_model(fields.get("backend", "auto"))
                 clip = normalize_clip(fields.get("clipStart"), fields.get("clipEnd"))
                 source_type, file_path = "file", str(source_path)
-            if astra_access.options(backend):
+            if studio := astra_access.options(backend):
                 if not await asyncio.to_thread(astra_access.allowed, backend, owner_user_id, request.headers, is_json):
                     raise HTTPException(
                         status_code=403, detail="Для Astra нужны подключённая учётная запись и согласие на обработку."
                     )
-                run_demucs = False
+                run_demucs = studio.parts
             expires_at = await db_finish_intake(
                 job_id,
                 staged_bytes=staged_bytes,

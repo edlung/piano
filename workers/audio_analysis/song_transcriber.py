@@ -192,6 +192,15 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
         stems = separate_audio(Path(audio.normalized_path), work_dir, run_demucs=cfg.run_demucs)
         checkpoint()
         analysis = analyze_song(Path(audio.normalized_path), cfg)
+        if not stems.metadata.get("fallback_to_mix", False):
+            from workers.audio_analysis.drum_guide import drum_attacks
+
+            try:
+                stems.metadata["drumAttacks"] = drum_attacks(Path(stems.drums))
+            except JobCancelled:
+                raise
+            except (OSError, ValueError, RuntimeError, ImportError):
+                stems.metadata["drumAttacks"] = []
         if cfg.preparation is not None:
             cfg.preparation.ready = (audio, stems, analysis)
     checkpoint()
@@ -206,9 +215,11 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
         chords = detect_harmony(Path(stems.other), analysis, melody, bass, cfg)
     else:
         melody = extract_melody(Path(stems.vocals), analysis, cfg)
+        stems.metadata["leadSource"] = "vocals"
         checkpoint()
         if not melody and Path(stems.other) != Path(stems.vocals):
             melody = extract_melody(Path(stems.other), analysis, cfg)
+            stems.metadata["leadSource"] = "other"
             checkpoint()
         bass = extract_bass(Path(stems.bass), analysis, cfg)
         checkpoint()
@@ -236,6 +247,9 @@ def transcribe_song(input_file: str | Path, config: TranscriptionConfig | None =
                 "requested": cfg.run_demucs,
                 "fallback_to_mix": stems.metadata.get("fallback_to_mix", False),
                 "backend": stems.metadata.get("backend"),
+                "leadSource": stems.metadata.get("leadSource", "mix"),
+                "drumAttacks": stems.metadata.get("drumAttacks", []),
+                "chordCount": len(chords),
             },
         },
     )

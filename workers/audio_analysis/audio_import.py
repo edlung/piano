@@ -268,6 +268,8 @@ class YouTubeAudioService:
             sys.executable,
             "-m",
             "yt_dlp",
+            "--ignore-config",
+            "--no-playlist",
         ]
         # Use this environment's downloader and its bundled challenge solver.
         # Node is installed on the app host, but yt-dlp only enables Deno by
@@ -277,7 +279,7 @@ class YouTubeAudioService:
             command.extend(["--js-runtimes", f"node:{node}"])
         command.extend(
             [
-                "--no-playlist",
+                "--no-cache-dir",
                 # Keep the compressed stream: the size limit is about the
                 # download.  Unpacked to WAV, 48 kHz stereo reaches 100 MB in
                 # nine minutes; convert_to_wav makes the small mono file.

@@ -32,7 +32,7 @@ export function astraControls(head,meta,scores,session,change,seek){
     if(meta.removed)info.push("Повторы на стыках убраны · "+meta.removed);
   }
   if(info.length)node("small",box,info.join(" · "));
-  if(scores.hybrid){
+  if(scores.hybrid?.review.length){
     const gaps=scores.hybrid.review;
     node("small",box,"В "+gaps.length+" из "+meta.windows+
       " фрагментов Vision не выделила мелодию, а Mac mini нашёл верхний голос. Проверьте эти места на слух.");
@@ -51,7 +51,8 @@ export function astraControls(head,meta,scores,session,change,seek){
     detail.textContent=session.mode==="local"?"Распознавание и сопровождение на Mac mini.":
       session.mode==="vision"?"Ноты с графиков Astra. Сопровождение на Mac mini.":
       localLeft?"Партия Astra не подошла для выбранного размаха. Включено локальное сопровождение.":
-      session.mode==="hybrid"?"В отмеченных местах правая рука дополнена локальными нотами. "+
+      session.mode==="hybrid"?"Сверено по высоте · "+scores.hybrid.matched+". Уточнено начал нот · "+scores.hybrid.moved+". "+
+        (scores.hybrid.filled?"В отмеченных местах добавлено нот верхнего голоса · "+scores.hybrid.filled+". ":"")+
         (scores.studio?"Сопровождение от Astra.":"Сопровождение на Mac mini."):
       (style[meta.style]||"Две руки")+" · мелодия из Vision, левая рука от Astra. Проверено по размаху и темпу.";
   }

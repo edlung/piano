@@ -459,7 +459,10 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
             clip=clip,
         )
 
-    await attempt.stage("transcribing_melody")
+    if job.get("runDemucs"):
+        await attempt.stage("separating_stems", "Разделяем инструменты и распознаём партии")
+    else:
+        await attempt.stage("transcribing_melody")
     result = await attempt.run_blocking(
         check_mix,
         audio_to_midi_service,

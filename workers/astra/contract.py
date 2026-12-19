@@ -76,7 +76,7 @@ def vision(samples, w):
     return request(prompt, "events", [image]), partial(decode, ms, "events")
 
 
-def arranger(events, w, bpm, style, level, span, chords):
+def arranger(events, w, bpm, style, level, span, chords, drums=()):
     ms = w.end - w.start
     if type(level) is not int or level not in range(3) or not 5 <= span <= 12 or style not in STYLES:
         raise ValueError("settings")
@@ -89,6 +89,7 @@ def arranger(events, w, bpm, style, level, span, chords):
     harmony = [
         [int(t - w.start), int(root), int(minor)] for t, end, root, minor in chords if t < w.end and end > w.start
     ]
+    accents = [int(t - w.start) for t in drums if type(t) is int and w.start <= t < w.end][:120]
     if len(values) > 240:
         raise ValueError("busy")
     prompt = (
@@ -101,6 +102,10 @@ def arranger(events, w, bpm, style, level, span, chords):
         "Output integer rows [MIDI pitch, onset in ms, duration in ms, velocity 30..78]. "
         "Input [pitch, attack ms, duration ms, role 0 melody, 1 bass, 2 other]. "
         "Harmonic hints [millisecond,root C=0,minor=1] may contain mistakes. "
-        + json.dumps({"notes": values, "harmony": harmony[:40]}, separators=(",", ":"))
+        + ("Use drum accents in ms as rhythmic hints only. " if accents else "")
+        + json.dumps(
+            {"notes": values, "harmony": harmony[:40], **({"accentsMs": accents} if accents else {})},
+            separators=(",", ":"),
+        )
     )
     return request(prompt, "left", limit=2600), partial(decode, ms, "left")

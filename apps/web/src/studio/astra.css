@@ -2,6 +2,12 @@
 #audioImportDialog.astraActive :is(#modelOptions,.audioImportForm>.choiceGroup),
 #audioImportDialog.astraDemo :is(.audioImportOptions,#youtubeImportPanel,#audioDropzone,#clipDetails,#importBudget,
   .audioDisclaimer,#audioImportGenerateButton,#importLevelField,#importTry,#importAll,#importFragment) {display:none}
+#audioImportDialog .videoJourney[hidden],#audioImportDialog .videoJourney button[hidden]{display:none}
+.videoJourney{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;
+ padding:10px;border-radius:13px;background:#66dfcd0f;border:1px solid #66dfcd36}
+.videoJourney button{min-height:44px;font:inherit;font-size:14px;white-space:normal;color:#97e9da}
+.videoJourney small{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-size:13px;color:#ced5e3}
+#astraParts{flex:none;width:18px;height:18px}
 #openAstra{background:#b69cff21;color:#decfff;border-color:#c6b1fa70;font-weight:650}
 #openAstra::before{content:"";display:inline-block;background:#71e1cf;width:8px;height:8px;border-radius:100%;margin-right:8px}
 #openAstra:hover{background:#b69cff40}
@@ -38,6 +44,20 @@
   border:1px solid #8c91b570;background:#151729;border-radius:12px}
 #astraIntake label.astraPermission{display:flex;gap:10px;padding-block:9px;line-height:1.5;align-items:flex-start}
 #astraConsent{flex:none;margin:2px 0;width:18px;height:18px}
+.pianoBox .phraseStudio{min-width:0;max-width:100%;border:1px solid #b6a5f74d;border-radius:14px;
+  background:linear-gradient(120deg,#28263d,#171c31);padding:3px 12px;color:#f1edff;overflow-wrap:anywhere}
+.pianoBox .phraseStudio summary{padding:11px 0;line-height:1.45;font-weight:630;cursor:pointer}
+.pianoBox .phraseStudio small{display:block;color:#c6cae0;line-height:1.42}
+.pianoBox .phraseStudio[open]>*+*{margin:0 0 11px}
+.pianoBox .phraseStudio label.phrasePermission{display:flex;align-items:flex-start;gap:10px;line-height:1.45}
+.pianoBox .phraseStudio .phrasePermission input{flex:none;width:20px;min-height:20px;height:20px;margin:2px 0}
+.pianoBox .phraseStudio>button{width:100%;white-space:normal}
+.pianoBox .pianoReview{border-color:#86d9c346;background:#192c32}
+.pianoBox .pianoReview summary{color:#a9f2de}
+.pianoBox .phraseStudio :focus-visible{outline:2px solid #9ef3df;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+  .pianoBox .phraseStudio[open]>*:not(summary){animation:pianoAppear .18s ease-out}
+}
 .astraResults{gap:9px;padding:12px}
 .astraResults .astraTabs{display:flex;flex-wrap:wrap;gap:5px}
 .astraResults .astraTabs button{flex:1 1 88px}

@@ -1,3 +1,4 @@
+import {bindVideo} from "./video-import.js";
 import {bindAstra} from "./astra-form.js";
 import {bindGoal} from "./import-goal.js";
 import { estimateImport,estimateMessage,YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
@@ -46,6 +47,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText,l
   }
   bindGoal(elements,updateAudioImportForm);
   const astra=bindAstra(elements,updateAudioImportForm,loadAudioImportResult,running);
+  const video=bindVideo(elements,updateAudioImportForm,importOptions,running);
   if(budget) {
     budget.querySelector("#budgetMidi").onclick=()=>{abandon();elements.audioImportDialog.close();elements.file.click();};
     elements.audioImportDialog.addEventListener("input",ev=>{
@@ -57,6 +59,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText,l
     abandon();
     state.audioImportJobId = null;
     astra?.reset();
+    video?.reset();
     if(state.repeatFragment) clearFragment();
     state.audioImportFile = null;
     state.audioImportSource = "youtube";
@@ -81,6 +84,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText,l
 
   function setAudioImportSource(source) {
     astra?.clear();
+    video?.reset();
     if(state.repeatFragment && source!=="file") clearFragment();
     state.audioImportSource = source;
     const isYoutube = source === "youtube";
@@ -138,6 +142,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText,l
     const error = validateAudioImportInput({ url, file });
     if(running?.()) return;
     astra?.sync();
+    video?.sync();
     const validation=astra?.validate(importOptions().clip);
     elements.audioImportGenerate.disabled = Boolean(error || validation ||
       (astra?.code() && url && !elements.audioImportDialog.querySelector("#linkConsent").checked));
@@ -162,11 +167,11 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText,l
       ? clipRange(elements.audioClipStart?.value, elements.audioClipEnd?.value)
       : { start: null, end: null };
     const code=astra?.code();
-    return { runDemucs:code?false:runDemucs, backend:code||backend, clip };
+    return { runDemucs:code?code.endsWith("-parts"):runDemucs, backend:code||backend, clip };
   }
 
   return {
-    astra,resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
+    astra,video,resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
     handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
   };
 }

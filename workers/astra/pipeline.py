@@ -150,7 +150,17 @@ async def enhance(attempt, wave, result):
             events, _, _ = merge(chunks, local, heard)
             hints = harmony(local["chords"])
             left = await process(
-                "arrange", lambda w: contract.arranger(events, w, local["tempo"], opt.style, opt.level, opt.span, hints)
+                "arrange",
+                lambda w: contract.arranger(
+                    events,
+                    w,
+                    local["tempo"],
+                    opt.style,
+                    opt.level,
+                    opt.span,
+                    hints,
+                    data.get("separation", {}).get("drumAttacks", []),
+                ),
             )
         data["astra"] = pack(opt, chunks, local, heard, left, problem=reason, spent=paid)
     except JobCancelled:

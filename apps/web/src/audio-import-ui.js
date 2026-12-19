@@ -99,7 +99,7 @@ export function createAudioImportUI(deps) {
   }
 
   function setRunningUi(isRunning) {
-    for(const field of elements.audioImportDialog?.querySelectorAll?.(".pianoGoals select, .pianoGoals button, #astraIntake :is(input,button,select), #linkConsent")??[])
+    for(const field of elements.audioImportDialog?.querySelectorAll?.(".pianoGoals select, .pianoGoals button, #astraIntake :is(input,button,select), #linkConsent, #videoJourney button")??[])
       field.disabled=isRunning;
     if (elements.audioImportMinimize) {
       elements.audioImportMinimize.hidden = !isRunning;
@@ -327,7 +327,7 @@ export function createAudioImportUI(deps) {
 
   const {
     resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
-    astra,handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
+    astra,video,handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
   } = createImportForm({state,elements,abandon,setRunningUi,loadAudioImportResult,running,idleText:IDLE_BUTTON_TEXT});
 
   function failOwner(owner, message) {
@@ -339,6 +339,7 @@ export function createAudioImportUI(deps) {
   }
 
   function present(owner,result) {
+    if(owner.videoTitle&&result.timelineTrack)result.timelineTrack.name=owner.videoTitle;
     rememberPurpose(result,owner);
     withSource(result,owner.sourceFile,owner.sourceStart,owner.sourceEnd,owner.cacheKey);
     const background = minimized && notify;
@@ -371,7 +372,7 @@ export function createAudioImportUI(deps) {
     abandon(); // a previous import (if any) is superseded
     const token = generation;
     const owner = {
-      piano, sourceFile:file, sourceStart:clip.start ?? 0, sourceEnd:clip.end ?? null,
+      piano,videoTitle:video?.title(), sourceFile:file, sourceStart:clip.start ?? 0, sourceEnd:clip.end ?? null,
       token,
       controller: new AbortController(),
       jobId: null,
@@ -515,6 +516,7 @@ export function createAudioImportUI(deps) {
     elements.audioImportGenerate.disabled = Boolean(astra?.code());
     elements.audioImportGenerate.textContent = IDLE_BUTTON_TEXT;
     astra?.sync();
+    video?.sync();
   }
 
   function finishOwner(owner, jobId) {

@@ -12,10 +12,10 @@ CODE = "astra-studio-1-sparse-7-200"
 
 
 class StudioJobTest(ApiTestCase):
-    def file(self, headers):
+    def file(self, headers, code=CODE):
         return self.client.post(
             "/api/audio-import/jobs",
-            data={"backend": CODE, "runDemucs": "true"},
+            data={"backend": code, "runDemucs": "true"},
             files={"file": ("private-name.wav", _wav_bytes(), "audio/wav")},
             headers=headers,
         )
@@ -34,6 +34,15 @@ class StudioJobTest(ApiTestCase):
                 ).status_code
                 == 403
             )
+        assert self.transcriber.calls == 0
+
+    def test_owner_explicit_separation_setting(self):
+        auth = _bearer("owner")
+        with patch.object(access, "credential", return_value=b"test"):
+            response = self.file({**auth, "X-Piano-Astra": "charts-notes-v1"}, CODE + "-parts")
+            assert response.status_code == 200
+            job = asyncio.run(db_get_job(response.json()["jobId"]))
+            assert job["runDemucs"] and job["backend"] == CODE + "-parts"
         assert self.transcriber.calls == 0
 
     def test_owner_job_keeps_source_and_cloud_score_separate(self):

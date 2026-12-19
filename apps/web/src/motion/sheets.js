@@ -129,7 +129,7 @@ export function createSheets(app, controls) {
     section("Распознавание на Mac mini");
     item("music", "Аудиофайл", "Распознать ноты из своей записи", () => audio("file"));
     item("books","Очередь записей","Распознать несколько файлов по очереди",()=>app.studio.open("batch"));
-    item("link", "Ссылка YouTube", "Открыть форму распознавания", () => audio("youtube"));
+    item("link", "Ссылка YouTube", "Из песни в занятие · выбор уровня и цены", () => audio("youtube"));
     function audio(source) {
       app.openAudioImportDialog();
       if (!app.importRunning()) app.setAudioImportSource(source);
