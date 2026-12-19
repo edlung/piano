@@ -1,0 +1,256 @@
+{
+  "revision": "db94f65c200d524cbd224486c77c6746fc22233b",
+  "route32": [
+    {
+      "block": "phrase",
+      "from": 1,
+      "to": 4,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 1,
+      "to": 4,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "phrase",
+      "from": 5,
+      "to": 8,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 5,
+      "to": 8,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 1,
+      "to": 8,
+      "tempo": 100,
+      "join": true
+    },
+    {
+      "block": "phrase",
+      "from": 9,
+      "to": 12,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 9,
+      "to": 12,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "phrase",
+      "from": 13,
+      "to": 16,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 13,
+      "to": 16,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 9,
+      "to": 16,
+      "tempo": 100,
+      "join": true
+    },
+    {
+      "block": "phrase",
+      "from": 17,
+      "to": 20,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 17,
+      "to": 20,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "phrase",
+      "from": 21,
+      "to": 24,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 21,
+      "to": 24,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 17,
+      "to": 24,
+      "tempo": 100,
+      "join": true
+    },
+    {
+      "block": "phrase",
+      "from": 25,
+      "to": 28,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 25,
+      "to": 28,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "phrase",
+      "from": 29,
+      "to": 32,
+      "tempo": 85,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 29,
+      "to": 32,
+      "tempo": 100,
+      "join": false
+    },
+    {
+      "block": "control",
+      "from": 25,
+      "to": 32,
+      "tempo": 100,
+      "join": true
+    },
+    {
+      "block": "recital",
+      "from": 1,
+      "to": 32,
+      "tempo": 100,
+      "join": false
+    }
+  ],
+  "browsers": {
+    "chromium": {
+      "queue": {
+        "label": "Начать очередь · 3 из 4",
+        "before": [
+          "13 мин · Aria",
+          "1 мин · Blues",
+          "1 мин · Canon"
+        ],
+        "reasons": [
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом"
+        ],
+        "pinned": [
+          "13 мин · Canon",
+          "1 мин · Aria",
+          "1 мин · Blues"
+        ],
+        "reopened": [
+          "13 мин · Aria",
+          "1 мин · Blues",
+          "1 мин · Canon"
+        ]
+      },
+      "partial": {
+        "requestedHits": 1,
+        "preview": "5 мин · Etude Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+        "block": "recital",
+        "minutes": 5,
+        "counts": "Верно 1 · Пропущено 7 · Лишние 0",
+        "title": "Полное исполнение",
+        "result": "Полное исполнение · Темп 100 % · Ритм —. Первый замер в этом темпе. Цель по точности — от 90 %. К пьесе",
+        "day": "Цель по точности — от 90 %. · Осталось 4:56 Повторить · Целиком без подсказок · Такты 1–2 · Темп 100 % · цель 100 % Очередь · осталось пьес 1 · Etude Заменить задание Завершить занятие",
+        "closed": false,
+        "elapsed": 4,
+        "steps": 0
+      },
+      "full": {
+        "requestedHits": 8,
+        "preview": "5 мин · Etude Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+        "block": "recital",
+        "minutes": 5,
+        "counts": "Верно 8 · Пропущено 0 · Лишние 0",
+        "title": "Цель достигнута",
+        "result": "Полное исполнение · Темп 100 % · Ритм 87 %. Первый замер в этом темпе. Повторите в другой день, чтобы подтвердить результат. К пьесе",
+        "day": "Итог занятия Занятие завершено. Завершено блоков · 1 · Время игры 0:04. К моему дню",
+        "closed": true,
+        "elapsed": 4,
+        "steps": 1
+      }
+    },
+    "webkit": {
+      "queue": {
+        "label": "Начать очередь · 3 из 4",
+        "before": [
+          "13 мин · Aria",
+          "1 мин · Blues",
+          "1 мин · Canon"
+        ],
+        "reasons": [
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+          "Контрольный проход · 0:04 · 100 % · Начать с отсчётом"
+        ],
+        "pinned": [
+          "13 мин · Canon",
+          "1 мин · Aria",
+          "1 мин · Blues"
+        ],
+        "reopened": [
+          "13 мин · Aria",
+          "1 мин · Blues",
+          "1 мин · Canon"
+        ]
+      },
+      "partial": {
+        "requestedHits": 1,
+        "preview": "5 мин · Etude Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+        "block": "recital",
+        "minutes": 5,
+        "counts": "Верно 1 · Пропущено 7 · Лишние 0",
+        "title": "Полное исполнение",
+        "result": "Полное исполнение · Темп 100 % · Ритм —. Первый замер в этом темпе. Цель по точности — от 90 %. К пьесе",
+        "day": "Цель по точности — от 90 %. · Осталось 4:56 Повторить · Целиком без подсказок · Такты 1–2 · Темп 100 % · цель 100 % Очередь · осталось пьес 1 · Etude Заменить задание Завершить занятие",
+        "closed": false,
+        "elapsed": 4,
+        "steps": 0
+      },
+      "full": {
+        "requestedHits": 8,
+        "preview": "5 мин · Etude Контрольный проход · 0:04 · 100 % · Начать с отсчётом",
+        "block": "recital",
+        "minutes": 5,
+        "counts": "Верно 8 · Пропущено 0 · Лишние 0",
+        "title": "Цель достигнута",
+        "result": "Полное исполнение · Темп 100 % · Ритм 90 %. Первый замер в этом темпе. Повторите в другой день, чтобы подтвердить результат. К пьесе",
+        "day": "Итог занятия Занятие завершено. Завершено блоков · 1 · Время игры 0:04. К моему дню",
+        "closed": true,
+        "elapsed": 4,
+        "steps": 1
+      }
+    }
+  }
+}
