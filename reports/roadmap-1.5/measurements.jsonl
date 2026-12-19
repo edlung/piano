@@ -1,0 +1,18 @@
+{"case": "piano", "model": "piano_transcription", "midi_attacks": 29, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 8, "expected": 8}, "unmatched": 5}
+{"case": "piano", "model": "transkun", "midi_attacks": 24, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 8, "expected": 8}, "unmatched": 0}
+{"case": "piano", "model": "ensemble", "midi_attacks": 27, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 8, "expected": 8}, "unmatched": 3}
+{"case": "mix", "model": "piano_transcription", "midi_attacks": 19, "lead": {"matched": 11, "expected": 16}, "bass": {"matched": 0, "expected": 8}, "pad": {"matched": 0, "expected": 12}, "unmatched": 8}
+{"case": "mix", "model": "transkun", "midi_attacks": 5, "lead": {"matched": 0, "expected": 16}, "bass": {"matched": 5, "expected": 8}, "pad": {"matched": 0, "expected": 12}, "unmatched": 0}
+{"case": "mix", "model": "ensemble", "midi_attacks": 24, "lead": {"matched": 11, "expected": 16}, "bass": {"matched": 5, "expected": 8}, "pad": {"matched": 0, "expected": 12}, "unmatched": 8}
+{"case": "ideal_parts", "model": "piano_transcription", "midi_attacks": 33, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 0, "expected": 8}, "pad": {"matched": 0, "expected": 12}, "unmatched": 17}
+{"case": "ideal_parts", "model": "transkun", "error": "no_usable_notes"}
+{"case": "ideal_parts", "model": "ensemble", "error": "no_usable_notes"}
+{"case": "bass_as_input", "model": "piano_transcription", "error": "no_usable_notes"}
+{"case": "bass_as_input", "model": "transkun", "midi_attacks": 3, "bass": {"matched": 3, "expected": 8}, "unmatched": 0}
+{"case": "bass_as_input", "model": "ensemble", "error": "no_usable_notes"}
+{"case": "piano_parts", "model": "piano_transcription", "midi_attacks": 16, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 0, "expected": 8}, "unmatched": 0}
+{"case": "piano_parts", "model": "transkun", "midi_attacks": 16, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 0, "expected": 8}, "unmatched": 0}
+{"case": "piano_parts", "model": "ensemble", "midi_attacks": 16, "lead": {"matched": 16, "expected": 16}, "bass": {"matched": 0, "expected": 8}, "unmatched": 0}
+{"case": "piano_bass_as_input", "model": "piano_transcription", "midi_attacks": 12, "bass": {"matched": 8, "expected": 8}, "unmatched": 4}
+{"case": "piano_bass_as_input", "model": "transkun", "midi_attacks": 8, "bass": {"matched": 8, "expected": 8}, "unmatched": 0}
+{"case": "piano_bass_as_input", "model": "ensemble", "midi_attacks": 8, "bass": {"matched": 8, "expected": 8}, "unmatched": 0}
