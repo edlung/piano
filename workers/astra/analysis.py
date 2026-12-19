@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -63,7 +64,7 @@ def harmony(chords):
 def join(windows, groups):
     # Adjacent windows sometimes disagree by a few ms about a boundary.
     # Only collapse close attacks across windows, never within a single take.
-    out = []
+    out: list[list[Any]] = []
     rejected = 0
     for w, group in zip(windows, groups, strict=True):
         boundary = {p: t for p, t, _, _ in out if w.start - t <= 65}

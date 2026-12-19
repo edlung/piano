@@ -137,7 +137,7 @@ def _declared_length(request: Request) -> int | None:
 
 
 def _validate_model(value: Any) -> str:
-    if astra_access.options(value):
+    if isinstance(value, str) and astra_access.options(value):
         return value
     if not isinstance(value, str) or value not in {"auto", "piano_transcription", "transkun", "compare", "ensemble"}:
         raise AudioImportError("Choose Piano Transcription Inference or Transkun V2.")

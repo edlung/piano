@@ -93,7 +93,7 @@ async def enhance(attempt, wave, result):
         return
     data = result.timeline_track.analysis
     # Keep the source timeline and its MIDI unchanged for instant rollback.
-    reason = "offline"
+    reason: str | None = "offline"
     paid = 0
     try:
         owner = attempt.job.get("ownerUserId")
