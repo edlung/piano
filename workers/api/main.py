@@ -30,6 +30,7 @@ from workers.api.job_runner import default_worker_id, run_job
 from workers.api.local_executor import local_executor
 from workers.api.logging_config import setup_logging
 from workers.api.reconciliation import recovery_loop
+from workers.api.routes_astra import router as astra_router
 from workers.api.routes_audio import router as audio_router
 from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_auth import router as auth_router
@@ -69,7 +70,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Piano Beginner Arranger",
-    version="1.5.0",
+    version="1.6.0",
     lifespan=lifespan,
 )
 
@@ -83,6 +84,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(audio_router)
 app.include_router(audio_import_router)
+app.include_router(astra_router)
 app.include_router(projects_router)
 app.include_router(learner_router)
 app.include_router(diary_router)

@@ -11,7 +11,7 @@ export function rememberPurpose(result,owner){
 
 export function goal(elements,url,file,backend,band,clip){
   const get=id=>elements.audioImportDialog?.querySelector?.("#"+id);
-  if(get("importGoal")?.value!=="piano")return null;
+  if(!["piano","astra"].includes(get("importGoal")?.value))return null;
   const level=Number(get("importLevel").value);
   return {url,file,level,backend,band,mix:get("audioKindMix").checked,clip,permitted:!url||get("linkConsent").checked};
 }
@@ -36,7 +36,7 @@ export function bindGoal(elements,refresh){
   get("importTry").onclick=()=>trial(25);
   get("importAll").onclick=()=>trial(null);
   dropdown.onchange=()=>{
-    const arrange=dropdown.value==="piano";
+    const arrange=dropdown.value!=="score";
     for(const field of ["importLevelField","importTry","importAll","linkPermission","importFragment","audioMixField"])get(field).hidden=!arrange;
     get("modelOptions").open=!arrange;
     if(arrange) {
@@ -63,7 +63,11 @@ export function wholeSong(app,info,level){
   select("importLevel").value=String(level);
   select("importAll").click();
   select(info.band?"audioKindBand":info.mix?"audioKindMix":"audioKindSolo").checked=true;
-  elements.audioImportDialog.querySelector('input[name="audioModel"][value="'+info.backend+'"]').checked=true;
+  if(info.backend.startsWith("astra-")){
+    audioImport.resumeAstra(info.backend);
+    select("importAll").click();
+    select("importLevel").value=String(level);
+  } else elements.audioImportDialog.querySelector('input[name="audioModel"][value="'+info.backend+'"]').checked=true;
   audioImport.setAudioImportSource(info.file?"file":"youtube");
   if(info.file)audioImport.setAudioImportFile(info.file);
   else {

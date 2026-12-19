@@ -2,8 +2,6 @@ import { createImportForm } from "./studio/import-form.js";
 import {goal,rememberPurpose} from "./studio/import-goal.js";
 import { fingerprint,cached,rememberImport,withSource } from "./studio/import-cache.js";
 import {
-  AUDIO_IMPORT_STAGES,
-  audioImportStageLabel,
   cancelImportDurably,
   friendlyImportError,
   forgetImportHandle,
@@ -18,40 +16,13 @@ import {
   validateAudioImportInput,
 } from "./audio-import.js";
 
-import { formatApproxDuration, formatClock } from "./ux-format.js";
+import { importEtaText,stageText } from "./studio/import-progress.js";
+export { importEtaText };
+import { formatClock } from "./ux-format.js";
 
 export const START_ATTEMPTS = 3;
 export const HANDLE_REFRESH_MS = 5000;
 export const IDLE_BUTTON_TEXT = "Сделать ноты";
-
-/**
- * How long an import usually takes, from the Mac mini measurements in
- * docs/MAC_MINI.md: about a third of the recording's length for the main
- * model, a bit less for the alternative one, plus roughly as long again when
- * the piano is first separated from a band.
- */
-export function importEtaText({ runDemucs = false, backend = "piano_transcription", clip = null } = {}) {
-  const known = clip && clip.start !== undefined && Number.isFinite(clip.end) ? clip.end - (clip.start || 0) : null;
-  if (known) {
-    const rate = ["ensemble","compare"].includes(backend) ? 0.57 : backend === "transkun" ? 0.25 : 0.32;
-    const seconds = 15 + known * rate + (runDemucs ? known * 0.6 + 30 : 0);
-    return `Обычно занимает ${formatApproxDuration(seconds)}.`;
-  }
-  return runDemucs
-    ? "Обычно 3–6 минут на 4-минутную песню."
-    : "Обычно 1–3 минуты на 4-минутную запись.";
-}
-
-/** A stage label in plain Russian; the server's English message only as a fallback. */
-function stageText(status) {
-  if (status.stage && AUDIO_IMPORT_STAGES[status.stage]) {
-    return AUDIO_IMPORT_STAGES[status.stage];
-  }
-  if (status.message && /[а-яё]/i.test(status.message)) {
-    return status.message;
-  }
-  return audioImportStageLabel(status.stage ?? status.status ?? "queued");
-}
 
 /**
  * Creates the audio import dialog controller.
@@ -128,7 +99,7 @@ export function createAudioImportUI(deps) {
   }
 
   function setRunningUi(isRunning) {
-    for(const field of elements.audioImportDialog?.querySelectorAll?.(".pianoGoals select, .pianoGoals button, #linkConsent")??[])
+    for(const field of elements.audioImportDialog?.querySelectorAll?.(".pianoGoals select, .pianoGoals button, #astraIntake :is(input,button,select), #linkConsent")??[])
       field.disabled=isRunning;
     if (elements.audioImportMinimize) {
       elements.audioImportMinimize.hidden = !isRunning;
@@ -356,8 +327,8 @@ export function createAudioImportUI(deps) {
 
   const {
     resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
-    handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
-  } = createImportForm({state,elements,abandon,setRunningUi,idleText:IDLE_BUTTON_TEXT});
+    astra,handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
+  } = createImportForm({state,elements,abandon,setRunningUi,loadAudioImportResult,running,idleText:IDLE_BUTTON_TEXT});
 
   function failOwner(owner, message) {
     owner.terminal = true;
@@ -389,13 +360,14 @@ export function createAudioImportUI(deps) {
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
     const { runDemucs, backend, clip } = importOptions();
     const piano=goal(elements,url,file,backend,runDemucs,clip);
-    const error = validateAudioImportInput({ url, file }) || clip.error ||
+    const error = validateAudioImportInput({ url, file }) || clip.error || astra?.validate(clip) ||
       (piano&&!piano.permitted?"Подтвердите право на загрузку или выберите свой аудиофайл.":null);
     if (error) {
       showAudioImportError(error);
       return;
     }
 
+    astra?.clear(); // One confirmation per job, including after a failure.
     abandon(); // a previous import (if any) is superseded
     const token = generation;
     const owner = {
@@ -424,7 +396,7 @@ export function createAudioImportUI(deps) {
     elements.audioImportSuccess.hidden = true;
     elements.audioImportError.hidden = true;
 
-    if (file?.arrayBuffer && typeof indexedDB!=="undefined") {
+    if (!backend.startsWith("astra-") && file?.arrayBuffer && typeof indexedDB!=="undefined") {
       owner.cacheKey = await fingerprint(file,backend,runDemucs,clip.start,clip.end);
       const hit = state.repeatFragment ? null : await cached(owner.cacheKey);
       if (!isCurrent(token)) return;
@@ -439,7 +411,8 @@ export function createAudioImportUI(deps) {
     let prepared;
     try {
       prepared = await api.prepareAudioImport(
-        { url, file, runDemucs, backend, clipStart: clip.start ?? null, clipEnd: clip.end ?? null },
+        { url, file, runDemucs, backend,
+          ...(backend.startsWith("astra-")?{astraConsent:true,linkRights:piano?.permitted}:{}),clipStart: clip.start ?? null, clipEnd: clip.end ?? null },
         { signal: owner.controller.signal },
       );
     } catch (err) {
@@ -539,8 +512,9 @@ export function createAudioImportUI(deps) {
   }
 
   function enableRetry() {
-    elements.audioImportGenerate.disabled = false;
+    elements.audioImportGenerate.disabled = Boolean(astra?.code());
     elements.audioImportGenerate.textContent = IDLE_BUTTON_TEXT;
+    astra?.sync();
   }
 
   function finishOwner(owner, jobId) {
@@ -681,6 +655,7 @@ export function createAudioImportUI(deps) {
 
   return {
     openAudioImportDialog,
+    resumeAstra:code=>astra?.resume(code),
     closeAudioImportDialog,
     minimizeAudioImport,
     isRunning: running,

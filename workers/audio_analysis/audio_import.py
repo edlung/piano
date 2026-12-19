@@ -77,6 +77,8 @@ STAGE_PROGRESS = {
     "detecting_tempo": 55,
     "transcribing_melody": 70,
     "detecting_chords": 78,
+    "astra_vision": 80,
+    "astra_arrange": 83,
     "cleaning_midi": 85,
     "building_timeline_track": 95,
     "completed": 100,

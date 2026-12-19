@@ -55,8 +55,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-BG10aDpU.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-dDxHyTDX.css">
+    <script type="module" crossorigin src="/assets/index-Dv6bUl38.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CpCswi2D.css">
   </head>
   <body class="neothesiaSkin">
     <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
@@ -539,8 +539,9 @@
         </header>
         <div class="pianoGoals">
           <label>Цель импорта
-            <select id="importGoal"><option value="score">Снять исполнение</option><option value="piano">Сделать версию для пианино</option></select>
+            <select id="importGoal"><option value="score">Снять исполнение</option><option value="piano">Сделать версию для пианино</option><option value="astra">Astra Studio</option></select>
           </label>
+          <button id="openAstra" type="button">Astra Studio</button>
           <label hidden id="importLevelField">Сложность
             <select id="importLevel"><option value="0">Первые шаги</option><option value="1" selected>Две руки</option><option value="2">Концертная</option></select>
           </label>
@@ -548,6 +549,38 @@
           <button id="importAll" hidden type="button">Вся запись</button>
           <small id="importFragment" aria-live="polite" hidden></small>
         </div>
+        <section class="astraIntake" id="astraIntake" hidden aria-label="Astra Studio">
+          <div class="astraHeading">
+            <div class="astraMark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div><strong>Astra Studio</strong><small>Из песни в две руки</small></div>
+          </div>
+          <div class="astraTabs">
+            <button type="button" id="astraExamples" aria-pressed="true">Примеры</button>
+            <button type="button" id="astraOwn" aria-pressed="false">Своя запись</button>
+          </div>
+          <div id="astraCollection">
+            <p>Послушайте исходник и сравните три версии. Без новых запросов в OpenAI.</p>
+            <div class="astraTracks">
+              <button type="button" data-song="pop"><span>Летний поезд</span><small>Поп · 2:13</small></button>
+              <button type="button" data-song="swing"><span>Старая пристань</span><small>Свинг · 2:13</small></button>
+              <button type="button" data-song="waltz"><span>Письма с моря</span><small>Вальс · 2:04</small></button>
+            </div>
+            <small id="exampleStatus" role="status">Три оригинальные синтезированные пьесы</small>
+          </div>
+          <div id="astraSettings" hidden>
+            <div class="astraFields">
+              <label>Способ обработки<select id="astraMode"><option value="studio">Astra Studio</option><option value="vision">Astra Vision</option></select></label>
+              <label id="astraStyleField">Сопровождение<select id="astraStyle"><option value="flow">Арпеджио</option><option value="sparse">Редкий бас</option><option value="pulse">Синкопы</option></select></label>
+              <label>Размах руки<select id="astraSpan"><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>11</option><option>12</option></select></label>
+              <label>Лимит на запись<select id="astraLimit"><option value="50">$0,50</option><option value="100">$1</option><option value="200" selected>$2</option><option value="500">$5</option><option value="1000">$10</option><option value="2500">$25</option></select></label>
+            </div>
+            <p id="astraNotice"></p>
+            <small id="astraEstimate"></small>
+            <small id="astraAccess" role="status"></small>
+            <label class="astraPermission"><input id="astraConsent" type="checkbox"><span id="astraConsentText"></span></label>
+            <button type="button" id="astraLocal">Оставить обработку на Mac mini · $0</button>
+          </div>
+        </section>
         <div class="audioImportOptions" role="tablist" aria-label="Источник записи">
           <button id="audioImportYoutubeTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="youtubeImportPanel">Ссылка YouTube</button>
           <button id="audioImportFileTab" type="button" role="tab" aria-selected="false" aria-controls="audioDropzone">Аудиофайл</button>

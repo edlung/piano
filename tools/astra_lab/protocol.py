@@ -5,6 +5,8 @@ import json
 import struct
 import zlib
 
+from workers.astra.transport import ceiling as ceiling
+
 from . import phrase
 from .edition import trial
 from .fixtures import score, wav
@@ -140,24 +142,6 @@ def request(mode, i=-1, candidates=None):
         input=[dict(role="user", content=body)],
         text=dict(format=dict(type="json_schema", name="piano", schema=schema, strict=True)),
     )
-
-
-def ceiling(payload):
-    # Microdollars. Count even a cache write, a full token per byte of ASCII
-    # instruction/schema, at least 1200 per WAV and 4096 for each lab PNG.
-    content = payload["input"][0]["content"]
-    units = 1024 + len(json.dumps(payload["text"])) + len(content[0]["text"].encode())
-    for part in content[1:]:
-        if part["type"] == "input_image":
-            units += 4096
-        elif part["type"] == "input_audio":
-            # Upper bound at 20 tokens/s for the fixed 16 kHz mono s16 WAVs.
-            units += max(1200, len(part["audio_url"]) // 1600 + 1)
-        else:
-            raise ValueError("Unexpected content")
-    if units > 24000:
-        raise ValueError("Oversized experiment")
-    return units * 20 + payload["max_output_tokens"] * 40
 
 
 def check(value, schema):

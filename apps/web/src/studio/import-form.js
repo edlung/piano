@@ -1,7 +1,8 @@
+import {bindAstra} from "./astra-form.js";
 import {bindGoal} from "./import-goal.js";
 import { estimateImport,estimateMessage,YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
 
-export function createImportForm({state,elements,abandon,setRunningUi,idleText}) {
+export function createImportForm({state,elements,abandon,setRunningUi,idleText,loadAudioImportResult,running}) {
   const budget=elements.audioImportDialog?.querySelector?.("#importBudget");
   let generation=0,timer,controller;
   function showBudget() {
@@ -44,6 +45,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     },320);
   }
   bindGoal(elements,updateAudioImportForm);
+  const astra=bindAstra(elements,updateAudioImportForm,loadAudioImportResult,running);
   if(budget) {
     budget.querySelector("#budgetMidi").onclick=()=>{abandon();elements.audioImportDialog.close();elements.file.click();};
     elements.audioImportDialog.addEventListener("input",ev=>{
@@ -54,6 +56,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
   function resetAudioImportModal() {
     abandon();
     state.audioImportJobId = null;
+    astra?.reset();
     if(state.repeatFragment) clearFragment();
     state.audioImportFile = null;
     state.audioImportSource = "youtube";
@@ -77,6 +80,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
   }
 
   function setAudioImportSource(source) {
+    astra?.clear();
     if(state.repeatFragment && source!=="file") clearFragment();
     state.audioImportSource = source;
     const isYoutube = source === "youtube";
@@ -121,6 +125,7 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     elements.audioClipEnd.value="";
   }
   function setAudioImportFile(file) {
+    astra?.clear();
     if(state.repeatFragment && state.audioImportFile!==file) clearFragment();
     state.audioImportFile = file;
     elements.audioDropzoneText.textContent = file ? file.name : "Перетащите аудио сюда или выберите файл";
@@ -131,14 +136,18 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     const url = state.audioImportSource === "youtube" ? elements.youtubeUrlInput.value.trim() : "";
     const file = state.audioImportSource === "file" ? state.audioImportFile : null;
     const error = validateAudioImportInput({ url, file });
-    elements.audioImportGenerate.disabled = Boolean(error);
+    if(running?.()) return;
+    astra?.sync();
+    const validation=astra?.validate(importOptions().clip);
+    elements.audioImportGenerate.disabled = Boolean(error || validation ||
+      (astra?.code() && url && !elements.audioImportDialog.querySelector("#linkConsent").checked));
     elements.audioImportError.hidden = true;
     // A disabled button alone does not say what is wrong with a channel link.
     const list = error === YOUTUBE_LIST_TEXT;
     elements.youtubeUrlError.textContent = list ? error : "";
     elements.youtubeUrlError.hidden = !list;
     elements.youtubeUrlInput.ariaInvalid = String(list);
-    showBudget();
+    if(!astra?.offline())showBudget();
   }
 
   /** What is on the recording and which model to use, from the radio cards. */
@@ -152,11 +161,12 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     const clip = elements.audioClipStart || elements.audioClipEnd
       ? clipRange(elements.audioClipStart?.value, elements.audioClipEnd?.value)
       : { start: null, end: null };
-    return { runDemucs, backend, clip };
+    const code=astra?.code();
+    return { runDemucs:code?false:runDemucs, backend:code||backend, clip };
   }
 
   return {
-    resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
+    astra,resetAudioImportModal,setAudioImportSource,handleAudioImportFile,handleAudioDropOver,
     handleAudioDrop,setAudioImportFile,updateAudioImportForm,importOptions,
   };
 }

@@ -344,12 +344,12 @@ export function estimateMessage(budget) {
  * reservation that the server expires.
  */
 /**
- * @param {{url?: string, file?: File|null, runDemucs?: boolean, backend?: string,
+ * @param {{url?: string, file?: File|null, runDemucs?: boolean, backend?: string, astraConsent?:boolean, linkRights?:boolean,
  *   clipStart?: number|null, clipEnd?: number|null}} input
  * @param {{signal?: AbortSignal|null}} [options]
  */
 export async function prepareAudioImport(
-  { url, file, runDemucs = false, backend = "piano_transcription", clipStart = null, clipEnd = null },
+  { url, file, runDemucs = false, backend = "piano_transcription", clipStart = null, clipEnd = null,astraConsent=false,linkRights=false },
   { signal } = {},
 ) {
   const error = validateAudioImportInput({ url, file });
@@ -357,7 +357,16 @@ export async function prepareAudioImport(
     throw new Error(error);
   }
   const seconds=clipSeconds(clipStart,clipEnd);
+  /** @type {Record<string,string>} */
   const headers={"X-Piano-Seconds":String(seconds),"X-Piano-Stems":runDemucs?"1":"0"};
+  if(backend.startsWith("astra-")) {
+    if(!astraConsent||(!file&&!linkRights))throw new Error("Подтвердите права и передачу данных для Astra.");
+    const token=getToken();
+    if(!token)throw new Error("Для Astra войдите в свою учётную запись.");
+    headers.Authorization="Bearer "+token;
+    headers["X-Piano-Astra"]=backend.startsWith("astra-studio-")?"charts-notes-v1":"charts-v1";
+    if(!file)headers["X-Piano-Link-Rights"]="confirmed";
+  }
   try {
     const budget=await estimateImport({file,runDemucs,clipStart,clipEnd},signal);
     if(!budget?.ready)throw new Error(estimateMessage(budget));

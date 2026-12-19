@@ -1,4 +1,8 @@
-# Piano Trainer 1.5
+# Piano Trainer 1.6 · DEV
+
+[Astra Studio и проверка шести полных записей](reports/astra-studio-1.6/README.md)
+
+В DEV откройте «Импорт» → «Аудиофайл» → «Astra Studio». Выберите одну из трёх учебных пьес и сравните исходное звучание, локальную версию, Astra Vision и Astra Studio на одной временной шкале. Примеры используют уже полученные результаты. Для своих записей по умолчанию доступно локальное распознавание.
 
 [Что нового в 1.5](reports/V15.md) · [Пять экспериментов с Astra и плеер для сравнения](reports/astra-five/README.md) · [План и эксперименты](reports/roadmap-1.5/README.md) · [Версия 1.4](reports/V14.md) · [План и проверка удобства](reports/roadmap-1.4/README.md) · [Версия 1.3](reports/V13.md) · [Версия 1.2](reports/V12.md) · [Проверка выпуска](docs/RELEASE_CHECKLIST.md)
 

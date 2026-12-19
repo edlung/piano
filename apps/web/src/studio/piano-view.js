@@ -8,7 +8,9 @@ import {purpose,wholeSong} from "./import-goal.js";
 import {comparison} from "./piano-listen.js";
 import {saveVersions,restoreVersions} from "./piano-history.js";
 import {propose,applyEdits} from "./piano-edits.js";
-import {composer,handsFor,levels,mapScore} from "./piano-score.js";
+import {handsFor,levels} from "./piano-score.js";
+import {astraScores,astraWork} from "./astra-score.js";
+import {astraControls,names} from "./astra-controls.js";
 import {scope} from "./import-cache.js";
 import {photoCheck} from "./sheet-review.js";
 
@@ -30,20 +32,34 @@ export function renderPiano(panel,app){
   if(!doc.song||!doc.barCount())return node("p",panel,"Сначала откройте пьесу.");
   const song=doc.song;
   const info=purpose(song);
-  const score=mapScore(doc);
+  const scores=astraScores(doc);
+  const meta=song.analysis?.astra;
+  const preferred=scores.hybrid?"hybrid":scores.studio?"studio":scores.vision?"vision":"local";
   const key=JSON.stringify([scope(),doc.documentId,layoutFor(doc).score]);
-  if(sessions.get(song)?.key!==key)sessions.set(song,{key,variants:new Map(),level:info?.level??1,span:9});
+  const initial=info?.level??meta?.level;
+  if(sessions.get(song)?.key!==key)sessions.set(song,{key,variants:new Map(),mode:preferred,
+    level:[0,1,2].includes(initial)?initial:1,
+    span:Number.isInteger(meta?.span)&&meta.span>=5&&meta.span<=12?meta.span:9});
   const session=sessions.get(song);
+  if(!scores[session.mode])session.mode=preferred;
+  let score=scores[session.mode];
+  const active={map:score.map,get notes(){return score.notes;},get bars(){return score.bars;}};
   const head=node("section",panel,"","studioBlock pianoBox");
   const heading=node("h3",head,"Версия для пианино");
   heading.tabIndex=-1;
   node("small",head,"Исходник остаётся в недавних. Изменения сохраняются на этом устройстве.");
   const data=song.analysis;
   if(data?.mixReview)node("p",head,mixReviewText(data.mixReview));
-  if(info?.mix)node("small",head,"Общий микс · обе руки определены по высоте и движению голосов.");
+  if(info?.mix&&!meta)node("small",head,"Общий микс · обе руки определены по высоте и движению голосов.");
   if(data?.separation?.requested)node("p",head,data.separation.fallback_to_mix?
     "Разделение недоступно. Распознан общий микс.":"Дорожки разделены · ведущая партия "+data.parts?.lead+" · бас "+data.parts?.bass+" до объединения.");
   if(data?.modelWarning)node("p",head,"Сохранены ноты одной модели. Вторая не вернула пригодного результата.");
+  const refreshAstra=astraControls(head,meta,scores,session,change,([a,b])=>{
+    const index=ms=>Math.min(count,1+doc.barIndexAtBeat(doc.timeMap.secondsToBeat(ms/1000)));
+    from.value=String(index(a));to.value=String(index(b-1));
+    range();
+    listen.seek(doc.timeMap.secondsToBeat(a/1000));
+  });
   const controls=node("div",head,"","pianoFields");
   const level=select(controls,"Сложность",levels,session.level);
   const span=select(controls,"Размах руки",[5,6,7,8,9,10,11,12].map(n=>n+" полут."),session.span-5);
@@ -56,7 +72,7 @@ export function renderPiano(panel,app){
   });
   let current,work,preview=null,paused=false,timer;
   const version=()=>current.history.at(-1);
-  const listen=comparison(head,app,score,info,()=>preview?.notes??current?.history.at(-1)?.notes??[]);
+  const listen=comparison(head,app,active,info,()=>preview?.notes??current?.history.at(-1)?.notes??[]);
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
@@ -121,7 +137,7 @@ export function renderPiano(panel,app){
   panel.insertBefore(save,box);
   const selectedCaption=node("h3",save,"Сыграть или сохранить");
   const launch=node("div",save,"","pianoButtons");
-  const output=()=>song.title+" · "+levels[session.level]+" · v"+version().revision;
+  const output=()=>song.title+(meta?" · "+names[session.mode]:"")+" · "+levels[session.level]+" · v"+version().revision;
   const bytes=()=>writeArrangementMidi(song,handsFor(version().notes));
   async function play(mode){
     try{
@@ -144,10 +160,11 @@ export function renderPiano(panel,app){
     app.downloadBlob(xml,output()+".musicxml","application/vnd.recordare.musicxml+xml");
   });
   if(info&&(info.clip.start||info.clip.end))action(save,"Подготовить всю запись",()=>wholeSong(app,info,session.level));
-  photoCheck(panel,app,score,selection);
+  photoCheck(panel,app,active,selection);
   function draw(){
     if(!current?.history.length)return;
     const v=preview??version();
+    refreshAstra(current.history[0].localLeft);
     const added=v.notes.filter(n=>n.generated).length;
     status.textContent="Версия "+v.revision+" · "+(v.notes.length-added)+" из исходника · "+added+" добавлено · "+
       v.skipped.length+" пропущено с учётом рук";
@@ -184,8 +201,9 @@ export function renderPiano(panel,app){
   function change(){
     clearTimeout(timer);clear();paused=false;
     session.level=level.selectedIndex;session.span=span.selectedIndex+5;
-    const variant=session.level+"-"+session.span;
-    if(!session.variants.has(variant))session.variants.set(variant,{id:key+variant,history:[],work:composer(score,session.level,session.span)});
+    score=scores[session.mode];
+    const variant=(meta?session.mode+"-":"")+session.level+"-"+session.span;
+    if(!session.variants.has(variant))session.variants.set(variant,{id:key+variant,history:[],work:astraWork(score,session.level,session.span)});
     current=session.variants.get(variant);work=current.work;
     hold.textContent="Приостановить";hold.hidden=false;box.hidden=save.hidden=true;
     build();

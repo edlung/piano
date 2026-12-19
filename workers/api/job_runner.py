@@ -56,6 +56,8 @@ from workers.api.db import (
 )
 from workers.api.host_capacity import admission, model_slot
 from workers.api.snapshot_budget import DISK_HINT
+from workers.astra.access import options as astra_options
+from workers.astra.pipeline import enhance
 from workers.audio_analysis.audio_import import (
     STAGE_MESSAGES,
     STAGE_PROGRESS,
@@ -466,10 +468,14 @@ async def execute_audio_import(attempt: Attempt) -> dict[str, Any]:
         work_dir,
         bool(job.get("runDemucs")),
         cancel_check,
-        backend=job["backend"]
+        backend="ensemble"
+        if astra_options(job.get("backend"))
+        else job["backend"]
         if job.get("backend") in {"piano_transcription", "transkun", "compare", "ensemble"}
         else "auto",
     )
+    if astra_options(job.get("backend")):
+        await enhance(attempt, wav_path, result)
     await attempt.stage("cleaning_midi")
     output_midi = work_dir / "output.mid"
     source_midi = Path(result.midi_path)

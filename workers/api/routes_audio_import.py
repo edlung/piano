@@ -73,6 +73,7 @@ from workers.api.prepared_storage import end_prepared
 from workers.api.rate_limit import create_limit
 from workers.api.snapshot_budget import DISK_HINT
 from workers.api.upload_intake import IntakeLimitExceeded, bounded_receive, stage_multipart, too_large, too_slow
+from workers.astra import access as astra_access
 from workers.audio_analysis.audio_import import (
     AudioImportError,
     ClipRange,
@@ -136,6 +137,8 @@ def _declared_length(request: Request) -> int | None:
 
 
 def _validate_model(value: Any) -> str:
+    if astra_access.options(value):
+        return value
     if not isinstance(value, str) or value not in {"auto", "piano_transcription", "transkun", "compare", "ensemble"}:
         raise AudioImportError("Choose Piano Transcription Inference or Transkun V2.")
     return str(value)
@@ -269,6 +272,12 @@ async def prepare_audio_import_job(
                 backend = _validate_model(fields.get("backend", "auto"))
                 clip = normalize_clip(fields.get("clipStart"), fields.get("clipEnd"))
                 source_type, file_path = "file", str(source_path)
+            if astra_access.options(backend):
+                if not await asyncio.to_thread(astra_access.allowed, backend, owner_user_id, request.headers, is_json):
+                    raise HTTPException(
+                        status_code=403, detail="Для Astra нужны подключённая учётная запись и согласие на обработку."
+                    )
+                run_demucs = False
             expires_at = await db_finish_intake(
                 job_id,
                 staged_bytes=staged_bytes,

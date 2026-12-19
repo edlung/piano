@@ -1,0 +1,60 @@
+#audioImportDialog :is(.astraIntake,.astraIntake *,#openAstra)[hidden],
+#audioImportDialog.astraActive :is(#modelOptions,.audioImportForm>.choiceGroup),
+#audioImportDialog.astraDemo :is(.audioImportOptions,#youtubeImportPanel,#audioDropzone,#clipDetails,#importBudget,
+  .audioDisclaimer,#audioImportGenerateButton,#importLevelField,#importTry,#importAll,#importFragment) {display:none}
+#openAstra{background:#b69cff21;color:#decfff;border-color:#c6b1fa70;font-weight:650}
+#openAstra::before{content:"";display:inline-block;background:#71e1cf;width:8px;height:8px;border-radius:100%;margin-right:8px}
+#openAstra:hover{background:#b69cff40}
+#astraIntake,.astraResults{
+  display:grid;gap:13px;border-radius:18px;padding:16px;background:radial-gradient(ellipse at top right,#49366985,transparent 72%),#151b2c;
+  border:1px solid #b7a2f44a;color:#f7f5ff;min-width:0
+}
+.astraDemo .pianoGoals:has(#importLevelField:not([hidden])){display:flex}
+.astraIntake>*{min-width:0}
+.astraHeading{display:flex;gap:13px;align-items:center}
+.astraHeading strong{font-size:21px;font-weight:650;letter-spacing:-.035em}
+.astraHeading small{display:block}
+.astraMark{display:flex;align-items:center;justify-content:center;gap:3px;
+  width:48px;height:48px;background:linear-gradient(150deg,#ccbaff,#79e8d7);border-radius:15px;flex-shrink:0}
+.astraMark i{width:3px;height:15px;background:#17172b;border-radius:5px}
+.astraMark i:nth-child(2n){height:23px}
+.astraMark i:nth-child(3n){height:9px}
+.astraMark i:nth-child(4){height:31px}
+.astraIntake button,.astraResults button {min-height:44px;min-width:0;font:inherit;font-size:14px;white-space:normal}
+.astraTabs,.astraTracks,.astraFields,#astraCollection,#astraSettings{display:grid;gap:9px;min-width:0}
+.astraTabs,.astraFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.astraTabs{background:#0f1222;border-radius:14px;padding:4px}
+.astraTabs button{border-color:transparent;background:transparent;padding:6px 9px;color:#c8c7dc;border-radius:10px}
+.astraTabs [aria-pressed=true]{color:#251a3f;background:#c7b4ff;font-weight:650}
+.astraTracks{grid-template-columns:repeat(3,minmax(0,1fr));margin:3px 0}
+.astraTracks button{display:flex;align-items:flex-start;flex-direction:column;justify-content:space-between;
+  text-align:left;gap:7px;background:#31344a;border-color:#d7c6ff45;color:#f6f4ff;padding:14px;border-radius:14px}
+.astraTracks button:hover{background:#3c415a;border-color:#7fe6cd}
+.astraTracks button span{font-weight:650;font-size:16px}
+#astraIntake small,.astraResults small,#astraIntake p{font-size:13px;color:#c5c7dd;line-height:1.45;margin:0;white-space:normal}
+#astraIntake .astraTracks small,#astraAccess{color:#89e8d6}
+#astraIntake label{display:grid;gap:5px;min-width:0;font-size:13px}
+#astraIntake select{width:100%;font:inherit;min-width:0;font-size:16px;min-height:44px;padding:6px 7px;color:inherit;
+  border:1px solid #8c91b570;background:#151729;border-radius:12px}
+#astraIntake label.astraPermission{display:flex;gap:10px;padding-block:9px;line-height:1.5;align-items:flex-start}
+#astraConsent{flex:none;margin:2px 0;width:18px;height:18px}
+.astraResults{gap:9px;padding:12px}
+.astraResults .astraTabs{display:flex;flex-wrap:wrap;gap:5px}
+.astraResults .astraTabs button{flex:1 1 88px}
+.astraIntake :focus-visible,.astraResults :focus-visible{outline:2px solid #9ef3df;outline-offset:2px}
+@media(max-width:540px){
+  #astraIntake{padding:12px}
+  .astraTracks{grid-template-columns:minmax(0,1fr)}
+  .astraTracks button{align-items:center;flex-direction:row;flex-wrap:wrap;min-height:52px;padding:10px}
+}
+@media(max-width:440px){
+  .astraFields{grid-template-columns:minmax(0,1fr)}.astraTabs button{padding-inline:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #astraIntake,.astraResults{animation:pianoAppear .22s ease-out}
+  .astraMark i{animation:astraPulse .58s ease both}
+  .astraMark i:nth-child(odd){animation-delay:.13s}
+  .astraTracks button{transition:background .16s,border-color .16s,transform .16s}
+  .astraTracks button:active{transform:scale(.98)}
+  @keyframes astraPulse{0%{transform:scaleY(.35)}55%{transform:scaleY(1.18)}100%{transform:scaleY(1)}}
+}

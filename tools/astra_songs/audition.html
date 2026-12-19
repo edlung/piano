@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Astra Studio · Прослушивание</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 70% 20%,#303052 0,transparent 64%),#10111c;color:#f9f8ff;
+min-height:100vh;font:16px/1.5 system-ui,sans-serif}
+main{padding:30px 24px 48px;max-width:1070px;margin:auto}
+header,footer,.actions,.playline{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+header,footer,.actions{justify-content:space-between}
+header{padding-bottom:28px;font-weight:650;letter-spacing:-.025em}
+small,.side,footer,.copy,p{font-size:14px;color:#bfbdd0}
+i{color:#7ee2cd;font:inherit}
+h1{font-size:clamp(1.9rem,4vw,3rem);letter-spacing:-.045em;line-height:1.07;margin:16px 0 6px}
+p{margin:6px 0}
+.grid{display:grid;grid-template-columns:290px 1fr;gap:16px}
+nav,article{min-width:0;background:#1e1e3099;border-radius:24px;border:1px solid #b5acfb32;padding:14px}
+button,a{color:inherit;min-height:46px;border-radius:12px;border:1px solid #dadeff28;cursor:pointer;background:#ffffff04;
+font:inherit;font-size:14px;padding:10px 12px;text-decoration:none;text-align:center}
+button:hover,a:hover{background:#ffffff15}
+:focus-visible{outline:2px solid #81ead3;outline-offset:2px}
+nav{display:grid;gap:6px}
+nav button{text-align:left;border:1px solid transparent;font-size:16px}
+nav small{display:block;margin-top:2px;font-size:13px}
+button[aria-pressed=true]{background:#8ce6cf14;border-color:#8ce6cf8a;color:#8ce6cf}
+article{display:flex;flex-direction:column;gap:22px;padding:clamp(16px,4vw,32px);
+background:radial-gradient(ellipse at 84% 4%,#53427875,transparent 68%),#1b1c2b}
+.versions{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));border-radius:16px;background:#111221;padding:5px}
+.versions button{border-color:transparent;color:#c9c9dc;font-weight:550;padding:8px 4px}
+.versions button[aria-pressed=true]{background:#c2aeff;color:#1e1c30}
+#player{width:100%;display:block;margin:auto;accent-color:#86dfcd}
+#subtitle{color:#d1ccdd}
+#kind{color:#91e6d9;letter-spacing:.15em;font-size:11px;font-weight:bold;text-transform:uppercase}
+#desc{min-height:44px}
+footer{margin:18px 4px;align-items:flex-start;font-size:13px}
+.copy{max-width:640px;font-size:13px}
+#links{display:flex;gap:8px;flex-wrap:wrap}
+#links a{color:#ddceff}
+#links[hidden],[hidden]{display:none}
+#counts{font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ main{padding:18px 12px}header{padding:0 6px 16px}.grid{grid-template-columns:1fr}
+ nav{grid-row:2;grid-template-columns:1fr 1fr;padding:8px}
+ nav button{padding:8px;overflow-wrap:anywhere;font-size:14px}
+ nav small{font-size:12px}
+ article{gap:16px} .versions{grid-template-columns:1fr 1fr}.versions button:nth-child(5){grid-column:1/-1}
+ footer{padding:0 6px}
+}
+@media(prefers-reduced-motion:no-preference){a,button{transition:background-color .18s,color .18s}}
+</style>
+<main>
+  <header><span><i>▮▏▎▍▏</i> &nbsp; Astra Studio &nbsp;·&nbsp; 1.6</span><small>Полные записи · Локальное прослушивание</small></header>
+  <div class="grid">
+    <nav aria-label="Выбор записи"></nav>
+    <article>
+      <div><div id="kind"></div><h1></h1><p id="subtitle"></p></div>
+      <div class="versions" role="group" aria-label="Выбор версии"></div>
+      <audio id="player" controls preload="metadata" aria-label="Прослушивание"></audio>
+      <div aria-live="polite"><div id="counts"></div><p id="desc"></p></div>
+      <div id="links"><a id="mid" download>MIDI ↓</a><a id="xml" download>MusicXML ↓</a><a id="reference" download>Эталон MIDI ↓</a></div>
+    </article>
+  </div>
+  <footer><span class="copy">Смените версию во время воспроизведения, чтобы сравнить одну фразу. Для трёх открытых фонограмм нет проверенных эталонных нот. Все аранжировки требуют проверки на слух.</span><a href="CREDITS.md">Источники и лицензии</a></footer>
+</main>
+<script>
+const tracks=__TRACKS__;
+const files=__DOWNLOADS__;
+function download(selector,path){
+ const a=node(selector);
+ if(a.href.startsWith("blob:"))URL.revokeObjectURL(a.href);
+ a.removeAttribute("href");
+ if(!files[path])return;
+ const bytes=Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0));
+ const type=path.endsWith(".mid")?"audio/midi":"application/vnd.recordare.musicxml+xml";
+ a.download=path.replace("/","-");
+ a.href=URL.createObjectURL(new Blob([bytes],{type}));
+}
+const node=sel=>document.querySelector(sel);
+const player=node("#player");
+const modes={
+source:["Оригинал","Слушайте оригинальную фонограмму в моно и сравнивайте с переложением для двух рук."],
+local:["Локально","Mac mini распознал запись, выбрал мелодию и построил сопровождение."],
+vision:["Astra Vision","Astra распознала ноты по графикам. Mac mini создал сопровождение."],
+studio:["Astra Studio","Правая рука совпадает с Vision. Astra написала левую руку, Mac mini проверил размах, скорость и пересечения."],
+hybrid:["Гибрид","В 10 фрагментах без мелодии от Vision добавлен верхний голос с Mac mini. Проверьте результат на слух с 0:16."]};
+function buttons(target,items,activate){
+ const group=node(target);
+ for(const [id,name,detail] of items){
+   const button=document.createElement("button");
+   button.dataset.key=id;button.textContent=name;
+   if(detail){const info=document.createElement("small");info.textContent=detail;button.append(info)}
+   button.onclick=()=>activate(id);group.append(button)
+ }
+ return id=>Array.from(group.children).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.key===id)));
+}
+let selected=tracks[0].id,mode="studio",last=0,wants=false,change=0;
+const songButtons=buttons("nav",tracks.map(t=>[t.id,t.title,t.artist]),id=>{
+ if(id!==selected){selected=id;show(false)}
+});
+const modeButtons=buttons(".versions",Object.entries(modes).map(([k,[v]])=>[k,v]),id=>{
+ if(id!==mode){mode=id;show(true)}
+});
+function show(keep){
+ const song=tracks.find(t=>t.id===selected);
+ const extra=!!song.counts.hybrid;
+ node('[data-key="hybrid"]').hidden=!extra;
+ if(!extra&&mode==="hybrid")mode="studio";
+ const serial=++change;
+ const continuePlaying=keep&&(!player.paused||wants);
+ if(!keep)last=0;
+ else if(player.readyState)last=player.currentTime;
+ wants=continuePlaying;
+ player.pause();
+ songButtons(selected);modeButtons(mode);
+ const time=Math.round(song.duration);
+ node("#kind").textContent=(song.original?"Эталон известен":"Открытая запись")+"   ·   "+Math.floor(time/60)+":"+String(time%60).padStart(2,"0");
+ node("h1").textContent=song.title;
+ node("#subtitle").textContent=song.artist;
+ const count=song.counts[mode];
+ node("#counts").textContent=count?"Нот в правой руке · "+count[0]+"     /     в левой · "+count[1]:"Исходная запись";
+ node("#desc").textContent=modes[mode][1]+(extra&&["vision","studio"].includes(mode)?" В 10 из 13 фрагментов пропала правая рука. Сравните с гибридом.":"");
+ node("#mid").hidden=node("#xml").hidden=!count;
+ node("#reference").hidden=!song.original;
+ const path=selected+"/"+mode;
+ download("#mid",path+".mid");download("#xml",path+".musicxml");
+ download("#reference",selected+"/reference.mid");
+ player.onloadedmetadata=()=>{
+   if(serial!==change)return;
+   player.currentTime=Math.min(last,player.duration||song.duration);
+   wants=false;
+ };
+ player.onerror=()=>{wants=false;node("#desc").textContent="Распакуйте архив целиком и откройте index.html рядом с папками песен."};
+ player.src=path+".mp3";
+ if(continuePlaying)player.play().catch(()=>{if(serial===change)wants=false});
+}
+show(false);
+</script>
+</html>
