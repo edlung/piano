@@ -1,0 +1,1173 @@
+{
+  "application": "Piano Trainer",
+  "builds": {
+    "1.1.0": "599d0fe",
+    "candidate": "2a63f3c (static UI only)"
+  },
+  "method": "Playwright, guest contexts, programmatic input. Cases are runs, not participants. See README.md.",
+  "run_count": 68,
+  "runs": [
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        390,
+        844
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 473,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 28,
+      "next_action": {
+        "top_px": 347,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        844,
+        390
+      ],
+      "motion": "reduce",
+      "visible_controls": 20,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 424,
+        "height_px": 43,
+        "center_hit": false
+      },
+      "c4_px": 60,
+      "next_action": {
+        "top_px": 297,
+        "height_px": 48,
+        "center_hit": false
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        1366,
+        820
+      ],
+      "motion": "reduce",
+      "visible_controls": 22,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 463,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "c4_px": 98,
+      "next_action": {
+        "top_px": 370,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:02. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        820,
+        1180
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 550,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 59,
+      "next_action": {
+        "top_px": 546,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        320,
+        640
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 465,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 23,
+      "next_action": {
+        "top_px": 284,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        390,
+        844
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 473,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 28,
+      "next_action": {
+        "top_px": 347,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:02. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        844,
+        390
+      ],
+      "motion": "reduce",
+      "visible_controls": 20,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 424,
+        "height_px": 43,
+        "center_hit": false
+      },
+      "c4_px": 60,
+      "next_action": {
+        "top_px": 297,
+        "height_px": 48,
+        "center_hit": false
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:02. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        1366,
+        820
+      ],
+      "motion": "reduce",
+      "visible_controls": 22,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 463,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "c4_px": 98,
+      "next_action": {
+        "top_px": 370,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        820,
+        1180
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 550,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 59,
+      "next_action": {
+        "top_px": 546,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:02. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        320,
+        640
+      ],
+      "motion": "reduce",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 465,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 23,
+      "next_action": {
+        "top_px": 284,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:02. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        390,
+        844
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 473,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 28,
+      "next_action": {
+        "top_px": 347,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        844,
+        390
+      ],
+      "motion": "no-preference",
+      "visible_controls": 20,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 424,
+        "height_px": 43,
+        "center_hit": false
+      },
+      "c4_px": 60,
+      "next_action": {
+        "top_px": 297,
+        "height_px": 48,
+        "center_hit": false
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        1366,
+        820
+      ],
+      "motion": "no-preference",
+      "visible_controls": 22,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 463,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "c4_px": 98,
+      "next_action": {
+        "top_px": 370,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        820,
+        1180
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 550,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 59,
+      "next_action": {
+        "top_px": 546,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        320,
+        640
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 465,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 23,
+      "next_action": {
+        "top_px": 284,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        390,
+        844
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 473,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 28,
+      "next_action": {
+        "top_px": 347,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        844,
+        390
+      ],
+      "motion": "no-preference",
+      "visible_controls": 20,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 424,
+        "height_px": 43,
+        "center_hit": false
+      },
+      "c4_px": 60,
+      "next_action": {
+        "top_px": 297,
+        "height_px": 48,
+        "center_hit": false
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        1366,
+        820
+      ],
+      "motion": "no-preference",
+      "visible_controls": 22,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 463,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "c4_px": 98,
+      "next_action": {
+        "top_px": 370,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        820,
+        1180
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 550,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 59,
+      "next_action": {
+        "top_px": 546,
+        "height_px": 48,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:03. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "course",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        320,
+        640
+      ],
+      "motion": "no-preference",
+      "visible_controls": 19,
+      "start_position": "0:40",
+      "home_label": "Piano",
+      "first_action": {
+        "top_px": 465,
+        "height_px": 43,
+        "center_hit": true
+      },
+      "c4_px": 23,
+      "next_action": {
+        "top_px": 284,
+        "height_px": 66,
+        "center_hit": true
+      },
+      "after_reload": "Первая нота",
+      "resume_immediately_visible": false,
+      "summary": "Завершено блоков · 2 · Время игры 0:04. Дальше — шаг 3.",
+      "closed": true
+    },
+    {
+      "case": "return",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "saved_step": 2,
+      "resume_visible": false,
+      "after_play": [
+        "Первая нота",
+        "Нажмите C4"
+      ]
+    },
+    {
+      "case": "extras",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 12",
+      "mastered": "0 из 1"
+    },
+    {
+      "case": "import",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "mode": "wait",
+      "confirmation": false,
+      "piece_attempts": [
+        1,
+        0
+      ],
+      "piece_best": [
+        "100 %",
+        "—"
+      ],
+      "diary_after": 1
+    },
+    {
+      "case": "pause",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "tempo_percent": 105,
+      "pause_aria": 5,
+      "after_aria": 5,
+      "second_partial": true,
+      "piece_attempts": 1
+    },
+    {
+      "case": "wrong",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 1 · Пропущено 0 · Лишние 1",
+      "saved_step": 1
+    },
+    {
+      "case": "leave",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "diary_entries_at_500ms": 0,
+      "play_label": "Пауза"
+    },
+    {
+      "case": "return",
+      "build": "candidate",
+      "engine": "chromium",
+      "saved_step": 2,
+      "resume_visible": false,
+      "after_play": [
+        "Первая нота",
+        "Нажмите C4"
+      ]
+    },
+    {
+      "case": "extras",
+      "build": "candidate",
+      "engine": "chromium",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 12",
+      "mastered": "0 из 1"
+    },
+    {
+      "case": "import",
+      "build": "candidate",
+      "engine": "chromium",
+      "mode": "wait",
+      "confirmation": false,
+      "piece_attempts": [
+        1,
+        0
+      ],
+      "piece_best": [
+        "100 %",
+        "—"
+      ],
+      "diary_after": 1
+    },
+    {
+      "case": "pause",
+      "build": "candidate",
+      "engine": "chromium",
+      "tempo_percent": 100,
+      "pause_aria": 5,
+      "after_aria": 0,
+      "second_partial": false,
+      "piece_attempts": 2
+    },
+    {
+      "case": "wrong",
+      "build": "candidate",
+      "engine": "chromium",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 1 · Пропущено 0 · Лишние 1",
+      "saved_step": 1
+    },
+    {
+      "case": "leave",
+      "build": "candidate",
+      "engine": "chromium",
+      "diary_entries_at_500ms": 0,
+      "play_label": "Пауза"
+    },
+    {
+      "case": "return",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "saved_step": 2,
+      "resume_visible": false,
+      "after_play": [
+        "Первая нота",
+        "Нажмите C4"
+      ]
+    },
+    {
+      "case": "extras",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 12",
+      "mastered": "0 из 1"
+    },
+    {
+      "case": "import",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "mode": "wait",
+      "confirmation": false,
+      "piece_attempts": [
+        1,
+        0
+      ],
+      "piece_best": [
+        "100 %",
+        "—"
+      ],
+      "diary_after": 1
+    },
+    {
+      "case": "pause",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "tempo_percent": 105,
+      "pause_aria": 5,
+      "after_aria": 5,
+      "second_partial": true,
+      "piece_attempts": 1
+    },
+    {
+      "case": "wrong",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 1 · Пропущено 0 · Лишние 1",
+      "saved_step": 1
+    },
+    {
+      "case": "leave",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "diary_entries_at_500ms": 0,
+      "play_label": "Пауза"
+    },
+    {
+      "case": "return",
+      "build": "candidate",
+      "engine": "webkit",
+      "saved_step": 2,
+      "resume_visible": false,
+      "after_play": [
+        "Первая нота",
+        "Нажмите C4"
+      ]
+    },
+    {
+      "case": "extras",
+      "build": "candidate",
+      "engine": "webkit",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 4 · Пропущено 0 · Лишние 12",
+      "mastered": "0 из 1"
+    },
+    {
+      "case": "import",
+      "build": "candidate",
+      "engine": "webkit",
+      "mode": "wait",
+      "confirmation": false,
+      "piece_attempts": [
+        1,
+        0
+      ],
+      "piece_best": [
+        "100 %",
+        "—"
+      ],
+      "diary_after": 1
+    },
+    {
+      "case": "pause",
+      "build": "candidate",
+      "engine": "webkit",
+      "tempo_percent": 100,
+      "pause_aria": 5,
+      "after_aria": 0,
+      "second_partial": false,
+      "piece_attempts": 2
+    },
+    {
+      "case": "wrong",
+      "build": "candidate",
+      "engine": "webkit",
+      "feedback": "×\n★★★\nОтлично!\n\n100 % точность\n\nВерно 1 · Пропущено 0 · Лишние 1",
+      "saved_step": 1
+    },
+    {
+      "case": "leave",
+      "build": "candidate",
+      "engine": "webkit",
+      "diary_entries_at_500ms": 0,
+      "play_label": "Пауза"
+    },
+    {
+      "case": "main",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 2,
+      "day": "КУРС · ШАГ 2 · ТРИ ПАЛЬЦА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": true
+    },
+    {
+      "case": "retry",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 1,
+      "day": "КУРС · ШАГ 1 · ПЕРВАЯ НОТА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "enter",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 1,
+      "day": "КУРС · ШАГ 1 · ПЕРВАЯ НОТА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "account",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "viewport": [
+        1280,
+        800
+      ],
+      "visible_labels": [
+        0,
+        0
+      ],
+      "button_center_hit": {
+        "Войти": true,
+        "Создать профиль": true
+      }
+    },
+    {
+      "case": "menu",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "options": [
+        "Послушать\nПослушайте пьесу без о",
+        "Разобрать\nМузыка ждёт, пока вы с",
+        "Сыграть с оценкой\nСледуйте ритму",
+        "Разобрать с начала · 2 такта",
+        "Курс с нуля · от первой ноты до ",
+        "Наизусть · Игра без подсказок",
+        "Дуэт · Игра с другой рукой",
+        "План на сегодня и карта ошибок",
+        "Запись исполнения, микрофон и но",
+        "Упражнения и аккорды"
+      ]
+    },
+    {
+      "case": "after-success",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "focused": "Ещё раз",
+      "primary": "Продолжить · Курс · шаг 2 · Три пальца",
+      "replayed_title": "Первая нота",
+      "initial_step": 2,
+      "saved_step": 2,
+      "day": "КУРС · ШАГ 2 · ТРИ ПАЛЬЦА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "main",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 2,
+      "day": "КУРС · ШАГ 2 · ТРИ ПАЛЬЦА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": true
+    },
+    {
+      "case": "retry",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 1,
+      "day": "КУРС · ШАГ 1 · ПЕРВАЯ НОТА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "enter",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "focused": "Ещё раз",
+      "primary": "Повторить · Курс · шаг 1 · Первая нота",
+      "replayed_title": "Первая нота",
+      "initial_step": 1,
+      "saved_step": 1,
+      "day": "КУРС · ШАГ 1 · ПЕРВАЯ НОТА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "account",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "viewport": [
+        390,
+        844
+      ],
+      "visible_labels": [
+        0,
+        0
+      ],
+      "button_center_hit": {
+        "Войти": false,
+        "Создать профиль": false
+      }
+    },
+    {
+      "case": "menu",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "options": [
+        "Послушать\nПослушайте пьесу без о",
+        "Разобрать\nМузыка ждёт, пока вы с",
+        "Сыграть с оценкой\nСледуйте ритму",
+        "Разобрать с начала · 2 такта",
+        "Курс с нуля · от первой ноты до ",
+        "Наизусть · Игра без подсказок",
+        "Дуэт · Игра с другой рукой",
+        "План на сегодня и карта ошибок",
+        "Запись исполнения, микрофон и но",
+        "Упражнения и аккорды"
+      ]
+    },
+    {
+      "case": "after-success",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "focused": "Ещё раз",
+      "primary": "Продолжить · Курс · шаг 2 · Три пальца",
+      "replayed_title": "Первая нота",
+      "initial_step": 2,
+      "saved_step": 2,
+      "day": "КУРС · ШАГ 2 · ТРИ ПАЛЬЦА",
+      "course": "КУРС · КЛАССИКА · ШАГ 2 ИЗ 8",
+      "next_day_action": false
+    },
+    {
+      "case": "pulse",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "demo_percent": 100,
+      "input_ms": 700,
+      "presses": 12,
+      "correct": 12,
+      "missed": 0,
+      "extras": 0,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "pulse",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "demo_percent": 100,
+      "input_ms": 500,
+      "presses": 23,
+      "correct": 12,
+      "missed": 0,
+      "extras": 11,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "pulse",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "demo_percent": 50,
+      "input_ms": 500,
+      "presses": 34,
+      "correct": 12,
+      "missed": 0,
+      "extras": 22,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "pulse",
+      "build": "candidate",
+      "engine": "chromium",
+      "demo_percent": 100,
+      "input_ms": 700,
+      "presses": 12,
+      "correct": 12,
+      "missed": 0,
+      "extras": 0,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "pulse",
+      "build": "candidate",
+      "engine": "chromium",
+      "demo_percent": 100,
+      "input_ms": 500,
+      "presses": 23,
+      "correct": 12,
+      "missed": 0,
+      "extras": 11,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "pulse",
+      "build": "candidate",
+      "engine": "chromium",
+      "demo_percent": 50,
+      "input_ms": 500,
+      "presses": 34,
+      "correct": 12,
+      "missed": 0,
+      "extras": 22,
+      "accuracy": "100 %"
+    },
+    {
+      "case": "budget",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "bars": 1,
+      "budget_min": 5,
+      "elapsed_s": 5,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 3,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 2,
+          "accuracy": 100
+        }
+      ]
+    },
+    {
+      "case": "budget",
+      "build": "candidate",
+      "engine": "chromium",
+      "bars": 1,
+      "budget_min": 5,
+      "elapsed_s": 5,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 3,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 2,
+          "accuracy": 100
+        }
+      ]
+    },
+    {
+      "case": "budget",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "bars": 1,
+      "budget_min": 5,
+      "elapsed_s": 5,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 3,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 2,
+          "accuracy": 100
+        }
+      ]
+    },
+    {
+      "case": "budget",
+      "build": "candidate",
+      "engine": "webkit",
+      "bars": 1,
+      "budget_min": 5,
+      "elapsed_s": 5,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 3,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 2,
+          "accuracy": 100
+        }
+      ]
+    },
+    {
+      "case": "budget",
+      "build": "1.1.0",
+      "engine": "chromium",
+      "bars": 8,
+      "budget_min": 5,
+      "elapsed_s": 17,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 9,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 8,
+          "accuracy": 100
+        }
+      ]
+    },
+    {
+      "case": "budget",
+      "build": "1.1.0",
+      "engine": "webkit",
+      "bars": 8,
+      "budget_min": 5,
+      "elapsed_s": 17,
+      "closed": true,
+      "blocks": [
+        {
+          "task": "phrase",
+          "seconds": 9,
+          "accuracy": 100
+        },
+        {
+          "task": "control",
+          "seconds": 8,
+          "accuracy": 100
+        }
+      ]
+    }
+  ]
+}

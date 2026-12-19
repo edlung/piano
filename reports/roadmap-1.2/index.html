@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Piano Trainer · Проверка удобства и план 1.2</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#191a2b;--quiet:#525769;--line:#dce0e6;--accent:#5535b1;--mint:#94f3dc;--paper:#f6f6f3;--night:#151628;--wide:1150px}
+html{scroll-behavior:smooth;scroll-padding-top:30px}
+body{margin:0;color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--paper);-webkit-font-smoothing:antialiased}
+a,button,summary{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+a{text-decoration:none}button{background:none;padding:0;border:0}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #397af9;outline-offset:4px}
+h1,h2,h3,p,figure,ul{margin:0}
+h1,h2,h3{line-height:1.09;letter-spacing:-.045em;text-wrap:balance}
+h1{font-size:clamp(44px,5.1vw,76px);font-weight:640}
+h2{font-size:clamp(32px,3.6vw,50px);font-weight:620}
+h3{font-size:clamp(25px,2.6vw,35px);font-weight:610;line-height:1.16}
+.wrap{width:min(var(--wide),91%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:22px 0}
+.brand,.nav,.links,.logo,.hint,.flex,.tabs,.modes{display:flex;align-items:center}
+.brand{font-size:20px;font-weight:730;gap:12px;letter-spacing:-.7px}
+.logo{gap:3px;transform:skewX(-17deg);height:24px;padding:0 4px}
+.logo i{width:5px;border-radius:4px;height:16px;background:var(--accent)}
+.logo i:nth-child(2){height:24px}.logo i:last-child{height:19px}
+.nav{gap:26px;font-size:14px;color:var(--quiet);font-weight:550}
+.nav a:hover,footer a:hover{text-decoration:underline;text-underline-offset:5px}
+.hero{border-radius:30px;overflow:hidden;color:white;background:radial-gradient(ellipse at 77% 15%,#363653,transparent 45%),linear-gradient(122deg,#161627,#0d1020);display:grid;grid-template-columns:1.65fr 1fr;align-items:center;position:relative;isolation:isolate;min-height:490px}
+.hero-text{padding:clamp(32px,5vw,68px) 0 clamp(32px,5vw,68px) clamp(34px,5vw,68px);z-index:1}
+.kicker{color:var(--accent);font-weight:680;font-size:12px;text-transform:uppercase;letter-spacing:.115em;display:block;margin-bottom:16px;line-height:1.5}
+.hero .kicker,.test .kicker{color:var(--mint)}
+.hero h1 span{color:#c4abff}
+.intro{font-size:clamp(17px,1.4vw,20px);margin:23px 0 30px;color:#d6d8e6;max-width:51ch;text-wrap:pretty}
+.links{gap:22px;flex-wrap:wrap;font-size:15px;font-weight:620}
+.primary{background:var(--mint);border-radius:12px;padding:14px 20px;color:#12232b}
+.primary:hover{background:#c6fbef}.links a:last-child:hover{text-decoration:underline}
+.preview{height:100%;display:grid;place-items:center;padding:33px 0;position:relative;overflow:hidden}
+.preview:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 44px,#ddd4ff16 44px 45px);mask-image:linear-gradient(90deg,transparent,#000 35%)}
+.preview img{display:block;width:226px;max-width:78%;border-radius:22px;border:1px solid #69688a;position:relative;box-shadow:0 16px 50px #09081e94}
+.numbers{display:grid;grid-template-columns:repeat(3,1fr);margin-top:30px;gap:12px}
+.metric{padding:3px clamp(15px,3.6vw,52px);border-left:1px solid #d2d4dc}
+.metric:first-child{border:none}.metric b{font-size:clamp(34px,3.4vw,46px);font-weight:580;line-height:1.22;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.metric p{font-size:15px;color:var(--quiet);max-width:27ch;margin-top:6px}
+section.block{margin-top:88px}
+.flex{justify-content:space-between;gap:22px;align-items:flex-end;flex-wrap:wrap}
+.hint{font-size:14px;color:var(--quiet);line-height:1.5}
+.tabs,.modes{gap:8px;flex-wrap:wrap;margin:24px 0 16px}
+.tabs button,.modes button{min-height:44px;font-size:15px;padding:10px 17px;background:#fff;border:1px solid var(--line);border-radius:100px;font-weight:520}
+.tabs button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+.tabs button:hover,.modes button:hover{border-color:#8266d7}
+.case{border:1px solid var(--line);background:white;border-radius:24px;display:grid;grid-template-columns:.93fr 1.07fr;padding:clamp(24px,3.7vw,50px);align-items:center;gap:4.5%}
+.case[hidden]{display:none}.case+.case{margin-top:14px}
+.case p,.lead{color:var(--quiet);margin-top:15px}
+.case p strong,.lead strong{color:var(--ink)}
+.chip{font-size:12px;font-weight:670;color:var(--accent);letter-spacing:.085em;display:inline-block;margin-bottom:15px;text-transform:uppercase}
+.decision{margin:24px 0 0;padding:16px 20px;background:#f1effc;border-radius:14px;font-size:15px;line-height:1.5}
+.decision strong{display:block;font-size:13px;color:var(--accent);margin-bottom:5px}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;justify-content:center;gap:16px}
+.shots.wide{grid-template-columns:minmax(0,1fr);gap:12px}
+.shot{display:grid;justify-items:center;gap:9px;font-size:13px;color:var(--quiet);line-height:1.35}
+.shot span:after{content:" ↗";color:var(--accent)}
+.shot img{width:100%;max-width:210px;height:auto;display:block;border-radius:13px;border:1px solid #c9c7da}
+.wide img{max-width:430px;border-radius:9px}
+.shot:hover img{outline:3px solid #c3affd;outline-offset:2px}
+.test{padding:clamp(24px,4vw,52px);border-radius:24px;background:var(--night);color:white;margin-top:25px;display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:center}
+.test p{color:#d3d6e4;margin-top:15px}
+.test .hint{color:#c6c6da}
+.modes{margin-bottom:0}
+.modes button{border-radius:10px;padding:10px 12px;color:#edeafa;background:#26283d;border-color:#454865;font-size:14px}
+.modes button[aria-pressed=true]{background:#e0d5ff;color:#241748;border-color:#e0d5ff}
+.measure .stat strong{font-size:clamp(46px,5vw,66px);font-weight:540;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.measure .stat{font-size:20px;line-height:1.1;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.bar{display:grid;grid-template-columns:repeat(34,1fr);gap:3px;height:60px;margin:20px 0 14px}
+.bar span{background:#33374f;border-radius:4px}
+.bar span.good,.good:before{background:var(--mint)}.bar span.extra,.extra:before{background:#fdaf95}
+.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}
+.legend span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px}
+.measure .scale{font-size:13px;color:#bcbfd4}
+.lead{max-width:73ch;line-height:1.6}
+.phases{border-top:1px solid #ccced8;margin-top:28px}
+details{border-bottom:1px solid #ccced8}
+summary{display:grid;grid-template-columns:116px 1fr minmax(70px,auto) 30px;gap:20px;align-items:center;list-style:none;padding:21px 8px 21px 0}
+summary::-webkit-details-marker{display:none}
+summary b{color:var(--accent);font-size:16px;font-weight:650}
+summary strong{font-size:clamp(18px,1.7vw,22px);line-height:1.33;font-weight:590;letter-spacing:-.025em}
+summary small{color:var(--quiet);font-size:14px}
+summary:after{content:"+";font-size:24px;text-align:center;color:var(--accent);line-height:1}
+details[open] summary:after{content:"−"}
+summary:hover strong{color:var(--accent)}
+.phase-text{max-width:82ch;margin:0 40px 24px 136px;color:var(--quiet)}
+.phase-text p+p{margin-top:10px}.phase-text b{color:var(--ink)}
+.count{font-size:18px;color:var(--accent);font-weight:590}
+.method{display:grid;grid-template-columns:1fr 1fr;gap:30px;background:#e6eee9;padding:38px;border-radius:24px;margin:60px 0 35px}
+.method p,.method li{color:#303f3c}
+.method .kicker{color:#22564d}
+.method ul{margin:0;padding-left:20px}
+.method p,.method li+li{margin-top:12px}
+footer{border-top:1px solid var(--line);padding:24px 0 40px;display:flex;justify-content:space-between;gap:20px;color:var(--quiet);font-size:13px}
+footer a{flex-shrink:0;color:var(--accent)}
+dialog{border:0;background:#10101e;color:white;padding:12px;border-radius:16px;width:fit-content;max-width:96vw;max-height:98dvh}
+dialog::backdrop{background:#0e0e1fdf}
+dialog img{display:block;max-height:calc(96dvh - 86px);max-width:90vw;width:auto;border-radius:8px;margin:auto}
+dialog .flex{margin:0 0 10px;align-items:center;font-size:14px;gap:12px;flex-wrap:nowrap}
+dialog button{border:1px solid #727286;border-radius:10px;padding:9px 14px}
+@media(max-width:945px){
+.hero{grid-template-columns:1.45fr 1fr}.hero-text{padding:36px 0 36px 36px}.hero h1{font-size:clamp(41px,5.7vw,57px)}
+.case{gap:26px;grid-template-columns:1fr 1fr}.case p{font-size:15px}.decision{padding:14px 15px}
+.shots{gap:10px}.test{gap:30px}.metric{padding:4px 18px}.metric p{font-size:14px}.intro{font-size:17px}
+}
+@media(max-width:740px){
+.nav{gap:15px;font-size:13px}.brand{font-size:17px;gap:7px}
+.hero{display:block;min-height:0;border-radius:20px}.hero-text{padding:30px 24px}.preview{display:none}
+.case,.test,.method{grid-template-columns:minmax(0,1fr);gap:24px;padding:24px;border-radius:18px}
+.case .shots{max-width:470px;width:100%;margin:auto}
+section.block{margin-top:60px}.flex{gap:10px}
+.phase-text{margin:0 8px 20px 0;font-size:15px}
+summary{grid-template-columns:1fr auto 22px;gap:6px 14px;padding:16px 0}
+summary strong{grid-column:1/3;grid-row:2}
+summary:after{grid-column:3;grid-row:1/3}
+summary b,summary small{font-size:14px}
+.method{margin:38px 0 24px}.count{font-size:16px}
+.tabs{gap:7px}.tabs button{font-size:14px;padding:10px 14px}
+}
+@media(max-width:530px){
+.wrap{width:92%}.nav a:last-child{display:none}
+.nav{gap:12px}.hero h1{font-size:clamp(34px,8.7vw,45px)}.intro{font-size:16px;margin:18px 0 25px}.links{gap:17px;font-size:14px}
+.primary{padding:12px 15px}.kicker{font-size:11px}.hero-text{padding:26px 21px}.logo i{width:4px}
+h2{font-size:31px}.numbers{display:block;margin-top:20px}
+.metric{display:flex;align-items:center;gap:13px;border-left:0;border-bottom:1px solid var(--line);padding:12px 3px}
+.metric:first-child{border-bottom:1px solid var(--line)}.metric b{width:101px;white-space:nowrap;flex-shrink:0;font-size:26px}.metric p{margin:0;max-width:none;line-height:1.4}
+section.block{margin-top:44px}.case,.test,.method{padding:19px}.shot{font-size:12px}
+.tabs{margin-top:17px}.tabs button{padding:11px 12px;font-size:13px}.case p,.test p,.method p,.method ul,.lead{font-size:15px}.test .hint{font-size:13px}
+.test .modes button{font-size:13px}.measure .stat{font-size:17px}.bar{gap:2px;height:44px}.legend{gap:10px 14px}
+footer{flex-wrap:wrap;padding:20px 0 28px}
+}
+@media(max-width:355px){.nav a:first-child{display:none}.metric b{width:86px;font-size:22px}.hero h1{font-size:31px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.nav,.links,.tabs,.modes,dialog,.hint{display:none}.hero,.test,.method{break-inside:avoid}.case[hidden],.case{display:grid;break-inside:avoid}.hero,.test,.method{print-color-adjust:exact}.phase-text{display:block}section.block{margin-top:30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header id="start">
+  <a class="brand" href="#start"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Piano Trainer</a>
+  <nav class="nav" aria-label="Разделы"><a href="#screens">Проверка</a><a href="#plan">План 1.2</a><a href="#method">Методика</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div class="hero-text">
+    <span class="kicker">Проверка 1.1.0 &nbsp; / &nbsp; План 1.2</span>
+    <h1>От первой ноты<br><span>до следующего занятия</span></h1>
+    <p class="intro">Играть по подсветке удобно. Труднее найти первый урок, понять причину повтора и вернуться к нужному шагу. Этим трём задачам стоит посвятить версию 1.2.</p>
+    <div class="links"><a class="primary" href="#screens">Сравнить экраны ↓</a><a href="#plan">К плану 1.2 ↘</a></div>
+  </div>
+  <figure class="preview"><img src="evidence/phone-play.jpg" width="390" alt="Рабочая версия подсказывает первую ноту C4 и палец 1"></figure>
+</section>
+<div class="numbers">
+  <div class="metric"><b>20 из 20</b><p>раз удалось пройти два шага курса по известному маршруту</p></div>
+  <div class="metric"><b>4 из 20</b><p>прогонов потребовали прокрутки для старта. Все четыре — на телефоне в альбомном режиме</p></div>
+  <div class="metric"><b>0:17</b><p>игры до итога при выборе пяти минут на пьесе из восьми тактов</p></div>
+</div>
+<section class="block" id="screens">
+  <div class="flex">
+    <div><span class="kicker">01 &nbsp; / &nbsp; Удобство занятий</span><h2>Что видит ученик</h2></div>
+    <span class="hint">Выберите ситуацию. Нажмите на снимок для увеличения.</span>
+  </div>
+  <div role="group" aria-label="Выбор ситуации" class="tabs" hidden><button aria-controls="scene-01" aria-pressed="false">Повтор</button>
+<button aria-controls="scene-02" aria-pressed="false">Пять минут</button>
+<button aria-controls="scene-03" aria-pressed="false">Возвращение</button>
+<button aria-controls="scene-04" aria-pressed="false">Своя пьеса</button>
+<button aria-controls="scene-05" aria-pressed="false">Разбор</button>
+<button aria-controls="scene-06" aria-pressed="false">Телефон</button>
+<button aria-controls="scene-07" aria-pressed="false">Первый вход</button></div>
+  <div id="scenes">
+  <article class="case" id="scene-01" aria-label="Повтор">
+    <div>
+      <span class="chip">01 &nbsp; / &nbsp; Повтор</span>
+      <h3>Одна ошибка, два разных продолжения</h3>
+      <p>Вместо до сначала прозвучала соль. После верной ноты на экране одновременно появились три звезды, «Отлично!» и просьба повторить шаг.</p>
+      <p>После чистого повтора по кнопке «Повторить» курс и план показали шаг 2. Через «Ещё раз» или Enter в плане остался шаг 1. Именно на «Ещё раз» попадает фокус.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.1.2</strong>Оставить одну кнопку повтора внутри занятия. Курс, план и Enter должны использовать один результат.</div>
+    </div>
+    <div class="shots">
+      <button class="shot" aria-label="Увеличить. Награда и просьба повторить"><img src="evidence/wrong-first.jpg" alt="Награда и просьба повторить"><span>Награда и просьба повторить</span></button>
+      <button class="shot" aria-label="Увеличить. Шаги 1 и 2 на одном экране"><img src="evidence/mini-retry-home.jpg" alt="Шаги 1 и 2 на одном экране"><span>Шаги 1 и 2 на одном экране</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-02" aria-label="Пять минут">
+    <div>
+      <span class="chip">02 &nbsp; / &nbsp; Пять минут</span>
+      <h3>Занятие закончилось через 17 секунд</h3>
+      <p>Тренажёр предложил разобрать первые четыре такта из восьми и пройти контроль. Затем подвёл итог. Из выбранных пяти минут оставалось ещё 4 минуты 43 секунды.</p>
+      <p>На пьесе из одного такта занятие закрылось через 5 секунд игры. Время показал сам тренажёр.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.2 β3</strong>Предложить «Сыграть такты 5–8» и дать закончить в любой момент. Когда заданий больше нет, сообщить, что цель достигнута.</div>
+    </div>
+    <div class="shots">
+      <button class="shot" aria-label="Увеличить. Выбрано 5 минут"><img src="evidence/long-five-start.jpg" alt="Выбрано 5 минут"><span>Выбрано 5 минут</span></button>
+      <button class="shot" aria-label="Увеличить. Два блока · итог за 0:17"><img src="evidence/long-five-end.jpg" alt="Два блока · итог за 0:17"><span>Два блока · итог за 0:17</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-03" aria-label="Возвращение">
+    <div>
+      <span class="chip">03 &nbsp; / &nbsp; Возвращение</span>
+      <h3>Сохранён шаг 2, а ▶ запускает шаг 1</h3>
+      <p>После перезагрузки открылась «Первая нота». Большая кнопка воспроизведения запустила её заново.</p>
+      <p>В «Моём дне» сохранилось правильное продолжение «Три пальца». Ученик увидит его, если нажмёт на логотип Piano.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.2 β1</strong>Показать «Продолжить · Три пальца» над плеером. Оставить прослушивание открытой пьесы отдельным действием.</div>
+    </div>
+    <div class="shots">
+      <button class="shot" aria-label="Увеличить. Сразу после перезагрузки"><img src="evidence/phone-reload.jpg" alt="Сразу после перезагрузки"><span>Сразу после перезагрузки</span></button>
+      <button class="shot" aria-label="Увеличить. После нажатия на Piano"><img src="evidence/phone-resume.jpg" alt="После нажатия на Piano"><span>После нажатия на Piano</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-04" aria-label="Своя пьеса">
+    <div>
+      <span class="chip">04 &nbsp; / &nbsp; Своя пьеса</span>
+      <h3>Повторный импорт скрыл результат</h3>
+      <p>В «Прогрессе» была одна попытка с точностью 100 %. После повторного открытия того же MIDI в том же режиме осталось ноль попыток.</p>
+      <p>В дневнике запись сохранилась. Проверка выявила расхождение между историей пьесы и записями за день.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.2 α</strong>Узнавать пьесу при повторном открытии. Предложить продолжить с прежним результатом или открыть независимую копию.</div>
+    </div>
+    <div class="shots wide">
+      <button class="shot" aria-label="Увеличить. До импорта · одна попытка"><img src="evidence/progress-before.jpg" alt="До импорта · одна попытка"><span>До импорта · одна попытка</span></button>
+      <button class="shot" aria-label="Увеличить. После импорта · ноль попыток"><img src="evidence/progress-after.jpg" alt="После импорта · ноль попыток"><span>После импорта · ноль попыток</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-05" aria-label="Разбор">
+    <div>
+      <span class="chip">05 &nbsp; / &nbsp; Разбор</span>
+      <h3>«Отлично!» при 12 лишних нажатиях</h3>
+      <p>В разборе этюда из четырёх нот перед каждой верной клавишей трижды нажимали другую. Экран показал «100 %» и три звезды. При этом такт остался неосвоенным.</p>
+      <p>Если верные ноты нажимать быстрее демонстрации, они тоже могут попасть в лишние. Ниже можно сравнить три скорости ввода.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.1.2 и 1.2 β2</strong>Показывать число найденных нот, ошибки и причину зачёта. При разборе следовать за учеником. Ритм проверять в режиме оценки.</div>
+    </div>
+    <div class="shots wide">
+      <button class="shot" aria-label="Увеличить. 4 верных и 12 лишних"><img src="evidence/extra-12.jpg" alt="4 верных и 12 лишних"><span>4 верных и 12 лишних</span></button>
+      <button class="shot" aria-label="Увеличить. 12 верных и 11 лишних"><img src="evidence/pulse-100-500.jpg" alt="12 верных и 11 лишних"><span>12 верных и 11 лишних</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-06" aria-label="Телефон">
+    <div>
+      <span class="chip">06 &nbsp; / &nbsp; Телефон</span>
+      <h3>Главная кнопка за краем экрана</h3>
+      <p>В горизонтальном окне телефона клавиша до становится шире. Однако «Начать» находится ниже нижнего края окна, а «Продолжить» перекрыто.</p>
+      <p>В окне 844 × 390 проблема повторилась в четырёх прогонах из четырёх. Автоматическая прокрутка помогла сценарию дойти до конца.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.2 β1</strong>В низком окне поднять главное действие на видимое место. Проверить доступность до прокрутки и сохранение позиции при повороте.</div>
+    </div>
+    <div class="shots wide">
+      <button class="shot" aria-label="Увеличить. Старт ниже видимой области"><img src="evidence/wide-today.jpg" alt="Старт ниже видимой области"><span>Старт ниже видимой области</span></button>
+      <button class="shot" aria-label="Увеличить. Продолжение частично скрыто"><img src="evidence/wide-result.jpg" alt="Продолжение частично скрыто"><span>Продолжение частично скрыто</span></button>
+    </div>
+  </article>
+
+  <article class="case" id="scene-07" aria-label="Первый вход">
+    <div>
+      <span class="chip">07 &nbsp; / &nbsp; Первый вход</span>
+      <h3>Новичку нужно найти маршрут</h3>
+      <p>При первом входе открывается Clair de Lune с позиции 0:40. Чтобы начать первый урок, нужно знать о «Моём дне» под логотипом или выбрать курс через меню «Слушаю».</p>
+      <p>Если ученик захочет синхронизировать пьесу, на телефоне ему придётся прокрутить окно входа. Кнопки скрыты ниже полей.</p>
+      <div class="decision"><strong>План &nbsp; · &nbsp; 1.2 β1</strong>Вынести «Сыграть первую ноту» на первый экран. Сохранить гостевой режим. Показать действия входа рядом с подписанными полями.</div>
+    </div>
+    <div class="shots">
+      <button class="shot" aria-label="Увеличить. Первый экран гостя"><img src="evidence/phone-start.jpg" alt="Первый экран гостя"><span>Первый экран гостя</span></button>
+      <button class="shot" aria-label="Увеличить. Вход через библиотеку"><img src="evidence/mini-account.jpg" alt="Вход через библиотеку"><span>Вход через библиотеку</span></button>
+    </div>
+  </article></div>
+</section>
+<section class="test" aria-labelledby="pulse">
+  <div>
+    <span class="kicker">Эксперимент &nbsp; / &nbsp; 12 нот C4 подряд</span>
+    <h3 id="pulse">Что происходит, если сыграть быстрее?</h3>
+    <p>Один и тот же MIDI, 100 BPM, режим «Разбор». Выберите темп демонстрации и интервал между нажатиями. Показаны результаты трёх прогонов в Chromium.</p>
+    <div class="modes" role="group" aria-label="Темп демонстрации и интервал между нажатиями">
+      <button aria-pressed="false" data-total="12">100 % · 700 мс</button>
+      <button aria-pressed="true" data-total="23">100 % · 500 мс</button>
+      <button aria-pressed="false" data-total="34">50 % · 500 мс</button>
+    </div>
+  </div>
+  <div class="measure" aria-live="polite" aria-atomic="true">
+    <div class="stat"><strong id="total">23</strong><span id="noun">нажатия до итога</span></div>
+    <div class="bar" aria-hidden="true"></div>
+    <div class="legend"><span class="good">12 верных</span><span class="extra" id="extra">11 лишних</span></div>
+    <p class="scale">Одна полоса — одно нажатие. Нажатия сгруппированы по результату.</p>
+    <p>Во всех трёх случаях тренажёр показал <strong>100 % точности</strong>.</p>
+  </div>
+</section>
+<section class="block" id="plan">
+  <div class="flex">
+    <div><span class="kicker">02 &nbsp; / &nbsp; Семь этапов</span><h2>План до версии 1.2</h2></div>
+    <span class="count">23–37 человеко-дней</span>
+  </div>
+  <p class="lead">Начать с <strong>зачёта и сохранения прогресса</strong>. Затем упростить вход в занятие, дать ученику задавать темп и продолжать игру по оставшемуся времени. Оценка включает тесты. Ожидание участников и устройств в неё не входит.</p>
+  <div class="phases">
+  <details>
+    <summary><b>1.1.1</b><strong>Проверить готовые исправления</strong><small>2–3 дн.</small></summary>
+    <div class="phase-text"><p>Зафиксировать ошибки короткими тестами. Сверить пять существующих коммитов в DEV. В отдельной сборке уже подтвердились два исправления — повтор начинается с начала, а повышение темпа в конце не завышает результат.</p><p><b>Критерий готовности</b><br>Пауза, 100 → 105 %, повтор. Два полных прохода с первой оценкой темпа 100 %. Пройдены проверки звука, импорта и сборки.</p></div>
+  </details>
+
+  <details open>
+    <summary><b>1.1.2</b><strong>Согласовать оценку и зачёт</strong><small>3–5 дн.</small></summary>
+    <div class="phase-text"><p>Связать попытку с заданием. Оставить одно основное действие и понятную причину повтора. Дать каждому способу управления одинаковый результат.</p><p><b>Критерий готовности</b><br>После ошибки и чистого повтора в плане и курсе шаг 2. В дневнике две записи. Отметка «Отлично!» исключает требование повторить.</p></div>
+  </details>
+
+  <details>
+    <summary><b>1.2 α</b><strong>Сохранить историю пьесы</strong><small>5–8 дн.</small></summary>
+    <div class="phase-text"><p>Узнавать одинаковые файлы, отделять копии и новые версии нот. Проверить автономную игру, одновременные правки в двух вкладках, сбой сохранения и смену профиля.</p><p><b>Критерий готовности</b><br>Повторное открытие сохраняет рекорд. После восстановления связи нет дубликатов. Дневник и шаг совпадают на двух устройствах.</p></div>
+  </details>
+
+  <details>
+    <summary><b>1.2 β1</b><strong>Упростить начало и возвращение</strong><small>3–5 дн.</small></summary>
+    <div class="phase-text"><p>Показать первую ноту или сохранённый шаг на главном экране. Поднять основные действия в низком окне. Проверить подписи, фокус, крупный масштаб, поворот и работу с клавиатуры.</p><p><b>Критерий готовности</b><br>До подсветки не больше двух действий, до сохранённого блока одно. Во всех 20 сочетаниях старт и продолжение полностью видны без прокрутки.</p></div>
+  </details>
+
+  <details>
+    <summary><b>1.2 β2</b><strong>Дать ученику задавать темп</strong><small>3–5 дн.</small></summary>
+    <div class="phase-text"><p>Различать реальные паузы в музыке и расстояние между началами нот. Учитывать отпускание клавиши, педаль и аккорды.</p><p><b>Критерий готовности</b><br>В каждой из трёх серий 12 отдельных правильных нажатий дают 12 попаданий без лишних. В режиме оценки остаётся проверка ритма.</p></div>
+  </details>
+
+  <details>
+    <summary><b>1.2 β3</b><strong>Предлагать занятие на оставшееся время</strong><small>4–6 дн.</small></summary>
+    <div class="phase-text"><p>Подбирать следующую фразу, стык или короткое повторение. После достижения цели предлагать закончить. Сохранять время активной игры и следующий шаг на завтра.</p><p><b>Критерий готовности</b><br>Проверены все пять длительностей от 5 до 30 минут. После тактов 1–4 можно перейти к тактам 5–8 или завершить.</p></div>
+  </details>
+
+  <details>
+    <summary><b>1.2 RC</b><strong>Проверить с учениками и на устройствах</strong><small>3–5 дн.</small></summary>
+    <div class="phase-text"><p>Сравнить версии на занятиях с пятью учениками. Проверить телефон, планшет, USB-MIDI, звук, профили и контрольные примеры транскрибации.</p><p><b>Критерий готовности</b><br>Устранены расхождения в зачёте и сохранении. Проверены восстановление копии и откат. Установка на Mac mini согласуется отдельно.</p></div>
+  </details></div>
+</section>
+<section class="method" id="method">
+  <div>
+    <span class="kicker">03 &nbsp; / &nbsp; Методика</span>
+    <h3>Что проверено</h3>
+    <p>68 программных прогонов на Mac mini. Из них 51 в рабочей версии и 17 в отдельной сборке с исправлениями. Использованы гостевые сессии, материалы проекта и тестовые MIDI.</p>
+    <p>Для основного маршрута сочетали Chromium и WebKit, пять размеров окна от 320 × 640 до 1366 × 820 и две настройки движения. Скрипт знал путь и мог прокручивать экран.</p>
+  </div>
+  <div>
+    <span class="kicker">Следующая проверка</span>
+    <h3>Пять занятий с людьми</h3>
+    <p>Это предлагаемые цели для 1.2. Проверка с участниками ещё впереди.</p>
+    <ul>
+      <li>Четверо из пяти без подсказки сыграют первую ноту за 30 секунд и смогут объяснить результат.</li>
+      <li>Четверо из пяти на следующий день найдут продолжение за 10 секунд.</li>
+      <li>У всех пятерых совпадут шаги и сохранится предыдущая попытка.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer><span>Piano Trainer &nbsp; / &nbsp; 1.1.0 → 1.2 &nbsp; · &nbsp; Физические устройства и игра с USB-MIDI требуют отдельной проверки.</span><a href="#start">Наверх ↑</a></footer>
+<dialog aria-labelledby="caption">
+  <div class="flex"><span id="caption"></span><button autofocus type="button">Закрыть ×</button></div>
+  <img alt="">
+</dialog>
+</div>
+<script>
+const find = selector => document.querySelector(selector);
+const all = selector => Array.from(document.querySelectorAll(selector));
+const choices = all(".tabs button");
+function showCase(selected) {
+  for (const button of choices) {
+    const active = selected === button;
+    button.setAttribute("aria-pressed", String(active));
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+  }
+}
+for (const button of choices) button.addEventListener("click", () => showCase(button));
+find(".tabs").hidden = false;
+showCase(choices[0]);
+const dialog = find("dialog");
+for (const button of all(".shot")) button.addEventListener("click", () => {
+  const source = button.querySelector("img");
+  const big = dialog.querySelector("img");
+  big.src = source.src;
+  big.alt = source.alt;
+  find("#caption").textContent = button.textContent;
+  dialog.showModal();
+});
+dialog.querySelector("button").addEventListener("click", () => dialog.close());
+dialog.addEventListener("click", event => {
+  if (event.target !== dialog) return;
+  const box = dialog.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+});
+const bars = Array.from({length:34}, () => find(".bar").appendChild(document.createElement("span")));
+const modes = all(".modes button");
+function pulse(selected) {
+  modes.forEach(button => button.setAttribute("aria-pressed", String(button === selected)));
+  const n = Number(selected.dataset.total);
+  find("#total").textContent = n;
+  find("#noun").textContent = (n === 12 ? "нажатий" : "нажатия") + " до итога";
+  find("#extra").textContent = (n-12) + " лишних";
+  bars.forEach((bar,index) => bar.className = index < 12 ? "good" : index < n ? "extra" : "");
+}
+modes.forEach(button => button.addEventListener("click", () => pulse(button)));
+pulse(modes[1]);
+</script>
+</body>
+</html>
