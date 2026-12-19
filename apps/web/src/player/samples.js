@@ -39,10 +39,12 @@ export function createSamples(player) {
   // -----------------------------------------------------------------------
   // P32: User-gesture resume fallback
   // -----------------------------------------------------------------------
-  // Some browsers (notably Safari / iOS) require a user gesture before
-  // AudioContext.resume() succeeds.  Register a one-shot handler on the
-  // first pointer or key event so that by the time the user clicks Play
-  // or presses a key, the context is already running and samples are ready.
+  // Browsers require a user gesture before AudioContext.resume() succeeds.
+  // Listen until one is accepted, so that by the time the user clicks Play or
+  // presses a key the context is usually running and samples are ready.  A
+  // mouse unlocks audio when pressed, a finger only when lifted.
+  const GESTURES = ["pointerdown", "pointerup", "touchend", "keydown"];
+
   function installGestureResume() {
     if (audio._gestureResumeInstalled) return;
     audio._gestureResumeInstalled = true;
@@ -54,18 +56,13 @@ export function createSamples(player) {
       if (event.target && event.target.closest("dialog[open]")) return;
 
       audio.resume().then(() => {
+        for (const name of GESTURES) document.removeEventListener(name, ATTEMPT_RESUME);
         // Also trigger warmup to load samples if preload didn't succeed yet
         audio.warmupSamples().catch(() => {});
       }).catch(() => {});
-
-      document.removeEventListener("pointerdown", ATTEMPT_RESUME);
-      document.removeEventListener("keydown", ATTEMPT_RESUME);
-      document.removeEventListener("touchstart", ATTEMPT_RESUME);
     };
 
-    document.addEventListener("pointerdown", ATTEMPT_RESUME, { once: false, passive: true });
-    document.addEventListener("keydown", ATTEMPT_RESUME, { once: false, passive: true });
-    document.addEventListener("touchstart", ATTEMPT_RESUME, { once: false, passive: true });
+    for (const name of GESTURES) document.addEventListener(name, ATTEMPT_RESUME, { passive: true });
   }
 
   // -----------------------------------------------------------------------

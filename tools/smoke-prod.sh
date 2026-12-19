@@ -15,6 +15,7 @@
 #
 #   For CI (disables rate-limiting):
 #     cp .env.prod.ci.example .env.prod.ci
+#     echo "SECRET_KEY=$(openssl rand -hex 32)" >> .env.prod.ci
 #     ./tools/smoke-prod.sh .env.prod.ci
 #
 # The script does NOT delete volumes.  Stop with:
@@ -49,6 +50,11 @@ log_warn()  { printf "${YELLOW}[WARN]${NC}  %s\n" "$*"; }
 log_error() { printf "${RED}[ERROR]${NC} %s\n" "$*"; }
 log_pass()  { PASSED=$((PASSED + 1)); printf "  ${GREEN}PASS${NC} %s\n" "$*"; }
 log_fail()  { FAILED=$((FAILED + 1)); printf "  ${RED}FAIL${NC} %s\n" "$*"; }
+
+ci_template_help() {
+    log_info "  cp .env.prod.ci.example .env.prod.ci"
+    log_info "  echo \"SECRET_KEY=\$(openssl rand -hex 32)\" >> .env.prod.ci"
+}
 
 # python3-based JSON field extractor (no jq dependency)
 json_field() {
@@ -91,8 +97,8 @@ detect_placeholders() {
     local file="$1"
     local issues=0
 
-    if grep -qE '(SECRET_KEY|POSTGRES_PASSWORD|JWT_SECRET)\s*=\s*(replace-with|changeme|CHANGEME|placeholder|your-secret|your-password)' "$file" 2>/dev/null; then
-        log_error "Env file contains placeholder secrets (replace-with / changeme / placeholder)."
+    if grep -qE '(SECRET_KEY|POSTGRES_PASSWORD|JWT_SECRET)\s*=\s*(replace-with|change-?me|CHANGE-?ME|placeholder|your-secret|your-password|test-secret-for-ci|piano-dev-)' "$file" 2>/dev/null; then
+        log_error "Env file contains placeholder secrets (replace-with / change-me / placeholder / a key printed in the repository)."
         issues=$((issues + 1))
     fi
 
@@ -164,7 +170,7 @@ if [ ! -f "$ENV_FILE" ]; then
     log_info "Copy .env.prod.example and fill in values:"
     log_info "  cp .env.prod.example .env.prod"
     log_info "Or use CI template:"
-    log_info "  cp .env.prod.ci.example .env.prod.ci"
+    ci_template_help
     exit 1
 fi
 
@@ -181,7 +187,8 @@ if [ "$IS_EXAMPLE" != true ]; then
     if ! detect_placeholders "$ENV_FILE"; then
         log_error "Placeholder secrets detected in $ENV_FILE"
         log_info "Please replace all placeholder values with real secrets before running smoke test."
-        log_info "For CI testing, use: cp .env.prod.ci.example .env.prod.ci"
+        log_info "For CI testing, use the CI template:"
+        ci_template_help
         exit 1
     fi
     log_info "No placeholder secrets detected"
@@ -213,7 +220,7 @@ if [ "$IS_EXAMPLE" = true ]; then
     log_info "Create .env.prod with real values and re-run:"
     log_info "  ./tools/smoke-prod.sh .env.prod"
     log_info "Or use CI template for test values:"
-    log_info "  cp .env.prod.ci.example .env.prod.ci"
+    ci_template_help
     log_info "  ./tools/smoke-prod.sh .env.prod.ci"
     echo ""
     log_info "To stop after a real run:"

@@ -46,7 +46,7 @@ docker build -t piano-trainer:release-check .
 ## 3. Production env checklist
 
 - [ ] `APP_ENV=production`
-- [ ] `SECRET_KEY` set to strong random value (`openssl rand -hex 32`)
+- [ ] `SECRET_KEY` set to strong random value (`openssl rand -hex 32`); the app refuses to start with a placeholder from the repository
 - [ ] `DATABASE_URL` set (PostgreSQL connection string)
 - [ ] `REDIS_URL` set (Redis connection string)
 - [ ] `CORS_ORIGINS` set to actual `https://` domain (never `*`)
@@ -79,7 +79,7 @@ curl -s http://localhost:4173/ | head -20
 # Expected: HTML with <title>Piano Trainer</title>
 ```
 
-- [ ] `GET /api/health` → 200, backend healthy
+- [ ] `GET /api/health` → 200 (503 means the database does not answer, the reason is in the server log)
 - [ ] Frontend loads at `http://localhost:4173/`
 - [ ] `POST /api/auth/register` → creates user
 - [ ] `POST /api/auth/token` → returns JWT

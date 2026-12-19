@@ -89,8 +89,8 @@ export function createKeys(player) {
     }
     event.preventDefault();
     state.activeComputerKeys.add(keyName);
-    triggerInputPitch(pitch, 84);
     elements.inputStatus.textContent = `Клавиатура компьютера: ${pitchName(pitch)}`;
+    triggerInputPitch(pitch, 84);
   }
 
   function handleComputerKeyUp(event) {
@@ -115,11 +115,11 @@ export function createKeys(player) {
     }
     const pitch = Number(key.dataset.pitch);
     const wasPlaying = state.playing;
+    elements.inputStatus.textContent = `Экранная клавиатура: ${pitchName(pitch)}`;
     triggerInputPitch(pitch, 84);
     // A final note can open the result during pointerdown. The piano key's
     // default mouse focus must not take focus back from the next action.
     if (wasPlaying && !elements.resultCard.hidden) event.preventDefault();
-    elements.inputStatus.textContent = `Экранная клавиатура: ${pitchName(pitch)}`;
   }
 
   function handleVirtualKeyUp(event) {
@@ -132,6 +132,10 @@ export function createKeys(player) {
     player.updateKeyboard();
   }
 
+  /**
+   * Callers name the key in `inputStatus` first: while the delay is being
+   * measured, the calibration answers in the same line.
+   */
   function triggerInputPitch(pitch, velocity, silent=false, midi=false) {
     if(midi && player.studio?.earPitch(pitch)) return;
     if (player.samplesDeferred()) player.enablePerformanceSamples();
@@ -147,11 +151,22 @@ export function createKeys(player) {
     player.updateKeyboard();
   }
 
+  /**
+   * The moment of the music a key pressed at `beat` belongs to.  While the
+   * music runs, the measured delay moves it back.  In wait mode the playhead
+   * holds the expected note until the key comes: a correction would only move
+   * the press before that note.
+   */
+  function judgedBeat(beat) {
+    return elements.modeSelect.value === "wait" ? beat
+      : applyLatencyCorrection(beat, state.latency.latencyMs, player.secondsPerBeat(beat));
+  }
+
   function evaluatePitch(pitch,velocity=84,midi=false) {
     if (!state.playing || !["practice", "wait"].includes(elements.modeSelect.value) || transport.isCountingIn(player.clockTime())) {
       return;
     }
-    const beat = applyLatencyCorrection(player.currentBeat(), state.latency.latencyMs, player.secondsPerBeat(player.currentBeat()));
+    const beat = judgedBeat(player.currentBeat());
     const result = practice.noteOn(player.targetNotes(), {
       pitch,
       beat,
@@ -348,7 +363,7 @@ export function createKeys(player) {
 
   return {
     togglePracticeSheet, flashKeyAt, flashKey, syncPracticeControls,
-    triggerInputPitch, handleVirtualKeyDown, handleVirtualKeyUp, NOTE_EDIT_KEYS,
+    triggerInputPitch, judgedBeat, handleVirtualKeyDown, handleVirtualKeyUp, NOTE_EDIT_KEYS,
     initKeyboardToggle, setPracticeMode, handleModeSegmentKeyDown, setHandMode,
     openShortcuts, handleComputerKeyDown, handleComputerKeyUp,
   };

@@ -90,15 +90,21 @@ export function createPlayback(player) {
     player.scheduleDraw();
   }
 
+  /** Start the sound and let the music wait for it: the first note must be heard. */
+  function openSound() {
+    audio.resume().catch(() => {
+      notify("Браузер не дал включить звук — нажмите ▶ ещё раз.");
+    });
+    player.holdForSound();
+  }
+
   async function beginChunkAttempt() {
     toasts.clearForPlayback();
     const chunk = player.selectedChunk();
     const inside = state.beatAtStart >= chunk.startBeat && state.beatAtStart < chunk.endBeat;
     const cursor = state.currentRepeat === 1 && inside ? state.beatAtStart : chunk.startBeat;
     const startBeat = elements.modeSelect.value === "wait" ? waitOnset(player.visibleNotes(), cursor) : cursor;
-    audio.resume().catch(() => {
-      notify("Браузер не дал включить звук — нажмите ▶ ещё раз.");
-    });
+    openSound();
     player.hideResultCard();
     player.togglePracticeSheet(false);
     // One bar of count-in, following the meter at the start beat: 4 beats in
@@ -268,6 +274,7 @@ export function createPlayback(player) {
     // Clear any highlights held over from the paused state
     player.clearFlashTimers();
     state.activePitches.clear();
+    openSound();
     const now = player.audioNow();
     player.syncTransport(now);
     const remaining=state.countingIn ? Math.max(0,state.attempt.start-startBeat) : 0;

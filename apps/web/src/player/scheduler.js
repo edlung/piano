@@ -53,6 +53,15 @@ export function createScheduler(player) {
       return;
     }
     const now = player.audioNow();
+    const recorder = player.studio?.tools.recorder;
+    if (player.clockHeld()) {
+      // The sound is still starting and the music stands at its first beat:
+      // show the keys, but play and record nothing yet.
+      recorder?.pause();
+      player.updateExpectedKeys(currentBeat());
+      return;
+    }
+    recorder?.resume();
     const chunk = player.selectedChunk();
     const mode = elements.modeSelect.value;
 
@@ -97,7 +106,7 @@ export function createScheduler(player) {
       // The count-in bar is over — say so instead of leaving "Отсчёт..." up.
       state.countingIn = false;
       state.attempt.resume();
-      player.studio?.tools.recorder.align();
+      recorder?.align();
       const status = loopStatus(state.currentRepeat, state.repeatCount);
       elements.practiceSummary.textContent = `${status} · ${handModeLabel(elements.handModeSelect.value)} · Играем.`;
     }
@@ -151,6 +160,11 @@ export function createScheduler(player) {
     if (!countingIn && !elements.metronomeToggle.checked) {
       return;
     }
+    if (!player.soundRuns()) {
+      // Wall-clock time means nothing to a silent output: it would sound the
+      // click in the middle of the music once its own clock gets that far.
+      return;
+    }
     audio.playClick(click.accent, click.time);
   }
 
@@ -199,7 +213,9 @@ export function createScheduler(player) {
     if (transport.isCountingIn(player.clockTime())) {
       return;
     }
-    const missed = practice.missesAt(player.targetNotes(), beat);
+    // On the same clock as the key presses: with a measured delay a press made
+    // in time arrives later and must not find its note already missed.
+    const missed = practice.missesAt(player.targetNotes(), player.judgedBeat(beat));
     if (missed.length > 0) {
       player.studio?.memory.missed(missed.length);
       state.streak = 0;

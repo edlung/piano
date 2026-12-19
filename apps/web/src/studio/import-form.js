@@ -1,4 +1,4 @@
-import { clipRange,validateAudioImportInput } from "../audio-import.js";
+import { YOUTUBE_LIST_TEXT,clipRange,validateAudioImportInput } from "../audio-import.js";
 
 export function createImportForm({state,elements,abandon,setRunningUi,idleText}) {
   function resetAudioImportModal() {
@@ -83,6 +83,11 @@ export function createImportForm({state,elements,abandon,setRunningUi,idleText})
     const error = validateAudioImportInput({ url, file });
     elements.audioImportGenerate.disabled = Boolean(error);
     elements.audioImportError.hidden = true;
+    // A disabled button alone does not say what is wrong with a channel link.
+    const list = error === YOUTUBE_LIST_TEXT;
+    elements.youtubeUrlError.textContent = list ? error : "";
+    elements.youtubeUrlError.hidden = !list;
+    elements.youtubeUrlInput.ariaInvalid = String(list);
   }
 
   /** What is on the recording and which model to use, from the radio cards. */

@@ -4,7 +4,7 @@ import { createRecentStore, browserAdapter } from "../recent-store.js";
 import { createDocumentController } from "../document-controller.js";
 import { createPracticeSession } from "../practice-session.js";
 import { fullPitchWindow } from "../pitch-window.js";
-import { createLatencyProfile } from "../latency-calibration.js";
+import { createLatencyProfile, loadLatencyMs } from "../latency-calibration.js";
 import { createAttemptWindow } from "../attempt-window.js";
 import { createTransport } from "../transport.js";
 import { readPreferences } from "../motion/preferences.js";
@@ -80,7 +80,7 @@ export function createSession(player) {
     audioImportSource: "youtube",
     audioImportJobId: null,
     audioImportPollTimer: null,
-    latency: createLatencyProfile(),
+    latency: createLatencyProfile({ latencyMs: loadLatencyMs(localStorage) }),
     // P26: sidebar auto-expand removed; sidebar toggles only via manual button
     _firstLoadHandled: false,
     // UX pass: what the player sees while and after playing.

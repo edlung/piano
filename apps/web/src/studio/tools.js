@@ -15,8 +15,8 @@ export function studioTools(app) {
   const backing=accompaniment(app);
   const mic=microphone(app,pitch=>{
     if(!state.playing || app.elements.modeSelect.value==="demo") return;
-    app.triggerInputPitch(pitch,78,true);
     app.elements.inputStatus.textContent="Микрофон · "+app.pitchName(pitch);
+    app.triggerInputPitch(pitch,78,true);
   },pitch=>{
     state.activePitches.delete(pitch);
     recorder.release(pitch);

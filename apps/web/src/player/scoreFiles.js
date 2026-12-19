@@ -13,7 +13,6 @@ import { neededPitchRange } from "../sample-cache.js";
 import { fitPitchWindow } from "../pitch-window.js";
 import { writeArrangementMidi } from "../midi-writer.js";
 import { safeFileName } from "../piano-utils.js";
-import { openMidiInNeothesia } from "../neothesia.js";
 import { createPracticeReport } from "../report.js";
 
 /** @param {import("./api.ts").Player} player */
@@ -334,27 +333,6 @@ export function createScoreFiles(player) {
     player.downloadBlob(bytes, `${safeFileName(doc.song.title)}-beginner.mid`, "audio/midi");
   }
 
-  async function openInNeothesia() {
-    if (!["localhost","127.0.0.1","[::1]"].includes(location.hostname)) return exportMidi();
-    if (!doc.song || !doc.arrangement) {
-      return;
-    }
-    const fileName = `${safeFileName(doc.song.title)}-beginner.mid`;
-    const bytes = writeArrangementMidi(doc.song, doc.arrangement);
-    elements.openNeothesia.disabled = true;
-    notify(`Открываю «${doc.song.title}» в Neothesia…`);
-    try {
-      const result = await openMidiInNeothesia(bytes, fileName);
-      notify(result.opened
-        ? "Открыто в Neothesia."
-        : `MIDI сохранён для Neothesia: ${result.midiPath}`, { type: "success" });
-    } catch (error) {
-      notify(`Neothesia недоступна (${error.message}). Скачайте MIDI и откройте его вручную.`, { type: "error" });
-    } finally {
-      elements.openNeothesia.disabled = false;
-    }
-  }
-
   function exportJson() {
     if (!doc.song || !doc.arrangement) {
       return;
@@ -390,7 +368,7 @@ export function createScoreFiles(player) {
     afterArrangementChanged, loadExample, loadMidiBuffer, openJsonText,
     loadAudioImportResultImpl, openAnyFile, rebuildArrangement, adoptSong,
     finishLoadingArrangement, progressIdentity, handleFile, handleArrangementFile,
-    refreshProgressKey, exportMidi, openInNeothesia, exportJson,
+    refreshProgressKey, exportMidi, exportJson,
     exportReport, loadDemoSong,
   };
 }

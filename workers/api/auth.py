@@ -19,17 +19,37 @@ APP_ENV = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development"))
 
 _DEV_SECRET_KEY = "piano-dev-key--not-for-production-use-only"
 
-_secret = os.getenv("SECRET_KEY")
-if _secret:
-    SECRET_KEY = _secret
-elif APP_ENV == "production":
-    raise RuntimeError(
-        "SECRET_KEY environment variable is required in production. "
-        "Generate a strong random secret (e.g. `openssl rand -hex 32`) "
-        "and set it via SECRET_KEY in your deployment environment."
-    )
-else:
-    SECRET_KEY = _DEV_SECRET_KEY
+# Every key this public repository has printed: the development default, the
+# placeholders of the example files and the fixed keys of earlier CI runs.
+# Anyone can read them here and sign a token for any account.
+PUBLISHED_KEYS = frozenset(
+    {
+        _DEV_SECRET_KEY,
+        "change-me-in-production",
+        "replace-with-long-random-secret",
+        "piano-dev-secret-change-in-production",
+        "test-secret-for-ci",
+        "test-secret-for-ci-only-do-not-use-in-prod",
+        "e2e-secret-not-for-production",
+    }
+)
+
+
+def signing_key(configured: str | None, app_env: str) -> str:
+    """The key that signs sessions. Production takes a private one or does not start."""
+    key = configured or ""
+    if app_env != "production":
+        return key or _DEV_SECRET_KEY
+    if not key.strip() or key.strip() in PUBLISHED_KEYS:
+        problem = "is a placeholder published in the repository" if key.strip() else "is required in production"
+        raise RuntimeError(
+            f"SECRET_KEY {problem}. Generate a private one with `openssl rand -hex 32` "
+            "and set it in the environment of this deployment (.env or .env.prod)."
+        )
+    return key
+
+
+SECRET_KEY = signing_key(os.getenv("SECRET_KEY"), APP_ENV)
 
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h

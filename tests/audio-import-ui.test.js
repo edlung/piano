@@ -64,6 +64,7 @@ function setup({ persistFails = false, background = false } = {}) {
   const elements = {
     audioImportDialog: dialog,
     youtubeUrlInput: element(),
+    youtubeUrlError: element(),
     audioUploadInput: element(),
     audioDropzoneText: element(),
     audioImportProgress: element(),

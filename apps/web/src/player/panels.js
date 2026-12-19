@@ -21,7 +21,7 @@ export function createPanels(player) {
   const renderClassicTimeline=classicTimeline({
     state,doc,elements,practice,songEndBeat:player.songEndBeat,songBarCount:player.songBarCount,beatAtBarIndex:player.beatAtBarIndex,chunkProgressMeta,chunkDisplayName:player.chunkDisplayName,
   });
-  const {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,handleLatencyTap,updateLatencyUi} =
+  const {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi} =
     createKeyboardControls({
       state,elements,motion,triggerInputPitch:player.triggerInputPitch,setPitchWindow:player.setPitchWindow,handleVirtualKeyDown:player.handleVirtualKeyDown,handleVirtualKeyUp:player.handleVirtualKeyUp,
       updateKeyboard:player.updateKeyboard,currentBeat:player.currentBeat,secondsPerBeat:player.secondsPerBeat,isCountingIn:()=>transport.isCountingIn(player.clockTime()),
@@ -191,7 +191,7 @@ export function createPanels(player) {
     closeAudioImportDialog, cancelAudioImport, generateAudioImport, setAudioImportSource,
     updateAudioImportForm, handleAudioImportFile, handleAudioDropOver, handleAudioDrop,
     retryFromResult, playNextFragment, acceptSelectedNote, handleKeyboardGroupKeyDown,
-    connectMidi, toggleLatencyCalibration, selectNextLowChord, acceptSelectedChord,
+    connectMidi, toggleLatencyCalibration, resetLatency, selectNextLowChord, acceptSelectedChord,
     acceptAllNotes, acceptAllChords, muteSelectedChord, applySelectedChordEdit,
     selectTutorFocus, handleSaveProject, handleOpenProjectDialog, renderHistoryUi,
     setMidiStatus,

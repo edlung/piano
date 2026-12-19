@@ -639,6 +639,23 @@ test.describe("Audio import dialog", () => {
     await page.locator(YOUTUBE_INPUT).fill("not-a-url");
     await expect(page.locator(AUDIO_IMPORT_GENERATE)).toBeDisabled();
   });
+
+  test("a channel link says why it is refused", async ({ page }) => {
+    await page.locator(AUDIO_IMPORT_BTN).click();
+    // The form is longer than a phone's screen: the reason stands by the field.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const link = page.getByLabel("Ссылка на видео", { exact: true });
+    await link.fill("https://www.youtube.com/@pianist");
+    await expect(page.locator("#youtubeUrlError")).toBeInViewport({ ratio: 1 });
+    await expect(link).toHaveAccessibleDescription(/канал или список/);
+    await expect(link).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator(AUDIO_IMPORT_GENERATE)).toBeDisabled();
+
+    await link.fill("https://www.youtube.com/live/dQw4w9WgXcQ");
+    await expect(page.locator("#youtubeUrlError")).toBeHidden();
+    await expect(link).toHaveAttribute("aria-invalid", "false");
+    await expect(page.locator(AUDIO_IMPORT_GENERATE)).toBeEnabled();
+  });
 });
 
 // ---------------------------------------------------------------------------

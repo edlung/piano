@@ -100,7 +100,6 @@ export function createViewport(player) {
     elements.stop.disabled = false;
     elements.chunkSelect.disabled = false;
     elements.exportMidi.disabled = false;
-    elements.openNeothesia.disabled = false;
     elements.exportJson.disabled = false;
     elements.exportReport.disabled = false;
     elements.saveProject.disabled = false;
@@ -157,7 +156,6 @@ export function createViewport(player) {
     elements.stop.disabled = true;
     elements.chunkSelect.disabled = true;
     elements.exportMidi.disabled = true;
-    elements.openNeothesia.disabled = true;
     elements.exportJson.disabled = true;
     elements.exportReport.disabled = true;
     elements.saveProject.disabled = true;

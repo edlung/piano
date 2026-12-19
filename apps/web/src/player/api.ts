@@ -38,6 +38,9 @@ export interface Player {
   syncTransport: Clock["syncTransport"];
   clearFlashTimers: Clock["clearFlashTimers"];
   clockTime: Clock["clockTime"];
+  holdForSound: Clock["holdForSound"];
+  clockHeld: Clock["clockHeld"];
+  soundRuns: Clock["soundRuns"];
 
   // ScoreFiles
   afterArrangementChanged: ScoreFiles["afterArrangementChanged"];
@@ -54,7 +57,6 @@ export interface Player {
   handleArrangementFile: ScoreFiles["handleArrangementFile"];
   refreshProgressKey: ScoreFiles["refreshProgressKey"];
   exportMidi: ScoreFiles["exportMidi"];
-  openInNeothesia: ScoreFiles["openInNeothesia"];
   exportJson: ScoreFiles["exportJson"];
   exportReport: ScoreFiles["exportReport"];
   loadDemoSong: ScoreFiles["loadDemoSong"];
@@ -149,6 +151,7 @@ export interface Player {
   flashKey: Keys["flashKey"];
   syncPracticeControls: Keys["syncPracticeControls"];
   triggerInputPitch: Keys["triggerInputPitch"];
+  judgedBeat: Keys["judgedBeat"];
   handleVirtualKeyDown: Keys["handleVirtualKeyDown"];
   handleVirtualKeyUp: Keys["handleVirtualKeyUp"];
   NOTE_EDIT_KEYS: Keys["NOTE_EDIT_KEYS"];
@@ -210,6 +213,7 @@ export interface Player {
   handleKeyboardGroupKeyDown: Panels["handleKeyboardGroupKeyDown"];
   connectMidi: Panels["connectMidi"];
   toggleLatencyCalibration: Panels["toggleLatencyCalibration"];
+  resetLatency: Panels["resetLatency"];
   selectNextLowChord: Panels["selectNextLowChord"];
   acceptSelectedChord: Panels["acceptSelectedChord"];
   acceptAllNotes: Panels["acceptAllNotes"];

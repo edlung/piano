@@ -5,7 +5,9 @@ import {
   createLatencyProfile,
   formatLatencyMs,
   latencyProgress,
+  loadLatencyMs,
   recordLatencyTap,
+  saveLatencyMs,
   startLatencyCalibration,
 } from "../apps/web/src/latency-calibration.js";
 
@@ -41,7 +43,27 @@ assert.deepEqual(latencyProgress(startLatencyCalibration(createLatencyProfile({ 
   required: 3,
   latencyMs: 0,
 });
-assert.equal(formatLatencyMs(42.4), "+42 ms");
-assert.equal(formatLatencyMs(-12.1), "-12 ms");
+assert.equal(formatLatencyMs(42.4), "+42 мс");
+assert.equal(formatLatencyMs(-12.1), "-12 мс");
+
+// The correction belongs to this device and survives a reload.
+const stored = new Map();
+const storage = {
+  getItem: (/** @type {string} */ key) => stored.get(key) ?? null,
+  setItem: (/** @type {string} */ key, /** @type {string} */ value) => { stored.set(key, value); },
+};
+assert.equal(loadLatencyMs(storage), 0, "nothing measured yet");
+saveLatencyMs(storage, 49);
+assert.equal(loadLatencyMs(storage), 49);
+assert.equal(createLatencyProfile({ latencyMs: loadLatencyMs(storage) }).latencyMs, 49);
+saveLatencyMs(storage, 900);
+assert.equal(loadLatencyMs(storage), 250, "a stored value keeps the limit");
+for (const damaged of ["{", "\"abc\"", "null", "{}"]) {
+  stored.set([...stored.keys()][0], damaged);
+  assert.equal(loadLatencyMs(storage), 0, damaged);
+}
+const refused = () => { throw new Error("storage is blocked"); };
+assert.equal(loadLatencyMs({ getItem: refused }), 0);
+assert.doesNotThrow(() => saveLatencyMs({ setItem: refused }, 49));
 
 console.log("Latency calibration tests passed.");

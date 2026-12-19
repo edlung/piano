@@ -212,6 +212,21 @@ export function createTransport({
     return generation;
   }
 
+  /**
+   * Another clock takes over: the moment the old one called `from` is `to` on
+   * the new one.  This is not a seek — the position, the start beat and the
+   * count-in stay — but events handed out on the old clock are void, so they
+   * are scheduled again.
+   */
+  function rebase(from, to) {
+    const beat = currentBeat(from);
+    generation += 1;
+    setAnchor(beat, to);
+    moveCursorTo(Math.max(beat, startBeat), beat);
+    lastTickTime = to;
+    return generation;
+  }
+
   function setTempoScale(nextScale, now) {
     const next = usableScale(nextScale);
     if (next === scale) {
@@ -390,6 +405,7 @@ export function createTransport({
     resume,
     stop,
     seek,
+    rebase,
     setTempoScale,
     setTimeMap,
     tick,

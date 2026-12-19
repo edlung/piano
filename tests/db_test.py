@@ -87,6 +87,42 @@ class DatabaseSQLiteTests(unittest.TestCase):
 
         asyncio.run(self._async_test_init_and_health())
 
+    def test_health_notices_what_is_wrong_and_changes_nothing(self):
+        import asyncio
+        import sqlite3
+
+        def ask():
+            with self.assertLogs("piano.db", level="ERROR"):
+                return asyncio.run(db_module.db_health())
+
+        failed = {"status": "error", "backend": "sqlite"}
+        self.assertEqual(ask(), failed, "no file")
+        self.assertFalse(self._sqlite_path.exists(), "the check does not create a database")
+
+        sqlite3.connect(self._sqlite_path).close()
+        self._sqlite_path.touch()
+        self.assertEqual(ask(), failed, "an empty database has no tables")
+
+        self._sqlite_path.write_bytes(b"not a database " * 400)
+        self.assertEqual(ask(), failed, "a damaged file")
+
+    def test_health_does_not_wait_for_a_database_held_by_someone_else(self):
+        import asyncio
+        import sqlite3
+        import time
+
+        asyncio.run(db_module.init_db())
+        holder = sqlite3.connect(self._sqlite_path, isolation_level=None)
+        self.addCleanup(holder.close)
+        holder.execute("BEGIN EXCLUSIVE")
+        started = time.monotonic()
+        with mock.patch.object(db_module, "HEALTH_TIMEOUT", 0.2), self.assertLogs("piano.db", level="ERROR"):
+            health = asyncio.run(db_module.db_health())
+        self.assertEqual(health["status"], "error")
+        self.assertLess(time.monotonic() - started, 3)
+        holder.execute("ROLLBACK")
+        self.assertEqual(asyncio.run(db_module.db_health())["status"], "ok")
+
     # ------------------------------------------------------------------
     # Project CRUD
     # ------------------------------------------------------------------

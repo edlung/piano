@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,7 @@ from workers.audio_analysis.audio_import import (
     select_piano_practice_notes,
     validate_youtube_url,
 )
+from workers.audio_analysis.audio_io import read_wav_info, read_wav_mono_float32
 from workers.audio_analysis.managed_process import JobCancelled, run_managed
 from workers.audio_analysis.song_transcriber import (
     BassNote,
@@ -50,6 +52,58 @@ class AudioImportTest(unittest.TestCase):
             validate_youtube_url("https://example.com/watch?v=abc123")
         with self.assertRaises(AudioImportError):
             validate_youtube_url("file:///etc/passwd")
+
+    def test_youtube_url_validation_takes_pages_of_one_video(self):
+        """The same lists are checked for the browser in audio-import.test.js."""
+        for url in (
+            "https://www.youtube.com/watch?v=abc123&list=PL1",
+            "https://m.youtube.com/watch?app=desktop&v=abc123",
+            "https://music.youtube.com/watch?v=abc123",
+            "https://www.youtube.com/shorts/abc123",
+            "https://www.youtube.com/live/abc123?si=x",
+            "https://www.youtube.com/embed/abc123",
+            "https://youtu.be/abc123?t=10",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(validate_youtube_url(url), url)
+        for url in (
+            "https://www.youtube.com/@pianist?v=abc123",
+            "https://www.youtube.com/channel/UC1",
+            "https://www.youtube.com/playlist?list=PL1&v=abc123",
+            "https://www.youtube.com/results?search_query=piano&v=abc123",
+            "https://www.youtube.com/redirect?q=http://127.0.0.1/x.mp3&v=abc123",
+            "https://www.youtube.com/embed/videoseries?list=PL1",
+            "https://www.youtube.com/embed/live_stream?channel=UC1",
+            "https://www.youtube.com/watch?v=",
+            "https://www.youtube.com/live/",
+            "https://www.youtube.com/",
+            "https://youtu.be/",
+            "https://youtu.be/@pianist",
+        ):
+            with self.subTest(url=url), self.assertRaises(AudioImportError):
+                validate_youtube_url(url)
+
+    def test_uploaded_names_keep_their_extension(self):
+        """A stem without Latin letters used to take the extension with it."""
+        service = UploadedAudioService()
+        for name, safe in (
+            ("song.wav", "song.wav"),
+            ("Лунная соната.wav", "audio.wav"),
+            ("Прелюдия №1 Bach.flac", "1-Bach.flac"),
+            ("Шопен — Вальс.MP3", "audio.MP3"),
+            ("Für Elise.m4a", "F-r-Elise.m4a"),
+            ("夜曲.wav", "audio.wav"),
+            ("(1).wav", "1.wav"),
+            (".wav", "audio.wav"),
+            ("song.mp3.", "song.mp3"),
+            ("../../etc/запись.wav", "audio.wav"),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(service.validate_filename(name), safe)
+                self.assertEqual(service.validate_filename(safe), safe, "the stored name is validated again")
+        for name in ("wav", "Прелюдия", "запись.мп3", "Концерт №2. Часть 1", "..", ""):
+            with self.subTest(name=name), self.assertRaises(AudioImportError):
+                service.validate_filename(name)
 
     def test_upload_validation_rejects_unsupported_files(self):
         service = UploadedAudioService()
@@ -279,6 +333,70 @@ class YouTubeServiceTest(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class YouTubeLimitsTest(unittest.TestCase):
+    """The limits are about the download and the part in use, not about the unpacked WAV."""
+
+    def extract(self, *, downloaded: dict[str, int], output="", clip=None, wav_seconds=5) -> int:
+        """Run extract_audio with stand-ins for yt-dlp and ffmpeg and a 1 MB limit."""
+        self.commands: list[list[str]] = []
+
+        def runner(command, **_kwargs):
+            self.commands.append(command)
+            if "yt_dlp" not in command:
+                _write_silent_wav(Path(command[-1]), seconds=wav_seconds)
+                return subprocess.CompletedProcess(command, 0, "", "")
+            folder = Path(command[command.index("-o") + 1]).parent
+            for name, size in downloaded.items():
+                (folder / name).write_bytes(b"\0" * size)
+            return subprocess.CompletedProcess(command, 0, output, "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            service = YouTubeAudioService(max_size_mb=1, runner=runner)
+            return service.extract_audio("https://youtu.be/abc123", Path(tmp), clip=clip).stat().st_size
+
+    def option(self, name: str) -> str:
+        command = self.commands[0]
+        return command[command.index(name) + 1]
+
+    def test_size_limit_applies_to_the_compressed_download(self):
+        size = self.extract(downloaded={"youtube-source.webm": 900_000}, wav_seconds=20)
+        self.assertGreater(size, 1024 * 1024, "the unpacked recording may be larger than the limit")
+        self.assertEqual(self.option("--format"), "bestaudio/best")
+        self.assertNotIn("--audio-format", self.commands[0], "the downloader must not unpack the audio")
+        with self.assertRaisesRegex(AudioImportError, "too large"):
+            self.extract(downloaded={"youtube-source.webm": 1_100_000})
+
+    def test_time_limit_applies_to_the_chosen_part(self):
+        for clip, expected in (
+            (None, "duration <= 600"),
+            ((None, 60.0), "!is_live"),
+            ((1200.0, 1500.0), "!is_live"),
+            ((2400.0, None), "duration <= 3000"),
+            ((12.5, None), "duration <= 613"),
+        ):
+            with self.subTest(clip=clip):
+                self.extract(downloaded={"youtube-source.webm": 1000}, clip=clip)
+                self.assertEqual(self.option("--match-filter"), expected)
+        with self.assertRaisesRegex(AudioImportError, "too long"):
+            self.extract(downloaded={"youtube-source.webm": 1000}, clip=(1200.0, 2100.0))
+        self.assertEqual(self.commands, [], "a part over ten minutes is refused before downloading")
+
+    def test_a_video_skipped_by_the_downloader_names_the_limit(self):
+        """yt-dlp exits with 0 when a limit stops it; the reason is only in its output."""
+        with self.assertRaisesRegex(AudioImportError, "too long"):
+            self.extract(
+                downloaded={}, output="[download] Recital does not pass filter (duration <= 600), skipping ..\n"
+            )
+        # The beginning of an aborted download must not pass for the recording.
+        with self.assertRaisesRegex(AudioImportError, "too large"):
+            self.extract(
+                downloaded={"youtube-source.webm.part": 900_000},
+                output="\r[download] File is larger than max-filesize (2000000 bytes > 1048576 bytes). Aborting.\n",
+            )
+        with self.assertRaisesRegex(AudioImportError, "Could not download"):
+            self.extract(downloaded={}, output="[download] Concert does not pass filter (!is_live), skipping ..\n")
+
+
 class TranscriberCheckpointTest(unittest.TestCase):
     """Sol B07: later transcriber stages never start after cancellation."""
 
@@ -333,6 +451,17 @@ class TranscriberCheckpointTest(unittest.TestCase):
             result = convert_to_wav(source, target)
             self.assertTrue(result.exists())
             self.assertEqual(result.name, "target.wav")
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is not installed")
+    def test_24_bit_wav_is_converted_for_the_models(self):
+        """Recorders write 24 bits; a plain copy stopped at the block reader."""
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "recorder.wav"
+            _write_silent_wav(source, sample_width=3)
+            target = convert_to_wav(source, Path(tmp) / "input.wav")
+            self.assertEqual(read_wav_info(target).sample_width, 2)
+            samples, sample_rate = read_wav_mono_float32(target)
+            self.assertEqual((len(samples), sample_rate), (44100, 44100))
 
     def test_normalize_clip_accepts_open_and_closed_ranges(self):
         self.assertIsNone(normalize_clip(None, None))
@@ -403,12 +532,12 @@ def _demo_song_ir():
     )
 
 
-def _write_silent_wav(path: Path):
+def _write_silent_wav(path: Path, *, seconds: int = 1, sample_width: int = 2):
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
-        wav.setsampwidth(2)
+        wav.setsampwidth(sample_width)
         wav.setframerate(44100)
-        wav.writeframes(b"\x00\x00" * 44100)
+        wav.writeframes(b"\x00" * sample_width * 44100 * seconds)
 
 
 if __name__ == "__main__":

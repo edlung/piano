@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from workers.audio_analysis.audio_io import SUPPORTED_SAMPLE_WIDTHS, read_wav_info
 from workers.audio_analysis.audio_pipeline import (
     SUPPORTED_SUFFIXES,
     analyze_environment,
@@ -623,10 +624,12 @@ def _needs_ffmpeg_normalize(path: Path) -> bool:
     if path.suffix.lower() != ".wav":
         return True
     try:
-        _, sample_rate, channels = _wav_info(path)
-        return sample_rate != TARGET_SAMPLE_RATE or channels != 1
+        info = read_wav_info(path)
     except (wave.Error, EOFError):
         return True
+    return (
+        info.sample_rate != TARGET_SAMPLE_RATE or info.channels != 1 or info.sample_width not in SUPPORTED_SAMPLE_WIDTHS
+    )
 
 
 def _run_ffmpeg_normalize(input_path: Path, output_path: Path) -> None:

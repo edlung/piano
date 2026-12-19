@@ -148,6 +148,17 @@ class AudioImportFlowTest(ApiTestCase):
         job = asyncio.run(db_module.db_get_job(job_id))
         self.assertEqual(Path(job["filePath"]).read_bytes(), _wav_bytes())
 
+    def test_file_name_without_latin_letters_is_accepted(self):
+        for name in ("Лунная соната.wav", "夜曲.wav"):
+            with self.subTest(name=name):
+                response = self.client.post(
+                    "/api/audio-import/jobs",
+                    data={"sourceType": "file"},
+                    files={"file": (name, _wav_bytes(), "audio/wav")},
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["status"], "prepared")
+
     def test_youtube_import_end_to_end(self):
         response = self.client.post(
             "/api/audio-import/jobs",

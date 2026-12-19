@@ -2,6 +2,10 @@
 
 [nocturne.webp](./nocturne.webp) создана встроенным ImageGen и сохранена в WebP для локального использования. Обложки и значки нарисованы в SVG.
 
+## Значок приложения
+
+[app-icon.svg](./app-icon.svg) повторяет знак из `mark.svg` на тёмном фоне. Из него получены файлы в `apps/web/assets/icons/`: `icon-192.png` и `icon-512.png` со скруглением 22,5 %, `icon-maskable-512.png` и `apple-touch-icon.png` (180 × 180) без скругления и прозрачности. Знак лежит внутри круга, который оставляет Android. Пути к файлам указаны в `apps/web/manifest.json` и `apps/web/index.html`.
+
 ## Запрос к ImageGen
 
 Use case: stylized-concept. Asset type: original atmospheric background artwork for an immersive, elegant piano player. A single finished ultra wide 3:1 cinematic panoramic wallpaper, full bleed, no interface or typography.
