@@ -37,7 +37,8 @@ def render(reference, wav: Path) -> None:
     sr = voices[60][1]
     if not all(t[1] == sr for t in voices.values()):
         raise ValueError("Mixed sample rates")
-    track = np.zeros(sr * 9)
+    seconds = max(9, 1 + max((sec + dur for sec, _, dur in reference), default=0))
+    track = np.zeros(int(sr * seconds))
     for sec, pitch, dur in reference:
         start = int(sec * sr)
         voice = voices[pitch][0][: int(dur * sr)].mean(axis=1)
@@ -46,7 +47,7 @@ def render(reference, wav: Path) -> None:
     sf.write(wav, 0.80 * track / max(abs(track)), sr, format="WAV")
 
 
-def measure(result, reference):
+def measure(result, reference, tolerance=0.1):
     bpm = result.timeline_track.analysis["tempo"]
     tempo = result.timeline_track.analysis.get("tempoEvents") or [{"beat": 0, "bpm": bpm}]
 
@@ -63,7 +64,7 @@ def measure(result, reference):
     remaining = set(range(len(notes)))
     for sec, pitch, _ in reference:
         match = min(((abs(notes[j][1] - sec), j) for j in remaining if notes[j][0] == pitch), default=None)
-        if match and match[0] <= 0.1:
+        if match and match[0] <= tolerance:
             remaining.remove(match[1])
     matched = len(notes) - len(remaining)
     midi = mido.MidiFile(result.midi_path)
