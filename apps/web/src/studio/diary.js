@@ -73,14 +73,37 @@ export function diaryEvents(confirmedOnly=false) {
   return (confirmedOnly?data.events:[...data.events,...data.queue]).map(e=>[e.id,e.at,e.seconds,Number(e.complete),e.accuracy,e.goal]);
 }
 export const diaryZone=()=>read().zone;
-export const sessionCursor=()=>read().cursor;
+// The 1.2 client must be able to send its original cursor after a rollback.
+export const sessionCursor=()=>{
+  const data=read();
+  if(!data.cursor)return null;
+  const row=data.cursor;
+  const route=data.metaAt===row.changed?data.route:null;
+  // A 1.2 manual finish left the pending block on the deferred cursor.
+  if(!route && row.closed && row.deferred && row.score && row.block!=="course")
+    return {...row,route:{promise:{...row,closed:false,deferred:false},cause:"manual"}};
+  return {...row,route};
+};
+export const alternatives=()=>read().alternatives??[];
+export const plainTask=({route,...task})=>task;
+export function routeFor(cursor,patch={}) {
+  return {...cursor,route:{...cursor.route,...patch}};
+}
 export function saveCursor(cursor) {
   const who=scope(),data=read(who);
   const changed=Math.max(Date.now(),(data.cursor?.changed??0)+1);
-  const next={...cursor,changed};
-  write(who,{...data,cursor:next,dirty:loggedIn(who)});
+  const previous=sessionCursor();
+  const same=previous?.id===cursor.id;
+  const intent=cursor.route?.intent;
+  if(same && (previous.closed || previous.steps>cursor.steps || previous.changed>cursor.changed))return previous;
+  const next={...plainTask(cursor),changed,started:Math.min(changed,cursor.started),
+    elapsed:same?Math.max(previous.elapsed,cursor.elapsed):cursor.elapsed};
+  const route={...cursor.route,version:(previous?.route?.version??0)+1,
+    intent:cursor.closed?"finish":intent??(same?"progress":"start"),parent:same?previous.route?.parent:previous?.id};
+  write(who,{...data,cursor:next,route,metaAt:changed,dirty:loggedIn(who),
+    alternatives:intent==="select"?[]:data.alternatives});
   schedule();
-  return next;
+  return {...next,route};
 }
 export function enqueueAttempt(row) {
   const who=scope();
@@ -94,13 +117,6 @@ function schedule(delay=190) {
   clearTimeout(timer);
   timer=setTimeout(()=>void syncDiary(),delay);
 }
-function newer(remote,local) {
-  if(!remote||!local)return remote??local;
-  for(const field of ["changed","closed","steps","elapsed","id"]) {
-    if(remote[field]!==local[field])return remote[field]>local[field]?remote:local;
-  }
-  return remote;
-}
 async function deliver(who,signal) {
   const initial=read(who);
   // Backfill only the signed-in profile, never another user's or guest rows.
@@ -113,16 +129,25 @@ async function deliver(who,signal) {
     const before=read(who);
     const result=await authFetchJson("/api/practice/diary",{
       method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal,
-      body:JSON.stringify({events:before.queue.slice(0,200),cursor:before.dirty?before.cursor:null,zone}),
+      body:JSON.stringify({events:before.queue.slice(0,200),cursor:before.dirty?before.cursor:null,zone,
+        route:before.dirty && before.metaAt===before.cursor?.changed?before.route:undefined}),
     });
     if(signal.aborted || scope()!==who || !Array.isArray(result?.events))return false;
     const live=read(who);
-    const cursor=newer(result.cursor,live.cursor);
+    // The server merged this submission under lock. Keep edits made in flight
+    // and replay them exactly once against the confirmed position.
+    const moved=live.cursor?.id!==before.cursor?.id || live.cursor?.changed!==before.cursor?.changed ||
+      live.route?.version!==before.route?.version;
+    // A different tab may already have acknowledged a newer cursor.
+    if(moved && !live.dirty) {more=true;continue;}
+    const dirty=live.dirty && moved;
+    const cursor=dirty?live.cursor:result.cursor;
+    const route=dirty?live.route:result.route;
     const queue=[];
     const seen=new Set(result.events.map(eventKey));
     for(const e of live.queue)if(e.at>=Date.now()-ttl && !seen.has(eventKey(e)))queue.push(e);
-    const dirty=!!cursor && cursor!==result.cursor;
-    write(who,{...live,cursor,dirty,queue,events:result.events,zone:result.zone,ack:Date.now()});
+    write(who,{...live,cursor,route,metaAt:cursor?.changed,alternatives:result.alternatives??[],dirty,queue,
+      events:result.events,zone:result.zone,ack:Date.now()});
     more=queue.length>0 || dirty;
     if(more && queue.length>=before.queue.length && before.queue.length>0 && !seen.has(eventKey(before.queue[0])))throw Error("No acknowledgement");
   }while(more);

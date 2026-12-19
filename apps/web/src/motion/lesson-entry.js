@@ -57,14 +57,14 @@ export function lessonEntry(app) {
     const title=step?courseExercise(active?saved:profile,step).title:rangeName(saved.first,saved.last);
     label.textContent=first?"Сыграть первую ноту":"Продолжить · "+title;
     detail.textContent=first?"Курс с нуля · "+profile.minutes+" мин":step?
-      "Курс · шаг "+step+" из 8":(saved.hand==="left"?"Левая":saved.hand==="right"?"Правая":"Обе руки")+" · "+saved.tempo+" %";
+      "Курс · шаг "+step+" из 8":(saved.mode==="wait"?"Разбор ":"Темп ")+saved.tempo+" % · цель "+saved.target+" % · "+(saved.hand==="left"?"Левая":saved.hand==="right"?"Правая":"Обе руки");
     file.hidden=!first;
   }
   const initialSession=sessionCursor()?.id;
   const initialPiece=app.drafts.last();
   const initialDemo=app.drafts.scopedId(demoId);
   function refresh() {
-    saved=sessionCursor();
+    saved=studio.day.pending();
     profile=learner();
     lastKey=saved?saved.id+"-"+saved.steps:profile.style;
     sync();

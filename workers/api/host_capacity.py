@@ -6,10 +6,11 @@ import asyncio
 import os
 import shutil
 import sys
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
+from workers.api.snapshot_budget import MIB, estimate, leases, protected_database, required_bytes
 from workers.audio_analysis.managed_process import JobCancelled
 
 
@@ -18,11 +19,34 @@ def capacity(path: Path = Path("storage"), reserve: int = 0) -> dict[str, int | 
     while not path.exists() and path != path.parent:
         path = path.parent
     free = shutil.disk_usage(path).free
-    return {
-        "freeMiB": free // (1024 * 1024),
-        "reserveMiB": floor,
-        "available": os.access(path, os.W_OK) and free >= (floor * 1024 * 1024 + reserve),
-    }
+    basic = os.access(path, os.W_OK) and free >= floor * MIB + reserve
+    data: dict[str, int | bool] = {"freeMiB": free // MIB, "reserveMiB": floor, "available": basic}
+    db = protected_database()
+    if db is not None:
+        try:
+            minimum = required_bytes(db)
+        except OSError:
+            data.update(snapshotUnknown=True, importReady=False)
+        else:
+            data.update(
+                snapshotMiB=(minimum + MIB - 1) // MIB,
+                snapshotReady=free >= minimum,
+                importReady=basic and free >= minimum + reserve,
+                fullImportReady=basic and free >= minimum + estimate(),
+            )
+    return data
+
+
+@contextmanager
+def admission(path: Path, size: int = 0, job: dict | None = None) -> Iterator[bool]:
+    """The production database and DEV share one volume. Only the Mac agents
+    lease the snapshot margin. Other installations keep their configured floor.
+    """
+    protected = protected_database() is not None
+    amount = estimate(size, job) if protected else size
+    with leases(shared_directory() if protected else None, amount) as pending:
+        data = capacity(path, amount + pending)
+        yield bool(data.get("importReady", data["available"]))
 
 
 def shared_directory() -> Path | None:

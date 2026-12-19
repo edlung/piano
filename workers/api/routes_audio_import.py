@@ -60,7 +60,7 @@ from workers.api.db import (
     db_transition_job,
     utcnow,
 )
-from workers.api.host_capacity import capacity
+from workers.api.host_capacity import admission
 from workers.api.job_dispatch import enqueue_job, revoke_queued_task
 from workers.api.job_lifecycle import (
     guest_capability_expiry,
@@ -70,6 +70,7 @@ from workers.api.job_lifecycle import (
 )
 from workers.api.prepared_storage import end_prepared
 from workers.api.rate_limit import create_limit
+from workers.api.snapshot_budget import DISK_HINT
 from workers.api.upload_intake import IntakeLimitExceeded, bounded_receive, stage_multipart, too_large, too_slow
 from workers.audio_analysis.audio_import import (
     AudioImportError,
@@ -185,82 +186,95 @@ async def prepare_audio_import_job(
         raise HTTPException(status_code=413, detail=too_large(MAX_UPLOAD_BYTES).detail)
     receive_limit = body_limit if declared is None else declared
     charge = 0 if is_json else receive_limit
-    if not capacity(STORAGE_DIR, charge)["available"]:
-        raise HTTPException(status_code=507, detail="Недостаточно места для записи. Попробуйте позже.")
+    # The hints can only change the estimate of future work. Actual bytes
+    # are always charged and the stored job is checked again before execution.
+    seconds = request.headers.get("x-piano-seconds", "")
+    hint = {
+        "sourceType": "youtube" if is_json else "file",
+        "runDemucs": request.headers.get("x-piano-stems") == "1",
+        "clipEnd": int(seconds)
+        if seconds.isascii() and seconds.isdigit() and 0 < len(seconds) <= 3 and int(seconds) > 0
+        else 600,
+    }
+    with admission(STORAGE_DIR, charge, hint) as enough:
+        if not enough:
+            raise HTTPException(status_code=507, detail=DISK_HINT)
 
-    job_id = new_job_id()
-    job_dir = (STORAGE_DIR / job_id).resolve()
-    owner_user_id = (current_user or {}).get("user_id")
-    capability = None if owner_user_id else new_guest_capability()
-    created = await db_create_job(
-        job_id,
-        kind=JOB_KIND_AUDIO_IMPORT,
-        owner_user_id=owner_user_id,
-        guest_capability_hash=hash_guest_capability(capability) if capability else None,
-        capability_expires_at=guest_capability_expiry() if capability else None,
-        source_type="youtube" if is_json else "file",
-        job_dir=str(job_dir),
-        status=JOB_STATUS_PREPARED,
-        stage=JOB_STAGE_RECEIVING,
-        progress=0,
-        message="Receiving the upload.",
-        prepared_expires_at=entered_at + timedelta(seconds=INTAKE_TIMEOUT_SECONDS + INTAKE_EXPIRY_GRACE_SECONDS),
-        staged_bytes=charge,
-        prepared_quota=(MAX_PREPARED_JOBS, MAX_PREPARED_BYTES),
-    )
-    if created == "busy":
-        raise HTTPException(status_code=503, detail="Too many imports are being prepared. Please retry in a minute.")
-    if created != "created":
-        raise HTTPException(status_code=409, detail="Could not allocate a unique job id.")
-
-    receive = bounded_receive(request.receive, receive_limit, deadline, size_limit=MAX_UPLOAD_BYTES)
-    try:
-        if is_json:
-            url, run_demucs, backend, clip = await _read_youtube(receive)
-            source_type, file_name, file_path, staged_bytes = "youtube", "youtube", url, 0
-        else:
-            await asyncio.to_thread(job_dir.mkdir, parents=True)
-            source_path = job_dir / "source"
-            fields, file_name, staged_bytes = await stage_multipart(
-                receive,
-                request.headers.get("content-type", ""),
-                source_path,
-                deadline=deadline,
-                validate_filename=uploaded_audio_service.validate_filename,
-            )
-            if fields.get("sourceType", "file") != "file":
-                raise AudioImportError("Upload an audio file with sourceType=file.")
-            if not staged_bytes:
-                raise AudioImportError("The uploaded audio file is empty.")
-            if staged_bytes > MAX_UPLOAD_BYTES:
-                raise too_large(MAX_UPLOAD_BYTES)
-            run_demucs = fields.get("runDemucs", "false").lower() == "true"
-            backend = _validate_model(fields.get("backend", "auto"))
-            clip = normalize_clip(fields.get("clipStart"), fields.get("clipEnd"))
-            source_type, file_path = "file", str(source_path)
-        expires_at = await db_finish_intake(
+        job_id = new_job_id()
+        job_dir = (STORAGE_DIR / job_id).resolve()
+        owner_user_id = (current_user or {}).get("user_id")
+        capability = None if owner_user_id else new_guest_capability()
+        created = await db_create_job(
             job_id,
-            staged_bytes=staged_bytes,
-            ttl_seconds=PREPARED_TTL_SECONDS,
-            source_type=source_type,
-            file_name=file_name,
-            file_path=file_path,
-            run_demucs=run_demucs,
-            backend=backend,
-            clip_start=clip[0] if clip else None,
-            clip_end=clip[1] if clip else None,
+            kind=JOB_KIND_AUDIO_IMPORT,
+            owner_user_id=owner_user_id,
+            guest_capability_hash=hash_guest_capability(capability) if capability else None,
+            capability_expires_at=guest_capability_expiry() if capability else None,
+            source_type="youtube" if is_json else "file",
+            job_dir=str(job_dir),
+            status=JOB_STATUS_PREPARED,
+            stage=JOB_STAGE_RECEIVING,
+            progress=0,
+            message="Receiving the upload.",
+            prepared_expires_at=entered_at + timedelta(seconds=INTAKE_TIMEOUT_SECONDS + INTAKE_EXPIRY_GRACE_SECONDS),
+            staged_bytes=charge,
+            prepared_quota=(MAX_PREPARED_JOBS, MAX_PREPARED_BYTES),
         )
-        if expires_at is None:
-            raise too_slow()
-    except BaseException as exc:
-        with contextlib.suppress(Exception):
-            await end_prepared(job_id, STORAGE_DIR, stage="intake_failed", message="The upload was not completed.")
-        if isinstance(exc, IntakeLimitExceeded):
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-        if isinstance(exc, (AudioImportError, json.JSONDecodeError, UnicodeDecodeError)):
-            detail = str(exc) if isinstance(exc, AudioImportError) else "Malformed request."
-            raise HTTPException(status_code=400, detail=detail) from exc
-        raise
+        if created == "busy":
+            raise HTTPException(
+                status_code=503, detail="Too many imports are being prepared. Please retry in a minute."
+            )
+        if created != "created":
+            raise HTTPException(status_code=409, detail="Could not allocate a unique job id.")
+
+        receive = bounded_receive(request.receive, receive_limit, deadline, size_limit=MAX_UPLOAD_BYTES)
+        try:
+            if is_json:
+                url, run_demucs, backend, clip = await _read_youtube(receive)
+                source_type, file_name, file_path, staged_bytes = "youtube", "youtube", url, 0
+            else:
+                await asyncio.to_thread(job_dir.mkdir, parents=True)
+                source_path = job_dir / "source"
+                fields, file_name, staged_bytes = await stage_multipart(
+                    receive,
+                    request.headers.get("content-type", ""),
+                    source_path,
+                    deadline=deadline,
+                    validate_filename=uploaded_audio_service.validate_filename,
+                )
+                if fields.get("sourceType", "file") != "file":
+                    raise AudioImportError("Upload an audio file with sourceType=file.")
+                if not staged_bytes:
+                    raise AudioImportError("The uploaded audio file is empty.")
+                if staged_bytes > MAX_UPLOAD_BYTES:
+                    raise too_large(MAX_UPLOAD_BYTES)
+                run_demucs = fields.get("runDemucs", "false").lower() == "true"
+                backend = _validate_model(fields.get("backend", "auto"))
+                clip = normalize_clip(fields.get("clipStart"), fields.get("clipEnd"))
+                source_type, file_path = "file", str(source_path)
+            expires_at = await db_finish_intake(
+                job_id,
+                staged_bytes=staged_bytes,
+                ttl_seconds=PREPARED_TTL_SECONDS,
+                source_type=source_type,
+                file_name=file_name,
+                file_path=file_path,
+                run_demucs=run_demucs,
+                backend=backend,
+                clip_start=clip[0] if clip else None,
+                clip_end=clip[1] if clip else None,
+            )
+            if expires_at is None:
+                raise too_slow()
+        except BaseException as exc:
+            with contextlib.suppress(Exception):
+                await end_prepared(job_id, STORAGE_DIR, stage="intake_failed", message="The upload was not completed.")
+            if isinstance(exc, IntakeLimitExceeded):
+                raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+            if isinstance(exc, (AudioImportError, json.JSONDecodeError, UnicodeDecodeError)):
+                detail = str(exc) if isinstance(exc, AudioImportError) else "Malformed request."
+                raise HTTPException(status_code=400, detail=detail) from exc
+            raise
 
     response: dict[str, Any] = {
         "jobId": job_id,
@@ -290,6 +304,9 @@ async def start_audio_import_job(
         if job["status"] in JOB_TERMINAL_STATUSES and job["status"] != JOB_STATUS_COMPLETED:
             raise HTTPException(status_code=409, detail="This import was cancelled or expired. Please start a new one.")
         return public_audio_import_status(job)
+    with admission(STORAGE_DIR, job=job) as enough:
+        if not enough:
+            raise HTTPException(status_code=507, detail=DISK_HINT)
     outcome = await db_start_prepared(job_id, max_active=MAX_ACTIVE_JOBS)
     if outcome == "busy":
         raise HTTPException(status_code=503, detail="Server is busy. Please retry in a minute.")

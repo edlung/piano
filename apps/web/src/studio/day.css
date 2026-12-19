@@ -31,3 +31,8 @@
 @media(prefers-reduced-motion:no-preference) {
   body.motion:not(.reduced) :is(.dayTask,.dayOutcome,.repairPanel) {animation:motionReveal .22s var(--sheet-ease)}
 }
+.queueControls,.pieceStage {display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0;max-width:100%;padding:12px;border:1px solid #b6abf62e;border-radius:14px;background:linear-gradient(125deg,#b99cff12,#89efde08)}
+.queueControls small,.pieceStage :is(strong,small) {width:100%;line-height:1.42;text-align:left;overflow-wrap:anywhere}
+.pieceStage strong {color:var(--mint)}
+:is(.queueControls,.pieceStage,.agenda) button,.resultCard .dayNext {min-height:44px;line-height:1.32;white-space:normal;overflow-wrap:anywhere}
+.agenda .scoreRows>.labButtons {margin-block:-3px 8px}

@@ -44,7 +44,9 @@ export function renderHome(panel,app) {
   const due=new Set(data.filter(r=>r.due<=0).map(r=>r.bar)).size;
   const learned=data.filter(r=>r.streak && r.side==="both").length;
   phraseCover(head,doc);
-  node("p",head,attempts.length?"Сегодня сыграно проходов · "+attempts.length:"Начните с короткой разминки");
+  const continuation=app.day.pending();
+  node("p",head,attempts.length?"Сегодня сыграно проходов · "+attempts.length:
+    continuation && !continuation.closed?"Продолжите сохранённое занятие":"Начните с короткой разминки");
   const metrics=node("div",head,"","dayStats");
   for(const [label,value,page] of [
     ["Обе руки",learned+" / "+layout.playable.length,"mastery"],

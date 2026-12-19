@@ -15,6 +15,9 @@ export function workshop(app) {
   const feedback=node("small",recap);
   const next=action(recap,"",advance);
   action(recap,"К пьесе",restore);
+  const check=action(recap,"Проверить клавиатуру",()=>app.open("device"));
+  const back=action(recap,"К заданию",()=>app.day.quickStart());
+  const slower=action(recap,"Медленнее",()=>start({...run,tempo:Math.max(40,run.tempo-15),wins:0,failures:0}));
   function clear() {
     if(run) {
       document.body.classList.remove("pathPlaying","recital");
@@ -48,6 +51,7 @@ export function workshop(app) {
     state.beatAtStart=app.selectedChunk().startBeat;
     name.textContent=kind==="recital"?"Контроль · "+tempo+" %":
       (kind==="short"?"Стык · "+config.wins+"/2":"Вместе")+" · Такты "+(pair.bar+1)+"–"+(pair.bar+2);
+    if(config.linked)app.day.attachBridge(config.linked);
     app.startPlayback({leadIn});
   }
   function update() {
@@ -61,7 +65,7 @@ export function workshop(app) {
     const transitions=timingAtLines(notes,app.practice.evaluation.timingErrorsByNote,
       beat=>doc.barIndexAtBeat(beat),beat=>state.attempt.secondsAt(doc.timeMap,beat),mode);
     if(!valid()) return transitions.length?{transitions}:{};
-    if(blind()) return {transitions,recital:{target:run.tempo,stable:!run.changed && state.tempoPercent===run.tempo}};
+    if(blind()) return {transitions,recital:{target:run.tempo,paused:!!run.paused,stable:!run.changed && state.tempoPercent===run.tempo}};
     return {transitions,passage:{short:run.kind==="short",bar:run.pair.bar,stable:!run.changed}};
   }
   function score(result,tempo) {
@@ -69,10 +73,12 @@ export function workshop(app) {
     const info=result.insight;
     if(info.recital) {
       const saved=storeRecital(app,result,tempo);
-      run.text=saved?"Полное исполнение · "+tempo+" %. "+saved:"Изменён темп. Сохранено как репетиция.";
+      run.text=info.recital.silent?"Темп "+tempo+" %":(info.recital.complete?"Полное исполнение · ":"")+
+        "Темп "+tempo+" % · Ритм "+(info.rhythm==null?"—":info.rhythm+" %")+(saved?". "+saved:"");
     } else if(info.passage) {
       const measured=info.transitions.find(t=>t.bar===run.pair.bar);
       const good=measured && Math.abs(measured.ms)<=85 && result.accuracy>=90 && !result.extras && !run.changed;
+      run.failures=good?0:(run.failures??0)+1;
       if(run.kind==="short") run.wins=good?run.wins+1:0;
       run.text=(run.kind==="short"?"Стык · "+run.wins+"/2":"Оба такта")+" · "+
         (!measured?"сыграйте оба созвучия":(run.changed?"Темп изменился":(run.before!=null?"Было "+run.before+" → ":"")+
@@ -84,7 +90,10 @@ export function workshop(app) {
     update();
     next.hidden=!summary?.insight?.passage || run.kind==="joined";
     next.textContent=run.wins>=2?"Сыграть оба такта":"Повторить стык";
-    feedback.textContent=run.text??"Репетиция";
+    check.hidden=!summary?.insight?.recital?.silent;
+    back.hidden=!run.linked;
+    slower.hidden=!(run.failures>=2);
+    feedback.textContent=(run.text??"Репетиция")+(summary?.insight?.recital?". "+summary.insight.recital.reason:"");
   }
   function advance() {
     if(valid() && !blind()) start({...run,kind:run.wins>=2?"joined":"short"});
@@ -144,7 +153,33 @@ export function workshop(app) {
     choose.onchange=show;
     load(hand);
   }
-  return {render,grade,blind,windowFor,clear,update,score,result,
+  function interrupted() {
+    if(!blind())return;
+    const {hits,misses,extras}=app.practice.stats;
+    if(!(hits+misses+extras))return;
+    storeRecital(app,{expected:hits+misses||1,accuracy:Math.round(100*hits/Math.max(1,hits+misses)),
+      insight:{rhythm:null,flow:null,recital:{complete:false,qualified:false,label:"Репетиция · остановка"}}},state.attempt.minimumTempo);
+  }
+  function retry() {
+    if(!blind())return false;
+    start({...run,paused:false,text:null});
+    return true;
+  }
+  function boundary(row) {
+    const {sessions}=app.guide.current();
+    const point=recurringBoundary(sessions.filter(r=>r.tempo===row.target && r.insight?.hand===row.hand));
+    if(!point || point.bar<row.first || point.bar>=row.last)return;
+    return point;
+  }
+  function offer(parent,row) {
+    const point=boundary(row);
+    if(!point)return;
+    const pair=boundaries(doc.onsetsIn(0,doc.endBeat(),row.hand),b=>doc.barIndexAtBeat(b)).find(p=>p.bar===point.bar);
+    if(pair)action(parent,"Отработать стык "+(point.bar+1)+"–"+(point.bar+2),()=>
+      start({kind:"short",pair,hand:row.hand,tempo:row.target,leadIn:true,wins:0,before:point.ms,linked:row.id}));
+  }
+  return {render,grade,blind,windowFor,clear,update,score,result,offer,boundary,interrupted,retry,
+    pause:()=>{if(valid())run.paused=true;},
     changed:tempo=>{if(valid() && (state.playing||state.paused) && run.tempo!==tempo) run.changed=true;},
     recital:(tempo,leadIn)=>start({kind:"recital",hand:"both",tempo,leadIn})};
 }

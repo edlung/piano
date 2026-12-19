@@ -14,7 +14,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from tools.piano_storage import TREES, backup, check, digest, inspect_database
+from tools.piano_storage import backup, check, digest, inspect_database
+from workers.api.snapshot_budget import required_bytes as snapshot_requirement
 
 LABEL = "net.piano-trainer.snapshot"
 NAME = re.compile(r"piano-\d{8}-\d{6}-\d{6}")
@@ -58,16 +59,7 @@ def healthy(path: Path):
 
 
 def required_bytes(db: Path):
-    total = db.stat().st_size
-    for directory in TREES:
-        for p in (db.parent / directory).rglob("*"):
-            if not p.is_symlink() and p.is_file():
-                total += p.stat().st_size
-    wal = db.with_name(db.name + "-wal")
-    if wal.exists():
-        total += wal.stat().st_size
-    # Include staging and independent restore, SQLite growth, and the import reserve.
-    return FLOOR + 2 * total + 128 * 1024**2
+    return snapshot_requirement(db, FLOOR)
 
 
 def run(db: Path, folder: Path, *, today=None):

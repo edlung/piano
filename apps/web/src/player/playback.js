@@ -193,6 +193,7 @@ export function createPlayback(player) {
     player.studio?.duet.clear();
     player.studio?.memory.clear();
     const recital=player.studio?.workshop.blind();
+    if(recital && showPartial && (state.playing || state.paused))player.studio.workshop.interrupted();
     player.studio?.workshop.clear();
     player.studio?.tools.feedback.clear();
     player.studio?.tools.recorder.finish(true);
@@ -242,6 +243,7 @@ export function createPlayback(player) {
     const inWaitMode = elements.modeSelect.value === "wait";
     state.attempt.pause();
     player.studio?.day.pause();
+    player.studio?.workshop.pause();
     player.studio?.tools.recorder.pause();
     player.studio?.tools.backing.pause();
     player.drafts.bookmark();

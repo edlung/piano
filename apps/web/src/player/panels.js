@@ -156,6 +156,7 @@ export function createPanels(player) {
     doc, state, elements, practice, motion, targetNotes:player.targetNotes, barIndexAtBeat:player.barIndexAtBeat, selectedChunk:player.selectedChunk,
     updatePracticeOverlay:player.updatePracticeOverlay, setTempoPercent:player.setTempoPercent, startPlayback:player.startPlayback, chunkDisplayName:player.chunkDisplayName, updateSaveWarning:player.updateSaveWarning,
     updateStats:player.updateStats, announce:player.announce, progressIdentity:player.progressIdentity, updateUi:player.updateUi, updateRecentProgress:player.updateRecentProgress, drafts, syncLibrary: () => player.studio?.library.schedule(),
+    retryRecital:()=>player.studio?.workshop.retry(),
     onFinish:()=>{player.studio?.tools.recorder.finish();player.studio?.tools.backing.pause();player.studio?.duet.finish();},
     onResult:summary=>{
       player.studio?.drill.update();
@@ -169,6 +170,17 @@ export function createPanels(player) {
       player.studio?.repair.outcome(summary);
       const course=player.studio?.course.report();
       const reason=player.studio?.day.retryReason(summary) || (course?.result===summary && course.reason);
+      const take=summary.insight?.recital;
+      if(take) {
+        elements.resultTitle.textContent=take.label;
+        elements.resultTip.textContent=take.reason;
+        elements.resultTip.hidden=false;
+        elements.resultTempo.hidden=true;
+        elements.resultStars.hidden=!take.qualified;
+        if(take.qualified)player.studio?.tools.display.celebrate(summary);
+        return;
+      }
+      elements.resultStars.hidden=false;
       if(reason || summary.extras) {
         if(reason && !summary.extras && !state.lastResult?.partial) {
           elements.resultTitle.textContent="Попробуем ещё раз";

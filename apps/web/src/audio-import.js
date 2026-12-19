@@ -336,18 +336,20 @@ export async function prepareAudioImport(
   if (error) {
     throw new Error(error);
   }
+  const seconds=clipEnd==null?600:Math.ceil(clipEnd-(clipStart||0));
+  const headers={"X-Piano-Seconds":String(seconds),"X-Piano-Stems":runDemucs?"1":"0"};
   try {
     return file
       ? await requestJson(
           "/api/audio-import/jobs",
-          { method: "POST", body: fileImportBody(file, runDemucs, backend, { clipStart, clipEnd }) },
+          { method: "POST", headers, body: fileImportBody(file, runDemucs, backend, { clipStart, clipEnd }) },
           { signal, timeoutMs: prepareTimeoutMs(file.size ?? 0) },
         )
       : await requestJson(
           "/api/audio-import/jobs",
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { ...headers,"Content-Type": "application/json" },
             body: JSON.stringify({ sourceType: "youtube", url, runDemucs, backend, ...clipFields({ clipStart, clipEnd }) }),
           },
           { signal, timeoutMs: prepareTimeoutMs(0) },

@@ -31,10 +31,11 @@ from workers.api.db import (
     db_transition_job,
     legacy_status,
 )
-from workers.api.host_capacity import capacity
+from workers.api.host_capacity import admission
 from workers.api.job_dispatch import enqueue_job
 from workers.api.models import AudioJobResponse, ErrorResponse
 from workers.api.rate_limit import create_limit
+from workers.api.snapshot_budget import DISK_HINT
 from workers.audio_analysis.audio_pipeline import (
     SUPPORTED_SUFFIXES,
     create_audio_job,
@@ -82,8 +83,6 @@ async def create_audio_job_endpoint(
         # Demucs runs only in the durable, queued real-transcription job.
         return ErrorResponse(error="Demucs separation is available only with realTranscription=1 (queued job).")
 
-    if not capacity(UPLOAD_DIR, MAX_UPLOAD_BYTES)["available"]:
-        return ErrorResponse(error="Недостаточно места на сервере.")
     content = await audio.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
@@ -94,9 +93,12 @@ async def create_audio_job_endpoint(
     job_id = f"audio_{uuid.uuid4().hex}"
     upload_dir = UPLOAD_DIR / job_id
     output_dir = OUTPUT_DIR / job_id
-    upload_dir.mkdir(parents=True, exist_ok=False)
-    input_path = upload_dir / _safe_name(filename)
-    input_path.write_bytes(content)
+    with admission(UPLOAD_DIR, len(content), {"runDemucs": do_demucs}) as enough:
+        if not enough:
+            return ErrorResponse(error=DISK_HINT)
+        upload_dir.mkdir(parents=True, exist_ok=False)
+        input_path = upload_dir / _safe_name(filename)
+        input_path.write_bytes(content)
 
     # --- Synchronous path (mock draft or environment-only job; never Demucs) ---
     if not is_real:

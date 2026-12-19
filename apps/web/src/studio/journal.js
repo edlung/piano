@@ -1,3 +1,4 @@
+import {combineStage} from "./performance.js";
 import {authFetchJson} from "../auth-client.js";
 import {eventId,diaryEvents,diaryZone} from "./diary.js";
 import {scope} from "./import-cache.js";
@@ -83,7 +84,7 @@ export function combineJournal(local,remote) {
   for(const r of [same?remote.recitals:null,local?.recitals]) {
     if(Array.isArray(r)) for(const m of r) if(m?.id) recitals.set(m.id,m);
   }
-  return {...local,goal:setting,zone:remote.zone||local?.zone,
+  return {...local,goal:setting,zone:remote.zone||local?.zone,stage:combineStage(local?.stage,same?remote.stage:null),
     incompleteUntil:Math.max(local?.incompleteUntil||0,remote.incompleteUntil||0),
     recitals:[...recitals.values()].sort((a,b)=>b.at-a.at).slice(0,12),
     events:unionEvents([local?.events,remote.events])};

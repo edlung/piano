@@ -1,3 +1,4 @@
+import {evaluateTake} from "./studio/performance.js";
 import {enqueueAttempt} from "./studio/diary.js";
 import {learner} from "./studio/learner.js";
 import {adaptivePulse,pulseSettings} from "./studio/pulse.js";
@@ -15,7 +16,7 @@ import { recordSession, loadHistory } from "./practice-history.js";
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson, dayRecord,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson, dayRecord, retryRecital,
 }) {
   const pulse=adaptivePulse();
   elements.metronomeToggle.addEventListener("change",pulse.reset);
@@ -72,14 +73,14 @@ export function createLessonResults({
     }
     const again = shouldContinueLoop(state.currentRepeat, state.repeatCount);
     const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: tempo, setting });
-    if(!summary.insight?.passage?.short) practice.recordResult({
+    if(!summary.insight?.passage?.short && summary.insight?.recital?.complete!==false) practice.recordResult({
       chunkId: progressRange(selectedChunk()),
       summary,
       tempoPercent: tempo,
       identity: progressIdentity(),
     });
     updateSaveWarning();
-    recordHistory(summary, tempo);
+    recordHistory(summary, tempo,{partial:summary.insight?.recital?.complete===false});
     onScore(summary,tempo);
     setTempoPercent(summary.nextTempoPercent);
     updateUi();
@@ -117,8 +118,13 @@ export function createLessonResults({
       guide=pulse.decide({summary,insight,tempo:setting,signature,limit:options.limit,minimum:tempo});
     } else pulse.reset();
     if((typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) guide={next:setting,tip:"Темп курса сохранён."};
+    if(lesson.recital) {
+      if(insight.flow==null)insight.rhythm=null;
+      const info={...insight,hand,...lesson};
+      lesson.recital=evaluateTake(summary,info,tempo,chunk.id==="__full__" && state.attempt.start<=chunk.startBeat+.001);
+    }
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
-      nextTempoPercent:lesson.recital||lesson.passage?setting:guide.next,message:lesson.recital||lesson.passage?"Темп сохранён.":guide.tip};
+      nextTempoPercent:lesson.recital||lesson.passage?setting:guide.next,message:lesson.recital?.reason??(lesson.passage?"Темп сохранён.":guide.tip)};
   }
 
   function buildAttemptResult(summary, { partial, tempoPercent, setting = tempoPercent }) {
@@ -179,19 +185,30 @@ export function createLessonResults({
     if (accuracyLabel) accuracyLabel.textContent = result.accuracyText.includes(" из ") ? "нот найдено" : "точность";
     onResult(result.summary);
     const reviewButton=document.getElementById("resultReview");
-    reviewButton.hidden=!result.review;
+    const take=result.summary.insight?.recital;
+    const silent=!!take?.silent;
+    elements.resultAccuracy.parentElement.hidden=silent;
+    elements.resultRetryButton.textContent=take?"Повторить":"Ещё раз";
+    elements.resultSlowerButton.hidden=!!take;
+    if(take) {
+      elements.resultNextButton.hidden=true;
+      elements.resultSlowerButton.classList.remove("primaryButton");
+      elements.resultRetryButton.classList.add("primaryButton");
+    }
+    reviewButton.hidden=silent || !result.review;
     const expressive=document.getElementById("resultExpression");
-    if(expressive) expressive.hidden=!result.review?.expression;
+    if(expressive) expressive.hidden=silent || !result.review?.expression;
     const metrics = document.getElementById("resultMetrics");
     const data = result.summary.insight;
-    metrics.hidden = !data || (data.mode!=="wait" && data.rhythm==null && data.flow==null);
+    metrics.hidden = !!take || !data || (data.mode!=="wait" && data.rhythm==null && data.flow==null);
     if (data) {
       const value = v=>v == null ? "—" : v + "%";
       metrics.textContent = data.mode === "wait" ? "Разбор без оценки ритма" :
         "Ритм " + value(data.rhythm) + "  ·  Плавность " + value(data.flow);
     }
     const details = elements.resultCard.querySelector("details");
-    details.open = Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
+    details.hidden=silent;
+    details.open = !silent && Boolean(result.weakText && innerHeight > 850 && innerWidth > 440);
     elements.resultCard.scrollTop = 0;
     const primary=elements.resultCard.querySelector(".dayOutcome:not([hidden]) button") ??
       elements.resultCard.querySelector(".lessonContinue:not([hidden]), .recallRecap:not([hidden]) .recallNext");
@@ -209,6 +226,7 @@ export function createLessonResults({
   function retryFromResult({ slower = false } = {}) {
     const daily = elements.resultCard.querySelector(".dayOutcome:not([hidden]) .dayNext");
     if (!elements.resultCard.hidden && daily) { daily.click(); return; }
+    if(!slower && state.lastResult?.summary?.insight?.recital && retryRecital?.())return;
     state.beatAtStart = state.lastResult?.start ?? selectedChunk().startBeat;
     hideResultCard();
     if (slower) {
@@ -246,7 +264,7 @@ export function createLessonResults({
       ...(summary.insight ? {insight:summary.insight} : {}),
       accuracy: summary.accuracy,
       tempo,
-      fragment: recital ? "Репетиция · незавершённое исполнение" : partial ? "Участок с такта " + (barIndexAtBeat(state.attempt.start) + 1) : chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
+      fragment: summary.insight?.recital?.label ? summary.insight.recital.label+" · Темп "+tempo+" %" : recital ? "Репетиция · незавершённое исполнение" : partial ? "Участок с такта " + (barIndexAtBeat(state.attempt.start) + 1) : chunk.id === "__full__" ? "Вся песня" : chunk.id === "__bars__" ? chunk.name : chunkDisplayName(chunk),
       seconds,
       ...(partial ? { partial: true } : {}),
     });

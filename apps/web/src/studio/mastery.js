@@ -1,3 +1,4 @@
+import {stageSummary} from "./stage.js";
 import {dayKey} from "../practice-history.js";
 import {action,hands,node} from "./elements.js";
 
@@ -23,7 +24,7 @@ export function reviewDates(rows,now=Date.now(),seed=[]) {
     known.add(item.documentId);
     records.set(key,{...item,day:dayKey(date),due:ordinal(date)+intervals[item.streak]-today});
   }
-  const ordered=rows.filter(r=>r && r.documentId && !r.partial && !r.insight?.passage?.short && r.insight?.mode==="practice" &&
+  const ordered=rows.filter(r=>r && r.documentId && !r.partial && r.insight?.recital?.complete!==false && !r.insight?.passage?.short && r.insight?.mode==="practice" &&
     Number.isFinite(Date.parse(r.at))).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   function add(row,bar,side,accuracy,stable,legacy=false) {
     const key=keyOf(row.documentId,row.insight.score,bar,side);
@@ -84,6 +85,7 @@ export function renderMap(panel,app) {
     action(card,"Повторить сегодня · Такт "+(r.bar+1)+" · "+label(r.side),()=>practiceCell(app,r.bar,r.side),"masteryDue");
   }
   node("p",card,"Точность последнего прохода с оценкой. Выберите ячейку, чтобы сыграть такт. В «Наизусть» попадает игра обеими руками без подсказок.");
+  stageSummary(app,card,layout.score);
   const strip=node("div",card,"","mapOverview");
   // Each section links to a page. Bound the number of controls on long scores.
   const blockSize=8*Math.ceil(playable.length/(8*16));

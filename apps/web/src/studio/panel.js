@@ -38,7 +38,8 @@ async function server(panel,app) {
       const response=await fetch("/api/"+path,{cache:"no-store",signal:AbortSignal.timeout(6000)});
       return response.json();
     }));
-    message.textContent=ready.status==="ok"?"Можно загружать записи":"Обработка временно недоступна";
+    message.textContent=ready.storage?.importReady===false || ready.storage?.fullImportReady===false?
+      "Мало места для обработки и копии. Выберите отрывок, откройте MIDI или отложите импорт. Занятия и экспорт доступны.":ready.status==="ok"?"Можно загружать записи":"Обработка временно недоступна";
     const host=perf.host || {};
     const thermal=["Норма","Умеренный нагрев","Сильный нагрев","Критический нагрев"];
     const seconds=n=>n == null ? "—" : n+" с";
