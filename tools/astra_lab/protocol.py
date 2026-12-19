@@ -144,14 +144,20 @@ def request(mode, i=-1, candidates=None):
 
 def ceiling(payload):
     # Microdollars. Count even a cache write, a full token per byte of ASCII
-    # instruction/schema, 1200 for <=30 s WAV, 4096 for one low-res PNG.
+    # instruction/schema, at least 1200 per WAV and 4096 for each lab PNG.
     content = payload["input"][0]["content"]
     units = 1024 + len(json.dumps(payload["text"])) + len(content[0]["text"].encode())
-    if len(content) > 1:
-        units += 4096 if content[1]["type"] == "input_image" else 1200
+    for part in content[1:]:
+        if part["type"] == "input_image":
+            units += 4096
+        elif part["type"] == "input_audio":
+            # Upper bound at 20 tokens/s for the fixed 16 kHz mono s16 WAVs.
+            units += max(1200, len(part["audio_url"]) // 1600 + 1)
+        else:
+            raise ValueError("Unexpected content")
     if units > 24000:
         raise ValueError("Oversized experiment")
-    return units * 10 + payload["max_output_tokens"] * 40
+    return units * 20 + payload["max_output_tokens"] * 40
 
 
 def check(value, schema):

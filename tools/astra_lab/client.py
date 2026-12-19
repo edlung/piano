@@ -74,61 +74,97 @@ def execute(mode, i, *, consent=False, root=ROOT, candidates=None):
     if not secret:
         return {"status": "key_unavailable"}
     payload = request(mode, i, candidates)
-    reserve = ceiling(payload)
+
+    def decoded(reply):
+        result = validate(mode, i, reply)
+        return {"result": result, **({"metrics": metrics(i, result)} if isinstance(result, list) else {})}
+
+    return _submit(secret, payload, root, f"{REVISION}/{mode}/{i}", decoded, CAP)
+
+
+def _submit(secret, payload, root, operation, decode, cap):
+    return _batch(secret, root, [(operation, payload, decode)], cap)[operation]
+
+
+def _batch(secret, root, jobs, cap):
+    """One writer. Reserve the entire batch before up to three independent calls."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    if not 1 <= len(jobs) <= 3 or len({k for k, _, _ in jobs}) != len(jobs):
+        raise ValueError("batch size or duplicate operation")
     root.mkdir(mode=0o700, exist_ok=True)
     ledger = root / "pilot.json"
-    operation = f"{REVISION}/{mode}/{i}"
     with (root / "lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return {"status": "busy"}
+            return {k: {"status": "busy"} for k, _, _ in jobs}
         rows = json.loads(ledger.read_text()) if ledger.exists() else {}
-        if operation in rows:
-            return {**rows[operation], "cached": True}
-        cost = sum(row["reserved"] for row in rows.values())
-        if cost + reserve > CAP:
-            return {"status": "budget", "remaining": CAP - cost}
-        row = rows[operation] = {"status": "unknown", "reserved": reserve}
+        answer = {}
+        pending = {}
+        cost = sum(r["reserved"] for r in rows.values())
+        blocked = any(r["status"] == "check_pricing" for r in rows.values())
+        for key, payload, decode in jobs:
+            if key in rows:
+                answer[key] = {**rows[key], "cached": True}
+                continue
+            reserve = ceiling(payload)
+            if blocked or cost + reserve > cap:
+                answer[key] = {"status": "budget", "remaining": max(0, cap - cost)}
+                continue
+            cost += reserve
+            pending[key] = (payload, decode, reserve)
+            rows[key] = {"status": "unknown", "reserved": reserve}
+        if not pending:
+            return answer
         write(ledger, rows)
-        start = time.monotonic()
-        try:
-            status, response = post(secret, payload)
-            row["http"] = status
-            if status != 200:
-                row["status"] = "http_error"
-            else:
-                tokens = response.get("usage", {})
-                incoming, outgoing = tokens.get("input_tokens"), tokens.get("output_tokens")
-                if type(incoming) is not int or type(outgoing) is not int or min(incoming, outgoing) < 0:
-                    raise ValueError("usage")
-                row.update(input=incoming, output=outgoing)
-                # Double the entire reported input to conservatively include audio.
-                allowance = incoming * 20 + outgoing * 40
-                if allowance > reserve:
-                    row.update(status="check_pricing", reserved=CAP - cost)
-                else:
-                    row["reserved"] = allowance
-                    if response.get("status") != "completed":
-                        raise ValueError("incomplete")
-                    chunks = [
-                        c["text"]
-                        for msg in response.get("output", [])
-                        if msg.get("type") == "message"
-                        for c in msg["content"]
-                        if c["type"] == "output_text"
-                    ]
-                    if len(chunks) != 1:
-                        raise ValueError("output")
-                    result = validate(mode, i, json.loads(chunks[0]))
-                    row.update(status="ok", result=result)
-                    if isinstance(result, list):
-                        row["metrics"] = metrics(i, result)
-        except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
-            row["status"] = "invalid"
-        except (OSError, http.client.HTTPException):
-            row["status"] = "unknown"
-        finally:
-            row["seconds"] = round(time.monotonic() - start, 2)
-            write(ledger, rows)
-        return row
+        with ThreadPoolExecutor(max_workers=len(pending)) as pool:
+            futures = {pool.submit(_invoke, secret, *args): key for key, args in pending.items()}
+            for future in as_completed(futures):
+                key = futures[future]
+                row = future.result()
+                if row["status"] == "check_pricing":
+                    row["reserved"] += max(0, cap - sum(r["reserved"] for r in rows.values()))
+                rows[key] = answer[key] = row
+                write(ledger, rows)
+        return answer
+
+
+def _invoke(secret, payload, decode, reserve):
+    start = time.monotonic()
+    row = {"status": "unknown", "reserved": reserve}
+    try:
+        status, response = post(secret, payload)
+        row["http"] = status
+        if status != 200:
+            row["status"] = "http_error"
+            return row
+        tokens = response.get("usage", {})
+        incoming, outgoing = tokens.get("input_tokens"), tokens.get("output_tokens")
+        if type(incoming) is not int or type(outgoing) is not int or min(incoming, outgoing) < 0:
+            raise ValueError("usage")
+        row.update(input=incoming, output=outgoing)
+        allowance = incoming * 20 + outgoing * 40
+        if allowance > reserve:
+            row.update(status="check_pricing")
+            return row
+        row["reserved"] = allowance
+        if response.get("status") != "completed":
+            raise ValueError("incomplete")
+        chunks = [
+            c["text"]
+            for msg in response.get("output", [])
+            if msg.get("type") == "message"
+            for c in msg["content"]
+            if c["type"] == "output_text"
+        ]
+        if len(chunks) != 1:
+            raise ValueError("output")
+        row.update(status="ok", **decode(json.loads(chunks[0])))
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        row["status"] = "invalid"
+    except (OSError, http.client.HTTPException):
+        row["status"] = "unknown"
+    finally:
+        row["seconds"] = round(time.monotonic() - start, 2)
+    return row

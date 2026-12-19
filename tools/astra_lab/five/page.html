@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data: blob:">
+<title>Astra · Пять экспериментов — Piano Trainer</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header><div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Piano Trainer</div><span class="offline">Без сети</span></header>
+<main>
+<div class="intro">
+  <div><div class="eyebrow">ASTRA &nbsp; / &nbsp; СТУДИЯ</div>
+  <h1>От песни к роялю</h1></div>
+  <nav aria-label="Режим"><button id="arrange">Аранжировка</button><button id="listen">Распознавание</button></nav>
+</div>
+<section class="surface">
+  <div class="head">
+    <label class="select">Произведение<select id="piece"></select></label>
+    <div id="tag"></div>
+  </div>
+  <p id="brief"></p>
+  <div id="choices" role="group" aria-label="Сравнить варианты"></div>
+  <div id="byAudio" role="group" aria-label="Аранжировки по аудио" hidden></div>
+  <div class="panel-title"><strong id="mode"></strong><div id="stats" aria-live="polite"></div></div>
+  <div id="roll"><canvas aria-hidden="true"></canvas><div class="playhead"></div></div>
+  <div class="time"><output id="elapsed">0:00</output><input id="scrub" type="range" value="0" min="0" step="0.01" aria-label="Перемотка в секундах"><output id="end"></output></div>
+  <div class="controls">
+    <button id="play" class="primary">▶ Слушать</button>
+    <button id="reset" aria-label="Вернуться в начало">↤ В начало</button>
+    <div id="hands" role="group" aria-label="Включить и выключить партии"><button id="lh">Левая</button><button id="rh">Правая</button></div>
+    <a id="save" download>Скачать MIDI ↓</a>
+  </div>
+  <div id="octaves" hidden><p id="octaveHint"></p><button id="muteOctaves"></button></div>
+  <p id="explain"></p><p id="warning" role="alert" hidden></p>
+</section>
+<section id="more">
+  <div id="sheetInfo">
+    <h2>Как получился этот вариант</h2>
+    <p id="input"></p>
+    <div id="chords"></div>
+    <p class="muted" id="info"></p>
+  </div>
+  <div id="measures" hidden>
+    <h2>Результат на 12 отрывках</h2>
+    <p>F1 учитывает пропуски и лишние ноты. Совпадение требует точной высоты и начала в пределах 100 мс. Нажмите на строку, чтобы услышать метод на выбранном отрывке.</p>
+    <div id="bars"></div>
+    <details><summary>Графики, которые видит Astra Vision</summary>
+      <p>Спектрограмма и хромаграмма вычислены из записи. Горизонтальная ось показывает миллисекунды. Яркие участки показывают энергию звука.</p>
+      <img id="plot" alt="Спектрограмма и хромаграмма текущего отрывка">
+    </details>
+    <section id="longer" hidden>
+      <h2>Проверка на более длинных записях</h2>
+      <p id="transfer"></p>
+      <details><summary>Сравнить все 24 записи</summary>
+        <table><thead><tr><th>Запись</th><th>Локально</th><th>Vision</th><th>График</th></tr></thead><tbody id="holdout"></tbody></table>
+      </details>
+    </section>
+  </div>
+</section>
+</main>
+<footer>Все пьесы созданы для теста. Звучание рояля получено из сэмплов Salamander Grand Piano V3, Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Для плеера <a href="https://archive.org/details/SalamanderGrandPianoV3">исходные сэмплы</a> обрезаны, перекодированы и транспонируются. Прослушивание и выбор вариантов остаются на устройстве.</footer>
+<script id="store" type="application/json">__DATA__</script>
+<script>
+"use strict";
+/*PLAYER*/
+/*LAB*/
+</script></body></html>
