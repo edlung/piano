@@ -1,5 +1,7 @@
 # Piano Trainer 1.8
 
+[План развития 1.9 · Сегодня, завтра и наизусть](reports/roadmap-1.9/README.md) · [Проверки перед планированием](reports/roadmap-1.9/CHECKS.md)
+
 [Возможности и проверка 1.8](reports/roadmap-1.8/RESULTS.md) · [Как проверяли обновление и откат](tools/check-upgrade.mjs)
 
 [План развития 1.8 · От припева к целой песне](reports/roadmap-1.8/README.md) · [Проверки перед планированием](reports/roadmap-1.8/CHECKS.md)
