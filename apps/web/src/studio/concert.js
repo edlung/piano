@@ -8,11 +8,15 @@ import {perform,stageScore} from "./stage-play.js";
 import {layoutFor} from "./lesson-path.js";
 import {durationText,left} from "./practice-clock.js";
 import {programmeLibrary,blank,switchTo} from "./programme-library.js";
-import {historyOf,stepsOf,reference,pieceKey,size,order} from "./programme-events.js";
+import {completionTime,historyOf,stepsOf,reference,pieceKey,size,order} from "./programme-events.js";
 import {phrasePlayer} from "./phrase-audio.js";
-import {report} from "./concert-review.js";
+import {followUp} from "./recital-week.js";
+import {reviewQueue,report} from "./concert-review.js";
 import {keyboardChoice,playable} from "./stage-keys.js";
-import {keyboardJourney} from "./keyboard-route.js";
+import {helpTargets,withHints} from "./concert-help.js";
+import {mergeFragments,carryForward} from "./fragment-events.js";
+import {legacyProgress,barClip} from "./keyboard-route.js";
+import {keyboardJourney} from "./fragment-trainer.js";
 import {pins} from "./offline.js";
 
 const local=table("concert-21");
@@ -67,7 +71,7 @@ export function concertPanel(parent,app,open=false){
   const samples=new Map();
   const intent=app.repairIntent?.owner===owner?app.repairIntent:null;
   app.repairIntent=null;
-  let routeOpen;
+  let routeOpen=intent?.fragment?{id:intent.fragment,fromDay:true,launch:true,full:!!intent.full,exercise:intent.exercise,tempo:intent.tempo}:null;
   let state,writing=false,lastStatus="",request=intent?.code??null,autoplay=!!intent;
   app.disposeWithPanel(()=>samples.clear());
   const listen=phrasePlayer(app);
@@ -106,7 +110,7 @@ export function concertPanel(parent,app,open=false){
         if(current?.programId===next.programId){
           const history=historyOf(next.history,current.history),steps=stepsOf(next.steps,current.steps);
           const concurrent=history.length>next.history.length||steps.length>(next.steps?.length??0);
-          next={...next,history,steps,dirty:next.dirty||concurrent&&current.dirty};
+          next={...next,history,steps,fragments:mergeFragments(current.fragments,next.fragments),dirty:next.dirty||concurrent&&current.dirty};
         }
         return {...next,id};
       },true);
@@ -117,12 +121,14 @@ export function concertPanel(parent,app,open=false){
       // countdown or close a comparison that is already playing.
       const quietAck=!change&&prior?.dirty&&!state.dirty&&!state.conflict&&
         prior.programId===state.programId&&prior.history.length===state.history.length&&
-        prior.steps?.length===state.steps?.length&&body.querySelector(".reviewNeedsHelp");
+        prior.steps?.length===state.steps?.length&&(prior.fragments?.length??0)===(state.fragments?.length??0)&&
+        body.querySelector(".reviewNeedsHelp,.keyboardJourney[open]");
       if(callback)callback();
       else if(quietAck){
         const title=body.querySelector(".programList>summary");
         if(title)title.textContent=state.name+" · в библиотеке";
         body.querySelector(".pendingProgramme")?.remove();
+        for(const label of body.querySelectorAll(".fragmentSync"))label.textContent=fragmentTools.hint();
         message.textContent="";
       }else if(!section.classList.contains("onStage"))draw();
       return true;
@@ -135,6 +141,33 @@ export function concertPanel(parent,app,open=false){
     }
     finally{writing=false;if(active()&&state?.dirty&&!state.run&&change)void library.sync();}
   }
+  function home(){
+    const old=state.others?.find(p=>p.programId===intent?.previous);
+    if(old)void store(switchTo(state,old),()=>app.open("home"),false);
+    else app.open("home");
+  }
+  const fragmentTools={practice,whole,home,listen,barClip,get:()=>state,
+    hint:()=>!state.linked?"На этом устройстве. Для переноса сохраните программу в библиотеке.":
+      state.dirty?"На устройстве · ожидает отправки":"Позиция и итоги в профиле. Дубли только на устройстве.",
+    checked:(item,at)=>state.history.some(h=>h.at>at&&h.rows.some(r=>r.status==="full"&&pieceKey(r.ref)===pieceKey(reference(item)))),
+    write:async event=>{
+      if(!active())return false;
+      const ok=await store({...state,fragments:mergeFragments(state.fragments,[event])},()=>{
+        if(state.dirty){
+          const title=body.querySelector(".programList>summary");
+          if(title)title.textContent=state.name+" · ожидает отправки";
+        }
+      });
+      return !!ok;
+    },
+    restore:feedback=>{if(active()){routeOpen={...feedback,fromDay:!!intent};draw();}},
+    protect:(item,first,last,start)=>{
+      const options=reviewQueue(state,Infinity);
+      const pending=helpTargets(state,options,reviewQueue,followUp(state),Infinity)(reference(item),first,last);
+      if(!pending.length){start();return;}
+      void store(withHints(state,pending),start);
+    }
+  };
   function draw(){
     if(!active())return;
     listen.stop();
@@ -159,7 +192,7 @@ export function concertPanel(parent,app,open=false){
         node("strong",slot,(i+1)+". "+label(item));
         node("small",slot,"Готово · "+Math.ceil(size(item)/1024)+" КиБ");
         keyboardChoice(slot,item.score,app,keys=>setKeys(i,keys),separate);
-        keyboardJourney(slot,item,app,practice,(id,text)=>{routeOpen={id,text};draw();routeOpen=null;},routeOpen);
+        keyboardJourney(slot,item,app,fragmentTools,routeOpen);
         const buttons=node("div",slot,"","pianoButtons");
         if(i)action(buttons,"Выше",()=>{
           const arr=line.slice();arr.splice(i-1,0,...arr.splice(i,1));void store({...state,line:arr});
@@ -204,7 +237,7 @@ export function concertPanel(parent,app,open=false){
         try{
           const item=freezePiece(app.doc,book,app.doc.documentId,tempo.valueAsNumber,reading.checked,app.library.linked()?.id);
           const list=line.slice();list[pos<0?line.length:pos]=item;
-          void store({...state,line:list});
+          void store({...state,line:list,fragments:carryForward(state.fragments,line[pos],item)});
         }catch(e){error(e);}
       });
       add.disabled=line.length>=3&&pos<0;
@@ -245,12 +278,9 @@ export function concertPanel(parent,app,open=false){
     autoplay=false;
     report(body,state,app,{listen,practice,back,left,changed,samples,direct,whole,returnToDay:!!intent,
       wholeIntent:direct&&intent?.whole,
-      home:()=>{
-        const old=state.others?.find(p=>p.programId===intent?.previous);
-        if(old)void store(switchTo(state,old),()=>app.open("home"),false);
-        else app.open("home");
-      },
+      home,
       book:(id,date)=>store({...state,bookings:{...state.bookings,[id]:date}},()=>back(request)),
+      protect:(pending,done)=>store(withHints(state,pending),()=>done(state.steps)),
       save:(steps,code,after=null)=>{
       return store({...state,steps},after?()=>{
         if(state.linked){
@@ -274,14 +304,14 @@ export function concertPanel(parent,app,open=false){
         if(!active())return;
         if(result.status==="stopped"){back(taskId);return;}
         const row={...result,title:piece.title,ref:reference(piece)};
-        const run={id:runId,at:Date.now(),line:identity([piece]),rows:[row]};
+        const run={id:runId,at:completionTime(state),line:identity([piece]),rows:[row]};
         const bookings={...state.bookings};
         if(result.status==="full")delete bookings[taskId];
         void store({...state,bookings,history:historyOf([run],state.history)},()=>back(taskId));
       },piece.score.seconds+2.4<=budget,take=>samples.set(runId+"/0",take));
     };
     if(!changed(piece)){begin();return;}
-    const pane=body.querySelector(".wholeWeek");
+    const pane=body.querySelector(taskId==="parts"?".sectionRoute":".wholeWeek");
     if(!pane||pane.querySelector(".reviewEdition"))return;
     const choice=node("div",pane,"","pianoButtons reviewEdition");
     node("small",choice,"Редакция изменилась. Для сравнения нужна сохранённая партия.");
@@ -301,7 +331,7 @@ export function concertPanel(parent,app,open=false){
   }
   function back(code=null){
     if(!active())return;
-    request=code;draw();
+    request=code;routeOpen=null;draw();
     const target=/** @type {HTMLElement} */(body.querySelector(".concertReport"));
     target?.focus({preventScroll:true});
     (target?.querySelector(".repairChoice")??target)?.scrollIntoView({block:"center"});
@@ -309,17 +339,17 @@ export function concertPanel(parent,app,open=false){
   function separate(score){
     practice(score,"Разбор фрагмента · без оценки",()=>draw());
   }
-  function practice(score,title,finish){
+  function practice(score,title,finish,capture=null){
     if(!active())return;
     listen.stop();body.replaceChildren();section.classList.add("onStage");
     perform(body,app,score,title,result=>{
       section.classList.remove("onStage");
       if(active())finish(result);
-    });
+    },true,capture);
   }
   function finish(rows){
     if(owner!==scope())return;
-    const run={id:state.run?.id??crypto.randomUUID(),line:identity(state.line),at:Date.now(),rows};
+    const run={id:state.run?.id??crypto.randomUUID(),line:identity(state.line),at:completionTime(state),rows};
     const history=rows.length?historyOf([run],state.history):state.history;
     void store({...state,run:null,history},()=>back());
   }
@@ -349,7 +379,8 @@ export function concertPanel(parent,app,open=false){
   async function load(){
     try{
       const saved=await local.get(id);
-      state={...blank(),...saved};
+      state=await legacyProgress({...blank(),...saved},owner);
+      if(!active())return;
       if(autoplay&&intent&&!state.run&&intent.programId!==state.programId){
         const program=state.others?.find(p=>p.programId===intent.programId&&!p.conflict);
         if(program)state={...switchTo(state,program),id};

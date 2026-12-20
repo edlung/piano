@@ -13,15 +13,17 @@ import {addDays,civilDay} from "./review-calendar.js";
 import {action,node,rangeName} from "./elements.js";
 import {programmes,pendingWholes} from "./recital-week.js";
 
+import {prepareDay,unfinished,showPart,launchPart} from "./fragment-home.js";
 const local=table("concert-21");
 const today=()=>civilDay(new Date(),diaryZone());
 export async function loadReview(area,accept){
   const owner=scope();
   try{
-    const state=await local.get("concert:"+owner);
+    const original=await local.get("concert:"+owner);
+    const state=await prepareDay(original,owner);
     const valid=()=>area.isConnected&&scope()===owner;
     if(!valid()||state?.run||!state)return;
-    const offline=()=>{if(valid()&&programmes(state).some(p=>p.history?.length))accept(state);};
+    const offline=()=>{if(valid()&&programmes(state).some(p=>p.history?.length||p.fragments?.length))accept(state);};
     if(!programmes(state).some(p=>p.linked)||!isAuthenticated()||!navigator.onLine){offline();return;}
     const pending=programmes(state).find(p=>p.linked&&p.dirty&&!p.conflict&&p.line.length&&p.line.every(r=>r.remote));
     const fallback=setTimeout(offline,1500);
@@ -31,7 +33,7 @@ export async function loadReview(area,accept){
     if(!valid())return;
     let updated;
     await local.change(state.id,current=>{
-      if(!valid()||JSON.stringify(current)!==JSON.stringify(state))return;
+      if(!valid()||JSON.stringify(current)!==JSON.stringify(original))return;
       const update=p=>{
         const item=items.find(x=>x.id===p.programId);
         if(!item||!p.linked||p.dirty&&pending!==p)return p;
@@ -67,7 +69,11 @@ export function showReview(area,app,state,task,others,actions,replace,refresh){
   const booked=pendingWholes(state,date);
   const whole=booked.find(t=>playable(t.piece.score,app)&&Math.ceil(t.piece.score.seconds+2.4)<=budget);
   const item=options.find(o=>o.score?.notes.length&&playable(o.score,app)&&duration(o)<=budget);
+  const part=unfinished(state,app,date,budget)[0];
+  if(!whole&&!item&&part)return showPart(area,app,state,part,task,actions,replace,local,()=>loadReview(area,refresh));
   if(!whole&&!item){
+    if(state.catalogue?.some(p=>p.fragments?.length&&!programmes(state).some(x=>x.programId===p.id)))
+      node("small",area,"Подготовьте программу в репертуаре, чтобы продолжить фрагмент.");
     if(state.conflict)node("small",area,"Проверьте порядок пьес в репертуаре.");
     if(options.length||booked.length)node("small",area,options.some(o=>!o.score)?"Подготовьте сохранённую пьесу в репертуаре.":
       booked.length||options.some(o=>playable(o.score,app))?"Для повтора потребуется больше времени или MIDI.":"Для повтора нужны другие клавиши или MIDI.");
@@ -94,7 +100,13 @@ export function showReview(area,app,state,task,others,actions,replace,refresh){
   if(state.others?.length)node("small",area,"Программа · "+program.name);
   const other=options.find(t=>t!==item&&t.score&&playable(t.score,app)&&duration(t)+(whole?piece.score.seconds+2.4:duration(item))<=budget);
   const next=other?other.row.title+" · такт "+(other.issue.bar+1):piece.docId!==app.doc.documentId?app.doc.song?.title:null;
-  if(next)node("small",area,"Дальше · "+next);
+  if(part){
+    const until=whole?civilDay(new Date(whole.task.deadline),diaryZone()):item.work.due;
+    if(until)node("small",area,(whole?"Проверка до ":"Проверка назначена на ")+until);
+    const title=part.conflict?"Выбрать место":part.full?"Сыграть целиком":"bridge" in part.part?"Соединить такты":
+      "Продолжить с такта "+(part.part.first+1);
+    action(area,part.item.title+" · "+title,()=>launchPart(app,state,part,task));
+  }else if(next)node("small",area,"Дальше · "+next);
   actions(task);
   const tools=node("div",area,"","reviewTools");
   action(tools,"Заменить шаг",replace);

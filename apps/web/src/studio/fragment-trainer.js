@@ -1,0 +1,212 @@
+// The sheet reads the same frozen programme used by My Day. Keep attempts
+// independent from full recital history, including after a reload or rollback.
+import {scope} from "./import-cache.js";
+import {pieceKey,reference} from "./programme-events.js";
+import {tag,mergeFragments,forItem,makeEvent,positionOf,achieved,nextPart,streak,dayHere} from "./fragment-events.js";
+import {transitions,advice,passed} from "./fragment-joins.js";
+import {sections,sectionScore} from "./keyboard-route.js";
+import {layout,playable} from "./stage-keys.js";
+import {node,action,rangeName,hands} from "./elements.js";
+import {pitchName} from "../piano-utils.js";
+import {addDays} from "./review-calendar.js";
+import {compareBars} from "./stage-pair.js";
+
+export function keyboardJourney(parent,item,app,tools,opened){
+  const {score}=item,owner=scope(),key=pieceKey(reference(item));
+  const fold=node("details",parent,"","keyboardJourney");
+  node("summary",fold,"Пройти по частям");
+  const valid=()=>fold.isConnected&&scope()===owner;
+  const panel=node("div",fold,"","sectionRoute");
+  const status=node("small",fold,"","partNotice");
+  status.setAttribute("role","status");
+  let route,joins,busy=false,rows=[];
+  const feedback=opened?.id===key?opened:null;
+  const goal=score.tempo;
+  function problem(){
+    busy=false;status.textContent="Место не сохранено. Проверьте память и повторите действие.";
+    panel.querySelectorAll("button").forEach(b=>b.disabled=false);
+  }
+  async function commit(event){
+    if(!valid()||busy)return false;
+    busy=true;
+    if(!await tools.write(event)){problem();return false;}
+    rows=mergeFragments(rows,[event]);busy=false;
+    return valid();
+  }
+  function draw(){
+    if(!valid())return;
+    panel.replaceChildren();
+    const state=positionOf(rows,route,goal);
+    const {index,tempo,hold,marks}=state,part=route[index];
+    const clip=sectionScore(score,part,tempo);
+    const mark=marks[index],all=state.done===route.length;
+    const selected=route.filter(p=>achieved(rows,p,tempo).target).length;
+    const change=async(i,t,lock=hold)=>{
+      if(await commit(makeEvent(item,rows,route[i],"move",i,t,lock)))draw();
+    };
+    async function run(which=part,repetitions=1,drill=false){
+      if(!valid()||busy||!speed.reportValidity()||state.conflicts.length)return;
+      const pace=speed.valueAsNumber;
+      const exercise=sectionScore(score,which,pace);
+      if(!playable(exercise,app)){status.textContent="Для этого упражнения нужен MIDI.";return;}
+      if(!await commit(makeEvent(item,rows,part,"move",index,pace,hold)))return;
+      const play=n=>{
+        const name=item.title+" · "+rangeName(which.first,which.last)+" · "+hands[which.hand]+
+          (drill?" · повтор "+n+" из "+repetitions:which.bridge?" · стык":"")+" · без полного зачёта";
+        let sample;
+        tools.practice(exercise,name,async result=>{
+          if(scope()!==owner)return;
+          if(drill&&n<repetitions&&result.complete&&result.hits){play(n+1);return;}
+          const ok=passed(result);
+          const details={id:key,which,result,sample,tempo:pace,drill};
+          if(drill||["stopped","silent"].includes(result.status)){
+            tools.restore(details);return;
+          }
+          const e=makeEvent(item,rows,which,ok?"win":"miss",index,pace,hold);
+          if(ok&&!which.bridge)e.index=nextPart(route,rows.concat(e),index,goal,pace);
+          const written=await tools.write(e);
+          tools.restore({...details,unsaved:written?null:e});
+        },take=>{sample=take;});
+      };
+      play(1);
+    }
+    node("strong",panel,"Разобрано по частям · "+state.done+" из "+route.length);
+    const summary=node("div",panel,"","partMarks");
+    node("small",summary,"На "+goal+" % · "+state.target+" из "+route.length);
+    node("small",summary,"В другой день · "+state.confirmed+" из "+route.length);
+    const meter=node("progress",panel);
+    meter.max=route.length;meter.value=state.target;
+    meter.setAttribute("aria-label","Фрагменты в целевом темпе");
+    if(marks.some(m=>m.legacy))node("small",panel,"Сохранено из 2.4. Темп прежних фрагментов не подтверждён.");
+    if(state.conflicts.length){
+      node("small",panel,"На устройствах выбраны разные места. Все достижения сохранены. Откуда продолжить?");
+      for(const p of state.conflicts){
+        const option=route[p.index];
+        action(panel,rangeName(option.first,option.last)+" · "+hands[option.hand]+" · "+p.tempo+" %",()=>change(p.index,p.tempo,p.hold));
+      }
+      return;
+    }
+    if(feedback?.result){
+      const {result,which,sample,unsaved}=feedback;
+      const note=node("section",panel,"","partVerdict");
+      note.tabIndex=-1;note.setAttribute("role","status");
+      node("small",note,rangeName(which.first,which.last)+" · "+hands[which.hand]+" · "+feedback.tempo+" %");
+      node("p",note,advice(result));
+      if(unsaved){
+        node("small",note,"Итог остался на этом экране.");
+        action(note,"Повторить сохранение",async()=>{
+          if(await commit(unsaved)){feedback.unsaved=null;status.textContent="Итог сохранён.";draw();}
+        });
+      }
+      if(!passed(result)&&result.status!=="stopped"&&result.status!=="silent"){
+        const retry=()=>run(feedback.drill?part:which);
+        action(note,which.bridge?"Повторить переход":"Повторить фрагмент",retry,"primaryButton");
+        const more=node("details",note);
+        node("summary",more,"Короткий повтор");
+        const bar=result.issues[0]?.bar??which.first;
+        const local=tools.barClip(score,which,bar);
+        if(local){
+          node("small",more,"С отсчётом, без зачёта. После повтора вернётесь к фрагменту.");
+          for(const n of [1,2,3])action(more,"Такт "+(bar+1)+" · "+n+" "+(n===1?"раз":"раза"),()=>run(local,n,true));
+        }else node("small",more,"Для этого места повторите переход целиком.");
+      }
+      if(sample?.played?.length&&!which.bridge&&!which.partner&&feedback.tempo===goal&&!score.reading){
+        const compare=node("details",note);
+        node("summary",compare,"Сравнить исполнение");
+        node("small",compare,"До проверки прослушивание будет учтено как подсказка.");
+        compareBars(compare,{ref:reference(item),...result,title:item.title},sample,tools.listen,
+          (bar,start,source)=>tools.protect(item,source?.first??bar,source?.last??bar,start),
+          bar=>{const c=tools.barClip(score,which,bar);if(c)void run(c,1,true);});
+      }
+    }
+    const choice=/** @type {HTMLSelectElement} */(node("select",node("label",panel,"Фрагмент")));
+    for(const [i,p] of route.entries())choice.add(new Option((marks[i].target?"✓ ":marks[i].done?"◐ ":"")+
+      rangeName(p.first,p.last)+" · "+hands[p.hand],String(i)));
+    choice.value=String(index);choice.onchange=()=>change(Number(choice.value),tempo);
+    const speed=/** @type {HTMLInputElement} */(node("input",node("label",panel,"Темп, %")));
+    speed.type="number";speed.min="40";speed.max="120";speed.value=String(tempo);speed.required=true;
+    speed.onchange=()=>{if(speed.reportValidity())void change(index,speed.valueAsNumber);};
+    if(mark.best)node("small",panel,"Лучший точный темп · "+mark.best+" %");
+    if(clip.crosses)node("small",panel,"На границе есть удержание или педаль. Проверьте стык отдельно.");
+    if(!part.ready)node("small",panel,rangeName(part.first,part.last)+" · для этого диапазона нужен MIDI.");
+    else{
+      const {starts,keys}=layout(clip);
+      const ranges=starts??keys.map(k=>(k+1)*12);
+      node("small",panel,"Ряды · "+ranges.map(n=>pitchName(n)+"–"+pitchName(n+11)).join(" и "));
+    }
+    const current=streak(rows,part,tempo);
+    const ready=selected===route.length;
+    const pending=joins.find(link=>!achieved(rows,link,tempo).target&&
+      (link.ready||app.desk.kit.connected));
+    const nextSpeed=Math.min(goal,tempo+5);
+    if(ready&&pending)action(panel,"Соединить такты "+(pending.first+1)+"–"+(pending.last+1)+" · "+hands[pending.hand],
+      ()=>run(pending),"primaryButton");
+    const previous=feedback?.which;
+    if(!hold&&tempo<goal&&!ready&&previous&&!previous.bridge&&!feedback.drill&&feedback.tempo===tempo&&
+       passed(feedback.result)&&streak(rows,previous,tempo)==="win"){
+      const i=route.findIndex(p=>p.first===previous.first&&p.last===previous.last&&p.hand===previous.hand);
+      if(i>=0&&i!==index)action(panel,"Повторить с такта "+(previous.first+1)+" на "+nextSpeed+" %",()=>change(i,nextSpeed));
+    }
+    if(!hold&&tempo<goal&&(ready||current==="win"))
+      action(panel,"Попробовать "+nextSpeed+" %",()=>change(ready?0:index,nextSpeed),ready&&!pending?"primaryButton":"");
+    if(current==="miss"&&tempo>40)action(panel,"Облегчить до "+Math.max(40,tempo-10)+" %",()=>change(index,Math.max(40,tempo-10)));
+    const launch=action(panel,(ready?"Повторить":"Продолжить с")+" такта "+(part.first+1),()=>run(),ready?"":"primaryButton");
+    if(ready)launch.textContent="Повторить с такта "+(part.first+1);
+    launch.disabled=!playable(clip,app);
+    if(mark.done&&!ready&&state.target!==route.length)node("small",panel,"Отметка ◐ означает разбор в другом темпе.");
+    action(panel,hold?"Предлагать повышение темпа":"Закрепить этот темп",()=>change(index,tempo,!hold));
+    if(joins.length){
+      const complete=new Set(joins.map(j=>j.last));
+      for(const j of joins)if(!achieved(rows,j,tempo).target)complete.delete(j.last);
+      const total=new Set(joins.map(j=>j.last)).size;
+      const box=node("details",panel,"","joinList");
+      node("summary",box,(complete.size===total?"Переходы проверены на экране":"Переходы")+" · "+complete.size+" из "+total+" · "+tempo+" %");
+      box.open=!!feedback?.which?.bridge;
+      for(const link of joins){
+        const mark=achieved(rows,link,tempo);
+        const label=(mark.target?"✓ ":"")+rangeName(link.first,link.last)+" · "+hands[link.hand];
+        const ok=link.ready||app.desk.kit.connected;
+        node("small",box,link.cue+(ok?"":". Здесь нужен MIDI"));
+        action(box,label,()=>run(link)).disabled=!ok;
+      }
+    }
+    const full=playable(score,app);
+    if(all||app.desk.kit.connected){
+      const whole=node("div",panel,"","nextRecital");
+      node("small",whole,full?"Полное исполнение проверяется отдельно.":"Для полной пьесы подключите MIDI. Фрагменты доступны здесь.");
+      if(full)action(whole,"Сыграть пьесу целиком",()=>tools.whole(item,"parts"),"primaryButton");
+      const book=rows.filter(e=>e.kind==="book").at(-1);
+      const scheduled=book&&!tools.checked(item,book.at);
+      if(scheduled)node("small",whole,"Полный прогон · "+book.when);
+      const date=/** @type {HTMLInputElement} */(node("input",node("label",whole,"День полного прогона")));
+      date.type="date";date.min=dayHere();date.value=scheduled?book.when:addDays(dayHere(),1);
+      action(whole,scheduled?"Изменить день":"Назначить день",async()=>{
+        if(date.value&&date.reportValidity()&&await commit(makeEvent(item,rows,part,"book",index,tempo,hold,date.value)))draw();
+      });
+    }
+    node("small",panel,tools.hint(),"fragmentSync");
+    if(opened?.fromDay)action(panel,"Вернуться к занятию",tools.home);
+    if(opened?.launch&&opened.id===key){
+      opened.launch=false;
+      if(opened.full&&full)tools.whole(item,"parts");
+      else if(opened.exercise){
+        const suggested=[part,...joins].find(p=>tag(p)===opened.exercise);
+        if(!suggested){status.textContent="Позиция изменилась. Выберите фрагмент.";return;}
+        speed.value=String(opened.tempo);
+        void run(suggested);
+      }else if(!ready||opened.manual)void run();
+      else panel.querySelector("button")?.focus();
+    }else if(feedback){
+      const verdict=panel.querySelector(".partVerdict");
+      if(verdict instanceof HTMLElement){verdict.focus({preventScroll:true});verdict.scrollIntoView({block:"nearest"});}
+      else panel.querySelector("button")?.focus();
+    }
+  }
+  fold.ontoggle=()=>{
+    if(!fold.open||route||!valid())return;
+    route=sections(score);if(!route.length)return;
+    joins=transitions(score,route);rows=forItem(tools.get().fragments,item);
+    draw();
+  };
+  if(feedback)fold.open=true;
+}

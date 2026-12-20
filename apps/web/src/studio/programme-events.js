@@ -1,9 +1,18 @@
+import {mergeFragments} from "./fragment-events.js";
+
 // Compare the musical target, independently of names, positions and server revisions.
 export const pieceKey=ref=>ref&&JSON.stringify([ref.docId,ref.edition,ref.tempo,ref.reading]);
 export const order=refs=>JSON.stringify(refs?.map(pieceKey));
 export const reference=({title,remote,docId,edition,score})=>({title,remote,docId,edition,
   tempo:score.tempo,reading:score.reading});
 export const size=obj=>new Blob([JSON.stringify(obj)]).size;
+// Evidence committed before this local result is already ordered even on
+// coarse clocks. Never rewrite imported timestamps or assume peer ordering.
+export function completionTime(state,now=Date.now()){
+  const prior=[state,...(state.others??[])];
+  const same=p=>[p.steps,p.fragments,p.history].some(list=>list?.some(event=>event.at===now));
+  return prior.some(same)?now+1:now;
+}
 export function historyOf(...lists){
   const events=new Map();
   for(const list of lists)for(const event of list??[]){
@@ -73,5 +82,5 @@ export function submission(state,known=null){
 export function combine(state,item){
   const other=item.history.map(run=>({...run,rows:run.rows.map(row=>({...row,
     complete:row.status==="full",title:row.ref.title}))}));
-  return {...state,bookings:item.period?.bookings??state.bookings,history:historyOf(state.history,other),steps:stepsOf(state.steps,item.steps)};
+  return {...state,fragments:mergeFragments(state.fragments,item.fragments),bookings:item.period?.bookings??state.bookings,history:historyOf(state.history,other),steps:stepsOf(state.steps,item.steps)};
 }

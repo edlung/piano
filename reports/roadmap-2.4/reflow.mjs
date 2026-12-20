@@ -14,6 +14,8 @@ async function reflow(p,browser){
   const card=p.locator(".sectionRoute");
   await card.locator("select").selectOption("1");
   await expect(card.locator("select")).toHaveValue("1");
+  const joins=card.locator(".joinList summary");
+  if(await joins.count())await joins.click();
   const launch=button(p,"Продолжить с такта 3");
   for(const [width,height,zoom] of [[320,568,1],[844,390,1],[768,1024,1],[640,1136,2],[390,844,1]]){
     await p.setViewportSize({width,height});

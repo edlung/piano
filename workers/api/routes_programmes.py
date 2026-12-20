@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from workers.api import db
 from workers.api.auth import get_current_user
+from workers.api.fragments import FragmentCursor, FragmentEvent, sync_fragments
 from workers.api.routes_diary import Bar, Identity, Mark, Strict, Timestamp
 
 router = APIRouter(prefix="/api/practice")
@@ -130,6 +131,8 @@ class Booking(Strict):
 
 
 class Delivery(Strict):
+    fragments: list[FragmentEvent] = Field(default_factory=list, max_length=32768)
+    positions: dict[Identity, FragmentCursor] | None = Field(default=None, max_length=100)
     v24: bool = False
     close: ClosePeriod | None = None
     bookings: list[Booking] = Field(default_factory=list, max_length=512)
@@ -145,6 +148,8 @@ class PeriodInfo(Strict):
 
 
 class Reply(Catalogue):
+    fragments: dict[str, list[FragmentEvent]] = Field(default_factory=dict)
+    restarts: list[Identity] = Field(default_factory=list)
     periods: dict[str, PeriodInfo] = Field(default_factory=dict)
     capacity: int = 0
     conflict: bool = False
@@ -362,6 +367,17 @@ def with_periods(raw: str, evidence: str, vault: str, change: Delivery) -> tuple
     return response, payload, meta, new_vault
 
 
+def fragment_page(raw: str, change: Delivery, response: Reply) -> str:
+    if not change.v24 or change.positions is None:
+        raise HTTPException(422, "Fragment cursors required")
+    target = change.item.id if change.item and not response.conflict else None
+    result, response.fragments, response.restarts, more = sync_fragments(
+        raw, {p.id for p in response.items}, target, [] if response.conflict else change.fragments, change.positions
+    )
+    response.more |= more
+    return result
+
+
 @db._cancellation_safe
 async def exchange(owner: str, change: Delivery) -> Reply:
     if db._use_postgres():
@@ -373,6 +389,15 @@ async def exchange(owner: str, change: Delivery) -> Reply:
             extra = await conn.fetchval("SELECT payload FROM piano_practice_evidence WHERE owner=$1", owner)
             periods = await conn.fetchval("SELECT payload FROM piano_programme_periods WHERE owner=$1", owner)
             response, payload, meta, periods_out = with_periods(raw, extra or "{}", periods or "{}", change)
+            if change.positions is not None or change.fragments:
+                old = await conn.fetchval("SELECT payload FROM piano_fragment_events WHERE owner=$1", owner) or "{}"
+                events = fragment_page(old, change, response)
+                if events != old:
+                    await conn.execute(
+                        "INSERT INTO piano_fragment_events(owner,payload) VALUES ($1,$2) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                        owner,
+                        events,
+                    )
             if (change.item or change.close) and not response.conflict and periods_out != (periods or "{}"):
                 await conn.execute(
                     "INSERT INTO piano_programme_periods(owner,payload) VALUES ($1,$2) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
@@ -399,6 +424,17 @@ async def exchange(owner: str, change: Delivery) -> Reply:
         ).fetchone()
         archive = periods[0] if periods else "{}"
         response, payload, meta, periods_out = with_periods(raw, extra[0] if extra else "{}", archive, change)
+        if change.positions is not None or change.fragments:
+            found = await (
+                await conn.execute("SELECT payload FROM piano_fragment_events WHERE owner=?", (owner,))
+            ).fetchone()
+            prior = found[0] if found else "{}"
+            events = fragment_page(prior, change, response)
+            if events != prior:
+                await conn.execute(
+                    "INSERT INTO piano_fragment_events(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                    (owner, events),
+                )
         if (change.item or change.close) and not response.conflict and periods_out != archive:
             await conn.execute(
                 "INSERT INTO piano_programme_periods(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",

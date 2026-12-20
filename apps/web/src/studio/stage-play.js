@@ -1,3 +1,4 @@
+import {seamReport} from "./fragment-joins.js";
 import {timingReport} from "./stage-timing.js";
 import {captureStage} from "./stage-feedback.js";
 import {stageKeys} from "./stage-keys.js";
@@ -66,7 +67,7 @@ export function stageResult(piece,session,complete){
     }
     for(const bar of session.extraBars??[])add(bar,"extra");
   }
-  return {timing:complete&&score.hits?timingReport(piece,session,map):null,
+  return {...(piece.bridge?{seam:seamReport(piece,session)}:{}),timing:complete&&score.hits?timingReport(piece,session,map):null,
     complete:take.complete,status,hits:score.hits,accuracy:take.silent||!complete?null:score.accuracy,
     expected:notes.length,extras:score.extras,rhythm:complete&&score.hits?rhythm:null,issues:[...issues.values()],
     bar:result.missedBar??spot?.index,reason:result.qualified?"Уверенный проход":result.reason};
@@ -89,8 +90,23 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
   stop.focus();
   const held=new Map();
   const sample=compare?captureStage(piece,map):null;
-  const pedal=e=>{if(playing)sample?.pedal(e.detail,elapsed());};
-  const lift=pitch=>{if(playing)sample?.release(pitch,elapsed());release(pitch);};
+  const down=new Map();
+  const activeBeat=()=>map.secondsToBeat(start+(elapsed()-Number(app.state.latency?.latencyMs||0)/1000)*ratio);
+  const pedal=e=>{
+    if(!playing)return;
+    sample?.pedal(e.detail,elapsed());
+    if(piece.bridge){
+      group.pedalSeen=true;
+      if(activeBeat()<=piece.split)group.pedalAtSplit=!!e.detail;
+    }
+  };
+  const lift=pitch=>{
+    if(playing)sample?.release(pitch,elapsed());
+    if(playing&&down.has(pitch)){
+      group.lifts??=new Map();group.lifts.set(down.get(pitch),activeBeat());down.delete(pitch);
+    }
+    release(pitch);
+  };
   window.addEventListener("piano:cc64",pedal);
   let accompaniment=0;
   function partner(t){
@@ -127,6 +143,9 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
     }else audio.playNote(pitch,.42,velocity||75);
     const beat=map.secondsToBeat(start+t*ratio);
     const matched=judgeNoteOn(group,piece.notes,{pitch,beat});
+    if(piece.bridge&&midi&&matched.note){
+      group.midi??=new Set();group.midi.add(matched.note.id);down.set(pitch,matched.note.id);
+    }
     sample?.attack(pitch,velocity,t,matched,midi);
     if(matched.type==="extra"){
       group.unmatched??=[];

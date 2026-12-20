@@ -119,7 +119,17 @@ export function renderPiano(panel,app){
   const count=score.bars.length;
   const map=songMap(head,parts,session,count,choose,()=>Math.max(0,Math.min(count-1,
     doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();return persist()&&flush();},
-    (button,first,last)=>listen.phrase(button,version().notes,first,last,session.config.tempo/100));
+    (button,first,last,accent)=>{
+      const notes=accent==null?version().notes:version().notes.map(n=>{
+        const a=score.bars[accent].a;
+        const factor=n.startBeat>=a&&n.startBeat<a+.25?1.22:n.startBeat>=a-1&&n.startBeat<a?.7:1;
+        return {...n,velocity:Math.max(1,Math.min(127,Math.round((n.velocity??78)*factor)))};
+      });
+      listen.phrase(button,notes,first,last,session.config.tempo/100);
+    },(first,last)=>{
+      if(preview||current.incompatible){hero.error("Сначала завершите правку партии.");return;}
+      choose(first,last);start(false);
+    });
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");

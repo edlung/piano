@@ -15,7 +15,12 @@ export function excerpt(sample,bar){
     const time=Math.max(start,n.time);
     return {time:time-start,length:Math.min(n.time+n.length,end)-time,pitch:n.pitch,velocity:n.velocity};
   });
-  return {start:0,duration:end-start,ref:slice(sample.ref),played:slice(sample.played)};
+  const audible=notes=>{
+    const bars=sample.bars.filter(b=>b.start<end&&b.end>start&&notes.some(n=>
+      n.time<Math.min(end,b.end)&&n.time+n.length>Math.max(start,b.start)));
+    return {first:bars[0]?.bar??bar,last:bars.at(-1)?.bar??bar};
+  };
+  return {regions:{ref:audible(sample.ref),played:audible(sample.played)},start:0,duration:end-start,ref:slice(sample.ref),played:slice(sample.played)};
 }
 
 export function compareBars(box,row,sample,player,guard,repeat){
@@ -74,7 +79,7 @@ export function compareBars(box,row,sample,player,guard,repeat){
           if(valid())time.textContent="Такт "+(bar+1)+" · "+seconds(t)+" / "+seconds(source.duration);
           else player.stop();
         });
-      }));
+      },source.regions?.[side]??source));
     };
     listen("Образец такта",lanes,"ref");
     listen("Текущий дубль",clip,"played");

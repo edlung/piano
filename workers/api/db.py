@@ -322,6 +322,7 @@ def _canonical_status_sql(placeholder: str) -> str:
 _PRACTICE_EVIDENCE_DDL = (
     "CREATE TABLE IF NOT EXISTS piano_practice_evidence (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 )
+_FRAGMENTS_DDL = "CREATE TABLE IF NOT EXISTS piano_fragment_events (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 _PERIODS_DDL = "CREATE TABLE IF NOT EXISTS piano_programme_periods (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 _PROGRAMME_DDL = "CREATE TABLE IF NOT EXISTS piano_programmes (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 _QUEUE_DDL = "CREATE TABLE IF NOT EXISTS piano_queues (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
@@ -349,6 +350,7 @@ def _migrate_sqlite(path: Path) -> None:
             conn.execute(_QUEUE_DDL)
             conn.execute(_PROGRAMME_DDL)
             conn.execute(_PERIODS_DDL)
+            conn.execute(_FRAGMENTS_DDL)
             conn.execute(_PRACTICE_EVIDENCE_DDL)
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS projects (
@@ -429,6 +431,7 @@ async def _migrate_postgres() -> None:
         await conn.execute(_QUEUE_DDL)
         await conn.execute(_PROGRAMME_DDL)
         await conn.execute(_PERIODS_DDL)
+        await conn.execute(_FRAGMENTS_DDL)
         await conn.execute(_PRACTICE_EVIDENCE_DDL)
         await conn.execute(
             """CREATE TABLE IF NOT EXISTS projects (

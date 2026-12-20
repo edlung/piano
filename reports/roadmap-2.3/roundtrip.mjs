@@ -6,7 +6,7 @@ import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
 // Pass v2.2.0 static files for the 2.3 check or v2.3.0 static files and --24 for the 2.4 check.
 if(!process.argv[2])throw new Error("Expected the archived storage/static directory");
-const latest=process.argv.includes("--24")?24:23,prior=latest-1;
+const latest=process.argv.includes("--25")?25:process.argv.includes("--24")?24:23,prior=latest-1;
 const versions={[prior]:resolve(process.argv[2]),[latest]:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
@@ -76,7 +76,7 @@ async function round(p){
  await click(p,"Тише");await click(p,"Принять правку");
  await expect($(".studioDialog")).toContainText("Версия 2 ·");
  await p.locator(".concertGoal summary").click();
- await p.locator(".concertGoal select").first().selectOption(latest===24?"memory":"reading");
+ await p.locator(".concertGoal select").first().selectOption(latest>=24?"memory":"reading");
  await p.locator(".concertGoal input[type=date]").fill("2030-11-13");
  await panel(p).getByLabel("Обязательные вступления по номерам тактов").fill("3");
  await click(p,"Сохранить цель");
@@ -133,10 +133,17 @@ async function round(p){
    assert.deepEqual(await verify(),baseline);
    if(n===latest||program){
      await home(p);await btn("Репертуар").click();await $(".concert21 summary").first().click();
-     if(!program&&latest===24)await expect($(".concertItem input[type=checkbox]")).not.toBeChecked();
+     if(!program&&latest>=24)await expect($(".concertItem input[type=checkbox]")).not.toBeChecked();
      if(!program)await btn("Добавить текущую пьесу в программу").click();
      await expect($(".concertItem")).toHaveCount(2);
      if(!program){
+       if(latest===25){
+         const journey=$(".keyboardJourney > summary").first();
+         await journey.click();
+         const speed=$(".sectionRoute input[type=number]");
+         await speed.fill("65");await speed.press("Tab");
+         await expect(speed).toHaveValue("65");await journey.click();
+       }
        // Persist an unacknowledged, structured event in the offline client.
        await btn("Начать прогон").click();
        await $(".stageKeys").evaluate(root=>{
@@ -151,7 +158,7 @@ async function round(p){
          observer.observe(label,{childList:true});
        });
        await expect($(".repairChoice")).toBeVisible({timeout:14000});
-       if(latest===24){
+       if(latest>=24){
          await $(".reviewBreakdown summary").first().click();
          await btn("Сохранить «до»").click();
          await expect($(".clipCompare")).toContainText("Фрагмент сохранён");
@@ -162,7 +169,7 @@ async function round(p){
        await btn("Отложить").click();
        await expect($(".repairChoice")).toContainText("Следующая проверка");
      }
-     if(latest===24){
+     if(latest>=24){
        if(!program){
          const toggle=$(".concertBody > .programList > summary").first();
          await toggle.click();await btn("Новая программа").click();
@@ -182,10 +189,11 @@ async function round(p){
        const read=req=>new Promise((r,e)=>{req.onsuccess=()=>r(req.result);req.onerror=e;});
        const db=await read(indexedDB.open("piano-concert-21"));
        const v=await read(db.transaction("rows").objectStore("rows").getAll());db.close();
-       return {line:v[0].line,steps:v[0].steps,history:v[0].history,others:v[0].others};
+       return {line:v[0].line,steps:v[0].steps,history:v[0].history,others:v[0].others,fragments:v[0].fragments};
      });
      assert(current.line.length&&current.steps[0].proof&&current.history.length);
-     if(latest===24)assert(current.steps.some(s=>s.result==="hint"));
+     if(latest===25)assert(current.fragments.some(e=>e.tempo===65));
+     if(latest>=24)assert(current.steps.some(s=>s.result==="hint"));
      await close(p);
      if(program)assert.deepEqual(current,program);
      else{
@@ -199,7 +207,7 @@ async function round(p){
      program=current;
    }
  }
- assert.deepEqual(errors,[]);if(latest===24)assert.equal(program.others.length,1);console.log(prior,latest,prior,latest,"including pending step, frozen programme, local edit, goal, date, clock, assignment and pinned take OK");
+ assert.deepEqual(errors,[]);if(latest>=24)assert.equal(program.others.length,1);console.log(prior,latest,prior,latest,"including pending step, frozen programme, local edit, goal, date, clock, assignment and pinned take OK");
 }
 async function pairedBoundary(p){
  const {study}=await import("../../tools/astra_songs/studies18.mjs");
@@ -230,5 +238,5 @@ async function pairedBoundary(p){
  }
  console.log("Paired phrase boundary at 3 and 10 survives rollback and upgrade");
 }
-try{await round(page);if(latest===24)await pairedBoundary(page);assert.deepEqual(errors,[]);}
+try{await round(page);if(latest>=24)await pairedBoundary(page);assert.deepEqual(errors,[]);}
 finally{await browser.close();server.closeAllConnections();server.close();}

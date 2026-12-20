@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {resolve,sep,extname} from "node:path";
 import {writeArrangementMidi} from "../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
-// Use archived static directories only. The last pre-2.3 build is optional.
+// Use archived static directories only. Archived builds from 2.2 onwards are optional.
 // A unique loopback origin keeps these updates out of the user's project and browser.
-const [from15,from16,from17,from18,from19,from20,from21,from22,from23]=process.argv.slice(2);
-if(!from15||!from16||!from17||!from18||!from19||!from20||!from21)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18 STATIC_19 STATIC_20 STATIC_21 [STATIC_22 STATIC_23]");
-const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve(from19),20:resolve(from20),21:resolve(from21),...(from22?{22:resolve(from22)}:{}),...(from23?{23:resolve(from23)}:{}),24:resolve("storage/static")};
+const [from15,from16,from17,from18,from19,from20,from21,from22,from23,from24]=process.argv.slice(2);
+if(!from15||!from16||!from17||!from18||!from19||!from20||!from21)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18 STATIC_19 STATIC_20 STATIC_21 [STATIC_22 STATIC_23 STATIC_24]");
+const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve(from19),20:resolve(from20),21:resolve(from21),...(from22?{22:resolve(from22)}:{}),...(from23?{23:resolve(from23)}:{}),...(from24?{24:resolve(from24)}:{}),25:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
 }
@@ -68,7 +68,7 @@ try{
  const midi=await download();await page.keyboard.press("Escape");
  console.log("1.5 edited MIDI",midi.length);
  let xml,pinned=false,anchor=false,goal=false;
- const route=[16,17,18,19,18,19,20,19,20,21,20,21,...(from23?[22,21,22,23,22,23,24,23,24]:from22?[22,21,22,24,22,24]:[24,21,24])];
+ const route=[16,17,18,19,18,19,20,19,20,21,20,21,...(from24?[22,21,22,23,22,23,24,23,24,25,24,25]:from23?[22,21,22,23,22,23,25,23,25]:from22?[22,21,22,25,22,25]:[25,21,25])];
  for(const num of route){
    await change(num);await enter();
    assert((await download()).equals(midi));console.log("same bytes",num);

@@ -1,12 +1,7 @@
 import {layout} from "./stage-keys.js";
-import {table} from "./storage.js";
-import {scope} from "./import-cache.js";
-import {pieceKey,reference} from "./programme-events.js";
-import {action,node,rangeName,hands} from "./elements.js";
-import {pitchName} from "../piano-utils.js";
+import {forItem,mergeFragments,oldPosition,makeEvent} from "./fragment-events.js";
 import {createTimeMap} from "../musical-time.js";
 
-const saved=table("keyboard-journeys");
 const fits=notes=>layout({notes,reading:false}).ready;
 const sides=["left","right"];
 export function sections(score){
@@ -49,90 +44,26 @@ export function sectionScore(score,part,tempo){
     seconds:(map.beatToSeconds(end)-map.beatToSeconds(start))*100/tempo};
 }
 
-export function keyboardJourney(parent,item,app,practice,restore,opened){
-  const {score}=item,owner=scope(),id=JSON.stringify([owner,pieceKey(reference(item))]);
-  const fold=node("details",parent,"","keyboardJourney");
-  node("summary",fold,"Пройти по частям");
-  const panel=node("div",fold,"","sectionRoute");
-  const valid=()=>fold.isConnected&&owner===scope();
-  let route=null,position={id,index:0,tempo:score.tempo,done:[]},busy=false;
-  const message=node("small",fold);message.setAttribute("role","status");
-  async function commit(patch){
-    position={...position,...patch};
-    try{await saved.put(position);return true;}
-    catch{message.textContent="Не удалось сохранить место. Проверьте память устройства.";return false;}
-  }
-  function draw(){
-    if(!valid())return;
-    panel.replaceChildren();
-    const {index,tempo,done}=position,part=route[index];
-    const clip=sectionScore(score,part,tempo);
-    node("strong",panel,"Разобрано по частям · "+done.length+" из "+route.length);
-    node("small",panel,"Обе руки вместе или с партнёром. Полный прогон засчитывается отдельно.");
-    const choice=/** @type {HTMLSelectElement} */(node("select",node("label",panel,"Фрагмент")));
-    for(const [i,p] of route.entries())
-      choice.add(new Option((done.includes(i)?"✓ ":"")+rangeName(p.first,p.last)+" · "+hands[p.hand],String(i)));
-    choice.value=String(index);
-    choice.onchange=async()=>{await commit({index:Number(choice.value)});draw();};
-    const speed=/** @type {HTMLInputElement} */(node("input",node("label",panel,"Темп, %")));
-    speed.type="number";speed.min="40";speed.max="120";speed.value=String(tempo);speed.required=true;
-    speed.onchange=()=>{if(speed.reportValidity())void commit({tempo:speed.valueAsNumber});};
-    if(clip.crosses)node("small",panel,"На границе есть удержание или педаль. Проверьте стык отдельно.");
-    if(!part.ready){
-      node("small",panel,rangeName(part.first,part.last)+" · для этого диапазона нужен MIDI.");
-      if(!app.desk.kit.connected)return;
-    }else{
-      const {starts,keys}=layout(clip);
-      const ranges=starts??keys.map(k=>(k+1)*12);
-      node("small",panel,"Ряды · "+ranges.map(n=>pitchName(n)+"–"+pitchName(n+11)).join(" и "));
-    }
-    const run=async(piece,bridge=false)=>{
-      if(busy||!valid()||!speed.reportValidity())return;
-      busy=true;
-      const stored=await commit({tempo:speed.valueAsNumber,index});
-      if(!valid())return;
-      const exercise=sectionScore(score,piece,position.tempo);
-      practice(exercise,item.title+" · "+rangeName(piece.first,piece.last)+" · "+hands[piece.hand]+" · без зачёта",async result=>{
-        const ok=!bridge&&result.complete&&result.hits===result.expected&&!result.extras&&!result.issues.length;
-        let written=stored;
-        if(ok&&owner===scope()){
-          const wins=[...new Set([...done,index])];
-          const next=route.findIndex((p,n)=>n>index&&!wins.includes(n));
-          const fallback=route.findIndex((p,n)=>!wins.includes(n));
-          written=await commit({done:wins,index:next>=0?next:fallback>=0?fallback:index});
-        }
-        const recap=result.status==="stopped"?"Остановлено":result.status==="silent"?"Нет входных нот":
-          "Совпало "+result.hits+" из "+result.expected+" · лишних "+result.extras;
-        restore(id,!written?"Не удалось сохранить место. Проверьте память устройства.":
-          recap+(bridge?" · стык без зачёта":ok?" · фрагмент получился":" · можно повторить"));
-      });
-    };
-    action(panel,"Продолжить с такта "+(part.first+1),()=>run(part),"primaryButton");
-    const from=part.first-1;
-    if(from>=0){
-      const joined=score.notes.filter(n=>{const i=createBar(n);return i>=from&&i<=part.first;});
-      function createBar(n){return map.barAtBeat(n.startBeat).bar;}
-      const both=fits(joined);
-      const hand=both?"both":part.hand;
-      for(const side of hand==="both"&&!both?sides:[hand]){
-        const notes=joined.filter(n=>side==="both"||n.hand===side);
-        if(!notes.length||!fits(notes)||!notes.some(n=>createBar(n)===from))continue;
-        action(panel,"Сыграть стык · "+hands[side],()=>run({first:from,last:part.first,hand:side,notes,
-          partner:joined.filter(n=>!notes.includes(n))},true));
-      }
-    }
-  }
+export function barClip(score,which,bar){
   const map=createTimeMap(score);
-  fold.ontoggle=async()=>{
-    if(!fold.open||route)return;
-    route=sections(score);if(!route.length)return;
-    const old=await saved.get(id).catch(()=>null);
-    if(old&&route[old.index])position=old;
-    draw();
-    if(opened?.id===id&&valid()){
-      message.textContent=opened.text;
-      panel.querySelector("button")?.focus();
+  const inside=n=>map.barAtBeat(n.startBeat).bar===bar;
+  const notes=which.notes.filter(inside);
+  return notes.length?{first:bar,last:bar,notes,hand:which.hand,partner:which.partner?.filter(inside)??null}:null;
+}
+export async function legacyProgress(state,owner){
+  const read=async p=>{
+    let rows=p.fragments??[];
+    for(const item of p.line){
+      if(forItem(rows,item).length)continue;
+      const old=await oldPosition(owner,item);
+      if(!old)continue;
+      const route=sections(item.score),first=route[old.index];
+      if(!first||!Number.isInteger(old.tempo)||!Array.isArray(old.done))continue;
+      const log=old.done.filter(i=>route[i]).map(i=>makeEvent(item,[],route[i],"legacy",i,item.score.tempo));
+      log.push(makeEvent(item,[],first,"move",old.index,old.tempo));
+      rows=mergeFragments(rows,log);
     }
+    return rows.length?{...p,fragments:rows}:p;
   };
-  if(opened?.id===id)fold.open=true;
+  return {...await read(state),others:await Promise.all((state.others??[]).map(read))};
 }

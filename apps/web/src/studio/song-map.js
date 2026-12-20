@@ -1,3 +1,4 @@
+import {phrasingOptions} from "./phrase-alternatives.js";
 import {boundaries,mappedParts,splitRanges,adjacentCopies} from "./phrase-boundaries.js";
 import {action,node,rangeName} from "./elements.js";
 import {sameTheme} from "./song-form.js";
@@ -5,7 +6,7 @@ import {colors,density} from "./arranger-style.js";
 import {rememberHands} from "./piano-book.js";
 
 const group=p=>node("div",p,"","pianoButtons");
-export function songMap(parent,parts,session,count,select,at,changed,listen){
+export function songMap(parent,parts,session,count,select,at,changed,listen,train=null){
   const inferred=parts.slice();
   session.sections23=boundaries(session.sections23,count);
   const sync=()=>parts.splice(0,parts.length,...mappedParts(inferred,session.sections23));
@@ -23,6 +24,7 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
   });
   const undo=action(quick,"Отменить изменение границ",async()=>{
     if(!past.length)return;
+    nextLesson.replaceChildren();
     const prior=past.pop();session.sections23=prior.map;
     sync();reset();selected="";rebuild();select(prior.first,prior.last);
     undo.disabled=!past.length;
@@ -38,6 +40,11 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
     undo.disabled=false;selected="";sync();reset();rebuild();
     return true;
   }
+  const nextLesson=group(section);
+  const offer=edge=>{
+    nextLesson.replaceChildren();
+    if(train)action(nextLesson,"Отработать переход "+(edge+1)+" → "+(edge+2),()=>train(edge,edge+1),"primaryButton");
+  };
   const boundary=group(section);
   function border(){
     boundary.replaceChildren();
@@ -62,7 +69,9 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
     const other=()=>copies.find(p=>String(p.first)===targets.value);
     const preview=node("div",options,"","pianoButtons");
     const decision=node("small",options);
+    const updateOptions=phrasingOptions(options,first,last,right.last,other,listen,move);
     targets.onchange=()=>{
+      updateOptions?.();
       preview.replaceChildren();
       const copy=other();
       if(!copy){decision.textContent="Изменится только выбранный стык.";return;}
@@ -72,9 +81,11 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
         const b=action(preview,"Повтор · "+(n+1)+" → "+(n+2),()=>listen(b,n,n+1));
       }
     };
-    for(const shift of [-1,1]){
-      const at=last+shift;
-      const button=action(boundary,shift<0?"Граница −1 такт":"Граница +1 такт",async()=>{
+    async function move(at){
+      if(at===last){
+        offer(at);note.textContent="Граница сохранена · "+(at+1)+" → "+(at+2);
+        nextLesson.querySelector("button")?.focus();return;
+      }
         const pair={first,last:right.last};
         if(first!==session.first||last!==session.last)return;
         const copy=other();
@@ -84,7 +95,11 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
         if(!commit(copy?[pair,copy]:[pair],at-first+1))return;
         select(first,at);
         if(!await changed())note.textContent="Сохраните новые границы в файл.";
-      });
+        else offer(at);
+    }
+    for(const shift of [-1,1]){
+      const at=last+shift;
+      const button=action(boundary,shift<0?"Граница −1 такт":"Граница +1 такт",()=>move(at));
       button.disabled=at<first||at>=right.last;
     }
   }

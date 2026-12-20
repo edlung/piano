@@ -35,6 +35,7 @@ async function cross(p,engine){
   await expect(report).toContainText("Ещё есть время");
   await details.click();await expect(button(p,"До отработки")).toBeVisible();
   console.log(engine,"warning before listening",await report.locator(".reviewNeedsHelp").allInnerTexts());
+  if(process.argv.includes("--25"))await expect(report).toContainText("будет учтено как подсказка");
   await click(p,"До отработки");
   await expect(button(p,"До отработки")).toHaveAttribute("aria-pressed","true");
   await compare.scrollIntoViewIfNeeded();await photo(p,engine+"-listen");
@@ -44,6 +45,10 @@ async function cross(p,engine){
   const recap=report.locator(".wholeWeek");
   await expect(recap).toContainText("Проверено в срок · 1 из 1",{timeout:12000});
   await recap.scrollIntoViewIfNeeded();await photo(p,engine+"-outcome");
+  if(process.argv.includes("--25")){
+    await expect(recap).toContainText("Самостоятельно наизусть · 0 из 1");
+    await expect(recap).toContainText("С подсказкой");
+  }
   console.log(engine,"after listening",await recap.innerText());
 }
 await verify([[cross,390,844]]);

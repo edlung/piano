@@ -1,3 +1,4 @@
+import {fragmentChecks,fragmentStats} from "./fragment-week.js";
 import {historyOf,pieceKey,statusOf,refAt,reference,stepsOf} from "./programme-events.js";
 import {progress} from "./review-progress.js";
 import {civilDay} from "./review-calendar.js";
@@ -47,6 +48,7 @@ export function followUp(state,now=Date.now()){
       places.set(place,tasks);
     }
   }
+  fragmentChecks(lists,places,hints);
   const results=[];
   let checked=0,clean=0,unverified=0,independent=0,recalls=0,expired=0;
   for(const [place,tasks] of places){
@@ -60,7 +62,8 @@ export function followUp(state,now=Date.now()){
       previousEnd=Math.min(deadline,first?.run.at??Infinity);
       const ambiguity=all.some(x=>x.run.at===at||first&&x.run!==first.run&&x.run.at===first.run.at);
       const helped=(hints.get(place)??[]).some(t=>t>=at&&t<=(first?.run.at??now));
-      const uncertain=ambiguity||work.conflict||work.legacy;
+      const uncertain=ambiguity||work.conflict||work.legacy||
+        !!first&&(hints.get(place)??[]).some(t=>t===first.run.at);
       const clear=!!first&&!first.row.issues?.some(e=>e.bar===bar);
       const memory=ref.reading===false&&!uncertain;
       const waiting=!first&&now<=deadline;
@@ -99,6 +102,13 @@ export function weekPanel(parent,state,week,app,tools,budget){
   node("small",box,"Проверено в срок · "+week.checked+" из "+week.trained);
   if(week.recalls)node("small",box,"Самостоятельно наизусть · "+week.independent+" из "+week.recalls);
   if(week.expired)node("small",box,"Пропущен срок · "+week.expired);
+  const parts=fragmentStats(week.results.filter(t=>t.fromParts),state,app);
+  if(parts.total){
+    node("small",box,"После разбора по частям · проверено "+parts.checked+" из "+parts.total+
+      (parts.memory?" · самостоятельно "+parts.independent+" из "+parts.memory:""));
+    if(parts.count)node("small",box,"Переходы в целевом темпе без полного прогона · "+parts.joined+" из "+parts.count);
+    if(parts.midi)node("small",box,"Для полной проверки нужен MIDI · "+parts.midi);
+  }
   const closed=week.results.filter(t=>t.deadline<Date.now());
   if(closed.length){
     const onTime=closed.filter(t=>t.run&&!t.late);
@@ -130,7 +140,7 @@ export function weekPanel(parent,state,week,app,tools,budget){
     if(tools.wholeIntent===t.id)queueMicrotask(()=>{if(button.isConnected)button.click();});
     node("small",pane,durationText(seconds)+" с отсчётом · "+piece.score.tempo+" %"+
       (piece.score.reading?" · с нотами":" · наизусть")+(available?(seconds>budget?" · вне занятия":""):" · требуется MIDI"));
-    if(t.run)continue;
+    if(t.run||t.fromParts)continue;
     const label=node("label",pane,"Назначить полный прогон","wholeDate");
     const date=/** @type {HTMLInputElement} */(node("input",label));
     date.type="date";date.min=today;

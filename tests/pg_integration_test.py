@@ -216,10 +216,19 @@ class PostgresIntegrationTest(unittest.TestCase):
                     last=1,
                 ),
             )
-            late = request(item={**item, "revision": 1, "steps": [step]})
+            from programmes25_test import mark
+
+            a, b = mark(item, 1), mark(item, 2)
+            late = request(item={**item, "revision": 1, "steps": [step]}, positions={}, fragments=[a])
+            peer = request(item={**item, "revision": 1}, positions={}, fragments=[b])
+            await asyncio.gather(exchange("A", peer), exchange("A", late))
+            data = await exchange("A", request(positions={}))
+            self.assertEqual({x.uid for x in data.fragments[key]}, {a["uid"], b["uid"]})
             await asyncio.gather(exchange("A", close), exchange("A", late))
             await asyncio.gather(exchange("A", late), exchange("A", close))
             data = await exchange("A", request())
+            self.assertEqual(len((await exchange("A", request(positions={}))).fragments[key]), 2)
+            self.assertFalse((await exchange("B", request(positions={}))).fragments)
             self.assertEqual(data.periods[key].count, 1)
             self.assertEqual(len(data.items[0].steps), 1)
             self.assertEqual(len(data.items[0].history), 1)

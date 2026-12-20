@@ -30,7 +30,7 @@ async function play(p,browser){
         await close(p);await p.reload();await expect(p.locator("#title")).toHaveText(id);
         await open(p);await p.locator(".keyboardJourney summary").click();
       }
-      await expect(panel.locator("select")).toHaveValue(String(i));
+      await expect(panel.locator(":scope > label select")).toHaveValue(String(i));
       if(id==="elise"&&i===1){await panel.scrollIntoViewIfNeeded();await photo(p,browser+"-parts");}
       const times=part.notes.map(n=>[pitchName(n.pitch),1000*(map.beatToSeconds(n.startBeat)-map.beatToSeconds(map.beatAtBar(part.first)))]);
       await click(p,"Продолжить с такта "+(part.first+1));
@@ -45,7 +45,7 @@ async function play(p,browser){
         observer.observe(label,{childList:true});
       },times);
       await expect(panel.locator("strong")).toBeVisible({timeout:60000});
-      console.log(browser,id,i,part.hand,await panel.locator("select").inputValue(),await panel.locator("strong").innerText());
+      console.log(browser,id,i,part.hand,await panel.locator(":scope > label select").inputValue(),await panel.locator("strong").innerText());
       await expect(panel.locator("strong")).toContainText((i+1)+" из "+route.length,{timeout:1500});
       total+=times.length;
     }

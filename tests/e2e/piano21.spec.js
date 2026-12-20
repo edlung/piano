@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
@@ -170,7 +171,8 @@ test("piano stand preferences survive reload, device panel uses current build",a
   await setup.locator("summary").click();
   await expect(setup.locator("select")).toHaveValue("81");await expect(setup.locator("input")).not.toBeChecked();
   await click(p,"Устройство");
-  await expect(panel(p)).toContainText("Piano Trainer 2.4.0");
+  const {version}=JSON.parse(readFileSync(new URL("../../package.json",import.meta.url),"utf8"));
+  await expect(panel(p)).toContainText("Piano Trainer "+version);
   await expect(p.locator(".pedalCheck")).toContainText("CC 64");
 });
 

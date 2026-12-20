@@ -8,6 +8,7 @@ import {sections} from "../../apps/web/src/studio/keyboard-route.js";
 import {button,click,close,open,photo,verify} from "../roadmap-2.2/browser.mjs";
 
 async function route(p,engine){
+  const next=process.argv.includes("--25");
   const data=EXAMPLES.find(e=>e.id==="scale-c").createMidi();
   const song=parseMidi(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
   const map=createTimeMap(song);
@@ -53,6 +54,11 @@ async function route(p,engine){
     if(!i){
       const late=times.map(([pitch,t],n)=>[pitch,t+(n===2?180:0)]);
       await play(part,late);
+      if(next){
+        await expect(panel.locator(".partVerdict")).toContainText(/Правая.*позже/);
+        await panel.locator(".partVerdict").scrollIntoViewIfNeeded();
+        await photo(p,engine+"-reason");
+      }
       await show("late");
       console.log(engine,"late",await p.locator(".keyboardJourney small[role=status]").innerText());
     }
@@ -64,16 +70,46 @@ async function route(p,engine){
       await p.reload();await expect(p.locator("#title")).toHaveText("Гамма");
       await p.locator("#home").click();
       await expect(p.locator(".dayStart").first()).toBeVisible();
+      if(next){
+        await expect(p.locator(".dayStart").first()).toHaveText("Продолжить с такта 2");
+        for(const n of [5,20,10]){
+          await click(p,n+" мин");
+          await expect(p.locator(".dayTask")).toContainText("60 %");
+          await expect(p.locator(".dayStart").first()).toBeInViewport({ratio:.99});
+        }
+      }
       await photo(p,engine+"-day");
       console.log(engine,"day",await p.locator(".dayTask").first().innerText());
-      await click(p,"Репертуар");
-      await p.locator(".concert21 summary").first().click();await fold.click();
+      if(next){
+        await p.locator(".dayStart").first().click();
+        await expect(p.locator(".stageNotes")).toContainText("Наизусть");
+        await click(p,"Остановить исполнение");
+        await expect(speed).toHaveValue("60");
+      }else{
+        await click(p,"Репертуар");
+        await p.locator(".concert21 summary").first().click();await fold.click();
+      }
       await show("resume");
     }
+  }
+  if(next){
+    await expect(panel).toContainText("На 100 % · 0 из 3");
+    await expect(panel).toContainText("Попробовать 65 %");
+    await panel.locator(".joinList summary").click();
+    await panel.locator(".joinList").scrollIntoViewIfNeeded();
+    await photo(p,engine+"-joins");
+    await panel.locator(".joinList summary").click();
+    await close(p);await p.locator("#home").click();
+    await expect(p.locator(".dayStart").first()).toHaveText(/Соединить такты/);
+    await p.locator(".dayStart").first().click();
+    await expect(p.locator(".stagePlay")).toContainText("стык");
+    await click(p,"Остановить исполнение");
+    await expect(speed).toHaveValue("60");
   }
   await speed.fill("100");await speed.press("Tab");
   await close(p);await p.reload();await expect(p.locator("#title")).toHaveText("Гамма");
   await open(p);await fold.click();await expect(speed).toHaveValue("100");
+  if(next)await expect(panel).toContainText("На 100 % · 0 из 3");
   await show("target");
   console.log(engine,"whole enabled",await button(p,"Начать прогон").isEnabled(),"reports",await p.locator(".concertReport").count());
 }

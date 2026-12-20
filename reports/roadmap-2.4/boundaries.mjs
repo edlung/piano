@@ -18,6 +18,7 @@ async function compare(p,engine){
   const parts=p.locator(".themeMap .userPart");
   const original=p.locator('.themeMap button[data-from="1"][data-to="4"]');
   console.log(engine,await p.locator(".themeRow button").allInnerTexts());
+  const compare25=process.argv.includes("--25");
   const move=async()=>{
     await original.click();
     const options=panel(p).locator(".phraseChoice");
@@ -27,8 +28,14 @@ async function compare(p,engine){
     await options.locator("select").selectOption("8");
     await click(p,"Повтор · 11 → 12");
     await expect(button(p,"Повтор · 11 → 12")).toHaveAttribute("aria-pressed","true");
+    if(compare25){
+      for(const label of ["Послушать 4 + 3","Послушать 3 + 4","Послушать повтор 3 + 4"]){
+        await click(p,label);
+        await expect(button(p,label)).toHaveAttribute("aria-pressed","true");
+      }
+    }
     await options.scrollIntoViewIfNeeded();await photo(p,engine+"-edge");
-    await click(p,"Граница −1 такт");
+    await click(p,compare25?"Выбрать 3 + 4":"Граница −1 такт");
     await expect(parts).toHaveCount(4);
     await expect(parts.nth(0)).toHaveAttribute("data-to","3");
     await expect(parts.nth(2)).toHaveAttribute("data-to","10");
@@ -37,6 +44,11 @@ async function compare(p,engine){
   await move();await close(p);await p.reload();await open();
   await expect(parts).toHaveCount(4);
   await expect(parts.nth(2)).toHaveAttribute("data-to","10");
+  if(compare25){
+    await parts.first().click();await panel(p).locator(".phraseChoice summary").click();
+    await click(p,"Оставить 3 + 4");await click(p,"Отработать переход 4 → 5");
+    await expect(panel(p)).not.toBeVisible();
+  }
   console.log(engine,"North, two boundaries, preview, undo and reload OK");
 }
 await verify([[compare,768,1024]]);

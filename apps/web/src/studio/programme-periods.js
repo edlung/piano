@@ -3,7 +3,8 @@ import {pieceKey,reference,historyOf,stepsOf,submission} from "./programme-event
 import {reviewQueue} from "./concert-review.js";
 import {followUp} from "./recital-week.js";
 
-const format="piano-history-24";
+import {mergeFragments,readFragments} from "./fragment-events.js";
+const format="piano-history-25";
 const id=value=>typeof value==="string"&&/^(?:[a-f0-9-]{36}|legacy-[a-f0-9]{16})$/.test(value);
 const count=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
 function requireValue(value){if(!value)throw Error("Проверьте формат истории и редакции пьес.");}
@@ -21,13 +22,14 @@ export function packHistory(state){
   const history=state.history.filter(h=>h.id&&h.rows.every(r=>r.ref)).map(h=>({
     id:h.id,at:h.at,rows:h.rows.map(summary)}));
   const keys=new Set(history.map(h=>h.id));
-  return {format,history,steps:(state.steps??[]).filter(s=>keys.has(s.id))};
+  return {format,history,fragments:state.fragments??[],steps:(state.steps??[]).filter(s=>keys.has(s.id))};
 }
 
 export function unpackHistory(file,state){
-  requireValue(file?.format===format&&Array.isArray(file.history)&&Array.isArray(file.steps));
+  requireValue([format,"piano-history-24"].includes(file?.format)&&Array.isArray(file.history)&&Array.isArray(file.steps));
   const known=new Set([...state.line,...(state.frozen??[])].map(p=>pieceKey(reference(p))));
   for(const h of state.history)for(const r of h.rows)if(r.ref)known.add(pieceKey(r.ref));
+  for(const e of state.fragments??[])known.add(pieceKey(e.ref));
   const history=file.history.map(h=>{
     requireValue(id(h.id)&&Number.isSafeInteger(h.at)&&h.at>0&&Array.isArray(h.rows)&&h.rows.length>0&&h.rows.length<=3);
     const rows=h.rows.map(row=>{
@@ -65,7 +67,7 @@ export function unpackHistory(file,state){
   });
   const attempts=new Set(steps.map(s=>s.attempt));
   requireValue(attempts.size===steps.length&&steps.every(s=>!s.proof?.parent||attempts.has(s.proof.parent)));
-  return {history,steps};
+  return {history,steps,fragments:readFragments(file.fragments,known)};
 }
 export function periodPlan(state,day=undefined){
   const list=state.catalogue??[],item=list.find(i=>i.id===state.programId);
@@ -81,7 +83,9 @@ export function periodPlan(state,day=undefined){
   const batch=eligible.length?eligible:history;
   const runs=batch.slice(0,Math.ceil(history.length/2)).map(h=>h.id);
   const pending=state.linked?submission(state,item):null;
-  const count=(pending?.history.length??0)+(pending?.steps.length??0);
+  const synced=new Set(item?.fragments?.map(e=>e.uid));
+  const pendingParts=(state.fragments??[]).filter(e=>!synced.has(e.uid));
+  const count=pendingParts.length+(pending?.history.length??0)+(pending?.steps.length??0);
   const capacity=item?.capacity??0;
   return {runs,history:history.length,steps:steps.length,period,count,capacity,programmes:list.length,
     pressure:history.length>=1800||steps.length>=7300||capacity>=3.5*1024*1024};
@@ -120,7 +124,7 @@ export function periodPanel(fold,state,store,close,active){
     a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
     a.download="piano-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
-  node("small",box,"Итоги и шаги без звука и нажатий. Восстанавливаются в ту же редакцию, без замены существующих результатов.");
+  node("small",box,"Итоги, шаги и фрагменты без звука и нажатий. Восстанавливаются в ту же редакцию, без замены существующих результатов.");
   const input=/** @type {HTMLInputElement} */(node("input",node("label",box,"Загрузить историю")));
   input.type="file";input.accept=".json,application/json";
   const preview=node("div",box);
@@ -132,9 +136,10 @@ export function periodPanel(fold,state,store,close,active){
       const incoming=unpackHistory(JSON.parse(await f.text()),state);
       if(!active()||input.files[0]!==f)return;
       const history=historyOf(state.history,incoming.history),steps=stepsOf(incoming.steps,state.steps);
+      const fragments=mergeFragments(state.fragments,incoming.fragments);
       info.textContent="Проверено · "+incoming.history.length+" прогонов. Добавится · "+(history.length-state.history.length)+
-        " прогонов и "+(steps.length-(state.steps?.length??0))+" шагов.";
-      action(preview,"Восстановить историю",()=>store({...state,history,steps}));
+        " прогонов и "+(steps.length-(state.steps?.length??0))+" шагов. Новых отметок по частям · "+(fragments.length-(state.fragments?.length??0));
+      action(preview,"Восстановить историю",()=>store({...state,history,steps,fragments}));
     }catch(e){info.textContent="Восстановление недоступно. Проверьте формат и редакции пьес.";}
   };
 }

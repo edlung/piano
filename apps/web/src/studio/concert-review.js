@@ -1,3 +1,4 @@
+import {helpTargets} from "./concert-help.js";
 import {feedback as explain} from "./stage-feedback.js";
 import {nextTempo} from "./review-progress.js";
 import {createTimeMap} from "../musical-time.js";
@@ -58,7 +59,13 @@ export function reviewQueue(state,budget,day=today()){
 
 export function report(panel,state,app,tools,requested=null){
   const {history,steps,line}=state;
-  if(!history?.length)return;
+  if(!history?.length){
+    if(state.fragments?.some(e=>e.kind==="win"&&!e.bridge&&e.tempo===e.ref.tempo)){
+      const clock=app.clock.active();
+      weekPanel(panel,state,followUp(state),app,tools,clock?tools.left(clock):(app.day.minutes()||10)*60);
+    }
+    return;
+  }
   const block=node("section",panel,"","concertReport");
   block.tabIndex=-1;
   const [now,...past]=history;
@@ -66,25 +73,26 @@ export function report(panel,state,app,tools,requested=null){
   const clock=app.clock.active();
   const budget=clock?tools.left(clock):(app.day.minutes()||10)*60;
   const options=reviewQueue(state,budget);
+  const week=followUp(state);
+  const pendingHelp=helpTargets(state,options,reviewQueue,week,budget);
   let events=state.steps??[],reflect=()=>{};
+  function protect(pending,start){
+    if(!pending.length){start();return Promise.resolve(true);}
+    return tools.protect(pending,steps=>{
+      events=steps;
+      for(const o of pending)o.work.assisted=true;
+      reflect();
+      if(block.isConnected)start();
+    });
+  }
   function comparison(row){
     const key=pieceKey(row.ref);
-    const relevant=options.filter(o=>o.score&&!o.score.reading&&pieceKey(o.row.ref)===key);
+    const relevant=pendingHelp(row.ref);
     const piece=[...state.line,...(state.frozen??[])].find(p=>pieceKey(reference(p))===key);
-    function guard(bar,start){
-      const pending=relevant.filter(o=>!o.work.assisted&&(bar==null||Math.abs(o.issue.bar-bar)<=1));
-      if(!pending.length){start();return;}
-      const additions=pending.map(o=>({attempt:crypto.randomUUID(),at:Math.max(Date.now(),(events.at(-1)?.at??0)+1),
-        result:"hint",id:o.run.id,slot:o.slot,bar:o.issue.bar,day:today(),proof:{
-          parent:o.work.parent,phase:phaseFor(o.work),first:o.score.first,last:o.score.last,hand:"both",
-          tempo:o.score.tempo,target:o.piece.score.tempo,reading:false,assisted:true,due:o.work.due||null}}));
-      const next=stepsOf(events,additions);
-      void tools.save(next,requested,()=>{
-        events=next;
-        for(const o of pending)o.work.assisted=true;
-        reflect();
-        if(block.isConnected)start();
-      });
+    function guard(bar,start,region=null){
+      const pending=bar==null?pendingHelp(row.ref):
+        pendingHelp(row.ref,region?.first??bar,region?.last??bar);
+      void protect(pending,start);
     }
     function repeat(bar){
       const part=fragment(piece.score,bar,0,true);
@@ -120,7 +128,6 @@ export function report(panel,state,app,tools,requested=null){
   }
   if(now.rows.some(r=>["silent","wrong"].includes(statusOf(r))))
     action(block,"Проверить MIDI и экранные клавиши",()=>app.open("device"));
-  const week=followUp(state);
   for(const feedback of week.results.filter(e=>e.run===now.id))
     node("small",block,feedback.title+" · такт "+(feedback.bar+1)+" · "+feedback.label);
   function show(item){
@@ -162,26 +169,27 @@ export function report(panel,state,app,tools,requested=null){
     };
     reflect=()=>{hint=work.assisted||hint;redraw();};
     redraw();
-    function assisted(run){
+    function assisted(run,first=bar,last=first){
       if(saving)return;
-      if(hint||score.reading){run();return;}
+      const pending=pendingHelp(row.ref,first,last);
+      if(!pending.length){run();return;}
       saving=true;
       const buttons=box.querySelectorAll("button");
       buttons.forEach(b=>b.disabled=true);
       status.textContent="Сохраняем подсказку…";
-      const updated=stepsOf(events,[mark("hint",{...proof(),assisted:true})]);
       const done=()=>{
-        saving=false;events=updated;hint=true;work.assisted=true;redraw();
+        saving=false;hint=work.assisted||hint;redraw();
         buttons.forEach(b=>b.disabled=false);
         playButton.disabled=!playable(score,app);
         if(box.isConnected)run();
       };
-      void tools.save(updated,code,done).then(ok=>{
+      void protect(pending,done).then(ok=>{
         if(!ok&&saving)status.textContent="Подсказка не сохранена. Повторите сохранение перед проверкой.";
       });
     }
     if(score.reading&&pitch!=null)node("small",box,"Нота · "+pitchName(pitch));
     else if(pitch!=null){
+      if(!hint)node("small",box,"Показ ноты и прослушивание будут учтены как подсказка.");
       const reveal=action(box,"Показать ноту",()=>assisted(()=>{
         reveal.hidden=true;
         node("small",box,"Нота · "+pitchName(pitch));
@@ -253,7 +261,7 @@ export function report(panel,state,app,tools,requested=null){
         length:map.beatToSeconds(n.startBeat+n.durationBeats)-map.beatToSeconds(n.startBeat)}));
       void tools.listen.play({music,start:map.beatToSeconds(score.start),
         duration:score.seconds*score.tempo/100},"music",listen,cursor,score.tempo/100);
-      });
+      },score.first,score.last);
     });
     action(rowButtons,"Отложить",()=>update("defer"));
   }
