@@ -1,3 +1,4 @@
+import {timingReport} from "./stage-timing.js";
 import {captureStage} from "./stage-feedback.js";
 import {stageKeys} from "./stage-keys.js";
 import {createTimeMap} from "../musical-time.js";
@@ -65,7 +66,8 @@ export function stageResult(piece,session,complete){
     }
     for(const bar of session.extraBars??[])add(bar,"extra");
   }
-  return {complete:take.complete,status,hits:score.hits,accuracy:take.silent||!complete?null:score.accuracy,
+  return {timing:complete&&score.hits?timingReport(piece,session,map):null,
+    complete:take.complete,status,hits:score.hits,accuracy:take.silent||!complete?null:score.accuracy,
     expected:notes.length,extras:score.extras,rhythm:complete&&score.hits?rhythm:null,issues:[...issues.values()],
     bar:result.missedBar??spot?.index,reason:result.qualified?"Уверенный проход":result.reason};
 }
@@ -127,6 +129,8 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
     const matched=judgeNoteOn(group,piece.notes,{pitch,beat});
     sample?.attack(pitch,velocity,t,matched,midi);
     if(matched.type==="extra"){
+      group.unmatched??=[];
+      if(group.unmatched.length<2000)group.unmatched.push({pitch,beat});
       group.extraBars??=new Set();
       group.extraBars.add(map.barAtBeat(Math.max(piece.start,beat)).bar);
     }

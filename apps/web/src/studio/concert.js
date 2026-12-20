@@ -7,11 +7,12 @@ import {node,action} from "./elements.js";
 import {perform,stageScore} from "./stage-play.js";
 import {layoutFor} from "./lesson-path.js";
 import {durationText,left} from "./practice-clock.js";
-import {programmeLibrary,blank} from "./programme-library.js";
+import {programmeLibrary,blank,switchTo} from "./programme-library.js";
 import {historyOf,stepsOf,reference,pieceKey,size,order} from "./programme-events.js";
 import {phrasePlayer} from "./phrase-audio.js";
 import {report} from "./concert-review.js";
 import {keyboardChoice,playable} from "./stage-keys.js";
+import {keyboardJourney} from "./keyboard-route.js";
 import {pins} from "./offline.js";
 
 const local=table("concert-21");
@@ -64,8 +65,9 @@ export function concertPanel(parent,app,open=false){
   const message=node("small",section);message.setAttribute("role","status");
   const active=()=>section.isConnected&&owner===scope();
   const samples=new Map();
-  const intent=app.repairIntent;
+  const intent=app.repairIntent?.owner===owner?app.repairIntent:null;
   app.repairIntent=null;
+  let routeOpen;
   let state,writing=false,lastStatus="",request=intent?.code??null,autoplay=!!intent;
   app.disposeWithPanel(()=>samples.clear());
   const listen=phrasePlayer(app);
@@ -157,6 +159,7 @@ export function concertPanel(parent,app,open=false){
         node("strong",slot,(i+1)+". "+label(item));
         node("small",slot,"Готово · "+Math.ceil(size(item)/1024)+" КиБ");
         keyboardChoice(slot,item.score,app,keys=>setKeys(i,keys),separate);
+        keyboardJourney(slot,item,app,practice,(id,text)=>{routeOpen={id,text};draw();routeOpen=null;},routeOpen);
         const buttons=node("div",slot,"","pianoButtons");
         if(i)action(buttons,"Выше",()=>{
           const arr=line.slice();arr.splice(i-1,0,...arr.splice(i,1));void store({...state,line:arr});
@@ -240,7 +243,15 @@ export function concertPanel(parent,app,open=false){
     action(body,"Проверить звук и MIDI",()=>app.open("device"));
     const direct=autoplay&&intent?.programId===state.programId&&intent.owner===owner;
     autoplay=false;
-    report(body,state,app,{listen,practice,back,left,changed,samples,direct,save:(steps,code,after=null)=>{
+    report(body,state,app,{listen,practice,back,left,changed,samples,direct,whole,returnToDay:!!intent,
+      wholeIntent:direct&&intent?.whole,
+      home:()=>{
+        const old=state.others?.find(p=>p.programId===intent?.previous);
+        if(old)void store(switchTo(state,old),()=>app.open("home"),false);
+        else app.open("home");
+      },
+      book:(id,date)=>store({...state,bookings:{...state.bookings,[id]:date}},()=>back(request)),
+      save:(steps,code,after=null)=>{
       return store({...state,steps},after?()=>{
         if(state.linked){
           const title=body.querySelector(".programList>summary");
@@ -250,6 +261,32 @@ export function concertPanel(parent,app,open=false){
         after();
       }:()=>back(code));
     }},request);
+  }
+  function whole(piece,taskId){
+    if(!active()||state.run||!playable(piece.score,app)||writing)return;
+    const begin=()=>{
+      const runId=crypto.randomUUID();
+      request=taskId;
+      listen.stop();body.replaceChildren();section.classList.add("onStage");
+      const budget=app.clock.active()?left(app.clock.active()):(app.day.minutes()||10)*60;
+      perform(body,app,piece.score,piece.title+" · полное исполнение",result=>{
+        section.classList.remove("onStage");
+        if(!active())return;
+        if(result.status==="stopped"){back(taskId);return;}
+        const row={...result,title:piece.title,ref:reference(piece)};
+        const run={id:runId,at:Date.now(),line:identity([piece]),rows:[row]};
+        const bookings={...state.bookings};
+        if(result.status==="full")delete bookings[taskId];
+        void store({...state,bookings,history:historyOf([run],state.history)},()=>back(taskId));
+      },piece.score.seconds+2.4<=budget,take=>samples.set(runId+"/0",take));
+    };
+    if(!changed(piece)){begin();return;}
+    const pane=body.querySelector(".wholeWeek");
+    if(!pane||pane.querySelector(".reviewEdition"))return;
+    const choice=node("div",pane,"","pianoButtons reviewEdition");
+    node("small",choice,"Редакция изменилась. Для сравнения нужна сохранённая партия.");
+    action(choice,"Сыграть закреплённую редакцию",begin).focus();
+    action(choice,"Остаться в итогах",()=>back(taskId));
   }
   function setKeys(i,keys){
     void store({...state,line:state.line.map((p,k)=>k===i?{...p,score:{...p.score,keys}}:p)},null,false);
@@ -313,6 +350,10 @@ export function concertPanel(parent,app,open=false){
     try{
       const saved=await local.get(id);
       state={...blank(),...saved};
+      if(autoplay&&intent&&!state.run&&intent.programId!==state.programId){
+        const program=state.others?.find(p=>p.programId===intent.programId&&!p.conflict);
+        if(program)state={...switchTo(state,program),id};
+      }
       draw();void library.sync(true);
     }catch{error(Error("Для программы требуется доступ к локальной памяти браузера."));}
   }

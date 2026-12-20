@@ -42,6 +42,21 @@ export function mappedParts(inferred,edits){
   }
   return out;
 }
+// Only a matching contiguous pair can share an internal cut. The
+// individual themes can recur independently elsewhere in the piece.
+export function adjacentCopies(parts,first,last){
+  const head=parts.find(p=>p.first===first&&p.last===last&&p.theme);
+  const tail=parts.find(p=>p.first===last+1&&p.theme);
+  if(!head||!tail||head.theme===tail.theme)return [];
+  const copies=[];
+  for(const other of parts){
+    if(other===head||other.theme!==head.theme||other.last-other.first!==last-first)continue;
+    const right=parts.find(p=>p.first===other.last+1&&p.theme===tail.theme&&p.last-p.first===tail.last-tail.first);
+    if(right&&!overlaps({first:other.first,last:right.last},{first,last:tail.last}))
+      copies.push({first:other.first,last:right.last,ending:other.ending||right.ending});
+  }
+  return copies;
+}
 export function splitRanges(prior,groups,offset,count){
   const keep=prior.filter(p=>!groups.some(g=>overlaps(g,p)));
   const family=()=>groups.length>1?"manual-"+crypto.randomUUID():"";

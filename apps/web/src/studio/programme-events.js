@@ -73,5 +73,5 @@ export function submission(state,known=null){
 export function combine(state,item){
   const other=item.history.map(run=>({...run,rows:run.rows.map(row=>({...row,
     complete:row.status==="full",title:row.ref.title}))}));
-  return {...state,history:historyOf(state.history,other),steps:stepsOf(state.steps,item.steps)};
+  return {...state,bookings:item.period?.bookings??state.bookings,history:historyOf(state.history,other),steps:stepsOf(state.steps,item.steps)};
 }

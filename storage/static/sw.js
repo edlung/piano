@@ -1,7 +1,7 @@
 // A navigation and all its static assets always come from one complete release.
 // The build embeds its content hash here. A failed install leaves the active
 // worker and its shell untouched. There is no automatic mid-song takeover.
-const BUILD = "c1e4458a1fd96c7841ea259a";
+const BUILD = "67954d566bad8fde25163971";
 const PREFIX = "piano-trainer-shell-";
 const CACHE = PREFIX + BUILD;
 const ALLOWED = /^\/(?:index\.html|assets\/[^/?#]+)?$/;

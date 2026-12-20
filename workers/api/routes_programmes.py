@@ -1,6 +1,7 @@
 """Owner-scoped programmes. Only score references and review summaries may travel."""
 
 import json
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -106,18 +107,46 @@ class Catalogue(Strict):
 
 
 class Cursor(Strict):
+    archived: Bar = 0
+    archived_steps: Bar = 0
     h: Bar
     s: Bar
     run: Identity | None
     step: Identity | None
 
 
+class ClosePeriod(Strict):
+    programme: Identity
+    token: Identity
+    runs: list[Identity] = Field(min_length=1, max_length=2048)
+    revision: int = Field(ge=0)
+
+
+class Booking(Strict):
+    run: Identity
+    slot: int = Field(ge=0, le=2)
+    bar: Bar
+    day: Day | None
+
+
 class Delivery(Strict):
+    v24: bool = False
+    close: ClosePeriod | None = None
+    bookings: list[Booking] = Field(default_factory=list, max_length=512)
     cursors: dict[Identity, Cursor] | None = Field(default=None, max_length=100)
     item: Programme | None = None
 
 
+class PeriodInfo(Strict):
+    count: int
+    runs: int
+    steps: int
+    bookings: dict[str, str]
+
+
 class Reply(Catalogue):
+    periods: dict[str, PeriodInfo] = Field(default_factory=dict)
+    capacity: int = 0
     conflict: bool = False
     more: bool = False
     reset: list[Identity] = Field(default_factory=list)
@@ -172,7 +201,9 @@ def page(result: Reply, cursors: dict[str, Cursor] | None) -> Reply:
         c = cursors.get(p.id)
         h, s = (c.h, c.s) if c else (0, 0)
         if c and (
-            h > len(p.history)
+            c.archived != (result.periods[p.id].runs if p.id in result.periods else 0)
+            or c.archived_steps != (result.periods[p.id].steps if p.id in result.periods else 0)
+            or h > len(p.history)
             or s > len(p.steps)
             or (h and p.history[h - 1].id != c.run)
             or (s and p.steps[s - 1].attempt != c.step)
@@ -192,6 +223,13 @@ def stored(raw: str, evidence: str, change: Delivery) -> tuple[Reply, str, str]:
     for p in base.items:
         p.steps.extend(Step.model_validate(e) for e in side.get(p.id, []))
     full = reconcile(base.model_dump_json(), change)
+    payload, meta = encode_active(full)
+    if change.cursors is None:
+        full = Reply(items=Catalogue.model_validate_json(payload).items, conflict=full.conflict)
+    return page(full, change.cursors), payload, meta
+
+
+def encode_active(full: Reply) -> tuple[str, str]:
     data = {}
     public = []
     for p in full.items:
@@ -201,9 +239,127 @@ def stored(raw: str, evidence: str, change: Delivery) -> tuple[Reply, str, str]:
         public.append(p.model_copy(update={"steps": [e for e in p.steps if not e.proof]}))
     compatible = Catalogue(items=public)
     payload = compatible.model_dump_json(exclude={"items": {"__all__": {"steps": {"__all__": {"proof"}}}}})
-    if change.cursors is None:
-        full = Reply(items=public, conflict=full.conflict)
-    return page(full, change.cursors), payload, json.dumps(data, separators=(",", ":"))
+    return payload, json.dumps(data, separators=(",", ":"))
+
+
+class Period(Strict):
+    token: Identity
+    programme: Identity
+    runs: list[Run]
+    steps: list[Step]
+
+
+class Vault(Strict):
+    periods: list[Period] = Field(default_factory=list)
+    bookings: dict[str, dict[str, str]] = Field(default_factory=dict)
+
+
+def with_periods(raw: str, evidence: str, vault: str, change: Delivery) -> tuple[Reply, str, str, str]:
+    """Split acknowledged rows from the 2.3 catalogue under the owner's write lock.
+
+    Logical history (periods first) is paged with the same stable run/step IDs.
+    A disconnected client can still append a step to an already archived run.
+    """
+    if not change.v24:
+        if change.close or change.bookings:
+            raise HTTPException(422, "Unsupported programme request")
+        response, payload, meta = stored(raw, evidence, change)
+        return response, payload, meta, vault
+    if change.cursors is None or (change.close and change.item):
+        raise HTTPException(422, "Missing cursor or independent period request")
+    archive = Vault.model_validate_json(vault)
+    active = Catalogue.model_validate_json(raw)
+    side = json.loads(evidence)
+    end = change.close
+    if end and not any(p.token == end.token and p.programme == end.programme for p in archive.periods):
+        program = next((p for p in active.items if p.id == end.programme), None)
+        ids = set(end.runs)
+        if not program or end.revision != program.revision or not ids.issubset({r.id for r in program.history}):
+            raise HTTPException(409, "History changed, reload first")
+        rows = [r for r in program.history if r.id in ids]
+        events = [s for s in program.steps if s.id in ids]
+        events.extend(Step.model_validate(s) for s in side.get(program.id, []) if s["id"] in ids)
+        archive.periods.append(Period(token=end.token, programme=program.id, runs=rows, steps=events))
+        program.history = [r for r in program.history if r.id not in ids]
+        program.steps = [s for s in program.steps if s.id not in ids]
+        side[program.id] = [s for s in side.get(program.id, []) if s["id"] not in ids]
+        raw = active.model_dump_json()
+        evidence = json.dumps(side)
+
+    item = change.item
+    if item:
+        frozen = {r.id: (p, r) for p in archive.periods if p.programme == item.id for r in p.runs}
+        existing = {s.attempt for p in archive.periods if p.programme == item.id for s in p.steps}
+        events = []
+        for event in item.steps:
+            if event.attempt in existing:
+                continue
+            if event.id not in frozen:
+                events.append(event)
+                continue
+            period, run = frozen[event.id]
+            if event.slot >= len(run.rows) or (event.proof and run.rows[event.slot].ref.tempo != event.proof.target):
+                raise HTTPException(422, "Missing or mismatched archived target")
+            period.steps.append(event)
+            existing.add(event.attempt)
+        patch = item.model_copy(update={"history": [r for r in item.history if r.id not in frozen], "steps": events})
+        change = change.model_copy(update={"item": patch})
+    # Materialise active rows with proof metadata, without applying the 2.3 field projection.
+    base = Catalogue.model_validate_json(raw)
+    for p in base.items:
+        p.steps.extend(Step.model_validate(s) for s in side.get(p.id, []))
+    result = reconcile(base.model_dump_json(), change)
+    if result.conflict:
+        archive = Vault.model_validate_json(vault)
+    payload, meta = encode_active(result)
+    result.capacity = len(result.model_dump_json().encode())
+    result.periods = {}
+    for p in result.items:
+        runs: dict[str, Run] = {}
+        steps: dict[str, Step] = {}
+        completed = 0
+        for period in archive.periods:
+            if period.programme != p.id:
+                continue
+            completed += 1
+            runs.update({r.id: r for r in period.runs})
+            steps.update({e.attempt: e for e in period.steps})
+        counts = (len(runs), len(steps))
+        runs.update({r.id: r for r in p.history})
+        steps.update({e.attempt: e for e in p.steps})
+        p.history = list(runs.values())
+        p.steps = list(steps.values())
+        if change.bookings and item and p.id == item.id and not result.conflict:
+            agenda = archive.bookings.setdefault(p.id, {})
+            for b in change.bookings:
+                target = runs.get(b.run)
+                if (
+                    not target
+                    or b.slot >= len(target.rows)
+                    or not any(i.bar == b.bar for i in target.rows[b.slot].issues)
+                ):
+                    raise HTTPException(422, "Unknown appointment")
+                key = f"{b.run}/{b.slot}/{b.bar}"
+                if b.day:
+                    try:
+                        date.fromisoformat(b.day)
+                    except ValueError as exc:
+                        raise HTTPException(422, "Invalid appointment") from exc
+                    agenda[key] = b.day
+                else:
+                    agenda.pop(key, None)
+            if len(agenda) > 512:
+                raise HTTPException(409, "Appointment capacity reached")
+        result.periods[p.id] = PeriodInfo(
+            count=completed, runs=counts[0], steps=counts[1], bookings=archive.bookings.get(p.id, {})
+        )
+    new_vault = archive.model_dump_json()
+    if len(new_vault.encode()) > 32 * 1024 * 1024:
+        raise HTTPException(409, "Archive capacity reached")
+    response = page(result, change.cursors)
+    response.periods = result.periods
+    response.capacity = result.capacity
+    return response, payload, meta, new_vault
 
 
 @db._cancellation_safe
@@ -215,14 +371,21 @@ async def exchange(owner: str, change: Delivery) -> Reply:
             )
             raw = await conn.fetchval("SELECT payload FROM piano_programmes WHERE owner=$1 FOR UPDATE", owner)
             extra = await conn.fetchval("SELECT payload FROM piano_practice_evidence WHERE owner=$1", owner)
-            response, payload, meta = stored(raw, extra or "{}", change)
-            if change.item and not response.conflict and meta != (extra or "{}"):
+            periods = await conn.fetchval("SELECT payload FROM piano_programme_periods WHERE owner=$1", owner)
+            response, payload, meta, periods_out = with_periods(raw, extra or "{}", periods or "{}", change)
+            if (change.item or change.close) and not response.conflict and periods_out != (periods or "{}"):
+                await conn.execute(
+                    "INSERT INTO piano_programme_periods(owner,payload) VALUES ($1,$2) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                    owner,
+                    periods_out,
+                )
+            if (change.item or change.close) and not response.conflict and meta != (extra or "{}"):
                 await conn.execute(
                     "INSERT INTO piano_practice_evidence(owner,payload) VALUES ($1,$2) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
                     owner,
                     meta,
                 )
-            if change.item and not response.conflict and raw != payload:
+            if (change.item or change.close) and not response.conflict and raw != payload:
                 await conn.execute("UPDATE piano_programmes SET payload=$1 WHERE owner=$2", payload, owner)
             return response
     async with db._sqlite_write() as conn:
@@ -231,13 +394,22 @@ async def exchange(owner: str, change: Delivery) -> Reply:
         extra = await (
             await conn.execute("SELECT payload FROM piano_practice_evidence WHERE owner=?", (owner,))
         ).fetchone()
-        response, payload, meta = stored(raw, extra[0] if extra else "{}", change)
-        if change.item and not response.conflict and meta != (extra[0] if extra else "{}"):
+        periods = await (
+            await conn.execute("SELECT payload FROM piano_programme_periods WHERE owner=?", (owner,))
+        ).fetchone()
+        archive = periods[0] if periods else "{}"
+        response, payload, meta, periods_out = with_periods(raw, extra[0] if extra else "{}", archive, change)
+        if (change.item or change.close) and not response.conflict and periods_out != archive:
+            await conn.execute(
+                "INSERT INTO piano_programme_periods(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                (owner, periods_out),
+            )
+        if (change.item or change.close) and not response.conflict and meta != (extra[0] if extra else "{}"):
             await conn.execute(
                 "INSERT INTO piano_practice_evidence(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
                 (owner, meta),
             )
-        if change.item and not response.conflict and raw != payload:
+        if (change.item or change.close) and not response.conflict and raw != payload:
             await conn.execute(
                 "INSERT INTO piano_programmes(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
                 (owner, payload),

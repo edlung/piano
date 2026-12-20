@@ -1,3 +1,4 @@
+import {compareBars} from "./stage-pair.js";
 import {node,action} from "./elements.js";
 import {summarizeExpression,pedalStats} from "./expression.js";
 
@@ -25,17 +26,21 @@ export function captureStage(piece,map){
     const expression=points.length?summarizeExpression(points,pedalStats(expected,pedal,piece.seconds)):null;
     const ref=piece.notes.map(n=>({pitch:n.pitch,time:time(n.startBeat),velocity:n.velocity??78,
       length:time(n.startBeat+n.durationBeats)-time(n.startBeat)}));
-    return {expression,heardPedal:pedal.length>0,played,ref,start:0,duration:piece.seconds};
+    const bars=[...new Set(piece.notes.map(n=>map.barAtBeat(n.startBeat).bar))].map(bar=>({
+      bar,start:time(map.beatAtBar(bar)),end:time(map.beatAtBar(bar+1))}));
+    return {bars,expression,heardPedal:pedal.length>0,played,ref,start:0,duration:piece.seconds};
   }
   return {release,attack,finish,pedal:(down,t)=>{if(t>=0)pedal.push({time:t,down});}};
 }
 
-export function feedback(panel,row,sample,player){
+export function feedback(panel,row,sample,player,guard,repeat,warning){
   if(!row.hits&&!row.extras)return;
   const box=node("details",panel,"","reviewBreakdown");
   node("summary",box,"Разбор нажатий");
   node("small",box,"Совпало "+row.hits+" из "+(row.hits+row.extras)+" нажатий");
   node("small",box,"Пропуски · "+(row.expected-row.hits)+" · лишние · "+row.extras);
+  if(warning)node("small",box,"Прослушивание перед проверкой будет учтено как подсказка.","reviewNeedsHelp");
+  compareBars(box,row,sample,player,guard,repeat);
   if(!sample?.played.length)return;
   const e=sample.expression;
   if(e?.range>1&&e.hits>=3){
@@ -48,7 +53,7 @@ export function feedback(panel,row,sample,player){
   const tools=node("div",box,"","reviewTools");
   const cursor=node("span",box,"","pairCursor");cursor.hidden=true;
   for(const [label,key] of [["Образец","ref"],["Моё исполнение","played"]]){
-    const b=action(tools,label,()=>player.play(sample,key,b,cursor,1));
+    const b=action(tools,label,()=>guard(null,()=>player.play(sample,key,b,cursor,1)));
   }
-  node("small",box,"Сравнение доступно до закрытия окна. Звук воспроизводится по нажатиям.");
+  node("small",box,"Без сохранения сравнение доступно до закрытия окна. Звук воспроизводится по нажатиям.");
 }

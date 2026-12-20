@@ -1,3 +1,4 @@
+import {periodPanel} from "./programme-periods.js";
 import {exchange} from "./programme-sync.js";
 import {authFetchJson,isAuthenticated} from "../auth-client.js";
 import {node,action} from "./elements.js";
@@ -47,12 +48,28 @@ export function programmeLibrary(app,active,get,store,recover,message){
         if(conflict)tell("Порядок различается. Выберите нужный вариант.");
         if(pending&&!conflict&&get()!==start&&[next,...next.others].some(p=>p.dirty&&!p.conflict))queued=true;
       }
-    }catch(e){tell(e.status===409?"В библиотеке нет места. Неотправленные итоги сохранены здесь.":
+    }catch(e){tell(e.status===409?"Лимит библиотеки. Откройте «История и периоды». Итоги остались здесь.":
+      e.status===422?"Проверьте объём очереди и версию сервера. Итоги остались на устройстве.":
       "Связь с библиотекой недоступна. Работа на устройстве сохранена.");}
     finally{
       busy=false;
       if(queued){queued=false;void sync(true);}
     }
+  }
+  async function closePeriod(change){
+    if(!canSend()||busy)throw Error("Дождитесь соединения и окончания обмена.");
+    const start=get();
+    busy=true;
+    try{
+      const {items}=await exchange(authFetchJson,start,null,canSend,change);
+      if(!active()||get()!==start){queued=true;return;}
+      const item=items.find(i=>i.id===start.programId);
+      if(!item)throw Error("Обновите каталог.");
+      const next={...combine(start,item),backlog:null,catalogue:items,bookings:start.bookings};
+      if(!await store(next,null,false))throw Error("Не удалось обновить локальную историю. Повторите обмен.");
+      queued=!!next.dirty;
+      tell("Период завершён. Все результаты доступны в истории.");
+    }finally{busy=false;if(queued){queued=false;void sync(true);}}
   }
   const online=()=>void sync(true);
   window.addEventListener("online",online);
@@ -64,6 +81,7 @@ export function programmeLibrary(app,active,get,store,recover,message){
       state.linked?"в библиотеке":"на устройстве"));
     if(state.conflict)fold.open=true;
     const tools=node("div",fold,"","programTools");
+    periodPanel(fold,state,store,closePeriod,active);
     const input=/** @type {HTMLInputElement} */(node("input",tools));
     input.value=name;input.maxLength=80;input.setAttribute("aria-label","Название программы");
     const title=()=>input.value.trim()||name;

@@ -177,6 +177,57 @@ class PostgresIntegrationTest(unittest.TestCase):
         self.run_async(db_module.init_db())
         self.assertEqual(self.run_async(db_module.db_health()), {"status": "ok", "backend": "postgresql"})
 
+    def test_programme_period_preserves_late_steps_across_clients(self):
+        from uuid import uuid4
+
+        from workers.api.routes_programmes import Delivery, exchange
+
+        async def scenario():
+            await db_module.init_db()
+            ref = dict(title="Etude", remote="a" * 32, docId=str(uuid4()), edition="e1", tempo=100, reading=False)
+            row = dict(ref=ref, status="full", hits=6, expected=6, accuracy=100, rhythm=100, extras=0, issues=[])
+            key = str(uuid4())
+            run = dict(id=str(uuid4()), at=1, rows=[row])
+            item = dict(id=key, name="Luna", refs=[ref])
+
+            def request(**args):
+                return Delivery.model_validate(dict(v24=True, cursors={}, **args))
+
+            await exchange("A", request(item={**item, "history": [run]}))
+            close = request(close=dict(token=str(uuid4()), programme=key, revision=1, runs=[run["id"]]))
+            step = dict(
+                attempt=str(uuid4()),
+                at=2,
+                id=run["id"],
+                slot=0,
+                bar=1,
+                day="2026-12-20",
+                result="hint",
+                proof=dict(
+                    parent=None,
+                    phase="recall",
+                    due="2026-12-20",
+                    tempo=100,
+                    target=100,
+                    reading=False,
+                    assisted=True,
+                    hand="both",
+                    first=0,
+                    last=1,
+                ),
+            )
+            late = request(item={**item, "revision": 1, "steps": [step]})
+            await asyncio.gather(exchange("A", close), exchange("A", late))
+            await asyncio.gather(exchange("A", late), exchange("A", close))
+            data = await exchange("A", request())
+            self.assertEqual(data.periods[key].count, 1)
+            self.assertEqual(len(data.items[0].steps), 1)
+            self.assertEqual(len(data.items[0].history), 1)
+            self.assertEqual((await exchange("B", request())).items, [])
+            self.assertEqual((await exchange("A", Delivery())).items[0].history, [])
+
+        self.run_async(scenario())
+
     def test_lifecycle_primitives_bind_real_types(self):
         self.run_async(db_module.init_db())
         capability = new_guest_capability()

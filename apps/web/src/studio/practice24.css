@@ -1,0 +1,31 @@
+.wholeWeek,.clipCompare>div,.sectionRoute,.periodBox,.phraseChoice{
+  display:grid;gap:9px;min-width:0;padding:12px;
+  border-radius:16px;border:1px solid #86e1d951;
+  background:linear-gradient(128deg,#26444344,#42346024)
+}
+.clipCompare>div:empty,.clipCompare:empty,.clipCompare small:empty{display:none}
+.wholeWeek .wholeItem,.periodBox>div,.clipCompare label,.wholeWeek .wholeDate{
+  display:grid;gap:7px;min-width:0;overflow-wrap:anywhere
+}
+.studioPanel .wholeWeek .wholeItem{margin-block:5px}
+.studioPanel :is(.wholeWeek,.sectionRoute,.clipCompare,.periodBox,.phraseChoice) :is(button,select,input){
+  box-sizing:border-box;white-space:normal;min-width:0;max-width:100%;min-height:44px;line-height:1.36;overflow-wrap:break-word
+}
+.studioPanel :is(.wholeWeek,.clipCompare,.sectionRoute,.periodBox,.phraseChoice) :focus-visible{
+  outline:2px solid #93f5e1;outline-offset:2px
+}
+.wholeWeek>strong,.sectionRoute strong,.studioPanel .timingAdvice{color:#abf7e1}
+.clipTrack{position:relative;overflow:hidden;border-radius:3px;height:7px;background:#8e82cb4d}
+.clipTrack .pairCursor{position:absolute;top:0;bottom:0;width:4px;background:#86f2d4}
+.studioPanel :is(.wholeWeek,.periodBox,.clipCompare,.sectionRoute) summary{cursor:pointer;line-height:1.5}
+.studioPanel :is(.sectionRoute,.clipCompare,.wholeWeek,.periodBox) label{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;overflow-wrap:normal
+}
+.studioPanel .sectionRoute :is(select,input),.studioPanel .wholeWeek button{width:100%}
+.studioPanel .phraseChoice{width:100%}
+.studioPanel .periodBox:not([open]),.studioPanel .phraseChoice:not([open]){display:block;padding:4px 8px}
+.studioPanel .wholeWeek .wholeDate input{width:100%;padding-inline:7px}
+.studioPanel .wholeWeek :is(small,summary){display:block;line-height:1.4}
+.studioPanel .clipCompare label{max-width:100%}
+@media(prefers-reduced-motion:reduce){.clipTrack{display:none}}
+@media(prefers-reduced-motion:no-preference){.wholeWeek,.sectionRoute,.phraseChoice{animation:practice-arrive .22s ease-out}}

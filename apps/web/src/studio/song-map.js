@@ -1,4 +1,4 @@
-import {boundaries,mappedParts,splitRanges} from "./phrase-boundaries.js";
+import {boundaries,mappedParts,splitRanges,adjacentCopies} from "./phrase-boundaries.js";
 import {action,node,rangeName} from "./elements.js";
 import {sameTheme} from "./song-form.js";
 import {colors,density} from "./arranger-style.js";
@@ -46,11 +46,42 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
     const right=ranges.find(p=>p.first===last+1);
     if(!right||!ranges.some(p=>p.first===first&&p.last===last))return;
     const hear=action(boundary,"Слушать границу · "+(last+1)+"–"+(last+2),()=>listen(hear,last,last+1));
+    const copies=adjacentCopies(ranges,first,last);
+    const options=node("details",boundary,"","phraseChoice");
+    node("summary",options,"Сравнить варианты стыка");
+    const actions=group(options);
+    for(const d of [-1,0,1]){
+      const edge=last+d;
+      if(edge<first||edge>=right.last)continue;
+      const listenHere=action(actions,"Слушать "+(edge+1)+" → "+(edge+2),()=>listen(listenHere,edge,edge+1));
+    }
+    const targets=/** @type {HTMLSelectElement} */(node("select",node("label",options,"Перенос границы")));
+    targets.add(new Option("Только здесь",""));
+    for(const p of copies)targets.add(new Option("Также "+rangeName(p.first,p.last).toLowerCase()+(p.ending?" · другое окончание":""),String(p.first)));
+    targets.parentElement.hidden=!copies.length;
+    const other=()=>copies.find(p=>String(p.first)===targets.value);
+    const preview=node("div",options,"","pianoButtons");
+    const decision=node("small",options);
+    targets.onchange=()=>{
+      preview.replaceChildren();
+      const copy=other();
+      if(!copy){decision.textContent="Изменится только выбранный стык.";return;}
+      const edge=copy.first+last-first;
+      decision.textContent="Сдвиг изменит обе пары фраз. Ноты и ручные правки сохранятся.";
+      for(const n of [edge-1,edge,edge+1])if(n>=copy.first&&n<copy.last){
+        const b=action(preview,"Повтор · "+(n+1)+" → "+(n+2),()=>listen(b,n,n+1));
+      }
+    };
     for(const shift of [-1,1]){
       const at=last+shift;
       const button=action(boundary,shift<0?"Граница −1 такт":"Граница +1 такт",async()=>{
         const pair={first,last:right.last};
-        if(!commit([pair],at-first+1))return;
+        if(first!==session.first||last!==session.last)return;
+        const copy=other();
+        if(copy&&!adjacentCopies(parts,first,last).some(p=>p.first===copy.first&&p.last===copy.last)){
+          note.textContent="Выберите стык заново.";return;
+        }
+        if(!commit(copy?[pair,copy]:[pair],at-first+1))return;
         select(first,at);
         if(!await changed())note.textContent="Сохраните новые границы в файл.";
       });

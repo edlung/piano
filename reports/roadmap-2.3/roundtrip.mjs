@@ -4,13 +4,14 @@ import {readFileSync,existsSync} from "node:fs";
 import {resolve,sep,extname} from "node:path";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
-// Run from the project root with one directory containing v2.2.0's archived static assets.
-if(!process.argv[2])throw new Error("Expected the v2.2.0 storage/static directory");
-const versions={22:resolve(process.argv[2]),23:resolve("storage/static")};
+// Pass v2.2.0 static files for the 2.3 check or v2.3.0 static files and --24 for the 2.4 check.
+if(!process.argv[2])throw new Error("Expected the archived storage/static directory");
+const latest=process.argv.includes("--24")?24:23,prior=latest-1;
+const versions={[prior]:resolve(process.argv[2]),[latest]:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
 }
-let active=22;
+let active=prior;
 const assets={".webp":"image/webp",".js":"text/javascript",".css":"text/css",".json":"application/json",".html":"text/html",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".ogg":"audio/ogg"};
 const server=createServer((req,res)=>{
  const path=new URL(req.url,"http://localhost").pathname;
@@ -43,12 +44,12 @@ const download=async(kind="MIDI")=>{
  await btn("Скачать "+kind).click();
  return readFileSync(await (await file).path());
 };
-async function change(num){
+async function change(num,name="Prelude"){
  active=num;
  await page.evaluate(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update()});
  await expect($("#updateBanner")).toBeVisible({timeout:10000});
  await Promise.all([page.waitForEvent("load"),$("#updateApplyButton").click()]);
- await title();
+ await expect($("#title")).toHaveText(name);
  const manifest=JSON.parse(readFileSync(versions[num]+"/precache-manifest.json","utf8"));
  assert(await page.evaluate(async hash=>(await caches.keys()).includes("piano-trainer-shell-"+hash),manifest.version));
  console.log("Activated",num,manifest.version);
@@ -75,7 +76,7 @@ async function round(p){
  await click(p,"Тише");await click(p,"Принять правку");
  await expect($(".studioDialog")).toContainText("Версия 2 ·");
  await p.locator(".concertGoal summary").click();
- await p.locator(".concertGoal select").first().selectOption("reading");
+ await p.locator(".concertGoal select").first().selectOption(latest===24?"memory":"reading");
  await p.locator(".concertGoal input[type=date]").fill("2030-11-13");
  await panel(p).getByLabel("Обязательные вступления по номерам тактов").fill("3");
  await click(p,"Сохранить цель");
@@ -126,12 +127,13 @@ async function round(p){
  };
  const baseline=await verify();
  let program;
- for(const n of [23,22,23]){
+ for(const n of [latest,prior,latest]){
    await context.setOffline(false);await change(n);
    await context.setOffline(true);await p.reload();await title();
    assert.deepEqual(await verify(),baseline);
-   if(n===23||program){
+   if(n===latest||program){
      await home(p);await btn("Репертуар").click();await $(".concert21 summary").first().click();
+     if(!program&&latest===24)await expect($(".concertItem input[type=checkbox]")).not.toBeChecked();
      if(!program)await btn("Добавить текущую пьесу в программу").click();
      await expect($(".concertItem")).toHaveCount(2);
      if(!program){
@@ -143,22 +145,47 @@ async function round(p){
            if(!label.textContent.includes("Такт 1"))return;
            observer.disconnect();
            [2,1,2,2].forEach((n,i)=>setTimeout(()=>{
-             for(const button of [...root.querySelectorAll("button")].slice(0,n))button.click();
+             for(const pitch of ["C3","C5"].slice(0,n))root.querySelector('[aria-label="'+pitch+'"]').click();
            },i*240000/158));
          });
          observer.observe(label,{childList:true});
        });
        await expect($(".repairChoice")).toBeVisible({timeout:14000});
+       if(latest===24){
+         await $(".reviewBreakdown summary").first().click();
+         await btn("Сохранить «до»").click();
+         await expect($(".clipCompare")).toContainText("Фрагмент сохранён");
+         await $(".reviewBreakdown summary").first().click();
+         await btn("Показать ноту").click();
+         await expect($(".repairChoice")).toContainText("С подсказкой");
+       }
        await btn("Отложить").click();
        await expect($(".repairChoice")).toContainText("Следующая проверка");
+     }
+     if(latest===24){
+       if(!program){
+         const toggle=$(".concertBody > .programList > summary").first();
+         await toggle.click();await btn("Новая программа").click();
+         await expect($(".concertItem")).toHaveCount(1);
+         await btn("Добавить текущую пьесу в программу").click();
+         await expect($(".concertItem")).toHaveCount(2);
+         await toggle.click();
+         await panel(p).getByRole("button",{name:/Моя программа · Prelude/}).click();
+         await expect($(".repairChoice")).toContainText("Следующая проверка");
+       }
+       if(n===latest){
+         await $(".reviewBreakdown summary").first().click();
+         await expect(btn("До отработки")).toBeVisible();
+       }
      }
      const current=await p.evaluate(async()=>{
        const read=req=>new Promise((r,e)=>{req.onsuccess=()=>r(req.result);req.onerror=e;});
        const db=await read(indexedDB.open("piano-concert-21"));
        const v=await read(db.transaction("rows").objectStore("rows").getAll());db.close();
-       return {line:v[0].line,steps:v[0].steps,history:v[0].history};
+       return {line:v[0].line,steps:v[0].steps,history:v[0].history,others:v[0].others};
      });
      assert(current.line.length&&current.steps[0].proof&&current.history.length);
+     if(latest===24)assert(current.steps.some(s=>s.result==="hint"));
      await close(p);
      if(program)assert.deepEqual(current,program);
      else{
@@ -172,7 +199,36 @@ async function round(p){
      program=current;
    }
  }
- assert.deepEqual(errors,[]);console.log("2.2 → 2.3 → 2.2 → 2.3 including pending step, frozen programme, local edit, goal, date, clock, assignment and pinned take OK");
+ assert.deepEqual(errors,[]);if(latest===24)assert.equal(program.others.length,1);console.log(prior,latest,prior,latest,"including pending step, frozen programme, local edit, goal, date, clock, assignment and pinned take OK");
 }
-try{await round(page);}
+async function pairedBoundary(p){
+ const {study}=await import("../../tools/astra_songs/studies18.mjs");
+ const {pieces21}=await import("../../tools/astra_songs/studies21.mjs");
+ const {song,notes}=study(pieces21.find(x=>x[0]==="north"));
+ const hand=h=>notes.filter(n=>n.hand===h);
+ const midi=writeArrangementMidi(song,{leftHand:hand("left"),rightHand:hand("right")});
+ await $("#midiFile").setInputFiles({name:"North.mid",mimeType:"audio/midi",buffer:Buffer.from(midi)});
+ const prepare=async()=>{
+   await expect($("#title")).toHaveText("North");
+   await home(p);await click(p,"Запись");await click(p,"Сделать версию для пианино");
+   await expect($(".firstPhrase")).toBeVisible();await click(p,"Звучание");
+ };
+ const check=async()=>{
+   const parts=$(".themeMap .userPart");
+   await expect(parts).toHaveCount(4);
+   await expect(parts.nth(0)).toHaveAttribute("data-to","3");
+   await expect(parts.nth(2)).toHaveAttribute("data-to","10");
+   await close(p);
+ };
+ await prepare();
+ await $('.themeMap button[data-from="1"][data-to="4"]').click();
+ await $(".phraseChoice summary").click();await $(".phraseChoice select").selectOption("8");
+ await click(p,"Граница −1 такт");await check();
+ for(const n of [prior,latest]){
+   await context.setOffline(false);await change(n,"North");
+   await context.setOffline(true);await p.reload();await prepare();await check();
+ }
+ console.log("Paired phrase boundary at 3 and 10 survives rollback and upgrade");
+}
+try{await round(page);if(latest===24)await pairedBoundary(page);assert.deepEqual(errors,[]);}
 finally{await browser.close();server.closeAllConnections();server.close();}

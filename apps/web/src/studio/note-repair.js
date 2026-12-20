@@ -28,8 +28,10 @@ export function repairNote(score,version,barIndex,note,operation,source=null,rep
       if(!donor.length)throw Error("В этом варианте нет целых нот мелодии для замены.");
       for(const n of donor)if(!before.some(b=>held(b,bar)&&b.pitch===n.pitch&&starts(n,bar)&&n.startBeat>=b.startBeat))add(n,0);
     }else{
-      const target=note&&before.find(n=>index===barIndex?n.id===note.id:
+      const possible=note&&before.filter(n=>index===barIndex?n.id===note.id:
         n.pitch===note.pitch&&Math.abs((n.startBeat-bar.a)-(note.startBeat-first.a))<.1);
+      if(possible?.length>1)throw Error("В повторе несколько подходящих нот. Исправьте его отдельно.");
+      const target=possible?.[0];
       if(!target)throw Error("В повторе нет такой ноты в том же месте. Проверьте его отдельно.");
       if(held(target,bar))throw Error("Эта нота продолжается в следующем такте и защищена.");
       edit.keep=before.filter(n=>n!==target).map(n=>n.id);
@@ -55,7 +57,9 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
   original.disabled=!listen.hasSource;
   const before=action(players,"Слушать такт",()=>listen.phrase(before,read().version.notes,active,active));
   const source=action(players,"Слушать замену",()=>listen.phrase(source,scores[donor.value].notes,active,active));
-  const another=action(players,"Слушать повтор",()=>{compared=true;both.disabled=false;
+  const another=action(players,"Слушать повтор",()=>{
+    if(!repeat.value){status.textContent="Укажите такт повтора для сравнения.";repeat.focus();return;}
+    compared=true;both.disabled=false;
     listen.phrase(another,read().version.notes,+repeat.value,+repeat.value);});
   const disputed=attackRepair(box,app,show,reset);
   const options=node("div",box,"","pianoButtons");
@@ -107,6 +111,7 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
     if(!donor.length)donor.add(new Option("Исходные ноты","local"));
     const others=sameTheme(parts,i,i);
     repeat.replaceChildren(...others.map(x=>new Option("Такт "+(x.first+1),String(x.first))));
+    if(others.length>1){repeat.add(new Option("Выберите повтор",""),0);repeat.selectedIndex=0;}
     repeat.parentElement.hidden=label.hidden=another.hidden=!others.length;
     restore.disabled=source.disabled=!donor.length;
   };
