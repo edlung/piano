@@ -115,12 +115,19 @@ def recurring_octaves(notes: list[Any], single: set, bpm: float) -> set:
         if n.id not in single or aligned(n.pitch, n.start):
             continue
         low = aligned(n.pitch - 12, n.start)
-        if not low or abs(n.velocity - low.velocity) > 4:
+        if not low or abs(n.velocity - low.velocity) > 6:
             continue
         if n.duration > 2.5 * low.duration + tolerance or n.duration < tolerance:
             continue
-        witnesses = (n.pitch - k for k in range(1, 25) if k not in (12, 24))
-        if not any(aligned(p, n.start) for p in witnesses):
+        # Wide two-hand voicings can have a distant bass, or a stronger
+        # neighbouring melody above an octave of the bass. For the latter,
+        # require a brief third and matching release of bass and partial.
+        witnesses = (n.pitch - k for k in range(1, 33) if k not in (12, 24))
+        covered = any(aligned(p, n.start) for p in witnesses)
+        if not covered and abs(n.duration - low.duration) <= 2 * tolerance:
+            upper = (aligned(n.pitch + k, n.start) for k in range(1, 5))
+            covered = any(u and u.velocity >= n.velocity + 5 and u.duration < n.duration for u in upper)
+        if not covered:
             continue
         groups.setdefault(n.pitch, []).append(n)
     result: set[str] = set()

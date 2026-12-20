@@ -1,9 +1,9 @@
-import {sessionCursor} from "./diary.js";
+import {sessionCursor,diaryZone} from "./diary.js";
 import {preparedQueue} from "./queue-draft.js";
 import {renderHub} from "./hub.js";
 import {agenda} from "./study-agenda.js";
 import {action,node} from "./elements.js";
-import {dayKey} from "../practice-history.js";
+import {civilDay} from "./review-calendar.js";
 import {teacherAdvice} from "./teacher.js";
 import {renderPriority} from "./plan.js";
 import {launchers} from "./launchers.js";
@@ -29,9 +29,10 @@ function phraseCover(parent,doc) {
 
 export function renderHome(panel,app) {
   const {doc}=app;
-  const today=new Date();
+  const today=new Date(),zone=diaryZone()||undefined;
+  const date=civilDay(today,zone);
   const head=node("section",panel,"","studioBlock academyLead dayHero");
-  node("small",head,today.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"}),"academyKicker");
+  node("small",head,new Date(date+"T12:00Z").toLocaleDateString("ru-RU",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"}),"academyKicker");
   node("h3",head,"Мой день");
   if(!doc.song) {
     node("p",head,"Начните с тренировки слуха или выберите пьесу.");
@@ -41,28 +42,29 @@ export function renderHome(panel,app) {
     return;
   }
   const phrase=doc.provenance?.piano17;
-  if(phrase?.format===1)agenda(head,app,phrase,today);
+  const refresh=app.day.render(head);
   const course=app.guide.current();
   const {sessions,layout}=course;
-  const attempts=sessions.filter(r=>dayKey(new Date(r.at))===dayKey(today));
+  const attempts=sessions.filter(r=>civilDay(new Date(r.at),zone)===date);
   const data=app.checkpoints.reviews(sessions).filter(r=>layout.parts.has(r.bar));
   const due=new Set(data.filter(r=>r.due<=0).map(r=>r.bar)).size;
   const learned=data.filter(r=>r.streak && r.side==="both").length;
   phraseCover(head,doc);
   const continuation=sessionCursor();
-  node("p",head,attempts.length?"Сегодня сыграно проходов · "+attempts.length:
+  if(attempts.length||continuation||preparedQueue())node("p",head,attempts.length?"Сегодня сыграно проходов · "+attempts.length:
     continuation && (!continuation.closed || continuation.route?.promise)?"Продолжите сохранённое занятие":
       preparedQueue()?"Ваша очередь готова":"Выберите удобную длительность");
   const metrics=node("div",head,"","dayStats");
   for(const [label,value,page] of [
     ["Обе руки",learned+" / "+layout.playable.length,"mastery"],
-    ["К повтору",due,"mastery"],
+    ["Тактов к повтору",due,"mastery"],
     ["Точность",attempts.length?Math.round(attempts.reduce((a,r)=>a+r.accuracy,0)/attempts.length)+" %":"—","plan"],
   ]) {
     const b=action(metrics,"",()=>app.open(page));
     node("strong",b,value);node("small",b,label);
   }
-  renderHub(panel,app,app.day.render(head));
+  if(phrase?.format===1)agenda(head,app,phrase,today);
+  renderHub(panel,app,refresh);
   renderPriority(panel,app,course);
   launchers(panel,app,true);
   if(layout.playable.length) {

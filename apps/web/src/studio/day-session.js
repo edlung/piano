@@ -1,3 +1,4 @@
+import {studioStart,otherReviews} from "./today-studio.js";
 import {previous} from "./journal.js";
 import {preparedQueue,watchQueue,syncQueue,saveDraft} from "./queue-draft.js";
 import {paced,recordSpeed,tempoControls} from "./tempo-steps.js";
@@ -372,13 +373,27 @@ export function daySession(app) {
     const panel=node("section",parent,"","dayRoute");
     const area=node("div",panel,"","dayTask");
     const status=node("small",panel,"","diaryStatus");
-    let touched=false,player=null;
+    let touched=false,player=null,others=[],ordinary=false;
+    function actions(row){
+      const durations=node("div",area,"","timeOptions");
+      durations.setAttribute("role","group");durations.setAttribute("aria-label","Длительность занятия");
+      for(const n of [5,10,20])action(durations,n+" мин",()=>{
+        resize(n);draw();area.querySelector(".timeOptions [aria-pressed=true]")?.focus({preventScroll:true});
+      }).setAttribute("aria-pressed",String(n===row.minutes));
+    }
     function draw() {
       player?.stop();
       area.replaceChildren();
       const last=draft();
       const {task,why,prepared}=recommendation();
       const active=task.id===last?.id && !last?.closed;
+      if(!ordinary&&!active&&!prepared&&!last?.route?.promise&&doc.song&&studioStart(area,app,task.minutes,others)){
+        actions(task);
+        const opts=node("div",area,"","dayActions");
+        action(opts,"Заменить шаг",()=>{ordinary=true;draw();});
+        action(opts,"Выбрать пьесу",()=>app.open("shelf"));
+        return;
+      }
       const same=matches(task);
       const pick=same?fit(doc,prepareSlot(app,task)):task;
       const row=pick??task;
@@ -398,6 +413,9 @@ export function daySession(app) {
         return resume(row);
       },"primaryButton dayStart");
       go.disabled=busy;
+      actions(row);
+      if(!active&&!prepared&&row.block!=="course"&&row.mode!=="wait"&&duration(doc,row)*2<=remaining(row))
+        node("small",area,"С повтором · "+clock(duration(doc,row)*2),"repeatTime");
       const controls=node("div",area,"","dayActions");
       if(same && pick && !prepared)tempoControls(controls,app,row,resume);
       if(same && row.block!=="course")offerRecall(app,controls,row);
@@ -453,6 +471,9 @@ export function daySession(app) {
       action(controls,"Свободная игра",()=>{clear();app.prepare();});
       if(active)action(controls,"Завершить",()=>closeDay(task));
     }
+    if(doc.song)otherReviews(app,area,list=>{
+      if(!touched&&JSON.stringify(others)!==JSON.stringify(list)){others=list;draw();}
+    });
     let snapshot="";
     area.addEventListener("click",()=>{touched=true;},{capture:true});
     watchDiary(app,()=>{

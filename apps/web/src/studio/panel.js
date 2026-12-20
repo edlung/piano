@@ -245,5 +245,5 @@ export function createStudio(api) {
     if(!dialog.open || !app.midiProbe) return false;
     app.midiProbe(pitch,velocity);return true;
   }
-  return {playingEdition:()=>phrase.active()||journey.active(),dismissPhrase:()=>{phrase.dismiss();journey.dismiss();},probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  return {repeatTransition:result=>journey.retry(result),pauseEdition:()=>{journey.pause();phrase.pause();},playingEdition:()=>phrase.active()||journey.active(),dismissPhrase:()=>{phrase.dismiss();journey.dismiss();},probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

@@ -243,6 +243,7 @@ export function createPlayback(player) {
     const inWaitMode = elements.modeSelect.value === "wait";
     state.attempt.pause();
     player.studio?.day.pause();
+    player.studio?.pauseEdition?.();
     player.studio?.workshop.pause();
     player.studio?.tools.recorder.pause();
     player.studio?.tools.backing.pause();

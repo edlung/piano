@@ -175,6 +175,7 @@ export function createScheduler(player) {
    */
   function handleTransportAutoPause(result) {
     state.attempt.pause();
+    player.studio?.pauseEdition?.();
     player.studio?.workshop.pause();
     player.studio?.tools.recorder.pause();
     player.studio?.tools.backing.pause();

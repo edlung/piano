@@ -1,7 +1,11 @@
 import {node,action,rangeName} from "./elements.js";
 import {handsFor} from "./piano-score.js";
 import {setBook,saveBook} from "./piano-book.js";
-import {stepTitle as label,nextDate,pinFor,schedulePin,assignments,openIntent} from "./study-agenda.js";
+import {stepTitle as label,nextDate,pinFor,assignments,openIntent} from "./study-agenda.js";
+import {diaryZone} from "./diary.js";
+import {civilDay,updateReview,memoryChange} from "./review-calendar.js";
+import {duration} from "./daily-plan.js";
+import {entryCheck} from "./entry-check.js";
 import {feedback} from "./phrase-feedback.js";
 import {duetScore} from "./duet-score.js";
 
@@ -49,21 +53,29 @@ export function phraseCourse(app){
   const {doc,elements}=app;
   const recap=node("section",elements.resultCard,"","phraseCourse");
   elements.resultCard.querySelector(".resultStudy").before(recap);
-  let live;
+  let live,budget=Infinity;
   const compare=feedback(app);
   function dismiss(){compare.stop();recap.hidden=true;recap.replaceChildren();}
   function clear(){live=null;dismiss();}
   clear();
-  function save(plan,tomorrow=false){
+  function save(plan,tomorrow=false,attempt=null){
     const b=doc.provenance?.piano17;
     if(!b)return;
     const {key,step,streak,failures,tempo}=plan;
-    const course={key,step,at:Date.now(),streak,failures:Math.min(1,failures)};
+    const old=b.courses.find(x=>x?.key===key);
+    const course={key,step:old?.step==="done"?"done":step,at:Date.now(),streak,failures:Math.min(1,failures)};
     const courses=[course,...b.courses.filter(x=>x?.key!==key)].slice(0,24);
-    const list=assignments(b,doc.barCount()).map(t=>t.key===key?{...t,step,tempo,started:true}:t);
-    const value={...b,config:{...b.config,tempo},courses,assignments:list};
-    const next=tomorrow?schedulePin(value,plan.pin&&{...plan.pin,step,tempo,started:true},nextDate()):value;
-    if(!next){app.notify("Не удалось поставить повтор. Выберите более короткий отрывок или уберите одно из заданий.");return false;}
+    const date=civilDay(new Date(),diaryZone());
+    let list=assignments(b,doc.barCount());
+    if(plan.done&&plan.pin&&!list.some(t=>t.key===key)&&list.length<64){
+      list=[...list,{...plan.pin,id:crypto.randomUUID(),due:date}];
+    }
+    list=list.map(t=>t.key!==key?t:tomorrow?{...t,due:nextDate(),manual:true}:
+      updateReview(t,plan,attempt,date));
+    const next={...b,config:{...b.config,tempo},courses,assignments:list};
+    if(tomorrow&&!list.some(t=>t.key===key)){
+      app.notify("Не удалось поставить повтор. Выберите более короткий отрывок или уберите одно из заданий.");return false;
+    }
     setBook(doc,next);
     saveBook(app);return true;
   }
@@ -84,10 +96,13 @@ export function phraseCourse(app){
     if(!quick)save(plan);
     live={plan,drill,quick,hand,first,last,version:doc.version};
   }
-  function start(plan,version,guided,bars){
+  function start(plan,version,guided,bars,seconds=Infinity){
+    budget=seconds;
     const b=doc.provenance?.piano17;
     if(b&&bars)plan={...plan,pin:pinFor(b,plan,version,bars)};
-    if(plan.done)plan={...plan,step:plan.steps[0],streak:0,failures:0,done:false};
+    const task=assignments(b,doc.barCount()).find(t=>t.key===plan.key);
+    const recall=task&&(task.anchor||task.step==="done"&&task.due<=civilDay(new Date(),diaryZone()));
+    if(plan.done||recall)plan={...plan,step:recall?"memory":plan.steps[0],streak:0,failures:0,done:false};
     // Classic keeps a dock on wide screens. On a narrow screen the same
     // panel overlays the keys, including the first notes to be played.
     if(!app.motion.enabled&&matchMedia("(max-width: 960px)").matches&&
@@ -100,31 +115,58 @@ export function phraseCourse(app){
     recap.hidden=true;
     if(!live||live.version!==doc.version||!info||info.hand!==live.hand||
         info.first!==live.first||info.last!==live.last||!result.expected)return;
-    const {plan,drill,quick,first,last}=live;
+    const {plan,drill,quick,first,last,paused}=live;
     live=null;
     recap.replaceChildren();recap.hidden=false;
+    budget=Math.max(0,budget-app.state.attempt.seconds);
     const title=node("strong",recap,rangeName(plan.first,plan.last));
     const row=node("div",recap,"","pianoButtons");
     compare.render(recap,row,review,{first,last,kind:quick||drill?"wait":plan.step,edition:plan.key},
       quick||drill?null:slice=>play(plan,slice));
     const back=()=>action(row,"К аранжировке",()=>{dismiss();app.open("arrange");});
     if(quick||drill){
-      action(row,quick?"Открыть урок":"Вернуться к фразе",()=>play(plan));
+      if(!plan.short)action(row,quick?"Открыть урок":"Вернуться к фразе",()=>play(plan));
+      else action(row,"Мой день · продолжить позже",()=>app.open("home"));
       back();return;
     }
     if(info.mode!=="practice")return clear();
-    const next=progressFor({...plan,tempo:Math.min(120,Math.max(40,Math.round(tempo)))},result);
-    save(next);
+    const atMemory=plan.step==="memory";
+    const pin=assignments(doc.provenance?.piano17,doc.barCount()).find(t=>t.key===plan.key);
+    const target=pin?.tempo??plan.tempo;
+    const independent=(!atMemory||tempo===target)&&!paused&&!app.state.attempt.changedTempo&&tempo===plan.tempo&&
+      (!atMemory||info.memory?.stage===4&&!info.memory.assisted&&!info.duet&&!info.support);
+    const entry=atMemory?entryCheck(review,plan.first,true):null;
+    const outcome=progressFor(plan,result);
+    const next=independent&&(!entry||entry.ok)?outcome:progressFor(plan,{...result,accuracy:0});
+    const today=civilDay(new Date(),diaryZone());
+    const attempt={id:crypto.randomUUID(),day:today,hand:info.hand,tempo,independent,
+      accuracy:result.accuracy,passed:next.passed,missed:entry&&!entry.ok?entry.text:null};
+    save({...next,atMemory},false,attempt);
+    if(Number.isFinite(budget)&&!next.done){
+      const left=duration(doc,{...next,lead:elements.countInToggle.checked});
+      if(left>budget){
+        node("small",recap,"Шаг сохранён. Для следующего нужно ещё "+Math.ceil(left/60)+" мин.");
+        action(row,"Продолжить позже",()=>app.open("home"));
+      }
+    }
+    if(atMemory){
+      node("small",recap,memoryChange(pin?.history,attempt),"memoryCheck");
+      if(entry&&!entry.ok)node("small",recap,entry.text);
+    }
     title.textContent=next.done?"Урок пройден · "+rangeName(plan.first,plan.last):
       (next.passed?next.streak?"Ещё раз вместе":"Дальше · "+next.label:"Попробуйте медленнее · "+next.label);
     if(next.done){
-      action(row,"На завтра · Мой день",()=>{if(save(next,true))app.open("home");});
+      const later=assignments(doc.provenance?.piano17,doc.barCount()).find(t=>t.key===plan.key);
+      if(later)node("small",recap,"Выполнено · следующий повтор "+later.due);
+      action(row,later?.due===nextDate()?"На завтра · Мой день":"Мой день",()=>app.open("home"));
+      if(!later)action(row,"Назначить повтор",()=>{if(save(next,true))app.open("home");});
     }else{
       action(row,(next.passed?"Продолжить":"Повторить")+" · "+next.tempo+" %",()=>play(next));
       if(next.faster)action(row,"Быстрее · "+Math.min(120,next.tempo+5)+" %",()=>play({...next,tempo:Math.min(120,next.tempo+5)}));
       if(!next.passed){
+        if(atMemory&&tempo!==target)action(row,"К цели · "+target+" %",()=>play({...next,tempo:target}));
         action(row,"Медленнее",()=>play({...next,tempo:Math.max(40,next.tempo-10)}));
-        if(next.failures>=2&&next.last>next.first){
+        if((atMemory||next.failures>=2)&&next.last>next.first){
           const bad=[...(info.bars??[])].sort((a,b)=>b.errors-a.errors)[0];
           const first=Math.max(next.first,Math.min(next.last-1,(bad?.index??next.first)-1));
           action(row,"Переход · "+rangeName(first,first+1),()=>play(next,{first,last:first+1}));
@@ -139,5 +181,5 @@ export function phraseCourse(app){
     }
     back();
   }
-  return {start,score,clear,dismiss,recap,active:()=>!!live};
+  return {start,score,clear,dismiss,pause:()=>{if(live)live.paused=true;},recap,active:()=>!!live};
 }

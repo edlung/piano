@@ -1,0 +1,32 @@
+.studioDialog .studioPanel .dayHero .scoreCover{top:17px;right:6%;height:44px;width:min(28%,130px);overflow:hidden;pointer-events:none}
+.studioPanel .dayHero>.academyKicker,.studioPanel .dayHero>h3{max-width:64%}
+.dayHero .dayRoute{margin:5px 0 12px;padding-top:10px}
+.dayTask .timeOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.studioPanel .timeOptions button{padding:4px;min-height:44px;font-size:14px;font-variant-numeric:tabular-nums;border-radius:13px}
+.studioPanel .timeOptions [aria-pressed=true]{background:#65dfc51c;color:var(--mint);border-color:#65dfc592}
+.studioPanel .timeOptions :focus-visible,.futureReviews summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.dayHero .dayTask>.dayStart{inline-size:100%;min-width:0;overflow-wrap:anywhere;white-space:normal;grid-row:3}
+.voteHistory:not(:empty),.splitTheme[open]{display:grid;gap:8px;min-width:0;padding:9px;border:1px solid #ac97ff47;border-radius:14px;overflow-wrap:anywhere}
+.splitTheme summary{min-height:44px;cursor:pointer;padding:12px 0}
+.splitTheme input[type=number]{color:inherit;background:#131928;border-radius:9px;padding:7px;max-width:5em;margin-inline:8px}
+.splitTheme input[type=checkbox]{accent-color:var(--mint);margin-inline:8px}
+.dayHero .dayTask>.daySummary{grid-row:6}
+.dayHero .dayTask>strong{line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dayHero .dayTask>.dayActions{margin-top:2px}
+.dayHero .repeatAgenda{margin-top:12px}
+.dayHero .futureReviews>summary{color:#d5c7ff;cursor:pointer;padding:12px 2px;min-height:44px;font-weight:600}
+.futureReviews .assignmentTile{margin-block:7px}
+.assignmentTile label{display:grid;gap:6px;min-width:0}
+.assignmentTile select{min-width:0;width:100%;min-height:44px;padding:8px;border-radius:10px;border:1px solid #879ab466;background:#111729;color:inherit;color-scheme:dark}
+.phraseCourse .entryVerdict,.phraseCourse .memoryCheck{color:#bae8de;line-height:1.4}
+.studioPanel .dayHero>p{max-width:100%}
+@media(max-height:480px){
+  .studioPanel .dayHero>h3,.studioPanel .dayHero>.academyKicker,.dayHero .scoreCover{display:none}
+  .studioPanel .dayHero,.dayHero .dayRoute{margin-top:0;padding:5px;border:0}
+  .dayHero .dayTask{gap:5px}
+  .dayHero .dayTask>.dayStart{grid-row:1}
+}
+@media(prefers-reduced-motion:no-preference){
+  body.motion:not(.reduced) .timeOptions button{transition:background .16s,color .16s,border-color .16s}
+  body.motion:not(.reduced) .futureReviews[open]>.assignmentTile{animation:motionReveal .2s var(--sheet-ease)}
+}

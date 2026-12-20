@@ -1,4 +1,5 @@
 import {action,node,rangeName} from "./elements.js";
+import {sameTheme} from "./song-form.js";
 import {colors,density} from "./arranger-style.js";
 import {rememberHands} from "./piano-book.js";
 
@@ -14,6 +15,38 @@ export function songMap(parent,parts,session,count,select,at,changed){
   for(const length of [2,4,8])action(quick,length+(length===8?" тактов":" такта"),()=>{
     select(session.first,Math.min(count-1,session.first+length-1));
   });
+  const split=node("details",section,"","splitTheme");
+  node("summary",split,"Разделить часть");
+  const input=/** @type {HTMLInputElement} */(node("input",node("label",split,"Первый такт второй части")));
+  input.type="number";input.step="1";
+  const copy=node("label",split);
+  const check=/** @type {HTMLInputElement} */(node("input",copy));
+  check.type="checkbox";node("span",copy,"Перенести границу на повторы");
+  const noteSplit=node("small",split);noteSplit.setAttribute("role","status");noteSplit.setAttribute("role","status");
+  const apply=action(split,"Подтвердить границы",async()=>{
+    const {first,last}=session;
+    const index=input.valueAsNumber-1;
+    if(!Number.isInteger(index)||index<=first||index>last){noteSplit.textContent="Укажите такт внутри части.";return;}
+    const groups=[{first,last},...(check.checked?sameTheme(parts,first,last):[])];
+    const tags=session.tags.slice();
+    for(const g of groups){
+      const point=g.first+index-first;
+      if(g.last>=count||point>g.last)return;
+      const old=tags.find(t=>t.first===g.first&&t.last===g.last);
+      if(old)tags.splice(tags.indexOf(old),1);
+      for(const [a,b] of [[g.first,point-1],[point,g.last]]){
+        if(!tags.some(t=>t.first===a&&t.last===b))
+          tags.push({first:a,last:b,title:rangeName(a,b)});
+      }
+    }
+    if(tags.length>100){noteSplit.textContent="Сначала снимите ненужные метки.";return;}
+    session.tags=tags;reset();rebuild();
+    noteSplit.textContent="Сохранение…";
+    const stored=await changed();
+    noteSplit.textContent=stored?"Разделено частей · "+groups.length+" · сохранено на устройстве":
+      "Не удалось записать границы. Сохраните проект в файл.";
+  });
+  let selected="";
   const points=group(section);
   action(points,"Начало здесь",()=>{
     const i=at();select(i,Math.max(i,session.last),true);
@@ -46,6 +79,16 @@ export function songMap(parent,parts,session,count,select,at,changed){
       Number(b.dataset.from)===session.first&&Number(b.dataset.to)===session.last));
     note.textContent=rangeName(session.first,session.last);
     cancel.hidden=!editing;
+    const id=session.first+"/"+session.last;
+    if(selected!==id){
+      selected=id;check.checked=false;noteSplit.textContent="";
+      split.hidden=apply.disabled=session.last<=session.first;
+      input.min=String(session.first+2);input.max=String(session.last+1);
+      input.value=String(1+Math.ceil((session.first+session.last)/2));
+      const copies=sameTheme(parts,session.first,session.last);
+      copy.hidden=!copies.length;
+      if(copies.length)noteSplit.textContent="Повторы · "+copies.map(p=>rangeName(p.first,p.last)).join(", ");
+    }
   }
   function rebuild(){
     list.replaceChildren();

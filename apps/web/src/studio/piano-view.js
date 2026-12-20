@@ -26,6 +26,7 @@ import {detectForm,legacyForm,restoreWindow} from "./song-form.js";
 import {journeyView} from "./journey-view.js";
 import {songMap,settings} from "./song-map.js";
 import {blindListen} from "./blind-listen.js";
+import {listeningPoints} from "./listening-points.js";
 import {noteRepair} from "./note-repair.js";
 function select(parent,title,values,initial) {
   const label=node("label",parent,title);
@@ -115,7 +116,7 @@ export function renderPiano(panel,app){
   });
   const count=score.bars.length;
   const map=songMap(head,parts,session,count,choose,()=>Math.max(0,Math.min(count-1,
-    doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();persist();});
+    doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();return persist()&&flush();});
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
@@ -124,6 +125,7 @@ export function renderPiano(panel,app){
   const from=number(fields,"С такта",session.first+1,count),to=number(fields,"По такт",session.last+1,count);
   const hand=select(box,"Рука",["Левая","Правая"],Number(session.hand==="right"));
   const repair=noteRepair(head,app,scores,parts,listen,()=>({score,version:version()}),showPreview,()=>{clear();draw();});
+  const points=listeningPoints(head,doc,session,scores,listen,choose);
   function choose(first,last,keepAudio=false){
     from.value=String(first+1);to.value=String(last+1);range(keepAudio);
   }
@@ -181,7 +183,7 @@ export function renderPiano(panel,app){
   action(choices,"Одиночный бас",()=>{hand.selectedIndex=0;edit("Одиночный бас");});
   action(choices,"Тише",()=>edit("Тише"));
   action(choices,"Предложить правку",()=>edit(command.value));
-  const undo=action(choices,"Отменить правку",()=>{if(current.history.length>1)current.history.pop();clear();draw();store();});
+  const undo=action(choices,"Отменить правку",()=>{if(current.history.length>1)blind.undone(current.history.pop().edit.selection);clear();draw();store();});
   function store(){
     saveVersions(current.id,current.history);persist();
   }
@@ -209,8 +211,8 @@ export function renderPiano(panel,app){
   let pending,dirty=false;
   function flush(){
     clearTimeout(pending);
-    if(dirty&&app.doc.song===song)saveBook(app);
-    dirty=false;
+    const done=dirty&&app.doc.song===song&&saveBook(app);
+    dirty=false;return done;
   }
   function persist(){
     if(app.doc.song!==song||preview)return false;
@@ -227,7 +229,7 @@ export function renderPiano(panel,app){
       selection();
       if(preview||!persist())throw Error("Сначала завершите правку и сохраните партию.");
       listen.stop();flush();
-      app.phraseCourse.start(plan(),version(),guided,score.bars);
+      app.phraseCourse.start(plan(),version(),guided,score.bars,intent.budget);
     }catch(err){hero.error(err.message);}
   }
   const hero=phraseLaunch(head,app,session,scores,listen,()=>preview??version(),start,anchor,change);
@@ -286,7 +288,7 @@ export function renderPiano(panel,app){
     hero.update(v,!!preview||invalid,course.started?course:null);
     pin(course,version(),!!preview||invalid||!v.notes.length);
     journey(!!preview||invalid||!v.notes.length);
-    repair(score,version(),first);map();refreshSettings();blind.refresh(preview);
+    repair(score,version(),first);points(v,!!preview||invalid);map();refreshSettings();blind.refresh(preview);
     listen.paint(v.notes);
     timeline.replaceChildren();
     for(const b of score.bars.slice(Math.max(0,first-2),first+6)){
@@ -327,10 +329,27 @@ export function renderPiano(panel,app){
     if(warning)message.textContent=warning;
     if(current.incompatible)sync.textContent="Часть правок не совпала с исходником. Оригинал сохранён.";
     if(changed)persist();
+    if(intent.auto&&!current.incompatible&&(intent.task||intent.short)){
+      const pinned=intent.task;
+      queueMicrotask(()=>{
+        if(!panel.isConnected||preview||!intent.auto)return;
+        intent.auto=false;
+        if(intent.short){
+          const first=intent.journey?.split??session.first;
+          const firstNote=version().notes.find(n=>n.startBeat>=score.bars[first].a);
+          if(!firstNote)return;
+          const bar=doc.barIndexAtBeat(firstNote.startBeat);
+          listen.stop();flush();
+          app.phraseCourse.start({...plan(),first:bar,last:bar,step:"both",done:false,short:true},version(),false);
+        }else if(pinned?.key===plan().key)start(true);
+        else hero.error("Ноты изменились. Выберите прежнюю или текущую версию.");
+      });
+    }
   }
   let changed=false;
   function change(){
     changed=!!current;
+    head.querySelector(".blindListen").setAttribute("hidden","");
     hero.section.hidden=true;
     clearTimeout(timer);clear();paused=false;
     session.level=level.selectedIndex;session.span=span.selectedIndex+5;

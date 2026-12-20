@@ -1,3 +1,4 @@
+import {routeContext} from "./section-route.js";
 import {node,action,rangeName} from "./elements.js";
 import {journeys,neighbours,stages,stepRange} from "./journey-plan.js";
 import {lessonPlan} from "./phrase-course.js";
@@ -61,17 +62,21 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
   const launch=action(buttons,"Начать",()=>start(current),"primaryButton");
   const reset=action(buttons,"Заново с перехода",()=>start({...current,stage:"bridge",failures:0}));
   const full=action(buttons,"Контроль всей песни",()=>start({...current,stage:"whole",failures:0}));
-  let current,locked,score,stamp="",firstRun=true;
+  const skip=action(buttons,"Следующая часть",()=>{
+    const pair=context.advance(current);
+    if(pair){inputs.forEach((f,i)=>{f.value=String(pair[keys[i]]+1);});update();launch.focus();}
+  });
+  let current,locked,score,context,stamp="",firstRun=true;
   function start(task){
     if(locked||!task||!commit())return;
-    listen.stop();app.journey.start(task,read());
+    listen.stop();app.journey.start(task,read(),context.advance,intent.budget);
   }
   function update(){
     const [first,split,last]=inputs.map(f=>f.valueAsNumber-1);
     const book=app.doc.provenance?.piano17;
-    const {mode,level,span,source,config}=session;
+    const {config}=session;
     const tempo=config.tempo;
-    const saved=journeys(book,count).filter(t=>t.score===score&&t.tempo===tempo);
+    const saved=context.active;
     const completed=new Set([...(book?.courses??[]),...assignments(book,count)].filter(t=>t?.step==="done").map(t=>t.key));
     tags.replaceChildren();
     const learned=[];
@@ -84,18 +89,27 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
       ["Вместе",saved.filter(t=>t.joined).map(t=>rangeName(t.first,t.last))]]){
       if(items.length)node("span",tags,label+" · "+[...new Set(items)].join(", "));
     }
+    const best=context.rows.filter(t=>t.bridge||t.joined).sort((a,b)=>b.tempo-a.tempo)[0];
+    if(best)node("span",tags,"Лучший темп · "+best.tempo+" % · "+best.split+" → "+(best.split+1)+" · цель "+tempo+" %");
+    if(saved.some(t=>t.dynamicsChanged))node("span",tags,"Ноты освоены · динамику проверьте заново.");
+    if(saved.some(t=>!t.same&&!saved.some(x=>x.split===t.split&&x.same)))
+      node("span",tags,"Есть изменения · проверьте затронутые части.");
     const runs=saved.reduce((s,t)=>s+(t.runs??0),0);
     if(runs)node("span",tags,"Целиком · "+runs+" при "+tempo+" %");
+    if(saved.some(t=>t.whole&&t.qualified))node("span",tags,"Цель достигнута · "+tempo+" %");
     if(count<2)return;
     const valid=inputs.every(f=>f.checkValidity()&&Number.isInteger(f.valueAsNumber))&&first<split&&split<=last;
-    launch.disabled=full.disabled=reset.disabled=locked||!valid;
+    launch.disabled=full.disabled=reset.disabled=skip.disabled=locked||!valid;
     if(!valid){note.textContent="Стык должен быть после начала и не позже конца.";return;}
-    const key=JSON.stringify([score,first,split,last,tempo]);
-    current=saved.find(t=>t.key===key)??{source,score,key,mode,level,span,config,first,split,last,tempo,stage:"bridge",failures:0};
+    current=context.make({first,split,last});
+    const upcoming=context.advance(current);
+    skip.disabled=locked||!upcoming;
+    skip.hidden=!upcoming;
+    if(upcoming)skip.textContent="Следующий стык · "+upcoming.split+" → "+(upcoming.split+1);
     const has=(a,b)=>read().notes.some(n=>n.startBeat>=bars[a].a&&n.startBeat<bars[b].b);
     const range=stepRange(current,count);
     const rest=!has(Math.max(first,split-2),split-1)||!has(split,Math.min(last,split+1));
-    const changed=intent.journey&&intent.journey.score!==score;
+    const changed=intent.journey&&(intent.journey.section?intent.journey.section!==current.section:intent.journey.score!==score);
     note.textContent=(changed?"Ноты изменились. Проверьте границы нового задания. ":"")+
       rangeName(first,split-1)+" → "+rangeName(split,last)+" · обе руки · "+tempo+" %"+
       (rest?" · В переходе есть пустая часть. Передвиньте стык.":"");
@@ -111,6 +125,7 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
     caption.textContent=title?.title??(part?.theme?part.label:"");
     locked=blocked;
     score=lessonPlan({...session,first:0,last:count-1},read(),bars,"").key;
+    context=routeContext(session,read(),bars,app.doc.timeMap,score,journeys(app.doc.provenance?.piano17,count),parts);
     const value=JSON.stringify([session.tags,first,last]);
     if(value!==stamp){
       const pair=(firstRun&&intent.journey)||neighbours(parts,session.tags,first,last,count);
@@ -128,7 +143,11 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
     update();
     if(firstRun){
       firstRun=false;
-      if(intent.journey||intent.repair!=null)requestAnimationFrame(()=>{
+      if(intent.auto&&!intent.short&&intent.journey&&!launch.disabled&&
+          (intent.journey.section?current.section===intent.journey.section&&
+           (current.stage!=="whole"||current.full===intent.journey.full):current.score===intent.journey.score)){
+        queueMicrotask(()=>{if(head.isConnected&&!launch.disabled)start(current);});
+      }else if(intent.journey||intent.repair!=null)requestAnimationFrame(()=>{
         if(head.isConnected)jump(intent.journey?route:repair,intent.journey?joinLink:revise);
       });
     }

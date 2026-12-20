@@ -26,11 +26,12 @@ export function stepRange(task,count){
   if(stage==="joined")return {first,last};
   return {first:Math.max(first,split-2),last:Math.min(last,split+1)};
 }
-export function assessStep(task,result,tempo,helper=false,strict=false){
+export function assessStep(task,result,tempo,helper=false,strict=false,entry=null){
   const {insight:info}=result;
   const timing=info?.transitions?.find(t=>t.bar===task.split-1);
   const practice=info?.mode==="practice"&&info.hand==="both"&&!info.duet&&!info.support&&!info.memory;
-  const complete=!!(result.expected>0&&result.hits>0&&practice&&!helper&&tempo===task.tempo&&
+  const validEntry=entry?entry.ok:result.hits===result.expected;
+  const complete=!!(validEntry&&result.expected>0&&result.hits>0&&practice&&!helper&&tempo===task.tempo&&
     result.accuracy>=85&&result.extras<=Math.floor(result.expected*.1)&&
     (task.stage==="whole"?info.recital?.complete:!info.recital&&(!strict||timing&&Math.abs(timing.ms)<=85)));
   if(helper)return {task,passed:false};
@@ -38,7 +39,10 @@ export function assessStep(task,result,tempo,helper=false,strict=false){
   if(complete){
     if(task.stage==="bridge"){next.bridge=true;next.stage="joined";}
     else if(task.stage==="joined"){next.joined=true;next.stage="whole";}
-    else next.runs=(task.runs??0)+1;
+    else{
+      next.runs=(task.runs??0)+1;
+      if(info.recital.qualified)next.qualified=true;
+    }
   }
   return {task:next,passed:complete};
 }

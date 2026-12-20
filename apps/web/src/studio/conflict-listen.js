@@ -1,3 +1,4 @@
+import {overlapPreview} from "./edition-merge.js";
 import {action,node} from "./elements.js";
 import {phrasePlayer} from "./phrase-audio.js";
 import {loadProject} from "../project-store.js";
@@ -23,6 +24,12 @@ export function conflictListen(parent,app,project){
       const other=await loadProject(project);
       if(!active||app.library.linked()?.id!==project)return;
       if(!other.provenance?.piano17?.preview?.length)throw Error();
+      const conflict=overlapPreview(app.doc,left,other.provenance.piano17);
+      if(conflict){
+        node("strong",parent,"Пересечение правок · такт "+conflict.bar);
+        add({preview:conflict.local},"Мой такт "+conflict.bar);
+        add({preview:conflict.other},"Такт "+conflict.bar+" с Mac mini");
+      }
       add(other.provenance.piano17,"Послушать версию с Mac mini");
       open.remove();
     }catch{open.textContent="Версия недоступна · повторить";}

@@ -1,8 +1,12 @@
 import {action,node,rangeName} from "./elements.js";
 import {handsFor} from "./piano-score.js";
 import {setBook,saveBook} from "./piano-book.js";
-import {openIntent} from "./study-agenda.js";
 import {stages,stepRange,assessStep,journeys} from "./journey-plan.js";
+import {preview} from "./listen.js";
+import {openIntent,nextDate,pinFor,schedulePin} from "./study-agenda.js";
+import {lessonPlan} from "./phrase-course.js";
+import {duration as playTime} from "./daily-plan.js";
+import {entryCheck} from "./entry-check.js";
 import {boundaries} from "./passages.js";
 import {layoutFor} from "./lesson-path.js";
 import {recordSection} from "./stage.js";
@@ -12,8 +16,8 @@ export function songJourney(app){
   const {doc,elements}=app;
   const recap=app.phraseCourse.recap;
   const compare=feedback(app);
-  let live=null;
-  function dismiss(){compare.stop();recap.hidden=true;recap.replaceChildren();}
+  let live=null,advance=null,budget=Infinity,sample=null,retry=null;
+  function dismiss(){retry=null;sample?.stop();sample=null;compare.stop();recap.hidden=true;recap.replaceChildren();}
   function clear(){live=null;dismiss();}
   clear();
   function save(task){
@@ -23,57 +27,107 @@ export function songJourney(app){
     setBook(doc,{...book,journeys:[{...task,at:Date.now()},...rest].slice(0,32)});
     saveBook(app);
   }
-  function play(task,helper=null){
+  function play(task,edition,helper=null){
     const {first,last}=helper?.range??stepRange(task,doc.barCount());
     const hand=helper?.hand??"both",tempo=helper?.tempo??task.tempo;
-    const leadIn=elements.countInToggle.checked;
+    const leadIn=helper?.entry||elements.countInToggle.checked;
     if(!app.motion.enabled&&matchMedia("(max-width: 960px)").matches&&
         !elements.shell.classList.contains("sidebarCollapsed"))app.toggleSidebar();
     if(task.stage==="whole"&&!helper)app.workshop.recital(tempo,leadIn);
     else{
       app.prepare();app.tools.backing.pause();
-      app.setPracticeMode(helper?.range?"wait":"practice");app.setHandMode(hand);
+      app.setPracticeMode(helper?.range&&!helper.entry?"wait":"practice");app.setHandMode(hand);
       app.selectBarRange(first,last);app.setTempoPercent(tempo);
       elements.chunkSelect.dispatchEvent(new Event("change"));
       app.state.beatAtStart=app.selectedChunk().startBeat;
       app.startPlayback({leadIn});
     }
-    live={task,first,last,hand,helper,version:doc.version};
+    live={task,edition,first,last,hand,helper,version:doc.version};
     if(!helper)save(task);
   }
-  function start(task,version){
+  function start(task,version,route=null,seconds=Infinity){
+    advance=route;budget=seconds;
     // A single continuous score preserves ties and releases across the join.
     doc.showPracticePart(handsFor(version.notes));app.afterArrangementChanged();
-    play(task);
+    play(task,version);
   }
   function score(result,tempo,review){
     const run=live;
     live=null;
     if(!run||run.version!==doc.version)return;
-    const {first,last,hand,task,helper}=run,info=result.insight;
+    const {first,last,hand,task,helper,edition}=run,info=result.insight;
     if(!info||first!==info.first||last!==info.last||info.hand!==hand||!result.expected)return;
     const strict=task.stage!=="whole"&&boundaries(doc.allNotes(),b=>doc.barIndexAtBeat(b)).some(p=>p.bar===task.split-1);
-    const {task:next,passed}=assessStep(task,result,tempo,helper,strict);
-    if(!helper)save(next);
+    const entry=entryCheck(review,task.split);
+    if(run.paused||app.state.attempt.changedTempo){
+      entry.ok=false;entry.text="Повторите без пауз и смены темпа.";
+    }else if(entry.ok&&strict&&task.stage!=="whole"){
+      const point=info.transitions?.find(t=>t.bar===task.split-1);
+      if(!point||Math.abs(point.ms)>85)entry.text=point?"Переход неровный · "+point.ms+" мс":"Проверьте последнюю ноту перед переходом.";
+    }
+    const {task:finished,passed}=assessStep(task,result,tempo,helper,strict,entry);
+    if(!helper&&!passed)retry=result;
+    if(!helper)save(finished);
+    budget=Math.max(0,budget-app.state.attempt.seconds);
+    const following=passed&&task.stage==="joined"&&advance?.(task);
+    const next=following||finished;
+    if(following)save(following);
     if(passed&&task.stage==="joined")recordSection(app,{first,last,target:tempo,score:layoutFor(doc).score,route:{join:true}});
     recap.hidden=false;
     node("strong",recap,helper?"Вернёмся к заданию":passed?task.stage==="whole"?"Песня сыграна целиком":
       "Получилось · "+stages[task.stage]:"Повторим · "+stages[task.stage]);
     const row=node("div",recap,"","pianoButtons");
     const range=stepRange(next,doc.barCount());
+    const duration=playTime(doc,{...range,tempo:next.tempo,lead:elements.countInToggle.checked});
+    if(duration>budget){
+      node("small",recap,"Следующий проход сохранён. На него нужно ещё "+Math.ceil(duration/60)+" мин.");
+      action(row,"Завершить занятие",()=>{dismiss();app.open("home");});
+    }
+    if(following)node("small",recap,"Следующий стык · "+next.split+" → "+(next.split+1));
     action(row,(helper?"Вернуться · ":"")+stages[next.stage]+" · "+rangeName(range.first,range.last)+" · "+next.tempo+" %",
-      ()=>play(next));
+      ()=>play(next,edition));
+    if(following)action(row,"Контроль целиком",()=>play(finished,edition));
+    if(!helper&&result.hits){
+      row.before(node("small",recap,entry.text,"entryVerdict"));
+      if(!passed){
+        const bar=entry.bar??task.split;
+        sample=preview(app,row,"Послушать вход",()=>({notes:doc.allNotes(),tempo:task.tempo,
+          first:doc.beatAtBarIndex(Math.max(0,bar-1)),last:doc.beatAtBarIndex(bar+1)}));
+        const repeat=action(row,"Повторить вход",()=>play(next,edition,{entry:true,range:{first:Math.max(0,bar-1),last:bar}}));
+        if(!entry.ok)row.prepend(repeat);
+      }
+    }
     if(!passed&&!helper&&next.failures>=2){
-      if(next.tempo>40)action(row,"Медленнее · "+Math.max(40,next.tempo-15)+" %",()=>play(next,{tempo:Math.max(40,next.tempo-15)}));
+      if(next.tempo>40)action(row,"Медленнее · "+Math.max(40,next.tempo-15)+" %",()=>play(next,edition,{tempo:Math.max(40,next.tempo-15)}));
       for(const hand of ["right","left"]){
         if(doc.onsetsIn(doc.beatAtBarIndex(first),doc.beatAtBarIndex(last+1),hand).length)
-          action(row,hand==="right"?"Только правая":"Только левая",()=>play(next,{hand}));
+          action(row,hand==="right"?"Только правая":"Только левая",()=>play(next,edition,{hand}));
       }
     }
     compare.render(recap,row,review,{first,last,kind:task.stage+(helper?"-help":""),edition:task.key},
-      helper?null:range=>play(next,{range}));
+      helper?null:range=>play(next,edition,{range}));
+    if(!helper&&passed){
+      if(task.stage==="whole")node("small",recap,info.recital?.qualified?"Цель достигнута":"Сыграно целиком · "+info.recital?.reason);
+      const anchor=entry.bar??task.split;
+      action(row,"Завтра наизусть · такт "+(anchor+1),()=>{
+        const book=doc.provenance?.piano17;
+        if(!book||book.source!==task.source)return;
+        const bars=Array.from({length:doc.barCount()},(_,i)=>({a:doc.beatAtBarIndex(i),b:doc.beatAtBarIndex(i+1)}));
+        // A practice score groups notes by hand. Use the original edition order for the lesson key.
+        const end=Math.min(doc.barCount()-1,anchor+1);
+        const plan=lessonPlan({...book,first:anchor,last:end},edition,bars,"");
+        const pin=pinFor(book,{...plan,tempo:task.tempo,step:"memory",started:true},edition,bars);
+        const updated=pin&&schedulePin(book,{...pin,anchor:true},nextDate());
+        if(!updated){app.notify("Нет места для нового задания.");return;}
+        setBook(doc,updated);saveBook(app);dismiss();app.open("home");
+      });
+    }
+    if(!helper&&!entry.ok&&result.hits){
+      const other=recap.querySelector(".lessonFinding");
+      if(other&&other.textContent.startsWith("Такт "+(entry.bar+1)+" · "))other.remove();
+    }
     action(row,"К карте песни",()=>{dismiss();openIntent(app,{journey:next});});
     action(row,"Продолжить позже",()=>{dismiss();app.open("home");});
   }
-  return {start,score,clear,dismiss,active:()=>!!live};
+  return {start,score,clear,dismiss,retry:result=>retry===result,pause:()=>{if(live)live.paused=true;},active:()=>!!live};
 }

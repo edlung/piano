@@ -141,7 +141,7 @@ export function createSync({owner,app,snapshot}) {
         if(same && (link.writer===row.id || link.fresh)) {
           link.pianoBase=pianoBase;
           if(link===linked()&&!alike(sent,pianoBase)){
-            const merged=mergeBooks(sent,doc.provenance?.piano17??null,pianoBase);
+            const merged=mergeBooks(sent,doc.provenance?.piano17??null,pianoBase,()=>doc);
             if(merged){
               setBook(doc,merged);void app.drafts.snapshot();
               link.received=merged;

@@ -1,3 +1,4 @@
+import {dueSummary as assignmentSummary} from "./study-agenda.js";
 import {phraseEnd} from "./daily-plan.js";
 import {mergeSpeeds} from "./speed-record.js";
 import {combineStage} from "./performance.js";
@@ -116,6 +117,7 @@ export function makeJournal(app,rows,study) {
   const now=Date.now();
   const current={version:1,score:study.score,zone:zoneOf(overview()),events:eventsFor(mine),
     incompleteUntil:mine.some(r=>!r.attemptId)&&!old?now+7*day:0,
+    assignment:assignmentSummary(doc.provenance?.piano17),
     bridge:recurringBoundary(sessions)??null,
     opening:{first:layout.first,last:phraseEnd(doc,layout.first)},
     seconds:Math.ceil(doc.timeMap.beatToSeconds(doc.endBeat())),bars:layout.playable.length,

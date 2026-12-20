@@ -2,8 +2,8 @@ import {pieces,study} from "./studies18.mjs";
 import {mapScore} from "../../apps/web/src/studio/piano-score.js";
 import {detectForm} from "../../apps/web/src/studio/song-form.js";
 
-export function checkForms(){
-  return pieces.map(piece=>{
+export function checkForms(studies=pieces){
+  return studies.map(piece=>{
     const {id,song,map,notes,total,truth}=study(piece);
     const score=mapScore({song,timeMap:map,barCount:()=>total,allNotes:()=>notes,
       beatAtBarIndex:i=>map.beatAtBar(i),barIndexAtBeat:b=>map.barAtBeat(b).bar});

@@ -5,7 +5,11 @@ test.use({serviceWorkers:"block",reducedMotion:"reduce"});
 
 const panel=p=>p.locator(".studioDialog");
 const button=(p,name)=>panel(p).getByRole("button",{name,exact:true});
-const click=(p,name)=>button(p,name).click();
+async function click(p,name){
+  if(name.startsWith("Повтор на завтра")&&await p.locator(".futureReviews:not([open])").count())
+    await p.locator(".futureReviews > summary").click();
+  await button(p,name).click();
+}
 const field=(p,name)=>panel(p).getByLabel(name,{exact:true});
 const press=(p,key)=>p.locator('.key[data-pitch="'+key+'"]').click({force:true});
 async function enter(p){
@@ -66,6 +70,7 @@ test("two assignments retain the played range, matching takes and the old editio
   await click(page,"Тише");await click(page,"Принять правку");
   await expect(button(page,"Заниматься по прежней")).toBeVisible();
   await close(page);await page.locator("#home").click();
+  await page.locator(".futureReviews > summary").click();
   const second=page.locator(".assignmentTile").filter({hasText:"Такт 2"});
   await second.locator("summary").click();await second.locator("input").fill("2050-04-17");
   await second.getByRole("button",{name:"Перенести",exact:true}).click();

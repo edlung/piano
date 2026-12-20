@@ -119,6 +119,7 @@ export function writeBook(app,session,current,position){
 
 export function saveBook(app){
   app.drafts.started();
-  void app.drafts.snapshot();
+  const stored=app.drafts.snapshot();
   if(app.library.linked())void app.library.schedule();
+  return stored;
 }

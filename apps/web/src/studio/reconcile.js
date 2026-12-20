@@ -1,4 +1,6 @@
 import {withPlan,restoredBook} from "../piano-migration.js";
+import {projectDocument} from "./edition-merge.js";
+import {dueSummary} from "./study-agenda.js";
 import {mergeBooks} from "./book-merge.js";
 import {mergeWeeks,restoreWeek,follows} from "./week-record.js";
 import {entryKey} from "../practice-history.js";
@@ -33,7 +35,7 @@ export function reconcile(local,remote,advance=false,base=undefined) {
   const a=local.provenance?.lesson,b=remote.provenance?.lesson;
   if(local.documentId!==remote.documentId || !a?.study?.score || !b?.study?.score ||
     !a.journal || !b.journal || !Number.isSafeInteger(remote.revision) || musicalData(local)!==musicalData(remote)) return null;
-  const piano=mergeBooks(base,restoredBook(local.provenance),restoredBook(remote.provenance));
+  const piano=mergeBooks(base,restoredBook(local.provenance),restoredBook(remote.provenance),()=>projectDocument(local));
   if(piano===false)return null;
   // Practising a generated edition can temporarily use a different layout.
   // Keep its events and course, never mark cells from it on the source score.
@@ -44,6 +46,7 @@ export function reconcile(local,remote,advance=false,base=undefined) {
   const other=root===a?b:a;
   if(split&&other.study.week)return null;
   const journal=combineJournal(root.journal,other.journal);
+  if(piano)journal.assignment=dueSummary(piano);
   const localWeek=restoreWeek(a.study.week),remoteWeek=restoreWeek(b.study.week);
   // Unrelated programmes represent different choices. Neither can silently
   // replace the other in a concurrent write.

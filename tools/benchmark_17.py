@@ -14,10 +14,13 @@ from workers.audio_analysis.audio_import import AudioToMidiService
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--additional", action="store_true", help="Include the eight 1.8 holdout recordings")
+    parser.add_argument("--holdout", action="store_true", help="Include the frozen 1.9 studies")
     args = parser.parse_args()
     scores = json.loads(subprocess.check_output(["node", "tools/astra_songs/studies17.mjs"]))
     if args.additional:
         scores.update(json.loads(subprocess.check_output(["node", "tools/astra_songs/studies18.mjs"])))
+    if args.holdout:
+        scores.update(json.loads(subprocess.check_output(["node", "tools/astra_songs/studies19.mjs"])))
     with tempfile.TemporaryDirectory(prefix="piano17-") as tmp:
         for name, reference in scores.items():
             work = Path(tmp) / name

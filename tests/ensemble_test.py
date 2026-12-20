@@ -43,6 +43,24 @@ def test_recurring_partials_require_a_repeated_same_attack_in_a_confirmed_chord(
         assert not run(**kwargs)
 
 
+def test_wide_and_upper_witnesses_keep_bare_octaves_and_independent_voices():
+    def filtered(witness, velocity=83, length=0.25):
+        rows, ids = [], []
+        for at in [0, 4]:
+            upper = note(76, at, 75)
+            ids.append(upper.id)
+            other = note(witness, at, velocity)
+            other.duration = length
+            rows.extend([note(64, at, 70), upper, other])
+        info = {"primaryOnly": ids, "alternateOnly": [], "suspect": []}
+        track = SimpleNamespace(id="p", analysis={"tempo": 120, "comparison": info}, notes=rows)
+        consensus(track, True, TimelineMidiNote)
+        return [n["pitch"] for n in info.get("filteredPrimary", [])]
+
+    assert filtered(46) == filtered(79) == [76, 76]
+    assert not filtered(52) and not filtered(79, 70) and not filtered(79, length=1.1)
+
+
 def test_primary_only_is_reviewable_and_merge_rejects_an_overlapping_same_key():
     original = [note(60, 0), note(72, 0.03, 42), note(67, 1)]
     track = SimpleNamespace(id="take", notes=original, analysis={"tempo": 120})

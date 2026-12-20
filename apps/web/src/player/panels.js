@@ -171,6 +171,12 @@ export function createPanels(player) {
       const course=player.studio?.course.report();
       const reason=player.studio?.day.retryReason(summary) || (course?.result===summary && course.reason);
       const take=summary.insight?.recital;
+      if(!take&&player.studio?.repeatTransition(summary)){
+        elements.resultTitle.textContent="Закрепим переход";
+        elements.resultStars.hidden=true;
+        elements.resultTip.hidden=true;
+        return;
+      }
       if(take) {
         elements.resultTitle.textContent=take.label;
         elements.resultTip.textContent=take.reason;
