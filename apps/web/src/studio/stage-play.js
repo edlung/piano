@@ -1,3 +1,5 @@
+import {flowReport} from "./flow-report.js";
+import {sections} from "./keyboard-route.js";
 import {seamReport} from "./fragment-joins.js";
 import {timingReport} from "./stage-timing.js";
 import {captureStage} from "./stage-feedback.js";
@@ -67,7 +69,19 @@ export function stageResult(piece,session,complete){
     }
     for(const bar of session.extraBars??[])add(bar,"extra");
   }
-  return {...(piece.bridge?{seam:seamReport(piece,session)}:{}),timing:complete&&score.hits?timingReport(piece,session,map):null,
+  const seams=[];
+  if(status==="full"&&piece.first==null&&piece.notes.length){
+    const edges=new Set(sections(piece).map(p=>p.first));
+    for(const p of piece.phrases??[]){edges.add(p.first);edges.add(p.last+1);}
+    for(const last of edges){
+      const split=map.beatAtBar(last);
+      if(!last||split>=piece.end)continue;
+      const pedalAtSplit=(session.pedals??[]).findLast(e=>e.beat<=split)?.down;
+      const check=seamReport({...piece,bridge:true,split},{...session,pedalAtSplit});
+      if(check.partial||check.miss)seams.push({last,kind:check.partial?"seamUnknown":"seamMiss"});
+    }
+  }
+  return {...(seams.length?{seams}:{}),flow:complete&&score.hits?flowReport(piece,session,map):null,...(piece.bridge?{seam:seamReport(piece,session)}:{}),timing:complete&&score.hits?timingReport(piece,session,map):null,
     complete:take.complete,status,hits:score.hits,accuracy:take.silent||!complete?null:score.accuracy,
     expected:notes.length,extras:score.extras,rhythm:complete&&score.hits?rhythm:null,issues:[...issues.values()],
     bar:result.missedBar??spot?.index,reason:result.qualified?"Уверенный проход":result.reason};
@@ -95,8 +109,12 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
   const pedal=e=>{
     if(!playing)return;
     sample?.pedal(e.detail,elapsed());
+    if(!piece.bridge){
+      group.pedals??=[];
+      group.pedals.push({beat:activeBeat(),down:!!e.detail});
+    }
+    group.pedalSeen=true;
     if(piece.bridge){
-      group.pedalSeen=true;
       if(activeBeat()<=piece.split)group.pedalAtSplit=!!e.detail;
     }
   };
@@ -143,7 +161,7 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
     }else audio.playNote(pitch,.42,velocity||75);
     const beat=map.secondsToBeat(start+t*ratio);
     const matched=judgeNoteOn(group,piece.notes,{pitch,beat});
-    if(piece.bridge&&midi&&matched.note){
+    if(midi&&matched.note){
       group.midi??=new Set();group.midi.add(matched.note.id);down.set(pitch,matched.note.id);
     }
     sample?.attack(pitch,velocity,t,matched,midi);
@@ -165,6 +183,14 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
     const value=t<0?"Отсчёт · "+Math.min(3,Math.ceil(-t*3/count)):"Такт "+(map.barAtBeat(beat).bar+1)+" · "+
       durationText(Math.ceil(Math.max(0,piece.seconds-t)));
     if(status.textContent!==value)status.textContent=value;
+    if(piece.mode==="flow"&&!piece.reading){
+      const pos=map.barAtBeat(beat);
+      const anchor=piece.anchor??piece.first;
+      const pulse=Math.floor(pos.beatInBar*pos.meter.denominator/4)+1;
+      const text=pos.bar<anchor?"Вход в такте "+(anchor+1):"Доля "+pulse+" · держите пульс";
+      if(now.textContent!==text)now.textContent=text;
+      return;
+    }
     if(!piece.reading){if(!now.textContent)now.textContent="Наизусть";return;}
     const list=piece.notes;
     while(index<list.length&&list[index].startBeat<beat-.22)index++;

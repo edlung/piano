@@ -122,6 +122,13 @@ export function report(panel,state,app,tools,requested=null){
       if(diff!=null)facts.push((diff>0?"+":"")+diff+" п. п. к прошлому прогону");
     }else facts.push("без оценки");
     node("small",block,facts.join(" · "));
+    if(row.seams?.length)node("small",block,row.seams.some(s=>s.kind==="seamUnknown")?
+      "Не хватило данных MIDI об удержании или педали. Проверьте переход вместе.":"Проверьте удержание на переходе.");
+    if(row.flow){
+      node("small",block,row.flow.text,"flowReport");
+      const current=state.line.find(p=>pieceKey(reference(p))===pieceKey(row.ref));
+      if(current)action(block,"Играть дальше · такт "+(row.flow.bar+1),()=>tools.recover(current,row.flow.bar));
+    }
     if(row.timing)node("small",block,(row.timing.bar==null?"":"Такт "+(row.timing.bar+1)+" · ")+row.timing.message,"timingAdvice");
     const {guard,repeat,warning}=comparison(row);
     explain(block,row,tools.samples?.get(now.id+"/"+i),tools.listen,guard,repeat,warning);

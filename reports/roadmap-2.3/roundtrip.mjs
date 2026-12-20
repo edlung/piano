@@ -6,7 +6,7 @@ import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
 // Pass v2.2.0 static files for the 2.3 check or v2.3.0 static files and --24 for the 2.4 check.
 if(!process.argv[2])throw new Error("Expected the archived storage/static directory");
-const latest=process.argv.includes("--25")?25:process.argv.includes("--24")?24:23,prior=latest-1;
+const latest=process.argv.includes("--26")?26:process.argv.includes("--25")?25:process.argv.includes("--24")?24:23,prior=latest-1;
 const versions={[prior]:resolve(process.argv[2]),[latest]:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
@@ -137,7 +137,7 @@ async function round(p){
      if(!program)await btn("Добавить текущую пьесу в программу").click();
      await expect($(".concertItem")).toHaveCount(2);
      if(!program){
-       if(latest===25){
+       if(latest>=25){
          const journey=$(".keyboardJourney > summary").first();
          await journey.click();
          const speed=$(".sectionRoute input[type=number]");
@@ -192,7 +192,7 @@ async function round(p){
        return {line:v[0].line,steps:v[0].steps,history:v[0].history,others:v[0].others,fragments:v[0].fragments};
      });
      assert(current.line.length&&current.steps[0].proof&&current.history.length);
-     if(latest===25)assert(current.fragments.some(e=>e.tempo===65));
+     if(latest>=25)assert(current.fragments.some(e=>e.tempo===65));
      if(latest>=24)assert(current.steps.some(s=>s.result==="hint"));
      await close(p);
      if(program)assert.deepEqual(current,program);

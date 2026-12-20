@@ -1,4 +1,4 @@
-// Read-only diagnostics on v2.5.0. Local test music, disposable offline browser profiles.
+// Acceptance on 2.6. Local test music, disposable offline browser profiles.
 import {expect} from "@playwright/test";
 import {EXAMPLES} from "../../apps/web/src/examples.js";
 import {add,button,click,open,close,perform,photo,verify} from "../roadmap-2.2/browser.mjs";
@@ -42,6 +42,8 @@ async function resume(p,engine){
   await photo(p,engine+"-resume");
   await task.locator(".dayStart").first().click();
   await expect(stage).toBeVisible();
+  await expect(stage).toContainText("Такты 3–4 · Правая · стык");
+  await expect(stage.locator(".stageNotes")).toHaveText("Наизусть");
   console.log(engine,"reopened",await stage.locator("small").first().innerText());
   await click(p,"Остановить исполнение");
 }
@@ -69,6 +71,8 @@ async function renewal(p,engine){
   await click(p,"Сыграть пьесу целиком");await perform(p,[2,2,2]);
   await expect(p.locator(".concertReport")).toContainText("Полное исполнение",{timeout:15000});
   await week.scrollIntoViewIfNeeded();
+  await expect(week).toContainText("Проверено в срок · 3 из 3");
+  await expect(week).toContainText("Предыдущие проверки · 0 из 3");
   console.log(engine,"next full",await week.innerText());
   await photo(p,engine+"-renew");
 }
@@ -99,6 +103,7 @@ async function other(p,engine){
   // The first card can be the placeholder before local programmes finish loading.
   console.log(engine,"first paint",await task.locator(".dayStart").first().innerText());
   await p.waitForTimeout(1500);
+  await expect(task).not.toContainText("Сыграть Luna целиком");
   console.log(engine,"after check",await task.innerText());
   await photo(p,engine+"-again");
 }

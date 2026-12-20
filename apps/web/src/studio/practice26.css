@@ -1,0 +1,24 @@
+.studioPanel .sectionRoute :is(.bridgeMap,.chainRoute){
+  min-width:0;border-top:1px solid #ffffff1c;padding-top:4px
+}
+.studioPanel .sectionRoute :is(.bridgeMap,.chainRoute)[open],.studioPanel .bridgeRow{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px
+}
+.studioPanel .sectionRoute :is(.bridgeMap,.chainRoute) summary{
+  min-height:44px;line-height:1.35;cursor:pointer;padding:10px 0
+}
+.studioPanel .bridgeRow,.studioPanel .flowReport{
+  border-left:3px solid var(--mint,#82e6cf);border-radius:5px 12px 12px 5px;
+  background:#50dfbe0e;padding:10px 12px;line-height:1.45
+}
+.studioPanel .sectionRoute :is(.chainRoute,.bridgeMap) button{min-height:44px;width:100%}
+.studioPanel .jointWeek[open] small,.studioPanel .flowReport{display:block;margin-block:6px}
+.studioPanel .chainRoute>button+button,.studioPanel .bridgeMap>.bridgeRow+.bridgeRow{margin-top:5px}
+.studioPanel .chainRoute>.flowAnchor{margin-block:8px}
+.studioPanel .flowAnchor{display:flex;gap:6px;flex-wrap:wrap}
+.studioPanel .flowAnchor small{flex-basis:100%}
+.studioPanel .sectionRoute .flowAnchor button{width:auto;min-width:44px}
+.studioPanel .flowAnchor button[aria-pressed=true]{background:var(--mint,#82e6cf);color:#161328}
+@media (prefers-reduced-motion:no-preference){
+  .studioPanel .sectionRoute details[open] .bridgeRow,.studioPanel .flowReport{animation:practice-arrive .18s ease-out}
+}

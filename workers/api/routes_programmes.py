@@ -134,6 +134,7 @@ class Delivery(Strict):
     fragments: list[FragmentEvent] = Field(default_factory=list, max_length=32768)
     positions: dict[Identity, FragmentCursor] | None = Field(default=None, max_length=100)
     v24: bool = False
+    v26: bool = False
     close: ClosePeriod | None = None
     bookings: list[Booking] = Field(default_factory=list, max_length=512)
     cursors: dict[Identity, Cursor] | None = Field(default=None, max_length=100)
@@ -372,7 +373,12 @@ def fragment_page(raw: str, change: Delivery, response: Reply) -> str:
         raise HTTPException(422, "Fragment cursors required")
     target = change.item.id if change.item and not response.conflict else None
     result, response.fragments, response.restarts, more = sync_fragments(
-        raw, {p.id for p in response.items}, target, [] if response.conflict else change.fragments, change.positions
+        raw,
+        {p.id for p in response.items},
+        target,
+        [] if response.conflict else change.fragments,
+        change.positions,
+        change.v26,
     )
     response.more |= more
     return result

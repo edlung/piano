@@ -1,5 +1,8 @@
 // The sheet reads the same frozen programme used by My Day. Keep attempts
 // independent from full recital history, including after a reload or rollback.
+import {recovery} from "./flow-report.js";
+import {restorePart,span,together} from "./continuity.js";
+import {connectionPanel} from "./connection-panel.js";
 import {scope} from "./import-cache.js";
 import {pieceKey,reference} from "./programme-events.js";
 import {tag,mergeFragments,forItem,makeEvent,positionOf,achieved,nextPart,streak,dayHere} from "./fragment-events.js";
@@ -24,7 +27,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
   const goal=score.tempo;
   function problem(){
     busy=false;status.textContent="Место не сохранено. Проверьте память и повторите действие.";
-    panel.querySelectorAll("button").forEach(b=>b.disabled=false);
+    status.scrollIntoView({block:"nearest"});
   }
   async function commit(event){
     if(!valid()||busy)return false;
@@ -41,34 +44,49 @@ export function keyboardJourney(parent,item,app,tools,opened){
     const clip=sectionScore(score,part,tempo);
     const mark=marks[index],all=state.done===route.length;
     const selected=route.filter(p=>achieved(rows,p,tempo).target).length;
-    const change=async(i,t,lock=hold)=>{
-      if(await commit(makeEvent(item,rows,route[i],"move",i,t,lock)))draw();
+    const last=restorePart(score,route,joins,state.last);
+    const change=async(i,t,lock=hold,option=route[i])=>{
+      if(await commit(makeEvent(item,rows,option,option.mode||"move",i,t,lock)))draw();
     };
-    async function run(which=part,repetitions=1,drill=false){
+    async function run(which=part,repetitions=1,drill=false,localOnly=false,help=false){
       if(!valid()||busy||!speed.reportValidity()||state.conflicts.length)return;
       const pace=speed.valueAsNumber;
       const exercise=sectionScore(score,which,pace);
       if(!playable(exercise,app)){status.textContent="Для этого упражнения нужен MIDI.";return;}
-      if(!await commit(makeEvent(item,rows,part,"move",index,pace,hold)))return;
+      status.replaceChildren();
+      const source=drill?(feedback?.origin??feedback?.which??part):which;
+      if(!localOnly&&!await commit(makeEvent(item,rows,source,source.mode||"move",index,pace,hold))){
+        if(valid()){
+          status.textContent+=" Можно сыграть без записи позиции и результата.";
+          fold.closest(".concertBody")?.querySelector(".retryConcert")?.remove();
+          action(status,"Повторить запуск",()=>run(which,repetitions,drill,false,help));
+          action(status,"Сыграть без сохранения",()=>run(which,repetitions,drill,true));
+        }
+        return;
+      }
+      if(help)exercise.reading=true;
       const play=n=>{
         const name=item.title+" · "+rangeName(which.first,which.last)+" · "+hands[which.hand]+
-          (drill?" · повтор "+n+" из "+repetitions:which.bridge?" · стык":"")+" · без полного зачёта";
+          (drill?" · повтор "+n+" из "+repetitions:which.bridge?" · стык":which.mode==="flow"?" · играть дальше":which.mode?" · фраза":"")+
+          (localOnly?" · без сохранения":" · без полного зачёта");
         let sample;
         tools.practice(exercise,name,async result=>{
           if(scope()!==owner)return;
           if(drill&&n<repetitions&&result.complete&&result.hits){play(n+1);return;}
           const ok=passed(result);
-          const details={id:key,which,result,sample,tempo:pace,drill};
-          if(drill||["stopped","silent"].includes(result.status)){
+          const details={id:key,which,result,sample,tempo:pace,drill,origin:source,localOnly};
+          if(localOnly||drill||which.mode==="flow"||["stopped","silent"].includes(result.status)){
             tools.restore(details);return;
           }
-          const e=makeEvent(item,rows,which,ok?"win":"miss",index,pace,hold);
-          if(ok&&!which.bridge)e.index=nextPart(route,rows.concat(e),index,goal,pace);
+          const kind=which.mode==="chain"?(ok?"chainWin":"chainMiss"):ok?"win":"miss";
+          const e=makeEvent(item,rows,which,kind,index,pace,hold);
+          if(ok&&!which.bridge&&!which.mode)e.index=nextPart(route,rows.concat(e),index,goal,pace);
           const written=await tools.write(e);
           tools.restore({...details,unsaved:written?null:e});
         },take=>{sample=take;});
       };
-      play(1);
+      if(help)tools.protect(item,which.first,which.last,()=>play(1));
+      else play(1);
     }
     node("strong",panel,"Разобрано по частям · "+state.done+" из "+route.length);
     const summary=node("div",panel,"","partMarks");
@@ -81,8 +99,9 @@ export function keyboardJourney(parent,item,app,tools,opened){
     if(state.conflicts.length){
       node("small",panel,"На устройствах выбраны разные места. Все достижения сохранены. Откуда продолжить?");
       for(const p of state.conflicts){
-        const option=route[p.index];
-        action(panel,rangeName(option.first,option.last)+" · "+hands[option.hand]+" · "+p.tempo+" %",()=>change(p.index,p.tempo,p.hold));
+        const option=restorePart(score,route,joins,p)??route[p.index];
+        const type=option.bridge?"Переход":option.mode==="flow"?"Играть дальше":option.mode?"Фраза":"Фрагмент";
+        action(panel,type+" · "+rangeName(option.first,option.last)+" · "+hands[option.hand]+" · "+p.tempo+" %",()=>change(p.index,p.tempo,p.hold,option));
       }
       return;
     }
@@ -91,15 +110,22 @@ export function keyboardJourney(parent,item,app,tools,opened){
       const note=node("section",panel,"","partVerdict");
       note.tabIndex=-1;note.setAttribute("role","status");
       node("small",note,rangeName(which.first,which.last)+" · "+hands[which.hand]+" · "+feedback.tempo+" %");
-      node("p",note,advice(result));
+      node("p",note,feedback.localOnly?"Локальная игра завершена. Позиция и итог не сохранены.":advice(result));
+      if(result.flow){
+        node("small",note,result.flow.text,"flowReport");
+        const target=recovery(score,result.flow.bar,which.hand);
+        if(target)action(note,"Играть дальше · такт "+(result.flow.bar+1),()=>run(target));
+      }
+      if(feedback.drill)action(note,"Вернуться к упражнению",()=>run(feedback.origin??part));
       if(unsaved){
+        fold.closest(".concertBody")?.querySelector(".retryConcert")?.remove();
         node("small",note,"Итог остался на этом экране.");
         action(note,"Повторить сохранение",async()=>{
           if(await commit(unsaved)){feedback.unsaved=null;status.textContent="Итог сохранён.";draw();}
         });
       }
       if(!passed(result)&&result.status!=="stopped"&&result.status!=="silent"){
-        const retry=()=>run(feedback.drill?part:which);
+        const retry=()=>run(feedback.drill?feedback.origin??part:which);
         action(note,which.bridge?"Повторить переход":"Повторить фрагмент",retry,"primaryButton");
         const more=node("details",note);
         node("summary",more,"Короткий повтор");
@@ -125,7 +151,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
     choice.value=String(index);choice.onchange=()=>change(Number(choice.value),tempo);
     const speed=/** @type {HTMLInputElement} */(node("input",node("label",panel,"Темп, %")));
     speed.type="number";speed.min="40";speed.max="120";speed.value=String(tempo);speed.required=true;
-    speed.onchange=()=>{if(speed.reportValidity())void change(index,speed.valueAsNumber);};
+    speed.onchange=()=>{if(speed.reportValidity())void change(index,speed.valueAsNumber,hold,last??part);};
     if(mark.best)node("small",panel,"Лучший точный темп · "+mark.best+" %");
     if(clip.crosses)node("small",panel,"На границе есть удержание или педаль. Проверьте стык отдельно.");
     if(!part.ready)node("small",panel,rangeName(part.first,part.last)+" · для этого диапазона нужен MIDI.");
@@ -139,7 +165,11 @@ export function keyboardJourney(parent,item,app,tools,opened){
     const pending=joins.find(link=>!achieved(rows,link,tempo).target&&
       (link.ready||app.desk.kit.connected));
     const nextSpeed=Math.min(goal,tempo+5);
-    if(ready&&pending)action(panel,"Соединить такты "+(pending.first+1)+"–"+(pending.last+1)+" · "+hands[pending.hand],
+    if(last&&(last.bridge||last.mode)){
+      const label=last.bridge?"Продолжить переход":last.mode==="chain"?"Продолжить фразу":"Играть дальше";
+      action(panel,label+" · "+rangeName(last.first,last.last)+" · "+hands[last.hand],()=>run(last),"primaryButton").disabled=!playable(sectionScore(score,last,tempo),app);
+    }
+    if(!last&&ready&&pending)action(panel,"Соединить такты "+(pending.first+1)+"–"+(pending.last+1)+" · "+hands[pending.hand],
       ()=>run(pending),"primaryButton");
     const previous=feedback?.which;
     if(!hold&&tempo<goal&&!ready&&previous&&!previous.bridge&&!feedback.drill&&feedback.tempo===tempo&&
@@ -154,7 +184,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
     if(ready)launch.textContent="Повторить с такта "+(part.first+1);
     launch.disabled=!playable(clip,app);
     if(mark.done&&!ready&&state.target!==route.length)node("small",panel,"Отметка ◐ означает разбор в другом темпе.");
-    action(panel,hold?"Предлагать повышение темпа":"Закрепить этот темп",()=>change(index,tempo,!hold));
+    action(panel,hold?"Предлагать повышение темпа":"Закрепить этот темп",()=>change(index,tempo,!hold,last??part));
     if(joins.length){
       const complete=new Set(joins.map(j=>j.last));
       for(const j of joins)if(!achieved(rows,j,tempo).target)complete.delete(j.last);
@@ -171,6 +201,15 @@ export function keyboardJourney(parent,item,app,tools,opened){
       }
     }
     const full=playable(score,app);
+    connectionPanel(panel,{item,app,tools,route,joins,rows,tempo,part,index,last,hold,feedback,run,commit,draw,ready});
+    if(state.target===route.length&&tools.checked(item,rows.filter(e=>e.kind==="win"&&!e.bridge&&e.tempo===goal).at(-1)?.at)){
+      action(panel,"Начать новую проверку",async()=>{
+        if(await commit(makeEvent(item,rows,part,"renew",index,goal))){
+          status.textContent="Сыграйте фрагмент точно в целевом темпе, чтобы открыть новый срок.";
+          draw();
+        }
+      });
+    }
     if(all||app.desk.kit.connected){
       const whole=node("div",panel,"","nextRecital");
       node("small",whole,full?"Полное исполнение проверяется отдельно.":"Для полной пьесы подключите MIDI. Фрагменты доступны здесь.");
@@ -189,8 +228,17 @@ export function keyboardJourney(parent,item,app,tools,opened){
     if(opened?.launch&&opened.id===key){
       opened.launch=false;
       if(opened.full&&full)tools.whole(item,"parts");
-      else if(opened.exercise){
-        const suggested=[part,...joins].find(p=>tag(p)===opened.exercise);
+      else if(opened.bar!=null){
+        const both=recovery(score,opened.bar);
+        const exercise=both&&(both.ready||app.desk.kit.connected)?both:
+          ["right","left"].map(hand=>recovery(score,opened.bar,hand)).find(p=>p?.ready);
+        if(exercise)void run(exercise);
+        else status.textContent="Для возврата подключите MIDI.";
+      }else if(opened.exercise){
+        const {range}=opened;
+        const extra=range?.mode?span(score,range.first,range.last,range.hand,range.mode):null;
+        if(extra&&range.anchor!=null)Object.assign(extra,{anchor:range.anchor});
+        const suggested=[...route,...joins,...together(score,joins),extra].find(p=>p&&tag(p)===opened.exercise);
         if(!suggested){status.textContent="Позиция изменилась. Выберите фрагмент.";return;}
         speed.value=String(opened.tempo);
         void run(suggested);

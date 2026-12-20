@@ -1,7 +1,7 @@
 .studioPanel .sectionRoute :is(.partMarks,.partVerdict,.nextRecital,.joinList[open]){
   display:grid;gap:8px;min-width:0
 }
-.studioPanel .sectionRoute .partMarks{grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:5px}
+.studioPanel .sectionRoute .partMarks{grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:5px}
 .studioPanel .sectionRoute .partMarks small{
   border-radius:9px;padding:6px 8px;color:var(--mint,#a2f4e6);background:#63f0d410;
   line-height:1.35;overflow-wrap:normal

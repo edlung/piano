@@ -10,8 +10,15 @@ export function helpTargets(state,options,queue,week,budget){
   // Recall is played from memory even if the original recital allowed a score.
   const checks=local.filter(o=>o.row.ref&&(!o.row.ref.reading||o.work.due));
   for(const t of week.results){
-    if(t.ref.reading||t.run||t.helped||checks.some(o=>o.code===t.id))continue;
+    if(t.past||t.ref.reading||t.run||t.helped||checks.some(o=>o.code===t.id))continue;
     checks.push({owner:null,row:{ref:t.ref},issue:{bar:t.bar},work:{assisted:false},code:t.id});
+  }
+  for(const goal of week.joints??[]){
+    if(!goal.waiting||goal.reading||goal.helped)continue;
+    for(const bar of [goal.last-1,goal.last]){
+      if(!checks.some(o=>o.issue.bar===bar&&pieceKey(o.row.ref)===goal.key))
+        checks.push({owner:null,row:{ref:goal.ref},issue:{bar},work:{assisted:false}});
+    }
   }
   return (ref,first=null,last=first)=>checks.filter(o=>!o.work.assisted&&pieceKey(o.row.ref)===pieceKey(ref)&&
     (first==null||o.issue.bar>=first&&o.issue.bar<=last));

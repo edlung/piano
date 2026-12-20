@@ -4,6 +4,9 @@ import {reviewQueue} from "./concert-review.js";
 import {followUp} from "./recital-week.js";
 
 import {mergeFragments,readFragments} from "./fragment-events.js";
+import {orderedQueue} from "./programme-sync.js";
+import {fileLimit,segment,assemble,capacity} from "./history-volume.js";
+import {diskText} from "./device.js";
 const format="piano-history-25";
 const id=value=>typeof value==="string"&&/^(?:[a-f0-9-]{36}|legacy-[a-f0-9]{16})$/.test(value);
 const count=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
@@ -22,14 +25,22 @@ export function packHistory(state){
   const history=state.history.filter(h=>h.id&&h.rows.every(r=>r.ref)).map(h=>({
     id:h.id,at:h.at,rows:h.rows.map(summary)}));
   const keys=new Set(history.map(h=>h.id));
-  return {format,history,fragments:state.fragments??[],steps:(state.steps??[]).filter(s=>keys.has(s.id))};
+  const data=segment({format,history,fragments:state.fragments??[],steps:(state.steps??[]).filter(s=>keys.has(s.id))});
+  unpackHistory(data,state);
+  return data;
 }
 
-export function unpackHistory(file,state){
+export function unpackHistory(input,state){
+  const file=assemble(input);
   requireValue([format,"piano-history-24"].includes(file?.format)&&Array.isArray(file.history)&&Array.isArray(file.steps));
   const known=new Set([...state.line,...(state.frozen??[])].map(p=>pieceKey(reference(p))));
   for(const h of state.history)for(const r of h.rows)if(r.ref)known.add(pieceKey(r.ref));
   for(const e of state.fragments??[])known.add(pieceKey(e.ref));
+  const missing=new Set();
+  const check=ref=>{if(!known.has(pieceKey(ref)))missing.add(pieceKey(ref));};
+  for(const h of file.history)for(const row of h.rows)check(row.ref);
+  for(const e of file.fragments??[])check(e.ref);
+  if(missing.size)throw Error("Отсутствуют редакции · "+missing.size+". Сначала откройте соответствующие пьесы.");
   const history=file.history.map(h=>{
     requireValue(id(h.id)&&Number.isSafeInteger(h.at)&&h.at>0&&Array.isArray(h.rows)&&h.rows.length>0&&h.rows.length<=3);
     const rows=h.rows.map(row=>{
@@ -67,7 +78,10 @@ export function unpackHistory(file,state){
   });
   const attempts=new Set(steps.map(s=>s.attempt));
   requireValue(attempts.size===steps.length&&steps.every(s=>!s.proof?.parent||attempts.has(s.proof.parent)));
-  return {history,steps,fragments:readFragments(file.fragments,known)};
+  const fragments=readFragments(file.fragments,known);
+  orderedQueue(steps,e=>e.attempt,e=>e.proof?.parent?[e.proof.parent]:[]);
+  orderedQueue(fragments,e=>e.uid,e=>e.parents);
+  return {history,steps,fragments};
 }
 export function periodPlan(state,day=undefined){
   const list=state.catalogue??[],item=list.find(i=>i.id===state.programId);
@@ -119,9 +133,13 @@ export function periodPanel(fold,state,store,close,active){
     if(ask.disabled)node("small",box,"Сначала синхронизируйте прогоны и подтвердите порядок программы.");
   }else node("small",box,"История этой программы на устройстве.");
   action(box,"Скачать историю",()=>{
-    const data=packHistory(state);
+    let blob;
+    try{
+      blob=new Blob([JSON.stringify(packHistory(state))],{type:"application/json"});
+      if(blob.size>fileLimit)throw Error("Превышен объём файла.");
+    }catch{info.textContent="Не удалось проверить обратное чтение истории. Исходные данные сохранены.";return;}
     const a=document.createElement("a");
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+    a.href=URL.createObjectURL(blob);
     a.download="piano-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
   node("small",box,"Итоги, шаги и фрагменты без звука и нажатий. Восстанавливаются в ту же редакцию, без замены существующих результатов.");
@@ -132,14 +150,36 @@ export function periodPanel(fold,state,store,close,active){
     preview.replaceChildren();
     try{
       const f=input.files?.[0];if(!f)return;
-      if(f.size>40*1024*1024)throw Error("Файл больше 40 МиБ.");
+      if(f.size>fileLimit)throw Error("Файл больше 96 МиБ.");
+      if(f.size>=1024*1024){
+        const disk=node("small",preview,"Проверяем место на сервере…");
+        try{
+          const reply=await fetch("/api/ready",{cache:"no-store",signal:AbortSignal.timeout(3500)});
+          disk.textContent=diskText((await reply.json()).storage);
+        }catch{disk.textContent="Сервер недоступен. Восстановление будет локальным.";}
+      }
       const incoming=unpackHistory(JSON.parse(await f.text()),state);
       if(!active()||input.files[0]!==f)return;
       const history=historyOf(state.history,incoming.history),steps=stepsOf(incoming.steps,state.steps);
       const fragments=mergeFragments(state.fragments,incoming.fragments);
+      capacity(fragments);
+      const added=history.length-state.history.length+steps.length-(state.steps?.length??0)+fragments.length-(state.fragments?.length??0);
+      const duplicate=incoming.history.length+incoming.steps.length+incoming.fragments.length-added;
+      const open=followUp({...state,history,steps,fragments}).results.filter(t=>t.waiting).length;
       info.textContent="Проверено · "+incoming.history.length+" прогонов. Добавится · "+(history.length-state.history.length)+
         " прогонов и "+(steps.length-(state.steps?.length??0))+" шагов. Новых отметок по частям · "+(fragments.length-(state.fragments?.length??0));
-      action(preview,"Восстановить историю",()=>store({...state,history,steps,fragments}));
-    }catch(e){info.textContent="Восстановление недоступно. Проверьте формат и редакции пьес.";}
+      node("small",preview,"Новых событий · "+added+" · повторных · "+duplicate+" · отсутствующих редакций · 0 · открытых проверок · "+open);
+      const confirm=action(preview,"Восстановить историю",async()=>{
+        if(!active()||!box.isConnected||input.files[0]!==f)return;
+        confirm.disabled=true;
+        if(!await store({...state,history,steps,fragments})){
+          info.textContent="Не удалось записать историю. Проверьте память устройства.";
+          confirm.disabled=false;
+        }
+      });
+    }catch(e){
+      info.textContent="Восстановление недоступно. "+(/^(Отсутствуют|История упражнений|Часть истории|Файл больше)/.test(e.message)?
+        e.message:"Проверьте формат и редакции пьес.");
+    }
   };
 }

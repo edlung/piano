@@ -6,9 +6,13 @@ import {hands} from "./elements.js";
 export function transitions(score,parts){
   const map=createTimeMap(score);
   const result=[];
-  for(const j of [...new Set(parts.map(p=>p.first))].slice(1)){
+  const edges=new Set([...new Set(parts.map(p=>p.first))].slice(1));
+  for(const p of score.phrases??[])for(const edge of [p.first,p.last+1])
+    if(edge>0&&map.beatAtBar(edge)<score.end)edges.add(edge);
+  for(const j of [...edges].sort((a,b)=>a-b)){
     const start=map.beatAtBar(j-1),split=map.beatAtBar(j),end=map.beatAtBar(j+1);
     const pair=score.notes.filter(n=>n.startBeat>=start&&n.startBeat<end);
+    if(!pair.length)continue;
     const separate=!layout({notes:pair,reading:false}).ready&&pair.every(n=>["left","right"].includes(n.hand));
     for(const hand of separate?["left","right"]:["both"]){
       const notes=hand==="both"?pair:pair.filter(n=>n.hand===hand);

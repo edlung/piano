@@ -12,6 +12,7 @@ export function sections(score){
     group.push(n);bars.set(index,group);
   }
   const rows=[...bars],out=[];
+  const cuts=new Set((score.phrases??[]).flatMap(p=>[p.first,p.last+1]));
   // Keep each attack in one assessed exercise. At a wide bar, keep both
   // hands on the same bar range so either can serve as the accompaniment.
   for(let i=0;i<rows.length;){
@@ -20,6 +21,7 @@ export function sections(score){
     const possible=list=>duet?sides.every(h=>fits(list.filter(n=>n.hand===h))):fits(list);
     let j=i,notes=initial;
     if(possible(initial))while(j+1<rows.length&&rows[j+1][0]-first<8){
+      if(cuts.has(rows[j+1][0]))break;
       const joined=notes.concat(rows[j+1][1]);
       if(!possible(joined)||duet&&fits(rows[j+1][1]))break;
       notes=joined;j++;
