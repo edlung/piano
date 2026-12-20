@@ -1,3 +1,6 @@
+import {concertCalendar} from "./concert-calendar.js";
+import {addEntryButton} from "./entry-training.js";
+import {entryReason,proofText} from "./entry-focus.js";
 import {levels} from "./piano-score.js";
 import {node,action,rangeName} from "./elements.js";
 import {recentGoal,targetFor} from "./performance-goal.js";
@@ -57,10 +60,11 @@ export function goalCard(app,hero,session,count,commit,choose,start){
     const tempo=session.config.tempo;
     speed.value=String(tempo);go.disabled=locked||!task;apply.disabled=locked;
     title.textContent="Моя пьеса · "+(progress.wins.length?progress.label:tempo+" %");
-    status.textContent=[progress.label,"Уровень «"+levels[session.level]+"»",goal.reading?"С нотами":"Наизусть","Обе руки",tempo+" %",
+    status.textContent=[proofText(progress),"Уровень «"+levels[session.level]+"»",goal.reading?"С нотами":"Наизусть","Обе руки","Темп "+tempo+" %",
       saved?.date,goal.entries.length?"Входы "+goal.entries.map(i=>i+1).join(", "):"Общий контроль"].filter(Boolean).join(" · ");
-    if(progress.latest)status.textContent+=". "+progress.latest.day+" · "+progress.latest.accuracy+" % · "+progress.latest.reason;
+    if(progress.latest)status.textContent+=". "+progress.latest.day+" · точность "+progress.latest.accuracy+" % · "+entryReason(progress.latest,plan);
     tip.hidden=false;parts.replaceChildren();
+    if(plan?.edition===goal.id)addEntryButton(app,parts,book());
     for(const p of ctx.route.slice(0,64)){
       const hits=ctx.rows.filter(t=>t.same&&t.joined&&t.first<=p.first&&t.last>=p.last);
       const best=Math.max(0,...hits.map(t=>t.tempo),...(progress.wins.length?[tempo]:[]));
@@ -78,10 +82,12 @@ export function showGoal(head,app,book){
   if(!plan?.edition||!plan.goal&&!plan.results?.length)return;
   const progress=recentGoal(plan);
   const box=node("section",head,"","goalSummary");
-  node("strong",box,progress.label);
-  node("small",box,["Уровень «"+levels[book.level]+"»","Обе руки",book.config.tempo+" %",plan.goal?.reading?"С нотами":"Наизусть",plan.goal?.date].filter(Boolean).join(" · "));
-  if(progress.latest)node("small",box,progress.latest.day+" · "+progress.latest.accuracy+" % · "+
-      (progress.confirmed?"Поддерживайте форму короткими повторами.":progress.latest.reason));
+  node("strong",box,proofText(progress));
+  node("small",box,["Уровень «"+levels[book.level]+"»","Обе руки","Темп "+book.config.tempo+" %",plan.goal?.reading?"С нотами":"Наизусть",plan.goal?.date].filter(Boolean).join(" · "));
+  if(progress.latest)node("small",box,progress.latest.day+" · точность "+progress.latest.accuracy+" % · "+
+      (progress.confirmed&&progress.latest.qualified?"Поддерживайте форму короткими повторами.":entryReason(progress.latest,plan)));
+  addEntryButton(app,box,book,false);
+  concertCalendar(box,app,book);
   action(box,"Открыть цель пьесы",()=>openIntent(app,{goal:true}));
   if(progress.rows.length)action(box,"Сохранённые исполнения",()=>app.open("takes"));
 }

@@ -7,7 +7,7 @@ import {pitchName} from "../piano-utils.js";
 const generation=-820;
 export function rehearsal(parent,app,options){
   const {audio,doc}=app;
-  let current=null,alarm=0,delay=0,serial=0;
+  let pulse=0,current=null,alarm=0,delay=0,serial=0;
   const area=node("section",parent,"","rehearsal");
   const trigger=action(area,"Репетировать со мной",launch);
   node("small",area,"Дуэт следует за вашими нотами. Подключите MIDI или нажимайте клавиши ниже. Репетиция с помощью · без зачёта.");
@@ -34,11 +34,16 @@ export function rehearsal(parent,app,options){
   const keys=node("div",frame,"","followKeys");
   const pick=node("div",frame,"","pianoButtons");
   const commands=node("div",frame,"","pianoButtons");
-  const label=i=>"Такт "+(doc.barIndexAtBeat(current.groups[i].beat)+1);
+  function label(i){
+    const bar=doc.barIndexAtBeat(current.groups[i].beat);
+    const tags=doc.provenance?.piano17?.tags;
+    const name=Array.isArray(tags)&&tags.find(t=>t?.first<=bar&&bar<=t.last)?.title;
+    return "Такт "+(bar+1)+(name?" · "+name:"");
+  }
   const hush=()=>{
     clearTimeout(alarm);clearTimeout(delay);
     if(audio.context)audio.releaseVoices({generation});
-    app.clock.stop("listen");
+    clearTimeout(pulse);app.clock.stop("duet");
   };
   function stop(){
     serial++;if(current){log(current);hush();}
@@ -76,7 +81,10 @@ export function rehearsal(parent,app,options){
     const a=groups[index].at,b=groups[index+1]?.at??time(end);
     const future=partner.filter(n=>time(n.startBeat)>=a-.035&&time(n.startBeat)<b-.035);
     const volume=options().volume;
-    app.clock.start("listen");
+    clearTimeout(pulse);
+    app.clock.start("duet",false);
+    // Count the played group, not the time spent waiting at the next cue.
+    pulse=window.setTimeout(()=>app.clock.stop("duet"),Math.max(60,(b-a)/factor*1000));
     let at=0;
     function schedule(){
       if(!current||current!==run)return;

@@ -70,6 +70,7 @@ def forecast(path: Path, size: int, job: dict) -> dict:
             "missingMiB": (max(0, need - available) + MIB - 1) // MIB,
             "shorterSeconds": lo if 3 <= lo < duration else None,
             "duration": duration,
+            **({"snapshotMiB": budget["snapshotMiB"]} if "snapshotMiB" in budget else {}),
         }
 
 

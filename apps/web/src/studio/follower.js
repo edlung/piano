@@ -26,9 +26,15 @@ export function followScore(groups,base=1){
   function attack(keys,time){
     if(choices.length)return {choices};
     if(cursor>=groups.length||!Number.isFinite(time))return null;
-    if(last&&time-last.time<.075&&intersects(groups[last.index],keys))return null;
+
     const delta=last?time-last.time:0;
     const gap=last?(groups[cursor].at-groups[last.index].at)/factor:0;
+    // One MIDI message per finger. Use score spacing so a written fast
+    // repetition is not swallowed by a fixed chord debounce time.
+    if(last&&intersects(groups[last.index],keys)){
+      const spread=groups[last.index].keys.length>1?.17:.075;
+      if(delta<Math.min(spread,gap*.49))return null;
+    }
     const lost=!!last&&delta>gap+Math.max(.85,gap*.45);
     if(lost||wrong>=2){
       const candidates=seen.get(opening(cursor))??[];

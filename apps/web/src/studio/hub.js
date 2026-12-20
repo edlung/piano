@@ -1,3 +1,4 @@
+import {clientVersion} from "./version.js";
 import {action,node} from "./elements.js";
 import {scope} from "./import-cache.js";
 import {learner,nextLesson,levels,styles,goals,durations,pieces,updateLearner,syncLearner} from "./learner.js";
@@ -40,7 +41,7 @@ export function renderProfile(panel,app) {
   const who=scope();
   let p=learner(),edited=false;
   const head=node("section",panel,"","studioBlock academyLead");
-  node("small",head,"Piano Trainer 1.0","academyKicker");
+  node("small",head,"Piano Trainer "+clientVersion,"academyKicker");
   node("h3",head,"Мой профиль");
   const hint=node("p",head);
   const form=node("section",panel,"","studioBlock profileForm");

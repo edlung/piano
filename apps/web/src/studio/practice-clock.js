@@ -17,7 +17,7 @@ export function mergeClock(a,b){
     if(!spans.has(part.id)||spans.get(part.id).to<part.to)spans.set(part.id,part);
   }
   return {...(a.at>b.at||a.at===b.at&&a.minutes>b.minutes?a:b),closed:!!(a.closed||b.closed),
-    spans:[...spans.values()].sort((x,y)=>x.from-y.from||x.id.localeCompare(y.id)).slice(0,1024)};
+    spans:[...spans.values()].sort((x,y)=>x.from-y.from||x.id.localeCompare(y.id))};
 }
 // Count overlapping sessions once, even after concurrent delivery or a retry.
 export function spent(clock){
@@ -98,7 +98,7 @@ export function practiceClock(app){
     if(live)stop(live.source);
     const clock=active();
     if(!clock||document.hidden||source==="play"&&counting&&clock.count===false||
-      clock.listen===false&&(source==="listen"||app.elements.modeSelect.value==="demo"))return;
+      clock.listen===false&&(source==="listen"||source==="play"&&app.elements.modeSelect.value==="demo"))return;
     const prev=clock.spans.at(-1)?.to??0;
     live={clock:clock.id,owner:scope(),id:crypto.randomUUID(),start:performance.now(),doc:doc.documentId,
       from:Math.max(prev,Date.now()),source};
@@ -126,7 +126,7 @@ export function practiceClock(app){
     preferences(parent,active());
     if(!clock||clock.cursor&&clock.closed)return;
     const line=node("section",parent,"","lessonBalance");
-    const n=clock.spans.filter(s=>s.source==="play").length;
+    const n=clock.spans.filter(s=>s.source==="play"||s.source==="duet"||s.source==="concert").length;
     node("strong",line,(clock.closed?"Занятие завершено":"Осталось "+durationText(left(clock)))+
       " · в работе "+durationText(spent(clock)));
     const last=doc.provenance?.piano17?.practice20?.results?.at(-1);

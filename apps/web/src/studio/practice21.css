@@ -1,0 +1,37 @@
+.concert21,.lightPhrase{line-height:1.45;border:1px solid #ae9cff42;border-radius:18px;background:linear-gradient(140deg,#473a7640,#22233896);padding:6px 14px;min-width:0;overflow-wrap:anywhere}
+.concert21[open],.lightPhrase[open]{padding-bottom:14px}
+.lightPhrase summary{cursor:pointer;min-height:44px;padding-block:10px;color:#c6b8ff;font-weight:650}
+.concertBody,.concertItem,.concertReport,.stagePlay,.lightTrial,.prepDates[open]{display:grid;min-width:0;gap:10px}
+.concertItem,.concertReport,.lightTrial{border:1px solid #bfc4ef27;border-radius:14px;padding:12px;background:#15162982}
+.concertBody small,.lightTrial small,.prepDates small{line-height:1.5;color:#ccc9e7}
+.concertItem label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+.concertItem input[type=number]{max-width:88px}
+.concertItem input[type=checkbox]{width:24px;height:24px;accent-color:#98f4db}
+.prepDate{display:grid;grid-template-columns:74px minmax(0,1fr);gap:10px;padding:9px 0;font-size:14px;border-top:1px solid #aaa6db26}
+.prepDate strong,.concertReport strong,.concert21 summary{color:#9cf2db}
+.concertItem .pianoButtons,.lightTrial .pianoButtons{display:flex;flex-wrap:wrap;gap:7px}
+.concert21 .stagePlay,.lightTrial .stagePlay{background:radial-gradient(ellipse at 50% 0%,#433978,#16182b 75%);border-radius:16px;padding:14px;text-align:center;gap:14px}
+.stagePlay progress{width:100%;height:7px;accent-color:#91efda}
+.studioDialog:has(.onStage) .studioTabs,.studioDialog:has(.onStage) .studioPanel>.studioBlock:not(.repertoire),.repertoire:has(.onStage)>:not(.onStage),.onStage>summary{display:none!important}
+.studioDialog:has(.onStage) .repertoire{padding:0;border:0}
+.lightBody:not([hidden]){display:grid;gap:10px}
+.lightPhrase .pianoButtons{display:flex;gap:8px;flex-wrap:wrap}
+.lightPhrase .pianoButtons [aria-pressed=true]{border-color:#91eed6;color:#91eed6}
+.lightPhrase .stagePlay{padding:10px}
+.stageNotes{font-size:clamp(22px,4vw,32px);font-weight:650;color:#9ef3db;font-variant-numeric:tabular-nums}
+.stageKeys{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:5px;max-height:34dvh;overflow:auto}
+.studioPanel .stageKeys button{background:#ece9fd;color:#18192c;touch-action:none;min-height:62px;font-size:14px;padding:4px;user-select:none}
+.studioPanel .stageKeys button:active{background:#94e5d1}
+.studioPanel .stageStop{border:1px solid #fea59c85;color:#ffb7ab}
+.stagePlay:focus-within{box-shadow:0 0 0 1px #ae97ff5e}
+@media(max-width:420px){.concert21,.lightPhrase,.concertItem,.concert21 .stagePlay{padding-inline:9px}}
+body:has(#resultCard:not([hidden])) #rotateHint{display:none!important}
+.entryDetails,.entryMessage{min-width:0;overflow-wrap:anywhere}
+.entryDetails summary,.concert21 summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;color:#cfbefa;font-size:14px;font-weight:650}
+.entryDetails summary:after,.concert21 summary:after{content:"+";font-size:20px;color:#9ef0da}
+.entryDetails[open] summary:after,.concert21[open] summary:after{content:"−"}
+.entryMessage{color:#95ead7}
+.entryDetails{border-top:1px solid #ccc7ff24;width:100%}
+.entryDetails .pianoButtons{display:flex;flex-wrap:wrap;gap:6px}
+@media(prefers-reduced-motion:no-preference){.entryMessage,.entryResume{animation:entrance21 .27s ease-out both}
+@keyframes entrance21{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}

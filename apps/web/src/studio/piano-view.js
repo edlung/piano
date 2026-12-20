@@ -5,6 +5,7 @@ import {layoutFor} from "./lesson-path.js";
 import {exportScore} from "./musicxml.js";
 import {node,action,rangeName} from "./elements.js";
 import {purpose,wholeSong} from "./import-goal.js";
+import {lighterPhrase} from "./light-phrase.js";
 import {arrangementTrial} from "./arrangement-trial.js";
 import {comparison} from "./piano-listen.js";
 import {saveVersions} from "./piano-history.js";
@@ -239,6 +240,8 @@ export function renderPiano(panel,app){
     !to.checkValidity()||from.valueAsNumber>to.valueAsNumber}), (n,first,last)=>{
     choose(first,last);level.selectedIndex=n;playChoice=true;change();
   });
+  const light=lighterPhrase(hero.section,app,listen,()=>({score,version:version(),selection:selection(),
+    tempo:session.config.tempo,history:current.history,blocked:preview||current.incompatible}),showPreview);
   const pin=pinControls(hero.section,app,intent,session,score.bars,listen,()=>{const ok=persist();flush();return ok;},
     (task,notes)=>{
       listen.stop();flush();
@@ -310,7 +313,7 @@ export function renderPiano(panel,app){
     const invalid=!from.checkValidity()||!to.checkValidity()||from.valueAsNumber>to.valueAsNumber;
     hero.update(v,!!preview||invalid,course.started?course:null);
     pin(course,version(),!!preview||invalid||!v.notes.length);
-    journey(!!preview||invalid||!v.notes.length);trial();
+    journey(!!preview||invalid||!v.notes.length);trial();light();
     repair(score,version(),first);points(v,!!preview||invalid);map();refreshSettings();blind.refresh(preview);
     listen.paint(v.notes);
     timeline.replaceChildren();

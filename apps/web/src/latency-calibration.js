@@ -1,7 +1,9 @@
 const DEFAULT_REQUIRED_SAMPLES = 8;
 const DEFAULT_ACCEPTANCE_BEATS = 0.5;
 const DEFAULT_MAX_LATENCY_MS = 250;
-const STORAGE_KEY = "piano-trainer:latency:v1";
+const DEFAULT_KEY = "piano-trainer:latency:v1";
+let storageKey=DEFAULT_KEY;
+export function selectLatencyRoute(id){storageKey=id?"piano:latency:21:"+id:DEFAULT_KEY;}
 
 /**
  * The delay measured on this device.  It describes the speakers and the
@@ -11,7 +13,7 @@ const STORAGE_KEY = "piano-trainer:latency:v1";
  */
 export function loadLatencyMs(storage) {
   try {
-    return clampLatency(JSON.parse(storage.getItem(STORAGE_KEY) ?? "0"));
+    return clampLatency(JSON.parse(storage.getItem(storageKey) ?? "0"));
   } catch {
     return 0;  // no storage, or a damaged value
   }
@@ -23,7 +25,7 @@ export function loadLatencyMs(storage) {
  */
 export function saveLatencyMs(storage, latencyMs) {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(clampLatency(latencyMs)));
+    storage.setItem(storageKey, JSON.stringify(clampLatency(latencyMs)));
   } catch {
     // The correction still works until the page is closed.
   }

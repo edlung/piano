@@ -1,3 +1,7 @@
+import {concertPanel} from "./concert.js";
+import {addEntryButton} from "./entry-training.js";
+import {proofText} from "./entry-focus.js";
+import {recentGoal} from "./performance-goal.js";
 import {eventId} from "./diary.js";
 import {queueState,watchQueue,saveDraft,chooseDraft,syncQueue} from "./queue-draft.js";
 import {localPieces,slotTitle,makeLine} from "./itinerary.js";
@@ -63,6 +67,7 @@ export function renderRepertoire(panel,app) {
   let journal=active?current(app):null;
   const block=node("section",panel,"","studioBlock repertoire");
   node("h3",block,"Репертуар");
+  concertPanel(block,app,!!app.openProgram);app.openProgram=false;
   const agenda=node("div",panel,"","studioBlock agenda");
   const items=node("div",agenda,"","scoreRows");
   const details=node("section",panel,"","studioBlock");
@@ -70,6 +75,11 @@ export function renderRepertoire(panel,app) {
   let rows=overview(),minutes=app.day?.minutes()??learner().minutes;
   if(active) {
     node("strong",block,doc.song.title);
+    const book=doc.provenance?.piano17;
+    if(book?.practice20?.edition){
+      node("small",block,proofText(recentGoal(book.practice20)));
+      addEntryButton(app,block,book);
+    }
     node("small",block,"Цель · Сыграть целиком");
     const setup=node("div",block,"","studioLine");
     const field=node("label",setup,"В работе","carryHistory");

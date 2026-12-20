@@ -199,7 +199,7 @@ export function workshop(app) {
     if(pair)action(parent,"Отработать стык "+(point.bar+1)+"–"+(point.bar+2),()=>
       start({kind:"short",pair,hand:row.hand,tempo:row.target,leadIn:true,wins:0,before:point.ms,linked:row.id}));
   }
-  return {render,grade,blind,concealed:()=>blind()&&!run.goal?.reading,windowFor,clear,update,score,result,offer,boundary,interrupted,retry,
+  return {render,grade,blind,concealed:()=>app.journey?.concealed()||blind()&&!run.goal?.reading,windowFor,clear,update,score,result,offer,boundary,interrupted,retry,
     pause:()=>{if(valid())run.paused=true;},
     changed:tempo=>{if(valid() && (state.playing||state.paused) && run.tempo!==tempo) run.changed=true;},
     recital:(tempo,leadIn,goal=null)=>start({kind:"recital",hand:"both",tempo,leadIn,goal})};

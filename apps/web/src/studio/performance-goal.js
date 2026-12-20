@@ -18,12 +18,43 @@ export function judgeControl(take,review,target){
   return {...decision,qualified:false,notes:false,label:"Закрепим вступление",reason:error.text,missedBar:error.bar};
 }
 
+// Preserve only the proof of two separate successful days, the newest win
+// and the latest attempt per edition, even after detailed history rotates.
+export function milestones(...plans){
+  const archive=new Map();
+  for(const plan of plans)for(const list of [plan?.proofs,plan?.results]){
+    if(!Array.isArray(list))continue;
+    for(const t of list){
+      if(!t?.id||t.rules!==2||!t.goal||!t.day||!Number.isFinite(t.at))continue;
+      archive.set(t.id,t);
+    }
+  }
+  const sorted=[...archive.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+  const keep=new Map();
+  for(const row of sorted){
+    const state=keep.get(row.goal)??{};
+    state.latest=row;
+    if(row.complete)state.control=row;
+    if(row.qualified){
+      state.first??=row;
+      if(state.first.day!==row.day)state.second??=row;
+      state.win=row;
+    }
+    keep.set(row.goal,state);
+  }
+  return [...new Set([...keep.values()].flatMap(r=>[r.first,r.second,r.win,r.control,r.latest]).filter(Boolean))];
+}
 export function recentGoal(plan,key=plan?.edition){
-  const rows=(Array.isArray(plan?.results)?plan.results:[]).filter(t=>t?.goal===key&&t.rules===2);
+  const map=new Map();
+  for(const list of [plan?.proofs,plan?.results])if(Array.isArray(list))for(const t of list){
+    if(t?.goal===key&&t.rules===2&&t.id)map.set(t.id,t);
+  }
+  const rows=[...map.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
   const wins=rows.filter(t=>t.qualified);
-  const days=new Set(wins.map(t=>t.day));
-  return {rows,wins,confirmed:days.size>=2,latest:rows.at(-1),
-    label:days.size>=2?"Подтверждено в другой день":wins.length?"Цель достигнута":
+  const confirmedOn=wins.find(t=>t.day!==wins[0].day)?.day;
+  const latest=rows.at(-1);
+  return {rows,wins,confirmed:!!confirmedOn,confirmedOn,latest,
+    label:confirmedOn?"Подтверждено в другой день":wins.length?"Цель достигнута":
       rows.some(t=>t.complete)?"Сыграно целиком":"Первый контроль впереди"};
 }
 
@@ -32,9 +63,9 @@ export function recordControl(plan,take,result,day,at,id){
   const {hits,expected,accuracy,extras,insight}=result;
   const row={id,at,day,rules:2,goal:take.goal,hits,expected,accuracy,extras,rhythm:insight.rhythm,
     mode:insight.mode,hand:insight.hand,misses:Math.max(0,expected-hits),help:!!(insight.support||insight.duet||insight.memory),complete:take.complete,qualified:take.qualified,tempo:take.target,
-    reason:take.reason,missedBar:take.missedBar,paused:take.paused,stable:take.stable,reading:take.reading};
+    reason:take.reason,missedBar:take.missedBar,finger:take.entry?.finger,offset:take.entry?.ms,paused:take.paused,stable:take.stable,reading:take.reading};
   const results=[...(plan?.results??[]).filter(v=>v.id!==id),row].slice(-80);
-  return {...plan,edition:take.goal,results};
+  return {...plan,edition:take.goal,results,proofs:milestones(plan,{results:[row]})};
 }
 export function satisfied(book,task,count){
   const plan=book?.practice20;

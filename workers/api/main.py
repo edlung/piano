@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Piano Beginner Arranger",
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
@@ -134,6 +134,7 @@ async def ready(response: Response):
     response.status_code = 200 if available else 503
     return {
         "status": "ok" if available else "unavailable",
+        "version": app.version,
         "executor": JOB_EXECUTOR,
         "local": local,
         "queue": queue,

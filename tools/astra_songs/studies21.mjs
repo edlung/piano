@@ -1,4 +1,5 @@
 // Labels, scores and performed note times are independent of both algorithms.
+/** @type {Array<[string,string,number,number]>} */
 export const pieces21=[
   ["north","X1 A3 D4 A3 D4",101,4], ["tide","R4 S3 R4 S3*",75,3],
   ["arch","C3 D3 -1 C3 D3",97,4], ["opal","Q4 -2 T4 Q4*",118,4],

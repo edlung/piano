@@ -17,7 +17,7 @@ export function entryCheck(review,split,opening=false){
     const missing=absent.length===chord.length?"пропущено вступление":
       absent.every(n=>n.hand==="left")?"пропущен бас":
       absent.some(n=>n.hand==="right"&&n.pitch===Math.max(...chord.map(k=>k.pitch)))?"пропущена мелодия":"неполный аккорд";
-    return {ok:false,bar:first.bar,text:label+missing+" · "+absent.map(n=>pitchName(n.pitch)).join(", ")};
+    return {ok:false,bar:first.bar,finger:absent.every(n=>n.hand===absent[0].hand)?absent[0].hand:"both",text:label+missing+" · "+absent.map(n=>pitchName(n.pitch)).join(", ")};
   }
   const errors=chord.map(n=>played.get(n.id).delta);
   if(!errors.every(Number.isFinite))return {ok:true,bar:first.bar,text:label+"ноты на месте, ритм не оценён."};

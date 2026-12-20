@@ -1,3 +1,4 @@
+import {clientVersion} from "./version.js";
 import {action,node} from "./elements.js";
 import {preview} from "./listen.js";
 import {createTimeMap} from "../musical-time.js";
@@ -52,7 +53,7 @@ function metronome(panel,app) {
 export function renderDevice(panel,app) {
   app.desk.controls(panel);
   const head=node("section",panel,"","studioBlock academyLead");
-  node("small",head,"Piano Trainer 1.0","academyKicker");
+  node("small",head,"Piano Trainer "+clientVersion,"academyKicker");
   node("h3",head,"Проверка перед игрой");
   const status=node("p",head,"Связь с Mac mini…","connectionStatus");
   const storage=node("small",head);
@@ -62,6 +63,7 @@ export function renderDevice(panel,app) {
   app.disposeWithPanel(()=>{abort.abort();clearTimeout(timeout);});
   fetch("/api/ready",{cache:"no-store",signal:abort.signal}).then(r=>r.json()).then(data=>{
     status.textContent=data.status==="ok"?"Mac mini на связи":"Обработка временно недоступна";
+    if(data.version&&data.version!==clientVersion)node("small",head,"Сервер · "+data.version+". Обновите приложение после занятия.");
     storage.textContent=diskText(data.storage);
     backup.textContent="Резервные копии · "+backupText(data.backup);
   }).catch(()=>{status.textContent="Нет связи с Mac mini. Проверьте Tailscale. Курс доступен без сети.";}).finally(()=>clearTimeout(timeout));
@@ -99,6 +101,7 @@ export function renderDevice(panel,app) {
   const find=action(row,"Найти MIDI-вход",()=>app.elements.midiStatusButton.click());
   find.disabled=!navigator.requestMIDIAccess;
   action(row,"Калибровка задержки",()=>{app.close();app.elements.latencyButton.click();});
+  app.desk.kit.controls(test);
   const latency=app.audio.context?.outputLatency;
   node("small",test,"Задержка вывода · "+(Number.isFinite(latency)?Math.round(latency*1000)+" мс":"нет оценки браузера")+
     "   ·   Поправка "+Math.round(app.state.latency.latencyMs)+" мс");

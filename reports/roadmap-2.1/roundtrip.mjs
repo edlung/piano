@@ -1,0 +1,148 @@
+import {chromium,expect} from "@playwright/test";
+import {createServer} from "node:http";
+import {readFileSync,existsSync} from "node:fs";
+import {resolve,sep,extname} from "node:path";
+import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import assert from "node:assert/strict";
+// Run from the project root with one directory containing v2.0.0's archived static assets.
+if(!process.argv[2])throw new Error("Expected the v2.0.0 storage/static directory");
+const versions={20:resolve(process.argv[2]),21:resolve("storage/static")};
+for(const root of Object.values(versions)){
+  for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
+}
+let active=20;
+const assets={".webp":"image/webp",".js":"text/javascript",".css":"text/css",".json":"application/json",".html":"text/html",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".ogg":"audio/ogg"};
+const server=createServer((req,res)=>{
+ const path=new URL(req.url,"http://localhost").pathname;
+ const root=versions[active];
+ if(!/^\/(?:assets\/[\w.-]+|icons\/[\w.-]+|piano\/[\w./-]+|index\.html|sw\.js|precache-manifest\.json)?$/.test(path)){
+   res.writeHead(404);res.end();return;
+ }
+ const file=resolve(root,"."+(path==="/"?"/index.html":path));
+ if(req.method==="GET"&&file.startsWith(root+sep)&&assets[extname(file)]&&existsSync(file)){
+   res.writeHead(200,{"Content-Type":assets[extname(file)],"Cache-Control":"no-store"});res.end(readFileSync(file));
+ }else{res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,"127.0.0.1",r));
+const url="http://127.0.0.1:"+server.address().port+"/";
+const browser=await chromium.launch();
+const context=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:"reduce"});
+const page=await context.newPage();
+page.setDefaultTimeout(10000);
+const $=q=>page.locator(q);
+const btn=name=>$(".studioDialog").getByRole("button",{name,exact:true});
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+const title=()=>expect($("#title")).toHaveText("Prelude");
+const enter=async()=>{
+ await $("#home").click();await btn("Запись").click();
+ await btn("Сделать версию для пианино").click();await expect($(".studioDialog")).toContainText("Версия 2 ·");
+};
+const download=async(kind="MIDI")=>{
+ const file=page.waitForEvent("download");
+ await btn("Скачать "+kind).click();
+ return readFileSync(await (await file).path());
+};
+async function change(num){
+ active=num;
+ await page.evaluate(async()=>{const reg=await navigator.serviceWorker.ready;await reg.update()});
+ await expect($("#updateBanner")).toBeVisible({timeout:10000});
+ await Promise.all([page.waitForEvent("load"),$("#updateApplyButton").click()]);
+ await title();
+ const manifest=JSON.parse(readFileSync(versions[num]+"/precache-manifest.json","utf8"));
+ assert(await page.evaluate(async hash=>(await caches.keys()).includes("piano-trainer-shell-"+hash),manifest.version));
+ console.log("Activated",num,manifest.version);
+}
+const panel=p=>p.locator(".studioDialog");
+const button=(p,name)=>panel(p).getByRole("button",{name,exact:true});
+const click=(p,name)=>button(p,name).click();
+const home=p=>p.locator("#home").click();
+const close=p=>p.locator(".studioClose").click();
+
+async function round(p){
+ await page.goto(url);await expect($("#title")).toHaveText("Clair de Lune");
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const notes=pitch=>Array.from({length:4},(_,i)=>({pitch,startBeat:4*i,durationBeats:1,velocity:90}));
+ const midi=writeArrangementMidi({tempoEvents:[{beat:0,bpm:158}]},{leftHand:notes(48),rightHand:notes(72)});
+ await p.locator("#midiFile").setInputFiles({name:"Prelude.mid",mimeType:"audio/midi",buffer:Buffer.from(midi)});
+ await expect(p.locator("#title")).toHaveText("Prelude");
+ await home(p);await click(p,"Запись");await click(p,"Сделать версию для пианино");
+ await expect(p.locator(".firstPhrase")).toBeVisible();
+ await click(p,"Звучание");await panel(p).getByRole("combobox",{name:"Стартовый темп"}).selectOption("12");
+ await context.setOffline(true);
+ await click(p,"Тише");await click(p,"Принять правку");
+ await expect($(".studioDialog")).toContainText("Версия 2 ·");
+ await p.locator(".concertGoal summary").click();
+ await p.locator(".concertGoal select").first().selectOption("reading");
+ await p.locator(".concertGoal input[type=date]").fill("2030-11-13");
+ await panel(p).getByLabel("Обязательные вступления по номерам тактов").fill("3");
+ await click(p,"Сохранить цель");
+ await close(p);await home(p);
+ await p.locator(".timeOptions button").first().click();
+ await p.locator(".dayStart").click();
+ const course=p.locator(".phraseCourse");
+ await expect(course).toBeVisible({timeout:15500});
+ await course.getByText("Продолжить позже",{exact:true}).click();
+ await click(p,"Открыть цель пьесы");
+ const play=button(p,"Исполнить для цели");
+ if(!await play.isVisible())await p.locator(".concertGoal summary").click();
+ await play.evaluate(el=>{
+   const zero=performance.now();
+   el.click();
+   for(let i=0;i<4;i++)setTimeout(()=>{
+     for(const n of [48,72]){
+       const key=document.querySelector('.key[data-pitch="'+n+'"]');
+       for(const type of ["pointerdown","pointerup"])
+         key.dispatchEvent(new PointerEvent(type,{pointerId:n,bubbles:true}));
+     }
+   },Math.max(0,zero+25+i*240000/158-performance.now()));
+ });
+ await expect(course).toBeVisible({timeout:15000});
+ await course.getByText("Сохранить исполнение",{exact:true}).click();
+ await expect(course).toContainText("Сохранено на устройстве");
+ await course.getByText("Завершить · Мой день",{exact:true}).click();
+ await close(p);await enter();await btn("2 такта").click();await btn("На завтра").click();
+ await expect($(".assignmentTile")).toHaveCount(1);await close(p);
+
+ const verify=async()=>{
+   await enter();const score=await download(),xml=await download("MusicXML");await close(p);
+   await home(p);await btn("Сохранённые исполнения").click();await expect(panel(p)).toContainText("Закреплено · 1");
+   const take=await download();await close(p);
+   const data=await p.evaluate(async()=>{
+     const read=req=>new Promise((r,e)=>{req.onsuccess=()=>r(req.result);req.onerror=e;});
+     const db=await read(indexedDB.open("piano-lesson-drafts"));
+     const key=localStorage.getItem("piano-trainer:last-session:1");
+     const v=await read(db.transaction("drafts").objectStore("drafts").get(key));db.close();
+     const {assignments,practice20}=v.project.provenance.piano17;
+     const {clock,goal,results}=practice20;
+     return {assignments,goal,results:results.map(r=>r.id),spans:clock.spans};
+   });
+   assert(data.assignments.length&&data.spans.length&&data.results.length);
+   assert.equal(data.goal.date,"2030-11-13");
+   console.log("offline",active,"bytes score, MusicXML and take",score.length,xml.length,take.length,"assignments, goals, spans",data.assignments.length,data.results.length,data.spans.length);
+   return {data,score,xml,take};
+ };
+ const baseline=await verify();
+ let program;
+ for(const n of [21,20,21]){
+   await context.setOffline(false);await change(n);
+   await context.setOffline(true);await p.reload();await title();
+   assert.deepEqual(await verify(),baseline);
+   if(n===21){
+     await home(p);await btn("Репертуар").click();await $(".concert21 summary").first().click();
+     if(!program)await btn("Добавить текущую пьесу в программу").click();
+     await expect($(".concertItem")).toHaveCount(2);
+     const current=await p.evaluate(async()=>{
+       const read=req=>new Promise((r,e)=>{req.onsuccess=()=>r(req.result);req.onerror=e;});
+       const db=await read(indexedDB.open("piano-concert-21"));
+       const v=await read(db.transaction("rows").objectStore("rows").getAll());db.close();
+       return v[0].line;
+     });
+     assert(current.length);if(program)assert.deepEqual(current,program);program=current;
+     await close(p);
+   }
+ }
+ assert.deepEqual(errors,[]);console.log("2.0 → 2.1 → 2.0 → 2.1 including frozen programme, local edit, goal, date, clock, assignment and pinned take OK");
+}
+try{await round(page);}
+finally{await browser.close();server.closeAllConnections();server.close();}

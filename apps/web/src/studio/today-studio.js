@@ -1,3 +1,5 @@
+import {scheduleFor} from "./concert-calendar.js";
+import {entryTask} from "./entry-focus.js";
 import {durationText,left} from "./practice-clock.js";
 import {satisfied,recentGoal} from "./performance-goal.js";
 import {scope} from "./import-cache.js";
@@ -19,6 +21,14 @@ export function plannedEdition(doc,date,minutes,lead,remaining=minutes*60){
   const due=tasks.find(t=>t.due<=date);
   const routes=journeys(book,count).sort((a,b)=>b.at-a.at);
   const win=recentGoal(book.practice20).wins.at(-1);
+  const drill=entryTask(book,count,date);
+  if(drill&&!active&&!due?.manual){
+    const {issue,journey}=drill;
+    const projected=duration(doc,{...issue,tempo:journey.tempo,lead:true});
+    return {text:issue.label+" · темп "+journey.tempo+" %",reason:issue.reason,
+      short:projected>remaining,projected,budget:remaining,repeat:false,
+      request:{journey,issue},at:date,working:true};
+  }
   const ready=win&&routes.find(t=>t.qualified&&satisfied(book,t,count));
   const manual=book.practice20?.goal?.chosen&&journeys({...book,journeys:[book.practice20.control]},count)[0];
   const unfinished=routes.find(t=>!t.runs&&!satisfied(book,t,count)&&(!manual||t.full===manual.full&&t.tempo===manual.tempo));
@@ -27,7 +37,10 @@ export function plannedEdition(doc,date,minutes,lead,remaining=minutes*60){
   if(!task&&!journey)return null;
   const choice=task??journey;
   const range=task??stepRange(journey,count);
-  const reason=!task&&ready&&journey?.stage==="whole"?
+  const calendar=!task&&manual?scheduleFor(book.practice20,date,duration(doc,{first:0,last:count-1,tempo:choice.tempo,lead}),remaining):null;
+  const concert=calendar?.kind==="stage"&&journey.stage==="whole";
+  const reason=concert?calendar.name+" · генеральная репетиция":calendar?.kind==="whole"?calendar.items[0].text:
+    !task&&ready&&journey?.stage==="whole"?
     (recentGoal(book.practice20).confirmed?"В репертуаре · повтор по желанию":win.day===date?"Цель достигнута · подтвердите в другой день":"Подтвердить цель"):
     active?"Продолжить урок":task?task.due<date?"Пропущенный повтор":"Сегодня по плану":journey===manual?"Цель пьесы":"Продолжить по частям";
   const kind=task?task.step==="done"||task.anchor?"Проверка наизусть":stepTitle[task.step]:stages[journey.stage];
@@ -35,9 +48,9 @@ export function plannedEdition(doc,date,minutes,lead,remaining=minutes*60){
   const budget=remaining;
   const repeat=task||journey.stage!=="whole";
   const projected=length*(repeat?2:1);
-  const short=projected>budget;
-  const text=kind+" · "+rangeName(range.first,range.last)+" · "+choice.tempo+" %";
-  return {text,reason,short,projected,budget,repeat,request:task?{task}:{journey},at:task?.due??"",working:!!active};
+  const short=projected>budget||calendar?.kind==="short";
+  const text=kind+" · "+rangeName(range.first,range.last)+" · темп "+choice.tempo+" %";
+  return {text:concert?"Программа выступления":text,concert,reason,short,projected,budget,repeat,request:task?{task}:{journey},at:task?.due??"",working:!!active};
 }
 
 // Use only a compact pointer until the student opens the piece. Recheck the
@@ -65,7 +78,7 @@ export function studioStart(area,app,minutes,others){
     (app.elements.countInToggle.checked?" и отсчётом":"")+".";
   node("p",area,note);
   const owner=scope();
-  const go=action(area,clock?"Продолжить · осталось "+durationText(budget):"Начать "+minutes+" минут",async()=>{
+  const go=action(area,!candidate&&local?.concert?"К программе":clock?"Продолжить · осталось "+durationText(budget):"Начать "+minutes+" минут",async()=>{
     if(clock&&!budget){app.clock.finish();return;}
     go.disabled=true;
     try{
@@ -81,6 +94,7 @@ export function studioStart(area,app,minutes,others){
       if(!current||candidate&&current.request.task?.id!==candidate.id){
         app.open("home");app.notify("Задание изменилось. Проверьте план.");return;
       }
+      if(current.concert){app.openProgram=true;app.open("repertoire");return;}
       app.clock.begin(minutes);
       openIntent(app,{...current.request,auto:true,short:current.short,budget:current.budget});
     }catch{app.notify("Сохранённая пьеса недоступна. Задание осталось в очереди.");}

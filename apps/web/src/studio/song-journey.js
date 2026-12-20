@@ -1,3 +1,5 @@
+import {entryTraining} from "./entry-training.js";
+import {pendingEntry} from "./entry-focus.js";
 import {left} from "./practice-clock.js";
 import {targetFor,recordControl,recentGoal} from "./performance-goal.js";
 import {civilDay} from "./review-calendar.js";
@@ -21,7 +23,8 @@ export function songJourney(app){
   const recap=app.phraseCourse.recap;
   const compare=feedback(app);
   let live=null,advance=null,budget=Infinity,sample=null,retry=null;
-  function dismiss(){retry=null;sample?.stop();sample=null;compare.stop();recap.hidden=true;recap.replaceChildren();}
+  const drill=entryTraining(app,recap,play,dismiss);
+  function dismiss(){drill.reset();retry=null;sample?.stop();sample=null;compare.stop();recap.hidden=true;recap.replaceChildren();}
   function clear(){live=null;dismiss();}
   clear();
   function save(task){
@@ -32,6 +35,7 @@ export function songJourney(app){
     saveBook(app);
   }
   function play(task,edition,helper=null){
+    drill.reset();
     const {first,last}=helper?.range??stepRange(task,doc.barCount());
     const hand=helper?.hand??"both",tempo=helper?.tempo??task.tempo;
     const leadIn=helper?.entry||elements.countInToggle.checked;
@@ -45,16 +49,17 @@ export function songJourney(app){
       app.selectBarRange(first,last);app.setTempoPercent(tempo);
       elements.chunkSelect.dispatchEvent(new Event("change"));
       app.state.beatAtStart=app.selectedChunk().startBeat;
+      drill.pulse(helper);
       app.startPlayback({leadIn});
     }
     live={task,edition,first,last,hand,helper,version:doc.version};
     if(!helper)save(task);
   }
-  function start(task,version,route=null,seconds=Infinity){
+  function start(task,version,route=null,seconds=Infinity,issue=null){
     advance=route;budget=seconds;
     // A single continuous score preserves ties and releases across the join.
     doc.showPracticePart(handsFor(version.notes));app.afterArrangementChanged();
-    play(task,version);
+    if(issue)drill.start(task,version,issue);else play(task,version);
   }
   function score(result,tempo,review){
     const run=live;
@@ -62,6 +67,7 @@ export function songJourney(app){
     if(!run||run.version!==doc.version)return;
     const {first,last,hand,task,helper,edition}=run,info=result.insight;
     if(!info||first!==info.first||last!==info.last||info.hand!==hand||!result.expected)return;
+    if(helper?.issue){drill.recapDrill(run,result,review,tempo);return;}
     const strict=task.stage!=="whole"&&boundaries(doc.allNotes(),b=>doc.barIndexAtBeat(b)).some(p=>p.bar===task.split-1);
     const recital=task.stage==="whole"&&!helper?info.recital:null;
     const entry=recital?{...(recital.entry??{ok:true,bar:recital.missedBar,text:recital.reason})}:entryCheck(review,task.split);
@@ -99,13 +105,17 @@ export function songJourney(app){
     action(row,(helper?"Вернуться · ":"")+stages[next.stage]+" · "+rangeName(range.first,range.last)+" · "+next.tempo+" %",
       ()=>play(next,edition));
     if(following)action(row,"Контроль целиком",()=>play(finished,edition));
-    if(!helper&&result.hits){
+    const issue=recital&&pendingEntry(doc.provenance.piano17?.practice20,civilDay(new Date(),diaryZone()));
+    if(!helper&&(result.hits||issue)){
       row.before(node("small",recap,entry.text,"entryVerdict"));
       if(!passed){
         const bar=entry.bar??task.split;
-        sample=preview(app,row,"Послушать вход",()=>({notes:doc.allNotes(),tempo:task.tempo,
-          first:doc.beatAtBarIndex(Math.max(0,bar-1)),last:doc.beatAtBarIndex(bar+1)}));
-        const repeat=action(row,"Повторить вход",()=>play(next,edition,{entry:true,range:{first:Math.max(0,bar-1),last:bar}}));
+        const from=doc.beatAtBarIndex(Math.max(0,bar-1)),to=doc.beatAtBarIndex(bar+1);
+        const hand=issue?.hand;
+        const part=hand==="left"||hand==="right"?hand:"both";
+        sample=preview(app,row,"Послушать вход",()=>({notes:doc.onsetsIn(from,to,part),tempo:task.tempo,first:from,last:to}));
+        if(part!=="both")row.querySelector(".clipPreview").title=part==="left"?"Левая рука":"Правая рука";
+        const repeat=action(row,"Повторить вход",()=>issue?drill.start(next,edition,issue):play(next,edition,{entry:true,range:{first:Math.max(0,bar-1),last:bar}}));
         if(!entry.ok)row.prepend(repeat);
       }
     }
@@ -148,6 +158,7 @@ export function songJourney(app){
     }
     action(row,"К карте песни",()=>{dismiss();openIntent(app,{journey:next});});
     action(row,"Продолжить позже",()=>{dismiss();app.open("home");});
+    if(issue)drill.compact(row,doc.provenance.piano17,issue);
   }
-  return {start,score,clear,dismiss,retry:result=>retry===result,pause:()=>{if(live)live.paused=true;},active:()=>!!live};
+  return {start,score,clear,dismiss,concealed:()=>!!live?.helper?.issue&&!live.helper.assist&&(!live.helper.issue.reading||!!live.helper.issue.due),retry:result=>retry===result,pause:()=>{if(live)live.paused=true;},active:()=>!!live};
 }

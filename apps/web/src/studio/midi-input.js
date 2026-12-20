@@ -1,5 +1,5 @@
 // Keep the access object alive and refresh bindings when a USB port returns.
-export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal,onLost=()=>{},onCommand=(_n)=>{}}) {
+export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal,onLost=()=>{},onCommand=(_n)=>{},onPorts=(_ports)=>{}}) {
   const switches=new WeakMap();
   const held=new Map();
   const pedals=new Set();
@@ -63,6 +63,7 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
       held.set(port,new Set());switches.set(port,new Set());
       port.onmidimessage=e=>message(port,e);
     }
+    onPorts(live);
     const ok=!!live.length;
     elements.midiButton.textContent=ok?"Клавиатура подключена":"Искать клавиатуру снова";
     status(ok?"Клавиатура подключена":"Клавиатура не найдена",ok,ok?

@@ -211,6 +211,7 @@ export function createPanels(player) {
     elements,state,refresh:player.updateKeyboard,play:(pitch,velocity)=>{
       if(!player.studio?.probe(pitch,velocity)) player.triggerInputPitch(pitch,velocity,false,true);
     },pitchName,notify,view:()=>player.view,
+    onPorts:ports=>player.studio?.desk?.kit.ports(ports),
     onLost:()=>player.studio?.desk?.lost(),onCommand:n=>player.studio?.desk?.command(n),
     onRelease:pitch=>player.studio?.tools?.release(pitch),onPedal:down=>player.studio?.tools?.pedal(down),
   });

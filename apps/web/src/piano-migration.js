@@ -2,7 +2,8 @@
 // unknown provenance fields through, so keep the new plan beside that block.
 export function withPlan(provenance,piano17){
   const {source,assignments,journeys,voicing}=piano17;
-  return {...provenance,piano17,piano20:{source,practice20:piano17.practice20},piano18:{source,assignments,journeys,voicing}};
+  const {proofs,program,drill}=piano17.practice20??{};
+  return {...provenance,piano17,piano21:{source,proofs,program,drill},piano20:{source,practice20:piano17.practice20},piano18:{source,assignments,journeys,voicing}};
 }
 export function restoredBook(provenance){
   const prior=provenance?.piano17,plan=provenance?.piano18;
@@ -14,5 +15,11 @@ export function restoredBook(provenance){
   const extra=provenance.piano20;
   if(!book.practice20&&extra?.source===book.source&&extra.practice20)
     book={...book,practice20:extra.practice20};
+  const history=provenance.piano21;
+  if(history?.source===book.source&&history&&book.practice20){
+    const data={...book.practice20};
+    for(const k of ["proofs","program","drill"])if(data[k]===undefined&&history[k]!==undefined)data[k]=history[k];
+    book={...book,practice20:data};
+  }
   return book;
 }

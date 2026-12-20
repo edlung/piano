@@ -29,7 +29,7 @@ function rebase(edits,start,delta){
     return {...c,revision:c.revision+delta,keep:c.keep.map(translate),review:c.review.map(translate)};
   })}));
 }
-function replay(doc,book,row,check=null){
+export function replay(doc,book,row,check=null){
   const scores=astraScores(doc);
   const score=scores[book.mode];
   const session={...book,config:preferences(book.config,doc.barCount())};

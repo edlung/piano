@@ -1,3 +1,4 @@
+import {equipment} from "./equipment.js";
 import {node,action,hands,rangeName} from "./elements.js";
 import {pitchName} from "../piano-utils.js";
 
@@ -9,7 +10,8 @@ export function musicStand(app){
   const now=node("strong",header),next=node("span",header);
   const status=node("small",root);status.setAttribute("role","status");
   const keys=node("div",root,"","standButtons");
-  let stamp="",last=null,focus=null,cc=0,shortcuts=true;
+  let stamp="",last=null,focus=null;
+  const kit=equipment(app);
   function describe(i,hand,hidden){
     if(i>=doc.barCount())return "Конец пьесы";
     const tags=doc.provenance?.piano17?.tags;
@@ -61,16 +63,17 @@ export function musicStand(app){
   action(keys,"Свернуть",hide);
   const allowed=()=>!root.hidden&&!document.hidden&&!document.querySelector("dialog[open]");
   function controls(panel){
+    kit.refresh();
     const config=node("details",panel,"","concertGoal standConfig");
     node("summary",config,"Пюпитр");
     const label=node("label",config,"Свободная MIDI-команда для старта и паузы");
     const input=/** @type {HTMLSelectElement} */(node("select",label));
     input.add(new Option("Не назначена","0"));
     for(const code of [80,81,82,83])input.add(new Option("CC "+code,String(code)));
-    input.value=String(cc);input.onchange=()=>{cc=Number(input.value);};
+    input.value=String(kit.cc);input.onchange=()=>kit.set(Number(input.value),kit.shortcuts);
     const field=node("label",config,"Alt + P — играть или пауза, Alt + R — повтор, Alt + S — стоп, Alt + Q — свернуть");
     const box=/** @type {HTMLInputElement} */(node("input",field));
-    box.type="checkbox";box.checked=shortcuts;box.onchange=()=>{shortcuts=box.checked;};
+    box.type="checkbox";box.checked=kit.shortcuts;box.onchange=()=>kit.set(kit.cc,box.checked);
     action(config,root.hidden?"Включить пюпитр":"Вернуться к пюпитру",()=>{
       focus=document.activeElement;
       app.close();
@@ -80,7 +83,7 @@ export function musicStand(app){
     },"primaryButton").disabled=!doc.arrangement;
   }
   window.addEventListener("keydown",event=>{
-    if(!shortcuts||!allowed()||event.repeat||event.ctrlKey||event.metaKey||!event.altKey||
+    if(!kit.shortcuts||!allowed()||event.repeat||event.ctrlKey||event.metaKey||!event.altKey||
       event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)return;
     const fn={KeyP:toggle,KeyR:again,KeyS:stop,KeyQ:hide}[event.code];
     if(fn){event.preventDefault();event.stopPropagation();fn();}
@@ -90,5 +93,5 @@ export function musicStand(app){
     window.dispatchEvent(new Event("piano:port-lost"));
     if(!root.hidden)status.textContent="MIDI отключено · подключите клавиатуру, чтобы продолжить";
   }
-  return {tick,controls,lost,command:number=>{if(cc===number&&allowed())toggle();}};
+  return {tick,controls,lost,kit,command:number=>{if(kit.cc===number&&allowed())toggle();}};
 }

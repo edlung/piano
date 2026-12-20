@@ -72,7 +72,8 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
   let current,locked,score,context,stamp="",firstRun=true;
   function start(task){
     if(locked||!task||!commit())return;
-    listen.stop();app.journey.start(task,read(),context.advance,intent.budget);
+    const issue=intent.issue;intent.issue=null;
+    listen.stop();app.journey.start(task,read(),context.advance,intent.budget,issue);
   }
   function update(){
     const [first,split,last]=inputs.map(f=>f.valueAsNumber-1);
@@ -144,7 +145,13 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
       const b=action(sounds,label,()=>listen.phrase(b,read().notes,span.first,span.last,session.config.tempo/100));
       b.setAttribute("aria-pressed","false");b.disabled=locked;
     }
-    sounds.hidden=!others.length;
+    if(part?.boundary){
+      const edge=part.first;
+      const button=action(sounds,"Послушать границу · такт "+(edge+1),()=>listen.phrase(button,read().notes,
+        Math.max(0,edge-1),Math.min(count-1,edge+1),session.config.tempo/100));
+      button.disabled=locked;
+    }
+    sounds.hidden=!sounds.childElementCount;
     update();
     goal(context,count>1?current:null,read(),locked);
     if(intent.goal&&firstRun){

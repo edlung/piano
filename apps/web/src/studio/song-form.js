@@ -85,31 +85,56 @@ function locate(patterns,legacy){
   return pairs.sort((a,b)=>b.length*b.confidence-a.length*a.confidence||a.i-b.i||a.j-b.j);
 }
 
+// Two back-to-back cycles can contain separate phrases. A long break
+// between cycles suggests a standalone reprise instead. Leave ambiguous
+// subdivisions visible for review and never change saved dynamics.
+function subdivisions(pair,patterns){
+  const {i,j,length:n,ending}=pair;
+  const gap=j-i-n;
+  if(n<6||gap>1||gap===1&&patterns[j-1].pulses.length||pair.confidence<.88)return [pair];
+  let best=null,rating=-Infinity;
+  for(let k=3;k<=Math.min(8,n-2);k++){
+    const tail=n-k;
+    if(tail>8||tail<3&&!ending)continue;
+    const strong=(a,len)=>repeatScore(patterns.slice(i+a,i+a+len),patterns.slice(j+a,j+a+len));
+    if(strong(0,k)<.88||strong(k,tail-Number(ending))<.85)continue;
+    const edge=(p)=>1-likeness(patterns[p-1],patterns[p]);
+    const contrast=(edge(i+k)+edge(j+k))/2;
+    const fit=contrast+.16*Number(k%4===0)+.10*Number(tail%4===0)-.14*Math.abs(k-tail);
+    if(contrast<.32||fit<=rating)continue;
+    rating=fit;best=k;
+  }
+  if(!best)return [pair];
+  return [{...pair,length:best,ending:false,boundary:true},
+    {...pair,i:i+best,j:j+best,length:n-best,boundary:true}];
+}
+
 export function detectForm(score,legacy=false){
   const bars=score.bars,patterns=bars.map(features);
   const slots=new Array(bars.length),themes=[];
   const free=(i,n)=>!slots.slice(i,i+n).some(Boolean);
-  function add(first,n,group,confidence,ending=false){
+  function add(first,n,group,confidence,ending=false,boundary=false){
     const energy=patterns.slice(first,first+n).reduce((v,p)=>v+p.pulses.length,0);
-    const part={first,last:first+n-1,confidence,energy,ending};
+    const part={first,last:first+n-1,confidence,energy,ending,boundary};
     slots.fill(part,first,first+n);
     group.push(part);
   }
-  for(const {i,j,length,confidence,ending} of locate(patterns,legacy)){
+  const candidates=locate(patterns,legacy);
+  for(const {i,j,length,confidence,ending,boundary=false} of legacy?candidates:candidates.flatMap(p=>subdivisions(p,patterns))){
     if(!free(j,length))continue;
     let group=themes.find(items=>items[0].first===i&&items[0].last===i+length-1);
     if(!group){
       if(!free(i,length))continue;
-      group=[];themes.push(group);add(i,length,group,confidence);
+      group=[];themes.push(group);add(i,length,group,confidence,false,boundary);
     }
-    add(j,length,group,confidence,ending);
+    add(j,length,group,confidence,ending,boundary);
   }
   themes.sort((a,b)=>a[0].first-b[0].first);
   const hook=themes.filter(g=>g.length>=3&&g[0].energy>=6&&g.every(b=>b.confidence>=.82))
     .sort((a,b)=>b.length-a.length||b[0].energy-a[0].energy)[0];
   themes.forEach((group,k)=>group.sort((a,b)=>a.first-b.first).forEach((p,i)=>{
     p.theme=labels[k]??String(k+1);p.occurrence=i;p.hook=group===hook;
-    p.label=(i?"Повтор ":"Тема ")+p.theme+(p.ending?" · вариация":"");
+    p.label=(i?"Повтор ":"Тема ")+p.theme+(p.ending?" · вариация":"")+(p.boundary?" · уточните границу":"");
   }));
   const blocks=[];
   for(let i=0;i<bars.length;){
