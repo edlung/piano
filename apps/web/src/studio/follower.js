@@ -23,6 +23,9 @@ export function followScore(groups,base=1){
     if(!Number.isInteger(i)||i<0||i>=groups.length)return;
     cursor=i;choices=[];last=null;factor=base;wrong=0;
   }
+  function release(pitch){
+    if(last?.pressed.has(pitch))last.released.add(pitch);
+  }
   function attack(keys,time){
     if(choices.length)return {choices};
     if(cursor>=groups.length||!Number.isFinite(time))return null;
@@ -32,8 +35,19 @@ export function followScore(groups,base=1){
     // One MIDI message per finger. Use score spacing so a written fast
     // repetition is not swallowed by a fixed chord debounce time.
     if(last&&intersects(groups[last.index],keys)){
-      const spread=groups[last.index].keys.length>1?.17:.075;
-      if(delta<Math.min(spread,gap*.49))return null;
+      const prev=groups[last.index].keys;
+      const released=keys.some(k=>last.released.has(k));
+      const finger=keys.every(k=>prev.includes(k)&&!last.pressed.has(k));
+      // Allow a late finger to complete the chord without consuming the next
+      // written attack. A key released and struck again is separate evidence.
+      const spread=prev.length>1?.17:.075;
+      const window=released?.32:finger?.82:.49;
+      if(delta<Math.min(spread,gap*window)){
+        for(const k of keys)if(prev.includes(k)){
+          last.pressed.add(k);last.released.delete(k);
+        }
+        return null;
+      }
     }
     const lost=!!last&&delta>gap+Math.max(.85,gap*.45);
     if(lost||wrong>=2){
@@ -57,8 +71,8 @@ export function followScore(groups,base=1){
       const move=Math.min(base*.08,Math.max(-base*.08,.6*(observed-factor)));
       factor=Math.min(base*1.28,Math.max(base*.72,factor+move));
     }
-    cursor=index+1;last={index,time};wrong=0;
+    cursor=index+1;last={index,time,pressed:new Set(keys),released:new Set()};wrong=0;
     return {index,factor,done:cursor===groups.length};
   }
-  return {attack,select,position:()=>cursor};
+  return {attack,release,select,position:()=>cursor};
 }

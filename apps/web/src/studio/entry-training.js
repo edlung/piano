@@ -1,9 +1,9 @@
 import {node,action} from "./elements.js";
 import {entryCheck} from "./entry-check.js";
 import {saveBook,setBook} from "./piano-book.js";
-import {civilDay} from "./review-calendar.js";
+import {civilDay,addDays} from "./review-calendar.js";
 import {diaryZone} from "./diary.js";
-import {nextDrill,pendingEntry,entryTask,proofText} from "./entry-focus.js";
+import {nextDrill,pendingEntry,entryTask,proofText,drillFor,entryQueue,storeDrill} from "./entry-focus.js";
 import {openIntent} from "./study-agenda.js";
 import {recentGoal} from "./performance-goal.js";
 import {phrasePlayer} from "./phrase-audio.js";
@@ -18,9 +18,39 @@ export function addEntryButton(app,box,book,message=true){
   if(item){
     if(message)node("small",box,item.issue.reason,"entryMessage");
     action(box,item.issue.label,()=>openIntent(app,{...item,auto:true}),"entryResume");
-  }else if(state&&recentGoal(book.practice20).latest?.id===state.id){
+  }
+  if(state&&recentGoal(book.practice20).latest?.id===state.id){
     node("small",box,state.done?"Вступление закреплено":state.due?"В контексте получилось · проверка "+state.due:"Повторите отдельно");
-    if(state.first)node("small",box,"На следующий день с первой попытки · "+(state.first.pass?"да":"пока нет"));
+    if(state.due&&state.done)node("small",box,"Без помощи · "+state.due);
+    if(state.assisted)node("small",box,"После подсказки · повторите самостоятельно");
+    if(state.first)node("small",box,(state.first.late?"После пропуска с первой попытки · ":"На следующий день с первой попытки · ")+(state.first.pass?"да":"пока нет"));
+  }
+  const progress=recentGoal(book?.practice20);
+  const full=progress.rows.filter(r=>r.complete);
+  const checked=full.at(-1),prior=full.at(-2);
+  if(prior?.checks&&checked?.checks){
+    const restored=checked.checks.filter(e=>e.ok&&prior.checks.some(c=>c.bar===e.bar&&!c.ok));
+    if(restored.length)node("small",box,"Получилось в пьесе · такты "+restored.map(c=>c.bar+1).join(", "));
+  }
+  const day=today(),list=entryQueue(book?.practice20,day,undefined,true);
+  if(!list.length||book!==app.doc.provenance?.piano17)return;
+  const fold=node("details",box,"","entryDetails");
+  node("summary",fold,"Все вступления · "+list.length);
+  for(const issue of list){
+    const row=node("div",fold,"","pianoButtons");
+    const later=issue.when>day;
+    node("small",row,issue.label+(later?" · "+issue.when:" · сегодня"));
+    const change=async manual=>{
+      const current=app.doc.provenance?.piano17,plan=current?.practice20;
+      if(plan?.edition!==issue.key)return;
+      const state=drillFor(plan,issue.id,issue.bar);
+      const drill={...state,id:issue.id,bar:issue.bar,manual,at:Date.now(),defer:manual?null:addDays(day,1)};
+      setBook(app.doc,{...current,practice20:storeDrill(plan,drill)});
+      if(!await saveBook(app))app.notify("Проверьте место на устройстве.");
+      app.open("home");
+    };
+    if(!later)action(row,"Выбрать такт "+(issue.bar+1),()=>change(true));
+    if(!later)action(row,"Отложить на завтра",()=>change(false));
   }
 }
 
@@ -56,9 +86,15 @@ export function entryTraining(app,recap,play,dismiss){
     const entry=entryCheck(review,issue.bar,true);
     const pass=entry.ok&&Number.isFinite(entry.ms)&&!run.paused&&!app.state.attempt.changedTempo&&
       tempo===task.tempo&&result.expected>0&&result.hits===result.expected&&!result.extras&&!assist;
-    if(!assist&&pendingEntry(plan,day)?.id===issue.id){
-      const drill=nextDrill(plan.drill,issue,pass,day,Date.now());
-      setBook(doc,{...book,practice20:{...plan,drill}});
+    if(assist&&entryQueue(plan,day).some(i=>i.id===issue.id&&i.bar===issue.bar)){
+      const prev=drillFor(plan,issue.id,issue.bar);
+      const drill={...prev,id:issue.id,bar:issue.bar,wins:0,assisted:true,at:Date.now()};
+      setBook(doc,{...book,practice20:storeDrill(plan,drill)});
+      void saveBook(app);
+    }
+    if(!assist&&entryQueue(plan,day).some(i=>i.id===issue.id&&i.bar===issue.bar)){
+      const drill=nextDrill(drillFor(plan,issue.id,issue.bar),issue,pass,day,Date.now());
+      setBook(doc,{...book,practice20:storeDrill(plan,drill)});
       void Promise.resolve(saveBook(app)).then(ok=>{
         if(!ok)app.notify("Проверьте место на устройстве. Шаг может не сохраниться.");
       });
@@ -67,7 +103,7 @@ export function entryTraining(app,recap,play,dismiss){
     const next=pendingEntry(state,day);
     recap.hidden=false;
     node("strong",recap,assist?"Разбор с помощью":!pass?"Ещё один вход":issue.due?"Вступление закреплено":
-      issue.context?"Получилось в пьесе":"Получилось отдельно · "+state.drill.wins+" из 2");
+      issue.context?"Получилось в пьесе":"Получилось отдельно · "+(state.drill?.wins??0)+" из 2");
     const why=!pass&&entry.ok?(result.extras?"Вход вовремя. Уберите лишние нажатия.":
       result.hits!==result.expected?"Вход вовремя. Проверьте ноты перед вступлением.":
       !Number.isFinite(entry.ms)?"Нужен повтор с измерением ритма.":"Сохраните темп и сыграйте без паузы."):entry.text;

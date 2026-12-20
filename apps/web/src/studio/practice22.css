@@ -1,0 +1,43 @@
+.concertBody .pianoButtons,.programTools,.concertReport details[open]>small,.entryDetails[open]>small{display:block;margin:6px 0}
+.programList,.repairChoice{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.programTools input,.concertBody select,.programTools button,.concertReport button{min-width:0;max-width:100%;min-height:44px}
+.programTools input{flex:1;width:10em}
+.programList,.repairChoice{align-items:stretch;flex-direction:column}
+.repairChoice{padding:14px;border:1px solid #9ff8d38c;background:#184d465e;border-radius:14px}
+.repairChoice h4,.repairChoice p,.concertReport p{margin:0}
+.repairChoice h4{color:#adfbe1;font-size:18px}
+.repairChoice .primaryButton{width:100%}
+.repairChoice button[aria-pressed=true]{border-color:#9ff8d3}
+.themeRow mark{background:#a8f3db;color:#1a2941;border-radius:5px;padding:2px 4px}
+.concertReport:focus{outline:2px solid #aff9dc;outline-offset:3px}
+.stagePlay .stageKeys{max-height:none;overflow:visible;grid-template-columns:repeat(auto-fit,minmax(min(46px,22%),1fr))}
+.stagePlay .splitKeys{grid-template-columns:minmax(0,1fr);gap:6px}
+.octaveRow{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.studioPanel .octaveRow button{height:clamp(78px,16dvh,116px);border:0;border-radius:5px;display:flex;align-items:end;justify-content:center;padding:0 0 5px;min-width:0;font:600 clamp(11px,3vw,15px) system-ui;box-shadow:inset 0 -3px #3d33643d}
+.studioPanel .octaveRow button.raisedKey{position:absolute;z-index:1;top:0;transform:translateX(-50%);background:#222238;color:white;min-height:0;height:58%;width:10.8%;font-size:clamp(9px,2.5vw,13px)}
+.studioPanel .octaveRow button:not(.raisedKey):hover{background:#f7f6ff;color:#18192c}
+.studioPanel .octaveRow button.raisedKey:hover{background:#383850;color:white}
+.studioPanel .octaveRow button.pressedKey,.studioPanel .octaveRow button.pressedKey:hover{background:#8aebce;color:#162739}
+.studioPanel .octaveRow button:focus-visible{z-index:2;outline:3px solid #ec9551;outline-offset:-3px}
+.studioDialog:has(.onStage){max-width:calc(100% - 24px);max-height:calc(100% - 14px)}
+.studioDialog:has(.onStage) .studioHead{padding:8px 12px 0}
+.studioDialog:has(.onStage) .studioContent{padding:8px 10px}
+.studioPanel .concert21.onStage{padding:0;border:0}
+.studioPanel .concert21.onStage .stagePlay{gap:6px;padding:8px}
+.onStage .stagePlay small:empty,.onStage>small{display:none}
+.onStage .stagePlay>small:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onStage .stagePlay>*{min-width:0}
+@media(max-height:490px){
+ .studioDialog:has(.onStage){max-height:100dvh;padding:4px}
+ .studioDialog:has(.onStage) .studioPanel{padding-block:0}
+ .onStage .stagePlay{grid-template-columns:1fr 1fr;align-items:center}
+ .onStage .stagePlay .stageKeys{grid-column:1/-1}
+ .onStage .stagePlay progress,.onStage .stagePlay small{display:none}
+ .onStage .stagePlay .stageStop{grid-area:1 / 2 / 3 / 3}
+ .stagePlay .stageNotes{font-size:16px}
+ .studioPanel .octaveRow button{height:70px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .repairChoice,.onStage .stagePlay{animation:practice-arrive .24s ease-out}
+ @keyframes practice-arrive{from{opacity:.4;transform:translateY(7px)}}
+}

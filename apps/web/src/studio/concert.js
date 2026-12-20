@@ -7,14 +7,16 @@ import {node,action} from "./elements.js";
 import {perform,stageScore} from "./stage-play.js";
 import {layoutFor} from "./lesson-path.js";
 import {durationText,left} from "./practice-clock.js";
+import {programmeLibrary,blank} from "./programme-library.js";
+import {historyOf,stepsOf,reference,pieceKey,size,order} from "./programme-events.js";
+import {phrasePlayer} from "./phrase-audio.js";
+import {report} from "./concert-review.js";
+import {keyboardChoice,playable} from "./stage-keys.js";
 import {pins} from "./offline.js";
 
 const local=table("concert-21");
-const size=obj=>new Blob([JSON.stringify(obj)]).size;
 const total=line=>Math.ceil(line.reduce((s,row)=>s+row.score.seconds+2.4,0));
 const label=row=>row.title+" · "+row.score.tempo+" % · "+(row.score.reading?"с нотами":"наизусть");
-const reference=({title,remote,docId,edition,score})=>({title,remote,docId,edition,
-  tempo:score.tempo,reading:score.reading});
 const identity=line=>JSON.stringify(line.map(reference));
 
 export function freezePiece(doc,book,id,tempo,reading,remote){
@@ -34,26 +36,10 @@ function valid(line){
   return Array.isArray(line)&&line.length>0&&line.length<=3&&line.every(t=>t?.docId&&t.edition&&
     t.score?.notes?.length&&t.score.seconds>0&&t.score.tempo>=40&&t.score.tempo<=120);
 }
-function report(panel,history){
-  if(!history?.length)return;
-  const [now,prior]=history;
-  const block=node("section",panel,"","concertReport");
-  node("strong",block,"Итоги программы");
-  for(const [i,row] of now.rows.entries()){
-    const before=prior?.line===now.line?prior.rows[i]:null;
-    const diff=before?.complete&&row.complete?row.accuracy-before.accuracy:null;
-    node("small",block,(i+1)+". "+row.title+" · "+(row.complete?
-      row.hits+"/"+row.expected+" · точность "+row.accuracy+" %"+(row.rhythm==null?"":" · ритм "+row.rhythm+" %")+
-      (diff==null?"":" · "+(diff>0?"+":"")+diff+" п. п. к прошлому прогону"):
-      "Прервано · без оценки"));
-  }
-  const main=now.rows.find(r=>r.complete&&r.bar!=null)??now.rows.find(r=>r.complete&&r.reason!=="Уверенный проход");
-  if(main)node("p",block,"Вернуться к фрагменту · "+main.title+(main.bar!=null?" · такт "+(main.bar+1):"")+" · "+main.reason);
-}
-function syncDetails(app,refs,history){
+function syncDetails(app,refs,history,state){
   const book=app.doc.provenance?.piano17;
   if(!book||!app.library.linked())return false;
-  const program={refs,history,at:Date.now()};
+  const program={refs,history,steps:state.steps,programId:state.programId,name:state.name,at:Date.now()};
   setBook(app.doc,{...book,practice20:{...book.practice20,program}});
   return saveBook(app);
 }
@@ -65,7 +51,7 @@ async function recover(app,ref,owner,available){
   const doc=current?app.doc:projectDocument(source);
   const book=(current?doc:source).provenance?.piano17;
   const row=freezePiece(doc,book,ref.docId,ref.tempo,ref.reading,ref.remote);
-  if(row.edition!==ref.edition)throw Error("Редакция изменилась · "+ref.title+". Выберите её заново.");
+  if(pieceKey(reference(row))!==pieceKey(ref))throw Error("Редакция изменилась · "+ref.title+". Выберите её заново.");
   return row;
 }
 
@@ -77,37 +63,79 @@ export function concertPanel(parent,app,open=false){
   const body=node("div",section,"","concertBody");
   const message=node("small",section);message.setAttribute("role","status");
   const active=()=>section.isConnected&&owner===scope();
-  let state,writing=false,lastStatus="";
+  let state,writing=false,lastStatus="",request=null;
+  const listen=phrasePlayer(app);
+  async function prepare(refs){
+    const available=await pins.list();
+    const list=[];
+    for(const ref of refs){
+      const cached=[...(state.line??[]),...(state.frozen??[])].find(p=>pieceKey(reference(p))===pieceKey(ref));
+      list.push(cached??await recover(app,ref,owner,available));
+    }
+    if(!valid(list)||owner!==scope())throw Error("Проверьте сохранённые партии.");
+    return list;
+  }
+  const library=programmeLibrary(app,()=>active()&&!section.classList.contains("onStage"),()=>state,store,prepare,message);
+  const ports=()=>{if(active()&&state&&section.open&&!section.classList.contains("onStage"))draw();};
+  window.addEventListener("piano:ports",ports);
+  app.disposeWithPanel(()=>window.removeEventListener("piano:ports",ports));
   if(app.library.linked())app.disposeWithPanel(app.library.watch(text=>{lastStatus=text;}));
   const error=e=>{if(active())message.textContent=e.message||"Проверьте свободное место на устройстве.";};
-  async function store(next,callback=null){
-    if(!active()||writing)return;
+  async function store(next,callback=null,change=true){
+    if(owner!==scope()||writing)return;
+    if(change&&next.linked&&!next.run)next={...next,dirty:true};
+    if(next.programId===state?.programId){
+      const keep=new Set(next.history.flatMap(h=>h.rows.map(r=>pieceKey(r.ref))));
+      const saved=new Map();
+      for(const p of [...(state.frozen??[]),...state.line]){
+        const key=pieceKey(reference(p));
+        if(keep.has(key)&&!next.line.some(row=>pieceKey(reference(row))===key))saved.set(key,p);
+      }
+      next={...next,frozen:[...saved.values()]};
+    }
     writing=true;
     try{
+      const current=await local.get(id);
+      if(current?.programId===next.programId){
+        next={...next,history:historyOf(next.history,current.history),steps:stepsOf(next.steps,current.steps)};
+      }
       await local.put({...next,id});
       state=await local.get(id);
       if(!active())return;
       if(callback)callback();else draw();
-    }catch{error(Error("Не удалось сохранить программу. Освободите место и повторите."));}
-    finally{writing=false;}
+    }catch{
+      error(Error("Не удалось сохранить программу. Освободите место и повторите."));
+      if(active()){
+        body.querySelector(".retryConcert")?.remove();
+        action(body,"Повторить сохранение",()=>store(next,callback,change),"retryConcert").focus();
+      }
+    }
+    finally{writing=false;if(active()&&state?.dirty&&!state.run&&change)void library.sync();}
   }
   function draw(){
     if(!active())return;
+    listen.stop();
     const {line,history,run}=state;
     body.replaceChildren();message.textContent="";
     const appReady=navigator.serviceWorker?.controller;
     if(run&&valid(line)){
       node("strong",body,"В программе · "+(run.index+1)+" из "+line.length);
       node("p",body,label(line[run.index]));
-      action(body,"Продолжить прогон",()=>start(run),"primaryButton");
+      if(run.interrupted)node("small",body,"Прервано · "+run.interrupted+" · завершено "+run.rows.length);
+      const next=line[run.index];
+      keyboardChoice(body,next.score,app,keys=>setKeys(run.index,keys),separate);
+      action(body,"Продолжить прогон",()=>start(run),"primaryButton").disabled=!playable(next.score,app);
       action(body,"Завершить программу",()=>finish(run.rows));
       return;
     }
+    library.render(body);
     node("small",body,"До трёх пьес. Оценки появятся в конце. Записывается только итог, без звука и нажатий.");
     if(line.length){
       for(const [i,item] of line.entries()){
         const slot=node("div",body,"","concertItem");
         node("strong",slot,(i+1)+". "+label(item));
+        node("small",slot,"Готово · "+Math.ceil(size(item)/1024)+" КиБ");
+        keyboardChoice(slot,item.score,app,keys=>setKeys(i,keys),separate);
         const buttons=node("div",slot,"","pianoButtons");
         if(i)action(buttons,"Выше",()=>{
           const arr=line.slice();arr.splice(i-1,0,...arr.splice(i,1));void store({...state,line:arr});
@@ -128,11 +156,12 @@ export function concertPanel(parent,app,open=false){
         try{
           const saved=await local.get(id);
           if(!valid(saved?.line)||identity(line)!==identity(saved.line))throw Error("Состав изменён. Откройте программу заново.");
-          const run={index:0,rows:[],separate:longer};
+          if(!line.every(p=>playable(p.score,app)))throw Error("Проверьте доступные клавиши.");
+          const run={id:crypto.randomUUID(),index:0,rows:[],separate:longer};
           await store({...state,run},()=>start(run));
         }catch(e){error(e);}finally{launch.disabled=false;}
       },"primaryButton");
-      launch.disabled=!ready;
+      launch.disabled=!ready||!line.every(p=>playable(p.score,app));
     }
     const book=app.doc.provenance?.piano17,plan=book?.practice20;
     const hasGoal=plan?.goal?.chosen;
@@ -158,7 +187,7 @@ export function concertPanel(parent,app,open=false){
     if(book&&app.library.linked()&&line.length){
       const save=action(body,"Сохранить порядок с пьесой",async()=>{
         if(!active())return;
-        if(await syncDetails(app,line.map(reference),history))message.textContent="Порядок и итоги переданы в очередь. Нажатия остаются здесь.";
+        if(await syncDetails(app,line.map(reference),history,state))message.textContent="Порядок и итоги переданы в очередь. Нажатия остаются здесь.";
         else error(Error("Проверьте сохранение пьесы."));
       });
       save.disabled=line.some(t=>!t.remote);
@@ -171,47 +200,88 @@ export function concertPanel(parent,app,open=false){
         const same=line.some(t=>t.docId===ref.docId&&t.edition===ref.edition&&t.score.tempo===ref.tempo&&t.score.reading===ref.reading);
         node("small",body,ref.title+" · "+(same?"готово на устройстве":"нужно подготовить"));
       }
-      action(body,"Подготовить сохранённую программу",async()=>{
+      async function use(refs){
         message.textContent="Проверка редакций…";
         try{
-          const available=await pins.list();
-          const list=[];
-          for(const ref of saved.refs)list.push(await recover(app,ref,owner,available));
+          const list=await prepare(refs);
           if(!active())return;
-          if(valid(list))await store({...state,line:list,history:saved.history??[]});
+          const same=!state.linked||order(line.map(reference))===order(refs);
+          if(!same)throw Error("Откройте новую программу, чтобы сохранить местный порядок.");
+          await store({...state,line:list,history:historyOf(state.history,saved.history),steps:stepsOf(state.steps,saved.steps)});
         }catch(e){error(e);}
-      });
+      }
+      action(body,"Подготовить сохранённую программу",()=>use(saved.refs));
+      if(saved.other)action(body,"Другой порядок · "+saved.other.map(r=>r.title).join(" → "),()=>use(saved.other));
     }
     if(lastStatus)node("small",body,lastStatus);
     action(body,"Проверить звук и MIDI",()=>app.open("device"));
-    report(body,history);
+    report(body,state,app,{listen,practice,back,left,changed,save:(steps,code)=>{
+      void store({...state,steps},()=>back(code));
+    }},request);
+  }
+  function setKeys(i,keys){
+    void store({...state,line:state.line.map((p,k)=>k===i?{...p,score:{...p.score,keys}}:p)},null,false);
+  }
+  function changed(piece){
+    if(state.line.some(p=>p.docId===piece.docId&&p.edition!==piece.edition))return true;
+    if(app.doc.documentId!==piece.docId)return false;
+    try{
+      const current=freezePiece(app.doc,app.doc.provenance?.piano17,piece.docId,piece.score.tempo,piece.score.reading,piece.remote);
+      return pieceKey(reference(current))!==pieceKey(reference(piece));
+    }catch{return true;}
+  }
+  function back(code=null){
+    if(!active())return;
+    request=code;draw();
+    const target=/** @type {HTMLElement} */(body.querySelector(".concertReport"));
+    target?.focus({preventScroll:true});
+    (target?.querySelector(".repairChoice")??target)?.scrollIntoView({block:"center"});
+  }
+  function separate(score){
+    practice(score,"Разбор по рукам · без оценки",()=>draw());
+  }
+  function practice(score,title,finish){
+    if(!active())return;
+    listen.stop();body.replaceChildren();section.classList.add("onStage");
+    perform(body,app,score,title,result=>{
+      section.classList.remove("onStage");
+      if(active())finish(result);
+    });
   }
   function finish(rows){
-    if(!active())return;
-    const history=rows.length?[{line:identity(state.line),at:Date.now(),rows},...state.history].slice(0,6):state.history;
-    void store({...state,run:null,history},()=>{draw();body.querySelector(".concertReport")?.scrollIntoView({block:"center"});});
+    if(owner!==scope())return;
+    const run={id:state.run?.id??crypto.randomUUID(),line:identity(state.line),at:Date.now(),rows};
+    const history=rows.length?historyOf([run],state.history):state.history;
+    void store({...state,run:null,history},()=>back());
   }
   function start(run){
     if(!active())return;
     const item=state.line[run.index];
+    if(!playable(item.score,app)){draw();return;}
+    listen.stop();
     body.replaceChildren();
     section.classList.add("onStage");
     const heading=document.getElementById("studioTitle");
     heading.textContent=item.title;
     perform(body,app,item.score,(run.index+1)+" / "+state.line.length+" · "+item.title,result=>{
       section.classList.remove("onStage");
-      if(!active())return;
-      heading.textContent="Генеральная репетиция";
-      const rows=[...run.rows,{title:item.title,...result}];
+      if(owner!==scope())return;
+      if(active())heading.textContent="Генеральная репетиция";
+      if(result.status==="stopped"&&result.stopReason!=="Остановлено"){
+        void store({...state,run:{...run,interrupted:result.stopReason}},null,false);
+        return;
+      }
+      const rows=[...run.rows,{title:item.title,ref:reference(item),...result}];
       const index=run.index+1;
       if(index>=state.line.length){finish(rows);return;}
-      void store({...state,run:{...run,rows,index}});
+      void store({...state,run:{...run,rows,index,interrupted:null}});
     },!run.separate);
   }
   async function load(){
     try{
-      state=await local.get(id)??{line:[],history:[]};
-      draw();
+      const saved=await local.get(id);
+      state={...blank(),...saved};
+      draw();void library.sync(true);
     }catch{error(Error("Для программы требуется доступ к локальной памяти браузера."));}
   }
   section.ontoggle=()=>{if(section.open&&!section.classList.contains("onStage"))void load();};

@@ -4,7 +4,7 @@ import {colors,density} from "./arranger-style.js";
 import {rememberHands} from "./piano-book.js";
 
 const group=p=>node("div",p,"","pianoButtons");
-export function songMap(parent,parts,session,count,select,at,changed){
+export function songMap(parent,parts,session,count,select,at,changed,listen){
   const section=node("section",parent,"","themeMap");
   const heading=node("div",section,"","partHeader");
   node("strong",heading,"Карта песни");
@@ -15,6 +15,27 @@ export function songMap(parent,parts,session,count,select,at,changed){
   for(const length of [2,4,8])action(quick,length+(length===8?" тактов":" такта"),()=>{
     select(session.first,Math.min(count-1,session.first+length-1));
   });
+  const boundary=group(section);
+  function border(){
+    boundary.replaceChildren();
+    const {first,last}=session;
+    const ranges=[...session.tags,...parts];
+    const right=ranges.find(p=>p.first===last+1);
+    if(!right||!ranges.some(p=>p.first===first&&p.last===last))return;
+    const hear=action(boundary,"Слушать границу · "+(last+1)+"–"+(last+2),()=>listen(hear,last,last+1));
+    for(const shift of [-1,1]){
+      const at=last+shift;
+      const button=action(boundary,shift<0?"Граница −1 такт":"Граница +1 такт",async()=>{
+        const old=session.tags;
+        const tags=old.filter(t=>!(t.first===first&&t.last===last)&&t!==right);
+        for(const [a,b] of [[first,at],[at+1,right.last]])tags.push({first:a,last:b,title:rangeName(a,b)});
+        if(tags.length>100){note.textContent="Сначала снимите ненужные метки.";return;}
+        session.tags=tags;reset();select(first,at);rebuild();
+        if(!await changed())note.textContent="Сохраните новые границы в файл.";
+      });
+      button.disabled=at<first||at>=right.last;
+    }
+  }
   const split=node("details",section,"","splitTheme");
   node("summary",split,"Разделить часть");
   const input=/** @type {HTMLInputElement} */(node("input",node("label",split,"Первый такт второй части")));
@@ -81,7 +102,7 @@ export function songMap(parent,parts,session,count,select,at,changed){
     cancel.hidden=!editing;
     const id=session.first+"/"+session.last;
     if(selected!==id){
-      selected=id;check.checked=false;noteSplit.textContent="";
+      border();selected=id;check.checked=false;noteSplit.textContent="";
       split.hidden=apply.disabled=session.last<=session.first;
       input.min=String(session.first+2);input.max=String(session.last+1);
       input.value=String(1+Math.ceil((session.first+session.last)/2));
@@ -103,6 +124,10 @@ export function songMap(parent,parts,session,count,select,at,changed){
       b.dataset.from=String(part.first);b.dataset.to=String(part.last);
       if(mine||part.theme)node("small",b,rangeName(part.first,part.last));
       if(!mine&&part.theme){
+        if(part.occurrence){
+          node("small",b,part.exact?"Точный повтор":"Похожая тема");
+          if(!part.exact&&part.common)node("mark",b,"Общее начало · "+rangeName(part.first,part.first+part.common-1));
+        }
         if(part.ending)node("small",b,"Разные окончания · проверьте такт "+(part.last+1));
         else if(part.last-part.first>=5||part.confidence<.87)
           node("small",b,part.confidence<.87?"Проверьте границы":"Возможны две темы · уточните границу");

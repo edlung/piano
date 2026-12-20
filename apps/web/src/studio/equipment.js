@@ -36,6 +36,7 @@ export function equipment(app){
   function ports(inputs){
     port=inputs.map(i=>i.id||i.name||"MIDI").sort().join("|");
     refresh();
+    window.dispatchEvent(new Event("piano:ports"));
     if(port&&!get(binding))app.notify("Проверьте звук, педаль и задержку новой клавиатуры.");
   }
   function set(command,allowed){cc=command;shortcuts=allowed;put(binding,{cc,shortcuts});}
@@ -57,5 +58,5 @@ export function equipment(app){
     const observer=new MutationObserver(show);observer.observe(document.body,{attributes:true,attributeFilter:["class"]});
     app.disposeWithPanel(()=>observer.disconnect());
   }
-  return {get cc(){return cc;},get shortcuts(){return shortcuts;},controls,ports,refresh,set};
+  return {get connected(){return !!port;},get cc(){return cc;},get shortcuts(){return shortcuts;},controls,ports,refresh,set};
 }

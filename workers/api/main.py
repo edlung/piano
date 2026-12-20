@@ -36,6 +36,7 @@ from workers.api.routes_audio_import import router as audio_import_router
 from workers.api.routes_auth import router as auth_router
 from workers.api.routes_diary import router as diary_router
 from workers.api.routes_learner import router as learner_router
+from workers.api.routes_programmes import router as programmes_router
 from workers.api.routes_projects import router as projects_router
 from workers.api.routes_queue import router as queue_router
 
@@ -70,7 +71,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Piano Beginner Arranger",
-    version="2.1.0",
+    version="2.2.0",
     lifespan=lifespan,
 )
 
@@ -89,6 +90,7 @@ app.include_router(projects_router)
 app.include_router(learner_router)
 app.include_router(diary_router)
 app.include_router(queue_router)
+app.include_router(programmes_router)
 
 
 @app.get("/api/health")

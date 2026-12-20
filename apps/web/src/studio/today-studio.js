@@ -18,14 +18,16 @@ export function plannedEdition(doc,date,minutes,lead,remaining=minutes*60){
   const count=doc.barCount();
   const tasks=assignments(book,count).sort((a,b)=>a.due.localeCompare(b.due));
   const active=tasks.find(t=>t.working&&t.due<=date);
-  const due=tasks.find(t=>t.due<=date);
+  const due=tasks.find(t=>t.manual&&t.due<=date)??tasks.find(t=>t.due<=date);
   const routes=journeys(book,count).sort((a,b)=>b.at-a.at);
   const win=recentGoal(book.practice20).wins.at(-1);
-  const drill=entryTask(book,count,date);
+  const drill=entryTask(book,count,date,i=>duration(doc,{...i,tempo:book.config.tempo,lead:true})<=remaining);
   if(drill&&!active&&!due?.manual){
     const {issue,journey}=drill;
     const projected=duration(doc,{...issue,tempo:journey.tempo,lead:true});
-    return {text:issue.label+" · темп "+journey.tempo+" %",reason:issue.reason,
+    const concertDate=book.practice20?.goal?.date;
+    const prefix=concertDate===date?"Выступление сегодня · ":"";
+    return {text:issue.label+" · темп "+journey.tempo+" %",reason:prefix+issue.reason,
       short:projected>remaining,projected,budget:remaining,repeat:false,
       request:{journey,issue},at:date,working:true};
   }

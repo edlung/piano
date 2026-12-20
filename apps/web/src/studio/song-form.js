@@ -95,13 +95,19 @@ function subdivisions(pair,patterns){
   let best=null,rating=-Infinity;
   for(let k=3;k<=Math.min(8,n-2);k++){
     const tail=n-k;
-    if(tail>8||tail<3&&!ending)continue;
+    if(tail>8||tail<3&&(!ending||k%4!==0))continue;
     const strong=(a,len)=>repeatScore(patterns.slice(i+a,i+a+len),patterns.slice(j+a,j+a+len));
-    if(strong(0,k)<.88||strong(k,tail-Number(ending))<.85)continue;
+    const core=tail-Number(ending);
+    if(strong(0,k)<.88||(core===1?likeness(patterns[i+k],patterns[j+k]):strong(k,core))<.85)continue;
     const edge=(p)=>1-likeness(patterns[p-1],patterns[p]);
     const contrast=(edge(i+k)+edge(j+k))/2;
-    const fit=contrast+.16*Number(k%4===0)+.10*Number(tail%4===0)-.14*Math.abs(k-tail);
-    if(contrast<.32||fit<=rating)continue;
+    // Use the repeated pitch as a boundary cue only for a varied ending.
+    // Short varied cadences often follow a complete four-bar phrase.
+    const pulses=patterns[i+k].pulses;
+    const pivot=pulses[0]?.[0]===0&&patterns[i+k-1].pulses.at(-1)?.[1]===pulses[0]?.[1];
+    const fit=contrast+.32*Number(k%4===0)+.10*Number(tail%4===0)+
+      .32*Number(pivot&&ending)+.30*Number(tail===2)-.09*Math.abs(k-tail);
+    if(contrast<.26||fit<=rating)continue;
     rating=fit;best=k;
   }
   if(!best)return [pair];
@@ -132,7 +138,16 @@ export function detectForm(score,legacy=false){
   themes.sort((a,b)=>a[0].first-b[0].first);
   const hook=themes.filter(g=>g.length>=3&&g[0].energy>=6&&g.every(b=>b.confidence>=.82))
     .sort((a,b)=>b.length-a.length||b[0].energy-a[0].energy)[0];
+  // Compare the complete two-hand score on its own tick grid, including rests.
+  const signature=bar=>JSON.stringify([tick(bar.b-bar.a),bar.notes.map(n=>
+    [n.hand,n.pitch,tick(n.startBeat-bar.a),tick(n.durationBeats)]).sort()]);
+  const signatures=bars.map(signature);
   themes.forEach((group,k)=>group.sort((a,b)=>a.first-b.first).forEach((p,i)=>{
+    if(i){
+      p.common=0;
+      while(p.first+p.common<=p.last&&signatures[group[0].first+p.common]===signatures[p.first+p.common])p.common++;
+      p.exact=p.first+p.common>p.last;
+    }
     p.theme=labels[k]??String(k+1);p.occurrence=i;p.hook=group===hook;
     p.label=(i?"Повтор ":"Тема ")+p.theme+(p.ending?" · вариация":"")+(p.boundary?" · уточните границу":"");
   }));

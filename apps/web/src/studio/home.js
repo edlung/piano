@@ -1,4 +1,4 @@
-import {pendingEntry} from "./entry-focus.js";
+import {entryQueue} from "./entry-focus.js";
 import {showGoal} from "./goal-card.js";
 import {sessionCursor,diaryZone} from "./diary.js";
 import {preparedQueue} from "./queue-draft.js";
@@ -50,8 +50,7 @@ export function renderHome(panel,app) {
   const attempts=sessions.filter(r=>civilDay(new Date(r.at),zone)===date);
   const data=app.checkpoints.reviews(sessions).filter(r=>layout.parts.has(r.bar));
   const dueBars=new Set(data.filter(r=>r.due<=0).map(r=>r.bar));
-  const issue=pendingEntry(phrase?.practice20,date);
-  if(issue)dueBars.add(issue.bar);
+  for(const issue of entryQueue(phrase?.practice20,date))dueBars.add(issue.bar);
   const due=dueBars.size;
   const learned=data.filter(r=>r.streak && r.side==="both").length;
   phraseCover(head,doc);

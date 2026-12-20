@@ -13,9 +13,10 @@ export function judgeControl(take,review,target){
   const entries=target.entries.map(i=>entryCheck(review,i,true));
   const error=entries.find(e=>!e.ok);
   const decision={...take,rules:2,goal:target.id,reading:target.reading,entry:error??entries[0],
-    checked:entries.length,missed:entries.filter(e=>!e.ok).map(e=>e.bar)};
+    checked:entries.length,checks:entries.map(({ok,finger,ms},i)=>({bar:target.entries[i],ok,finger,ms})),
+    missed:target.entries.filter((_,i)=>!entries[i].ok)};
   if(!error||!take.complete)return decision;
-  return {...decision,qualified:false,notes:false,label:"Закрепим вступление",reason:error.text,missedBar:error.bar};
+  return {...decision,qualified:false,notes:false,label:"Закрепим вступление",reason:error.text,missedBar:decision.missed[0]};
 }
 
 // Preserve only the proof of two separate successful days, the newest win
@@ -63,7 +64,7 @@ export function recordControl(plan,take,result,day,at,id){
   const {hits,expected,accuracy,extras,insight}=result;
   const row={id,at,day,rules:2,goal:take.goal,hits,expected,accuracy,extras,rhythm:insight.rhythm,
     mode:insight.mode,hand:insight.hand,misses:Math.max(0,expected-hits),help:!!(insight.support||insight.duet||insight.memory),complete:take.complete,qualified:take.qualified,tempo:take.target,
-    reason:take.reason,missedBar:take.missedBar,finger:take.entry?.finger,offset:take.entry?.ms,paused:take.paused,stable:take.stable,reading:take.reading};
+    checks:take.checks,reason:take.reason,missedBar:take.missedBar,finger:take.entry?.finger,offset:take.entry?.ms,paused:take.paused,stable:take.stable,reading:take.reading};
   const results=[...(plan?.results??[]).filter(v=>v.id!==id),row].slice(-80);
   return {...plan,edition:take.goal,results,proofs:milestones(plan,{results:[row]})};
 }

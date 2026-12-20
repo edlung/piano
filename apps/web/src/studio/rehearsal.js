@@ -47,7 +47,7 @@ export function rehearsal(parent,app,options){
   };
   function stop(){
     serial++;if(current){log(current);hush();}
-    if(current&&app.midiProbe===attack)app.midiProbe=null;
+    if(current&&app.midiProbe===attack){app.midiProbe=null;app.midiRelease=null;}
     current=null;frame.hidden=true;trigger.hidden=false;
   }
   function hint(i){
@@ -120,7 +120,7 @@ export function rehearsal(parent,app,options){
     const groups=groupsFor(score[hand],time);
     current={key:key(),score,groups,tracker:followScore(groups,speed),time,end:score.end,partner:score[otherHand(hand)]};
     trigger.hidden=true;frame.hidden=false;
-    app.midiProbe=attack;cue(0);message.tabIndex=-1;message.focus();
+    app.midiProbe=attack;app.midiRelease=current.tracker.release;cue(0);message.tabIndex=-1;message.focus();
   }
   action(commands,"Послушать начало",()=>{
     const run=current;

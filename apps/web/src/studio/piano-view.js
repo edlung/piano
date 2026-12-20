@@ -118,7 +118,8 @@ export function renderPiano(panel,app){
   });
   const count=score.bars.length;
   const map=songMap(head,parts,session,count,choose,()=>Math.max(0,Math.min(count-1,
-    doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();return persist()&&flush();});
+    doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();return persist()&&flush();},
+    (button,first,last)=>listen.phrase(button,version().notes,first,last,session.config.tempo/100));
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
@@ -241,7 +242,7 @@ export function renderPiano(panel,app){
     choose(first,last);level.selectedIndex=n;playChoice=true;change();
   });
   const light=lighterPhrase(hero.section,app,listen,()=>({score,version:version(),selection:selection(),
-    tempo:session.config.tempo,history:current.history,blocked:preview||current.incompatible}),showPreview);
+    tempo:session.config.tempo,history:current.history,blocked:preview||current.incompatible}),showPreview,choose);
   const pin=pinControls(hero.section,app,intent,session,score.bars,listen,()=>{const ok=persist();flush();return ok;},
     (task,notes)=>{
       listen.stop();flush();

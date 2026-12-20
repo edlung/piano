@@ -1,5 +1,6 @@
 import {milestones} from "./performance-goal.js";
-import {betterDrill} from "./entry-focus.js";
+import {betterDrill,mergeDrills} from "./entry-focus.js";
+import {mergeProgram} from "./programme-events.js";
 import {mergeClock} from "./practice-clock.js";
 import {mergeVariant} from "./edition-merge.js";
 
@@ -99,8 +100,8 @@ export function mergeBooks(base,a,b,documentFor=null){
       const control=selected.find(x=>x.practice20?.edition===edition)?.practice20?.control;
       const proofs=milestones(prior,one,two);
       const drill=betterDrill(one.drill,two.drill,proofs);
-      const program=pick(prior.program,one.program,two.program);
-      out.practice20={goal,edition,control,results,shared,proofs,drill,program,clock:mergeClock(one.clock,two.clock)};
+      const program=mergeProgram(prior.program,one.program,two.program);
+      out.practice20={goal,edition,control,results,shared,proofs,drill,drills:mergeDrills(one,two),program,clock:mergeClock(one.clock,two.clock)};
     }
     out.assignments=rows(base?.assignments,a.assignments,b.assignments,x=>x.id,64,task);
     // Concurrent pins may have different UUIDs. Only coalesce provably

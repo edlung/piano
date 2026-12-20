@@ -169,7 +169,7 @@ test("piano stand preferences survive reload, device panel uses current build",a
   await setup.locator("summary").click();
   await expect(setup.locator("select")).toHaveValue("81");await expect(setup.locator("input")).not.toBeChecked();
   await click(p,"Устройство");
-  await expect(panel(p)).toContainText("Piano Trainer 2.1.0");
+  await expect(panel(p)).toContainText("Piano Trainer 2.2.0");
   await expect(p.locator(".pedalCheck")).toContainText("CC 64");
 });
 

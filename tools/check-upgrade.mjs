@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {resolve,sep,extname} from "node:path";
 import {writeArrangementMidi} from "../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
-// Run with the six archived storage/static directories, never a live data directory.
+// Run with the seven archived storage/static directories, never a live data directory.
 // A unique loopback origin keeps these updates out of the user's project and browser.
-const [from15,from16,from17,from18,from19,from20]=process.argv.slice(2);
-if(!from15||!from16||!from17||!from18||!from19||!from20)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18 STATIC_19 STATIC_20");
-const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve(from19),20:resolve(from20),21:resolve("storage/static")};
+const [from15,from16,from17,from18,from19,from20,from21]=process.argv.slice(2);
+if(!from15||!from16||!from17||!from18||!from19||!from20||!from21)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18 STATIC_19 STATIC_20 STATIC_21");
+const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve(from19),20:resolve(from20),21:resolve(from21),22:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
 }
@@ -68,7 +68,7 @@ try{
  const midi=await download();await page.keyboard.press("Escape");
  console.log("1.5 edited MIDI",midi.length);
  let xml,pinned=false,anchor=false,goal=false;
- for(const num of [16,17,18,19,18,19,20,19,20,21,20,21]){
+ for(const num of [16,17,18,19,18,19,20,19,20,21,20,21,22,21,22]){
    await change(num);await enter();
    assert((await download()).equals(midi));console.log("same bytes",num);
    if(num>=17){
@@ -115,6 +115,6 @@ try{
  });
  await context.setOffline(true);await page.reload();await title();await enter();
  assert((await download()).equals(midi));await expect($(".firstPhrase")).toContainText("Такты 1–2");
- assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.8 → 1.9 → 1.8 → 1.9 → 2.0 → 1.9 → 2.0 → 2.1 → 2.0 → 2.1");
+ assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.8 → 1.9 → 1.8 → 1.9 → 2.0 → 1.9 → 2.0 → 2.1 → 2.0 → 2.1 → 2.2 → 2.1 → 2.2");
 }
 finally{await browser.close();server.closeAllConnections();server.close();}

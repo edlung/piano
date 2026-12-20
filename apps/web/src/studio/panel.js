@@ -96,7 +96,7 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,desk:undefined,clock:undefined,pianoIntent:null,journey:null,phraseCourse:null,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const app={...api,desk:undefined,clock:undefined,pianoIntent:null,journey:null,phraseCourse:null,day:null,course:null,midiProbe:null,midiRelease:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
   const course=app.course=starterCourse(app);
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
@@ -249,5 +249,5 @@ export function createStudio(api) {
     if(!dialog.open || !app.midiProbe) return false;
     app.midiProbe(pitch,velocity);return true;
   }
-  return {desk:app.desk,clock:app.clock,repeatTransition:result=>journey.retry(result),pauseEdition:()=>{journey.pause();phrase.pause();},playingEdition:()=>phrase.active()||journey.active(),dismissPhrase:()=>{phrase.dismiss();journey.dismiss();},probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  return {releaseProbe:pitch=>app.midiRelease?.(pitch),desk:app.desk,clock:app.clock,repeatTransition:result=>journey.retry(result),pauseEdition:()=>{journey.pause();phrase.pause();},playingEdition:()=>phrase.active()||journey.active(),dismissPhrase:()=>{phrase.dismiss();journey.dismiss();},probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

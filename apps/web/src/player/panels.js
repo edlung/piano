@@ -213,7 +213,7 @@ export function createPanels(player) {
     },pitchName,notify,view:()=>player.view,
     onPorts:ports=>player.studio?.desk?.kit.ports(ports),
     onLost:()=>player.studio?.desk?.lost(),onCommand:n=>player.studio?.desk?.command(n),
-    onRelease:pitch=>player.studio?.tools?.release(pitch),onPedal:down=>player.studio?.tools?.pedal(down),
+    onRelease:pitch=>{player.studio?.releaseProbe(pitch);player.studio?.tools?.release(pitch);},onPedal:down=>player.studio?.tools?.pedal(down),
   });
 
   return {

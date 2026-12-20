@@ -1,3 +1,4 @@
+import {pitchName} from "../piano-utils.js";
 import {attackRepair} from "./attack-repair.js";
 import {applyEdits} from "./piano-edits.js";
 import {action,node,rangeName} from "./elements.js";
@@ -78,7 +79,11 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
       const result=repairNote(score,version,active,items[note.selectedIndex],op,op==="restore"?scores[donor.value]:null,other);
       status.textContent="";
       reset();show(result,{first:active,last:active,hand:result.edit.selection.hand},
-        other==null?"Правка ноты":"Также изменится такт "+(other+1));
+        other==null?"Правка ноты":"Также изменится такт "+(other+1)+" · "+result.edit.changes.map(c=>{
+          const before=version.notes.filter(n=>starts(n,score.bars[c.bar-1])&&n.hand===result.edit.selection.hand&&!c.keep.includes(n.id));
+          const names=list=>list.map(n=>pitchName(n.pitch)).join(", ")||"пауза";
+          return "т. "+c.bar+" · "+names(before)+" → "+names(c.add);
+        }).join(" / "));
     }catch(err){status.textContent=err.message;}
   }
   repeat.onchange=forget;

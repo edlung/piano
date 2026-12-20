@@ -1,5 +1,5 @@
 import {applyEdits} from "./piano-edits.js";
-import {reach} from "./arrangement-trial.js";
+import {reach,heldIn} from "./arrangement-trial.js";
 import {stageScore,perform} from "./stage-play.js";
 import {action,node,rangeName} from "./elements.js";
 
@@ -24,7 +24,7 @@ export function simplifyBars(score,version,selection,history=[]){
       const chord=group.some(n=>n!==note&&n.role==="melody"&&Math.abs(n.startBeat-note.startBeat)<.04);
       const skip=hand==="right"?chord:prev&&(note.role==="arranged_chord"||
         note.startBeat-prev.startBeat<1.2||Math.abs(prev.pitch-note.pitch)>7);
-      if(!optional||accent&&hand==="left"||note.startBeat+note.durationBeats>b+.0001||
+      if(!optional||accent||note.accent||note.startBeat+note.durationBeats>b+.0001||
         /^rev-/.test(note.id)||!skip)keep.push(note);
     }
     if(keep.length&&keep.length<group.length)changes.push({revision:version.revision,bar:i+1,
@@ -40,7 +40,30 @@ function describe(notes){
   return (r.max>1?"аккорд до "+r.max+" нот · размах "+r.widest+" полут.":"по одной ноте")+" · скачков "+r.jumps+" · нот "+notes.length;
 }
 
-export function lighterPhrase(parent,app,listen,read,preview){
+export function hardestBar(score,notes,first,last){
+  let worst=null;
+  for(const hand of ["left","right"]){
+    const side=notes.filter(n=>n.hand===hand).sort((a,b)=>a.startBeat-b.startBeat);
+    let k=0,prior,held=[];
+    for(let bar=first;bar<=last;bar++){
+      const {a,b}=score.bars[bar];
+      held=held.filter(n=>n.startBeat+n.durationBeats>a);
+      const from=k;
+      while(k<side.length&&side[k].startBeat<b){
+        if(side[k].startBeat+side[k].durationBeats>a)held.push(side[k]);
+        k++;
+      }
+      if(!held.length)continue;
+      const row=reach(heldIn(held,a,b));
+      if(prior&&side[from]&&side[from].startBeat<b&&Math.abs(prior.pitch-side[from].pitch)>7)row.jumps++;
+      prior=side[k-1];
+      const load=row.widest+Math.max(0,row.max-3)*4+row.jumps*3;
+      if(!worst||load>worst.load)worst={bar,hand,load,...row};
+    }
+  }
+  return worst;
+}
+export function lighterPhrase(parent,app,listen,read,preview,choose){
   const pane=node("details",parent,"","lightPhrase");
   node("summary",pane,"Облегчить выбранные такты");
   const body=node("div",pane,"","lightBody");
@@ -59,6 +82,15 @@ export function lighterPhrase(parent,app,listen,read,preview){
       const {version,score,selection,history,blocked,tempo}=read();
       const {first,last}=selection;
       if(blocked)throw Error("Сначала завершите текущую правку.");
+      const worst=hardestBar(score,version.notes,first,last);
+      if(worst){
+        const name=worst.hand==="left"?"левая":"правая";
+        node("small",body,"Наибольшая нагрузка · такт "+(worst.bar+1)+" · "+name+
+          " · размах "+worst.widest+" полут. · скачков "+worst.jumps+". Учитываем удержание пальцами, без педали.");
+        if(first!==last||side!==worst.hand)action(body,"Выбрать такт "+(worst.bar+1)+" · "+name,()=>{
+          side=worst.hand;choose(worst.bar,worst.bar);
+        });
+      }
       if(last-first>=8)throw Error("Выберите от 1 до 8 тактов на карте.");
       if(stamp?.version!==version||stamp?.first!==first||stamp?.last!==last||stamp?.tempo!==tempo){
         results.clear();stamp={version,first,last,tempo};
@@ -76,7 +108,8 @@ export function lighterPhrase(parent,app,listen,read,preview){
       const next=simplifyBars(score,version,pick,history);
       if(next){
         const before=inRange(version.notes,a,b,side),after=inRange(next.notes,a,b,side);
-        const old=reach(before),fresh=reach(after);
+        const stats=row=>reach(heldIn(row.notes,a,b).filter(n=>n.hand===side));
+        const old=stats(version),fresh=stats(next);
         const effect=fresh.jumps<old.jumps?"Меньше скачков":fresh.max<old.max?"Меньше клавиш в аккорде":
           fresh.widest<old.widest?"Уже размах":"Реже нажатия";
         node("small",body,effect+" · "+before.length+" → "+after.length+" нот","entryMessage");
@@ -87,7 +120,7 @@ export function lighterPhrase(parent,app,listen,read,preview){
         const name=i?"Облегчённый":"Исходный";
         node("strong",box,name+" вариант");
         for(const hand of ["left","right"]){
-          const notes=inRange(row.notes,a,b,hand);
+          const notes=heldIn(row.notes,a,b).filter(n=>n.hand===hand);
           node("small",box,(hand==="left"?"Левая":"Правая")+" · "+(notes.length?describe(notes):"пауза"));
         }
         const controls=node("div",box,"","pianoButtons");
