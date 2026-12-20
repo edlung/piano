@@ -1,3 +1,5 @@
+import {setBook} from "./piano-book.js";
+import {mergeBooks,alike} from "./book-merge.js";
 import { table } from "./storage.js";
 import { getToken } from "../auth-client.js";
 import {deliver,reconcile} from "./reconcile.js";
@@ -49,7 +51,7 @@ export function createSync({owner,app,snapshot}) {
   function watch(fn) {watchers.add(fn);fn(status());return ()=>watchers.delete(fn);}
   function detach() {current=null;emit();}
   function bind(id,documentId,revision,confirmed=Date.now()) {
-    const descriptor={owner:owner(),local:state.currentRecentId,source:doc.documentId,id,documentId,revision,confirmed};
+    const descriptor={pianoBase:doc.provenance?.piano17??null,owner:owner(),local:state.currentRecentId,source:doc.documentId,id,documentId,revision,confirmed};
     if(descriptor.local) write(descriptor);
     last=JSON.stringify(app.drafts.position());
     current={...descriptor,song:doc.song,writer:uid(),conflict:false};emit();
@@ -82,7 +84,7 @@ export function createSync({owner,app,snapshot}) {
     data.provenance.lesson.delivery=change;
     data.documentId=link.documentId;
     data.revision=link.revision+1;
-    const row={id:link.writer,change,owner:link.owner,local:link.local,source:link.source,project:link.id,data};
+    const row={pianoBase:link.pianoBase,id:link.writer,change,owner:link.owner,local:link.local,source:link.source,project:link.id,data};
     link.sending=true;link.failed=false;link.rejected=false;emit();
     const saving=outbox.put(row).then(()=>true,()=>{
       link.sending=false;link.failed=true;emit();
@@ -130,18 +132,36 @@ export function createSync({owner,app,snapshot}) {
           keep(row.source,lesson.journal);
           if(same && linked()===link) {app.checkpoints.merge(lesson.study);app.renderHistoryUi();}
         }
+        const pianoBase=data.provenance?.piano17??null;
+        const sent=row.data.provenance?.piano17??null;
         const known=read(row.owner,row.local);
-        if(known?.id===row.project && known.revision<version) write({...known,revision:version,confirmed});
+        if(known?.id===row.project && known.revision<version) write({...known,pianoBase,revision:version,confirmed});
         // A newer edit could have arrived during PUT. Advance that edit only
         // when it was created by the same writer, never another browser tab.
         if(same && (link.writer===row.id || link.fresh)) {
+          link.pianoBase=pianoBase;
+          if(link===linked()&&!alike(sent,pianoBase)){
+            const merged=mergeBooks(sent,doc.provenance?.piano17??null,pianoBase);
+            if(merged){
+              setBook(doc,merged);void app.drafts.snapshot();
+              link.received=merged;
+            }
+          }
           link.revision=version;
           link.confirmed=confirmed;link.sending=false;link.failed=false;link.conflict=false;
           link.fresh=false;
         }
         await outbox.change(row.id,latest=>{
           if(latest.change===row.change) return null;
-          if(data!==row.data) latest.data=reconcile(latest.data,data,true)??latest.data;
+          if(data!==row.data){
+            const merged=reconcile(latest.data,data,true,sent);
+            if(!merged){
+              if(same){link.conflict=true;link.sending=false;}
+              return {...latest,conflict:true,detail:"Новые изменения пересекаются. Сравните версии."};
+            }
+            latest.data=merged;
+          }
+          latest.pianoBase=pianoBase;
           latest.data.revision=version+1;
           if(same) link.sending=true;
           return latest;

@@ -6,6 +6,7 @@ import { parseMidi } from "../midi.js";
 import { markEtude } from "../studio/technique.js";
 import { analyzeHarmony } from "../harmonic-analysis.js";
 import { timelineTrackToSong } from "../audio-import.js";
+import {beforeImport} from "../studio/reimport.js";
 import {handover,purpose} from "../studio/import-goal.js";
 import { adoptSource } from "../studio/source.js";
 import { parseArrangementFile } from "../arrangement-import.js";
@@ -145,6 +146,7 @@ export function createScoreFiles(player) {
 
   function loadAudioImportResultImpl(result) {
     player.stopPlayback();
+    const restore=beforeImport(doc);
     player.resetBarSelection();
     const song = adoptSong(timelineTrackToSong(result.timelineTrack));
     adoptSource(song,result);
@@ -155,8 +157,9 @@ export function createScoreFiles(player) {
     doc.beginDocument("audio_import");
     player.updateAudioJobUi();
     rebuildArrangement({ fromSource: true });
-    notify(result.fromCache?"Ноты открыты из кэша.":"Ноты готовы. Сверьте MIDI с исходной записью.", { type: "success", action: {label:"Сравнить",run:()=>player.studio.open("compare")} });
-    player.rememberRecent("audio", result.jobId ?? song.title, result, song.title);
+    const kept=restore();
+    notify(kept?"Та же запись · правки и задания сохранены.":result.fromCache?"Ноты открыты из кэша.":"Ноты готовы. Сверьте MIDI с исходной записью.", { type: "success", action: {label:"Сравнить",run:()=>player.studio.open("compare")} });
+    player.rememberRecent("audio", result.jobId ?? song.title, result, song.title,true);
     if(purpose(song)) queueMicrotask(()=>{if(doc.song===song)player.studio.open("arrange");});
     // P31: Warm up audio samples after audio import so first Play is instant
     audio.warmupSamples().catch(() => {});

@@ -1,3 +1,4 @@
+import {restoredBook} from "./piano-migration.js";
 /** Client for the project persistence API (POST/GET/DELETE /api/projects). */
 
 import { authFetch, authFetchJson } from "./auth-client.js";
@@ -103,6 +104,7 @@ export function restoreProjectState(project) {
     ...(project.provenance ?? {}),
     sourceUnavailable,
   };
+  if(provenance.piano17)provenance.piano17=restoredBook(provenance);
   if (sourceUnavailable && !provenance.reconstructedFrom) {
     provenance.reconstructedFrom = "arrangement";
     provenance.migratedFromVersion = project.version ?? 2;

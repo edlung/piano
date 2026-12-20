@@ -15,6 +15,34 @@ def note(key, beat, volume=92):
     return TimelineMidiNote(f"{key}at{beat}", key, beat, 0.9, volume, "right")
 
 
+def test_recurring_partials_require_a_repeated_same_attack_in_a_confirmed_chord():
+    def run(*, repeat=True, witness=True, shift=0.0, volume=76, duration=0.7, merge=True):
+        rows = []
+        ids = []
+        for at in [0, 4] if repeat else [0]:
+            top = note(76, at + shift, volume)
+            top.duration = duration
+            ids.append(top.id)
+            rows.extend([note(64, at, 78), top])
+            if witness:
+                rows.append(note(55, at))
+        info = {"primaryOnly": ids, "alternateOnly": [], "suspect": []}
+        track = SimpleNamespace(id="p", analysis={"tempo": 120, "comparison": info}, notes=rows)
+        consensus(track, merge, TimelineMidiNote)
+        return info.get("filteredPrimary", [])
+
+    assert [n["pitch"] for n in run()] == [76, 76]
+    for kwargs in (
+        dict(witness=False),
+        dict(shift=0.2),
+        dict(repeat=False),
+        dict(volume=95),
+        dict(duration=3),
+        dict(merge=False),
+    ):
+        assert not run(**kwargs)
+
+
 def test_primary_only_is_reviewable_and_merge_rejects_an_overlapping_same_key():
     original = [note(60, 0), note(72, 0.03, 42), note(67, 1)]
     track = SimpleNamespace(id="take", notes=original, analysis={"tempo": 120})

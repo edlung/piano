@@ -24,7 +24,7 @@ export function takeStats(row) {
   return {hits:matched.length,extra:row.notes.length-matched.length,
     ms:mean(matched.map(n=>Math.abs(n.delta)*1000)),velocity:mean(midi.map(n=>n.velocity)),
     length:mean(midi.filter(n=>n.released).map(n=>n.length*1000)),
-    pedal:row.pedal?.length||midi.length?Number(pedal.toFixed(2)):null};
+    pedal:row.pedal?.length?Number(pedal.toFixed(2)):null};
 }
 
 function overlay(card,a,b) {

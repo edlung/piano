@@ -1,3 +1,4 @@
+import {attackRepair} from "./attack-repair.js";
 import {applyEdits} from "./piano-edits.js";
 import {action,node,rangeName} from "./elements.js";
 import {names} from "./astra-controls.js";
@@ -55,6 +56,7 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
   const source=action(players,"Слушать замену",()=>listen.phrase(source,scores[donor.value].notes,active,active));
   const another=action(players,"Слушать повтор",()=>{compared=true;both.disabled=false;
     listen.phrase(another,read().version.notes,+repeat.value,+repeat.value);});
+  const disputed=attackRepair(box,app,show,reset);
   const options=node("div",box,"","pianoButtons");
   const down=action(options,"На октаву ниже",()=>attempt("down"));
   const up=action(options,"На октаву выше",()=>attempt("up"));
@@ -84,6 +86,7 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
     if(last===version&&active===i)return;
     last=version;active=i;forget();status.textContent="";
     heading.textContent=rangeName(i,i)+" · ноты, звучащие за его границей, защищены.";
+    disputed(score,version,i);
     items=version.notes.filter(n=>starts(n,score.bars[i]));
     note.replaceChildren(...items.map((n,k)=>new Option(app.pitchName(n.pitch)+" · "+(n.hand==="left"?"Л":"П")+
       " · доля "+(1+n.startBeat-score.bars[i].a).toFixed(2),String(k))));

@@ -1,0 +1,11 @@
+// 1.7 rewrites piano17 when the student changes the selection. It passes
+// unknown provenance fields through, so keep the new plan beside that block.
+export function withPlan(provenance,piano17){
+  const {source,assignments,journeys,voicing}=piano17;
+  return {...provenance,piano17,piano18:{source,assignments,journeys,voicing}};
+}
+export function restoredBook(provenance){
+  const prior=provenance?.piano17,plan=provenance?.piano18;
+  if(!prior||!plan||prior.source!==plan.source||prior.assignments!==undefined)return prior;
+  return {...prior,assignments:plan.assignments,journeys:plan.journeys,voicing:plan.voicing};
+}

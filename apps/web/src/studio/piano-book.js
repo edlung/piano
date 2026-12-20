@@ -1,3 +1,4 @@
+import {withPlan} from "../piano-migration.js";
 import {scope} from "./import-cache.js";
 import {layoutFor} from "./lesson-path.js";
 import {colors,defaults} from "./arranger-style.js";
@@ -41,7 +42,7 @@ export function bookFor(doc,initial,preferred,meta,window){
   const raw=saved?.config??{...defaults,left:span,tempo:rememberedTempo(doc,range),...own};
   const tags=Array.isArray(saved?.tags)?saved.tags.filter(t=>readRange(t,count)&&typeof t.title==="string")
     .slice(-100).map(t=>({...readRange(t,count),title:t.title.slice(0,52)})):[];
-  return {...range,source:score,span,level:clamp(saved?.level??initial,0,2,1),
+  return {...range,voicing:saved&&saved.voicing!==18?17:18,pinned:null,source:score,span,level:clamp(saved?.level??initial,0,2,1),
     hand:saved?.hand==="right"?"right":"left",mode:saved?.mode??preferred,
     config:preferences(raw,count),tags,variants:new Map(),archive:Array.isArray(saved?.variants)?saved.variants.slice(0,16):[],
     courses:Array.isArray(saved?.courses)?saved.courses.slice(0,24):[],manual:saved?.manual===true,
@@ -88,7 +89,7 @@ export function carryMelody(score,history,base){
   return next;
 }
 export function setBook(doc,piano17){
-  doc.setIdentity({documentId:doc.documentId,revision:doc.revision,provenance:{...doc.provenance,piano17}});
+  doc.setIdentity({documentId:doc.documentId,revision:doc.revision,provenance:withPlan(doc.provenance,piano17)});
 }
 export function writeBook(app,session,current,position){
   if(!current?.history?.length||current.incompatible)return false;
@@ -107,8 +108,11 @@ export function writeBook(app,session,current,position){
   const time=x=>doc.timeMap.beatToSeconds(x)-doc.timeMap.beatToSeconds(begin);
   const preview=v.notes.filter(n=>n.startBeat>=begin&&n.startBeat<end).slice(0,256).map(n=>
     [n.pitch,time(n.startBeat),time(Math.min(end,n.startBeat+n.durationBeats))-time(n.startBeat),n.velocity??72]);
-  const value={format:1,source,mode,level,span,first,last,hand,config,tags,manual,at,
-    variants:session.archive,courses,preview,tomorrow:session.tomorrow};
+  const prior=doc.provenance?.piano17;
+  const carried=prior?.source===source?prior:null;
+  const value={format:1,voicing:session.voicing,source,mode,level,span,first,last,hand,config,tags,manual,at,
+    assignments:carried?.assignments??[],journeys:carried?.journeys??[],
+    variants:session.archive,courses:carried?.courses??courses,preview,tomorrow:carried?.tomorrow??null};
   setBook(doc,JSON.parse(JSON.stringify(value)));
   return true;
 }

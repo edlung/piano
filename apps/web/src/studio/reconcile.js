@@ -1,3 +1,5 @@
+import {withPlan,restoredBook} from "../piano-migration.js";
+import {mergeBooks} from "./book-merge.js";
 import {mergeWeeks,restoreWeek,follows} from "./week-record.js";
 import {entryKey} from "../practice-history.js";
 import {combineJournal} from "./journal.js";
@@ -7,7 +9,7 @@ import {loadProject,updateProject} from "../project-store.js";
 function musicalData(project) {
   const {song,arrangement,harmony,baseHarmony}=project;
   return JSON.stringify([song?.title,song?.tempo,song?.tempoEvents,song?.meterEvents,song?.pedalEvents,
-    arrangement?.leftHand,arrangement?.rightHand,project.baseArrangement?.reviewedAttacks,harmony,baseHarmony,project.provenance?.piano17],(_,v)=>{
+    arrangement?.leftHand,arrangement?.rightHand,project.baseArrangement?.reviewedAttacks,harmony,baseHarmony],(_,v)=>{
     if(v && typeof v==="object" && !Array.isArray(v))
       return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
     return v;
@@ -27,11 +29,21 @@ function mergeProgress(local,cloud) {
   }
   return {...local,chunks};
 }
-export function reconcile(local,remote,advance=false) {
+export function reconcile(local,remote,advance=false,base=undefined) {
   const a=local.provenance?.lesson,b=remote.provenance?.lesson;
-  if(local.documentId!==remote.documentId || !a?.study?.score || a.study.score!==b?.study?.score ||
+  if(local.documentId!==remote.documentId || !a?.study?.score || !b?.study?.score ||
     !a.journal || !b.journal || !Number.isSafeInteger(remote.revision) || musicalData(local)!==musicalData(remote)) return null;
-  const journal=combineJournal(a.journal,b.journal);
+  const piano=mergeBooks(base,restoredBook(local.provenance),restoredBook(remote.provenance));
+  if(piano===false)return null;
+  // Practising a generated edition can temporarily use a different layout.
+  // Keep its events and course, never mark cells from it on the source score.
+  const split=a.study.score!==b.study.score;
+  if(split&&(!base?.source||!piano||piano.source!==base.source||
+      ![a.study.score,b.study.score].includes(base.source)))return null;
+  const root=split&&b.study.score===base.source?b:a;
+  const other=root===a?b:a;
+  if(split&&other.study.week)return null;
+  const journal=combineJournal(root.journal,other.journal);
   const localWeek=restoreWeek(a.study.week),remoteWeek=restoreWeek(b.study.week);
   // Unrelated programmes represent different choices. Neither can silently
   // replace the other in a concurrent write.
@@ -40,11 +52,11 @@ export function reconcile(local,remote,advance=false) {
   const week=mergeWeeks(localWeek,remoteWeek);
   const gained=week && (JSON.stringify(week.marks)!==JSON.stringify(remoteWeek?.marks) ||
     JSON.stringify(week.history)!==JSON.stringify(remoteWeek?.history));
-  // Position-only conflicts still require the user's choice.
-  if(!advance && !gained && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
+  // Older non-studio documents retain the explicit choice of position.
+  if(!advance && !piano && !gained && journal.events.length===b.journal.events?.length && journal.events.length===a.journal.events?.length &&
     !journal.recitals.some(r=>!b.journal.recitals?.some(old=>old.id===r.id))) return null;
   const cells=new Map(),routes={};
-  for(const study of [b.study,a.study]) {
+  for(const study of split?[root.study]:[b.study,a.study]) {
     for(const cell of study.cells??[]) {
       if(!Array.isArray(cell)) continue;
       const key=cell[0]+":"+cell[1];
@@ -58,10 +70,10 @@ export function reconcile(local,remote,advance=false) {
   const rows=new Map();
   for(const row of [...b.sessions,...a.sessions]) rows.set(entryKey(row),row);
   const sessions=[...rows.values()].sort((x,y)=>Date.parse(x.at)-Date.parse(y.at));
-  const summary={...a.study,cells:[...cells.values()],routes,week:week??undefined};
+  const summary={...root.study,cells:[...cells.values()],routes,week:week??undefined};
   const lesson={...a,study:summary,journal,sessions:sessions.slice(-24)};
-  return {...local,progress:mergeProgress(local.progress,remote.progress),revision:remote.revision+1,
-    provenance:{...local.provenance,lesson}};
+  return {...local,progress:split?(root===a?local:remote).progress:mergeProgress(local.progress,remote.progress),revision:remote.revision+1,
+    provenance:{...(piano?withPlan(local.provenance,piano):local.provenance),lesson}};
 }
 export async function deliver(row,owner) {
   if(row.delivered) return row.data;
@@ -80,7 +92,7 @@ export async function deliver(row,owner) {
   // per-snapshot receipt lets us acknowledge that exact change after a retry.
   if(row.change && remote.documentId===row.data.documentId &&
       remote.provenance?.lesson?.delivery===row.change && remote.revision>=row.data.revision)return remote;
-  const next=reconcile(row.data,remote);
+  const next=reconcile(row.data,remote,false,row.pianoBase);
   if(next) return await put(next);
   const describe=p=>{
     const a=p.arrangement;
@@ -88,6 +100,6 @@ export async function deliver(row,owner) {
     return n+" нот · "+(p.provenance?.lesson?.position?.tempo??100)+" % · "+new Date(p.savedAt).toLocaleString("ru-RU");
   };
   throw Object.assign(Error("Version conflict"),{status:409,detail:
-    (musicalData(row.data)===musicalData(remote)?"Разные сохранения.":"Изменены ноты, разметка или решения по записи.")+
+    (musicalData(row.data)===musicalData(remote)&&!row.data.provenance?.piano17?"Разные сохранения.":"Изменены ноты, разметка или решения по записи.")+
     " Здесь "+describe(row.data)+". На Mac mini "+describe(remote)+". Сохраните отдельную копию, чтобы оставить обе версии."});
 }

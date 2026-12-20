@@ -173,7 +173,7 @@ test("second device keeps the edited phrase, identical exports and a conflicting
     await click(tablet,"Отменить правку");
     await expect(panel(tablet)).toContainText("В очереди");
     await click(page,"Запись");await click(page,"Сделать версию для пианино");
-    await click(page,"4 такта");
+    await click(page,"Тише");await click(page,"Принять правку");
     await expect(panel(page)).toContainText("В очереди");
     await expect(panel(page)).toContainText("Сохранено на Mac mini");
     await second.setOffline(false);

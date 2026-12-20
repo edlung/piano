@@ -1,3 +1,4 @@
+import {songJourney} from "./song-journey.js";
 import {phraseCourse} from "./phrase-course.js";
 import {renderPiano} from "./piano-view.js";
 import {repairController} from "./repair.js";
@@ -93,7 +94,7 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,phraseCourse:null,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const app={...api,pianoIntent:null,journey:null,phraseCourse:null,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
   const course=app.course=starterCourse(app);
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
@@ -116,12 +117,16 @@ export function createStudio(api) {
   const day=app.day=daySession(app);
   const repair=repairController(app);
   const phrase=app.phraseCourse=phraseCourse(app);
+  const journey=app.journey=songJourney(app);
   connectDiary();
   connectQueue();
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
   const pages={arrange:renderPiano,bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
+  dialog.addEventListener("cancel",event=>{
+    if(!event.defaultPrevented){event.preventDefault();close();}
+  });
   function open(id="plan") {
     if (!Object.hasOwn(pages,id)) return;
     duet.cancelNext();
@@ -148,7 +153,7 @@ export function createStudio(api) {
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
   function resetLesson({keepDuet=false}={}) {
-    phrase.clear();
+    phrase.clear();journey.clear();
     course.clear();
     day.clear();
     repair.clear();
@@ -218,7 +223,7 @@ export function createStudio(api) {
     const b=dialog.getBoundingClientRect();
     if(event.clientX<b.left || event.clientX>b.right || event.clientY<b.top || event.clientY>b.bottom) close();
   });
-  function score(result,tempo) {
+  function score(result,tempo,review) {
     course.score(result);
     checkpoints.scoreWeek(result);
     drill.score(result,tempo);
@@ -226,7 +231,8 @@ export function createStudio(api) {
     training.score(result,tempo);
     day.score(result,tempo);
     repair.score(result,tempo);
-    phrase.score(result,tempo);
+    phrase.score(result,tempo,review);
+    journey.score(result,tempo,review);
     if(result.insight?.mode==="practice") {
       checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
     }
@@ -239,5 +245,5 @@ export function createStudio(api) {
     if(!dialog.open || !app.midiProbe) return false;
     app.midiProbe(pitch,velocity);return true;
   }
-  return {probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
+  return {playingEdition:()=>phrase.active()||journey.active(),dismissPhrase:()=>{phrase.dismiss();journey.dismiss();},probe,day,repair,course,earPitch,open,close,library,tools,drill,guide,duet,memory,workshop:training,score,resetLesson};
 }

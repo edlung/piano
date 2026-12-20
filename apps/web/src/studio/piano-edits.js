@@ -34,7 +34,8 @@ export function applyEdits(score,version,selection,changes) {
         n.pitch>=21&&n.pitch<=108&&n.length>0&&n.tick>=0&&n.length+n.tick<=tick(bar.b-bar.a)&&
         n.velocity>=1&&n.velocity<=127&&["arranged_bass","arranged_chord","harmony","melody"].includes(n.role));
       if(manual){
-        must(n.role==="melody"&&(edit.restore===true&&hand==="right"||before.some(orig=>
+        must(n.role==="melody"&&(edit.restore===true&&(hand==="right"||
+          edit.filtered===true&&edit.add.length===1&&edit.keep.length===before.length)||before.some(orig=>
           Math.abs(orig.pitch-n.pitch)===12&&tick(orig.startBeat-bar.a)===n.tick&&tick(orig.durationBeats)===n.length)));
       }else if(n.role==="melody")must(before.some(orig=>orig.pitch===n.pitch&&tick(orig.startBeat-bar.a)===n.tick));
       else must(bar.chord?.tones.includes(n.pitch%12));

@@ -81,7 +81,7 @@ export function createLessonResults({
     });
     updateSaveWarning();
     recordHistory(summary, tempo,{partial:summary.insight?.recital?.complete===false});
-    onScore(summary,tempo);
+    onScore(summary,tempo,result?.review);
     setTempoPercent(summary.nextTempoPercent);
     updateUi();
     updateRecentProgress();
@@ -112,7 +112,7 @@ export function createLessonResults({
     const lesson=gradeLesson(first,last,insight.mode,hand);
     const options=pulseSettings();
     if(options.enabled && elements.metronomeToggle.checked && insight.mode==="practice" &&
-      !lesson.dailyControl && !lesson.paced && !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
+      !lesson.fixedEdition && !lesson.dailyControl && !lesson.paced && !lesson.recital && !lesson.week && !lesson.lesson && !lesson.passage && !lesson.memory && !lesson.duet &&
       !(typeof doc.song?.exerciseKind==="string" && doc.song.exerciseKind.startsWith("course-"))) {
       const signature=JSON.stringify([doc.documentId,doc.version,chunk.startBeat,chunk.endBeat,hand,setting,options.limit]);
       guide=pulse.decide({summary,insight,tempo:setting,signature,limit:options.limit,minimum:tempo});
@@ -128,7 +128,7 @@ export function createLessonResults({
         lesson.recital.missedBar=barIndexAtBeat(missing);
     }
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
-      nextTempoPercent:lesson.recital||lesson.passage||lesson.dailyControl||lesson.paced||lesson.week?setting:guide.next,message:lesson.recital?.reason??(lesson.passage?"Темп сохранён.":guide.tip)};
+      nextTempoPercent:lesson.fixedEdition||lesson.recital||lesson.passage||lesson.dailyControl||lesson.paced||lesson.week?setting:guide.next,message:lesson.recital?.reason??(lesson.passage?"Темп сохранён.":guide.tip)};
   }
 
   function buildAttemptResult(summary, { partial, tempoPercent, setting = tempoPercent }) {
@@ -199,7 +199,7 @@ export function createLessonResults({
       elements.resultSlowerButton.classList.remove("primaryButton");
       elements.resultRetryButton.classList.add("primaryButton");
     }
-    const guided=elements.resultCard.querySelector(".dayOutcome:not([hidden]) .dayNext,.pathRecap .fixMiss:not([hidden])");
+    const guided=elements.resultCard.querySelector(".phraseCourse:not([hidden]) .pianoButtons button, .dayOutcome:not([hidden]) .dayNext,.pathRecap .fixMiss:not([hidden])");
     if(take && guided)elements.resultRetryButton.classList.remove("primaryButton");
     reviewButton.hidden=silent || !result.review;
     const expressive=document.getElementById("resultExpression");

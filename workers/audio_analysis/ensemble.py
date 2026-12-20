@@ -88,6 +88,48 @@ def octave_shadows(notes: list[Any], single: set, bpm: float) -> set:
     return shadows
 
 
+def recurring_octaves(notes: list[Any], single: set, bpm: float) -> set:
+    """Look for a repeated upper partial tied to a corroborated chord.
+
+    Never act on a bare octave, a staggered attack, an isolated chord or
+    a clearly independent sustained voice. The source stays in filteredPrimary.
+    """
+    if not single or bpm <= 0:
+        return set()
+    confirmed: dict[int, list[Any]] = {}
+    for n in sorted(notes, key=lambda item: item.start):
+        if n.id not in single:
+            confirmed.setdefault(n.pitch, []).append(n)
+    times = {k: [n.start for n in v] for k, v in confirmed.items()}
+    tolerance = 0.04 * bpm / 60
+
+    def aligned(pitch: int, at: float):
+        offsets = times.get(pitch, [])
+        pos = bisect_right(offsets, at + tolerance) - 1
+        if pos >= 0 and abs(offsets[pos] - at) <= tolerance:
+            return confirmed[pitch][pos]
+        return None
+
+    groups: dict[int, list[Any]] = {}
+    for n in notes:
+        if n.id not in single or aligned(n.pitch, n.start):
+            continue
+        low = aligned(n.pitch - 12, n.start)
+        if not low or abs(n.velocity - low.velocity) > 4:
+            continue
+        if n.duration > 2.5 * low.duration + tolerance or n.duration < tolerance:
+            continue
+        witnesses = (n.pitch - k for k in range(1, 25) if k not in (12, 24))
+        if not any(aligned(p, n.start) for p in witnesses):
+            continue
+        groups.setdefault(n.pitch, []).append(n)
+    result: set[str] = set()
+    for group in groups.values():
+        if max(n.start for n in group) - min(n.start for n in group) >= bpm / 60:
+            result.update(n.id for n in group)
+    return result
+
+
 def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | None = None) -> None:
     info = track.analysis["comparison"]
     suspect = set(info["suspect"])
@@ -107,6 +149,10 @@ def consensus(track: Any, merge: bool, note_type: Any, *, silent_from: float | N
     if late:
         info["silentTail"] = sorted(late)
     shadows = octave_shadows(track.notes, single, track.analysis["tempo"])
+    echoes = recurring_octaves(track.notes, single, track.analysis["tempo"])
+    if echoes:
+        info["recurringOctaves"] = sorted(echoes)
+        shadows |= echoes
     if shadows:
         info["octaveShadows"] = sorted(shadows)
         for key in shadows:

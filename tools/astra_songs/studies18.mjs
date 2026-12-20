@@ -3,6 +3,7 @@
 // A dash is a rest. A star changes the final bar of a repeated theme.
 import {createTimeMap} from "../../apps/web/src/musical-time.js";
 import {pathToFileURL} from "node:url";
+/** @type {Array<[string,string,number,number]>} */
 export const pieces=[
   ["pickup","X1 A4 B3 A4",109,4],
   ["split","A6 B3 A6*",114,4],

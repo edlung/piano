@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {resolve,sep,extname} from "node:path";
 import {writeArrangementMidi} from "../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
-// Run with the two archived storage/static directories, never a live data directory.
+// Run with the three archived storage/static directories, never a live data directory.
 // A unique loopback origin keeps these updates out of the user's project and browser.
-const [from15,from16]=process.argv.slice(2);
-if(!from15||!from16)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16");
-const versions={15:resolve(from15),16:resolve(from16),17:resolve("storage/static")};
+const [from15,from16,from17]=process.argv.slice(2);
+if(!from15||!from16||!from17)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17");
+const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
 }
@@ -40,9 +40,9 @@ const enter=async()=>{
  await $("#home").click();await btn("Запись").click();
  await btn("Сделать версию для пианино").click();await expect($(".studioDialog")).toContainText("Версия 2 ·");
 };
-const download=async()=>{
+const download=async(kind="MIDI")=>{
  const file=page.waitForEvent("download");
- await btn("Скачать MIDI").click();
+ await btn("Скачать "+kind).click();
  return readFileSync(await (await file).path());
 };
 async function change(num){
@@ -67,14 +67,38 @@ try{
  await expect($(".studioDialog")).toContainText("Версия 2 ·");
  const midi=await download();await page.keyboard.press("Escape");
  console.log("1.5 edited MIDI",midi.length);
- for(const num of [16,17,16,17]){
+ let xml,pinned=false;
+ for(const num of [16,17,18,17,18]){
    await change(num);await enter();
    assert((await download()).equals(midi));console.log("same bytes",num);
-   if(num===17){await btn("2 такта").click();await expect($(".firstPhrase")).toContainText("Такты 1–2");}
+   if(num>=17){
+     const exported=await download("MusicXML");
+     if(!xml)xml=exported;else assert(xml.equals(exported));
+   }
+   if(num===17){
+     await btn(pinned?"4 такта":"2 такта").click();
+     await expect($(".firstPhrase")).toContainText(pinned?"Такты 1–4":"Такты 1–2");
+   }else if(num===18){
+     if(!pinned){await btn("На завтра").click();pinned=true;}
+     else {await page.keyboard.press("Escape");await $("#home").click();}
+     await btn("Повтор на завтра · Такты 1–2").click();
+     await expect($(".firstPhrase")).toContainText("Такты 1–2");
+     await btn("2 такта").click();
+   }
    await page.keyboard.press("Escape");
  }
+ // Wait for the committed draft rather than navigating while IndexedDB is writing.
+ await page.waitForFunction(async()=>{
+   const db=await new Promise(r=>{const req=indexedDB.open("piano-lesson-drafts");req.onsuccess=()=>r(req.result);});
+   const key=localStorage.getItem("piano-trainer:last-session:1");
+   const req=db.transaction("drafts").objectStore("drafts").get(key);
+   const data=await new Promise(r=>{req.onsuccess=()=>r(req.result);});
+   db.close();
+   const book=data?.project?.provenance?.piano17;
+   return book?.last===1&&book?.assignments?.length===1;
+ });
  await context.setOffline(true);await page.reload();await title();await enter();
  assert((await download()).equals(midi));await expect($(".firstPhrase")).toContainText("Такты 1–2");
- assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.6 → 1.7");
+ assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.8 → 1.7 → 1.8");
 }
 finally{await browser.close();server.closeAllConnections();server.close();}

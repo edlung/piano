@@ -193,12 +193,13 @@ export function createPanels(player) {
       } else player.studio?.tools.display.celebrate(summary);
     },
     gradeLesson:(first,last,mode,hand)=>({
+      ...(player.studio?.playingEdition()?{fixedEdition:true}:{}),
       ...player.studio?.repair.grade(player.targetNotes(),mode),...player.studio?.day.grade(),
       ...player.studio?.workshop.grade(player.targetNotes(),mode),...player.studio?.guide.grade(first,last,mode,hand),...player.studio?.duet.metadata(),...player.studio?.memory.metadata(),
     }),
     dayRecord:(summary,seconds,partial)=>player.studio?.day.record(summary,seconds,partial),
-    onDismiss:()=>{player.studio?.repair.hide();player.studio?.day.hide();player.studio?.course.hide();player.studio?.drill.update();player.studio?.duet.update();player.studio?.memory.update();player.studio?.workshop.update();},
-    onScore:(result,tempo)=>player.studio?.score(result,tempo),
+    onDismiss:()=>{player.studio?.dismissPhrase();player.studio?.repair.hide();player.studio?.day.hide();player.studio?.course.hide();player.studio?.drill.update();player.studio?.duet.update();player.studio?.memory.update();player.studio?.workshop.update();},
+    onScore:(result,tempo,review)=>player.studio?.score(result,tempo,review),
   });
   const {connect:connectMidi,status:setMidiStatus}=createMidiInput({
     elements,state,refresh:player.updateKeyboard,play:(pitch,velocity)=>{

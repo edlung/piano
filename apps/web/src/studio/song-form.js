@@ -33,7 +33,101 @@ export function repeatScore(a,b){
   if(attacks.length<4||new Set(attacks.map(p=>p[1])).size<2)return 0;
   return a.reduce((acc,x,i)=>acc+likeness(x,b[i]),0)/a.length;
 }
+// Use note-bearing anchors instead of a grid of four-bar downbeats. Keep
+// recent matches bounded even in long pieces with a repeated ostinato.
+function locate(patterns){
+  const byOpening=new Map(),pairs=[];
+  const similarity=(a,b)=>likeness(patterns[a],patterns[b]);
+  const min=patterns.length>=8?3:2;
+  for(const [j,bar] of patterns.entries()){
+    if(!bar.pulses.length)continue;
+    const key=bar.beats+"-"+bar.pulses[0][1];
+    const bucket=byOpening.get(key)??[];
+    for(const i of bucket){
+      if(j-i<min||similarity(i,j)<.74)continue;
+      if(i>0&&similarity(i-1,j-1)>=.74&&j-i>min)continue;
+      let length=1,total=similarity(i,j),weak=0;
+      const limit=Math.min(j-i,patterns.length-j,16);
+      while(length<limit){
+        const value=similarity(i+length,j+length);
+        if(value<.68){
+          if(weak||value<.3||length+1>=limit||similarity(i+length+1,j+length+1)<.82)break;
+          weak++;
+        }
+        total+=value;length++;
+      }
+      if(length<min||total/length<.77)continue;
+      const sample=patterns.slice(i,i+length);
+      const confidence=repeatScore(sample,patterns.slice(j,j+length));
+      if(confidence<.77)continue;
+      const lastA=patterns[i+length],lastB=patterns[j+length];
+      // Preserve a short varied ending without absorbing an unrelated bar.
+      let ending=false;
+      if(length<limit&&length>=3&&lastA?.pulses.length&&lastB?.pulses.length&&
+        lastA.root===lastB.root&&lastA.beats===lastB.beats&&
+        Math.min(lastA.pulses.length,lastB.pulses.length)<=Math.max(lastA.pulses.length,lastB.pulses.length)/2){
+        ending=true;length++;
+      }
+      pairs.push({i,j,length,ending,confidence});
+    }
+    bucket.push(j);
+    if(bucket.length>48)bucket.shift();
+    byOpening.set(key,bucket);
+  }
+  return pairs.sort((a,b)=>b.length*b.confidence-a.length*a.confidence||a.i-b.i||a.j-b.j);
+}
+
 export function detectForm(score){
+  const bars=score.bars,patterns=bars.map(features);
+  const slots=new Array(bars.length),themes=[];
+  const free=(i,n)=>!slots.slice(i,i+n).some(Boolean);
+  function add(first,n,group,confidence,ending=false){
+    const energy=patterns.slice(first,first+n).reduce((v,p)=>v+p.pulses.length,0);
+    const part={first,last:first+n-1,confidence,energy,ending};
+    slots.fill(part,first,first+n);
+    group.push(part);
+  }
+  for(const {i,j,length,confidence,ending} of locate(patterns)){
+    if(!free(j,length))continue;
+    let group=themes.find(items=>items[0].first===i&&items[0].last===i+length-1);
+    if(!group){
+      if(!free(i,length))continue;
+      group=[];themes.push(group);add(i,length,group,confidence);
+    }
+    add(j,length,group,confidence,ending);
+  }
+  themes.sort((a,b)=>a[0].first-b[0].first);
+  const hook=themes.filter(g=>g.length>=3&&g[0].energy>=6&&g.every(b=>b.confidence>=.82))
+    .sort((a,b)=>b.length-a.length||b[0].energy-a[0].energy)[0];
+  themes.forEach((group,k)=>group.sort((a,b)=>a.first-b.first).forEach((p,i)=>{
+    p.theme=labels[k]??String(k+1);p.occurrence=i;p.hook=group===hook;
+    p.label=(i?"Повтор ":"Тема ")+p.theme+(p.ending?" · вариация":"");
+  }));
+  const blocks=[];
+  for(let i=0;i<bars.length;){
+    if(slots[i]){blocks.push(slots[i]);i=slots[i].last+1;continue;}
+    const first=i;
+    while(i<bars.length&&!slots[i]&&i-first<4)i++;
+    if(bars.slice(first,i).some(b=>b.notes.length))
+      blocks.push({first,last:i-1,theme:"",occurrence:0,hook:false,confidence:0,
+        label:first+1===i?"Такт "+i:"Такты "+(first+1)+"–"+i});
+  }
+  return blocks;
+}
+export function sameTheme(parts,first,last){
+  const group=parts.find(p=>p.first<=first&&p.last>=last&&p.theme);
+  if(!group)return [];
+  return parts.filter(p=>p.theme===group.theme&&p!==group)
+    .map(p=>({first:p.first+first-group.first,last:p.first+last-group.first}));
+}
+export function restoreWindow(doc,seconds){
+  const index=t=>Math.max(0,Math.min(doc.barCount()-1,doc.barIndexAtBeat(doc.timeMap.secondsToBeat(t))));
+  if(!Array.isArray(seconds)||seconds.length!==2||!seconds.every(Number.isFinite)||seconds[1]<=seconds[0])return null;
+  return {first:index(seconds[0]),last:index(seconds[1]-.001)};
+}
+
+// Retain the accents used to generate saved 1.7 accompaniment.
+export function legacyForm(score){
   const bars=score.bars,patterns=bars.map(features);
   const size=bars.length>=8?4:2;
   const blocks=[],themes=[];
@@ -61,15 +155,4 @@ export function detectForm(score){
     part.label=g.label?(i?"Повтор ":"Тема ")+g.label:"Такты "+(part.first+1)+"–"+(part.last+1);
   });
   return blocks;
-}
-export function sameTheme(parts,first,last){
-  const group=parts.find(p=>p.first<=first&&p.last>=last&&p.theme);
-  if(!group)return [];
-  return parts.filter(p=>p.theme===group.theme&&p!==group)
-    .map(p=>({first:p.first+first-group.first,last:p.first+last-group.first}));
-}
-export function restoreWindow(doc,seconds){
-  const index=t=>Math.max(0,Math.min(doc.barCount()-1,doc.barIndexAtBeat(doc.timeMap.secondsToBeat(t))));
-  if(!Array.isArray(seconds)||seconds.length!==2||!seconds.every(Number.isFinite)||seconds[1]<=seconds[0])return null;
-  return {first:index(seconds[0]),last:index(seconds[1]-.001)};
 }

@@ -1,0 +1,34 @@
+.phraseNav,.attemptPair{display:flex;gap:6px;flex-wrap:wrap;position:relative;min-width:0}
+.pianoBox .phraseNav button,.pianoBox .pinActions button{padding:7px 9px;min-width:0;font-size:13px}
+.pianoBox .phraseNav button:first-child{background:#b197ff21;color:#e4d9ff;border-color:#b197ff4a}
+.firstPhrase .partName{white-space:normal;line-height:1.25;font-size:14px;font-weight:600;color:#c9b7ff}
+.pinActions,.repeatAgenda,.assignmentTile,.songJourney[open]{display:grid;gap:8px;min-width:0}
+.assignmentTile,.songJourney,.progressLine{border-radius:15px;border:1px solid #9bcac538;background:#69eec20a;padding:12px;overflow-wrap:anywhere}
+.assignmentTile button,.assignmentTile input,.assignmentTile summary,.songJourney summary,.attemptPair button{min-height:44px;color:inherit;white-space:normal;min-width:0;max-width:100%}
+.assignmentTile small,.songJourney small,.progressLine,.lessonFinding,.compareHint{font-size:13px;line-height:1.45;color:#ced5e6}
+.assignmentTile summary,.songJourney summary{cursor:pointer;line-height:1.45;padding-block:10px}
+.assignmentTile input{border:1px solid #879ab466;background:#111729;border-radius:10px;padding-inline:7px;color-scheme:dark}
+.assignmentTile details[open]{display:grid;gap:6px}
+.repeatAgenda :focus-visible,.attemptPair :focus-visible,.pianoBox :is(.themeMap,.songJourney,.repairNotes):focus{outline:2px solid var(--mint);outline-offset:2px}
+.pianoBox :is(.themeMap,.songJourney,.handSettings,.phraseNav){scroll-margin-top:9px}
+.pianoBox .themeMap:focus,.songJourney:focus{background:#98a7ff0a}
+.songJourney[open] > :not(summary),.assignmentTile details[open] > :not(summary){margin-block:5px}
+.songJourney > small,.assignmentTile details[open] > input{display:block}
+.songJourney > .pianoButtons{padding-top:5px}
+.pianoBox .progressLine{display:grid;gap:4px}
+.pianoBox .progressLine:empty,.firstPhrase .partName:empty{display:none}
+.attemptPair{justify-content:center;overflow:hidden;padding:4px}
+.pairCursor{position:absolute;width:2px;bottom:0;top:0;background:var(--mint);pointer-events:none}
+.phraseCourse .attemptPair button[aria-pressed=true]{color:#8cead5;border-color:currentColor}
+.resultCard:has(.phraseCourse:not([hidden])) :is(.pathRecap,.recallRecap,.lessonContinue,.resultActions,.duetOptions){display:none}
+.phraseCourse .lessonFinding{color:#e2ddff;font-size:14px}
+.phraseCourse .pianoButtons button:first-child{flex:1 0 100%;min-height:44px}
+@media(max-width:420px){
+ .pianoBox .phraseNav{gap:5px}
+ .pianoBox .phraseNav button{padding:5px 8px}
+ .pianoBox .firstPhrase .editionLine strong{font-size:16px}
+ .pianoBox .songJourney .pianoFields label{flex-basis:60px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pianoBox :is(.themeMap,.songJourney,.repairNotes):focus{animation:pianoAppear .18s ease-out}
+}

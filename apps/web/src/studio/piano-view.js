@@ -19,9 +19,11 @@ import {photoCheck} from "./sheet-review.js";
 import {bookFor,carryMelody,restoreVariant,variantId,writeBook,saveBook,rememberHands} from "./piano-book.js";
 import {shapeVersion} from "./arranger-style.js";
 import {phraseLaunch} from "./phrase-launch.js";
+import {pinControls,useIntent} from "./study-agenda.js";
 import {lessonPlan} from "./phrase-course.js";
 import {recommend} from "./recommend.js";
-import {detectForm,restoreWindow} from "./song-form.js";
+import {detectForm,legacyForm,restoreWindow} from "./song-form.js";
+import {journeyView} from "./journey-view.js";
 import {songMap,settings} from "./song-map.js";
 import {blindListen} from "./blind-listen.js";
 import {noteRepair} from "./note-repair.js";
@@ -48,6 +50,9 @@ export function renderPiano(panel,app){
   const parts=detectForm(scores.local);
   const key=JSON.stringify([scope(),doc.documentId,layoutFor(doc).score]);
   const session=bookFor(doc,info?.level??meta?.level,preferred,meta,restoreWindow(doc,info?.window));
+  const dynamics=session.voicing===17?legacyForm(scores.local):parts;
+  const intent=useIntent(app,session,scores.local.bars.length,scores);
+  session.pinned=intent.task;
   if(!Object.hasOwn(scores,session.mode))session.mode=preferred;
   let score=scores[session.mode];
   const active={map:score.map,get notes(){return score.notes;},get bars(){return score.bars;}};
@@ -59,7 +64,22 @@ export function renderPiano(panel,app){
   const syncStatus=()=>{sync.textContent=app.library.linked()?.conflict?"Требует решения · откройте библиотеку":
     app.library.linked()?cloudStatus:"На этом устройстве · добавьте пьесу в библиотеку для синхронизации";};
   let cloudStatus="";
-  app.disposeWithPanel(app.library.watch(text=>{cloudStatus=text;syncStatus();}));
+  let received=app.library.linked()?.received;
+  app.disposeWithPanel(app.library.watch(text=>{
+    cloudStatus=text;syncStatus();
+    const book=app.library.linked()?.received;
+    if(book&&book!==received){
+      received=book;
+      queueMicrotask(()=>{
+        if(!panel.isConnected)return;
+        if(preview){
+          clear();
+          app.notify("Поступили изменения с другого устройства. Проверьте обновлённые ноты перед новой правкой.");
+        }
+        app.open("arrange");
+      });
+    }
+  }));
   const anchor=node("h3",head,"Сравнение и настройки");anchor.tabIndex=-1;
   const data=song.analysis;
   if(data?.mixReview)node("p",head,mixReviewText(data.mixReview));
@@ -88,7 +108,7 @@ export function renderPiano(panel,app){
   let current,work,preview=null,paused=false,timer;
   const version=()=>current.history.at(-1);
   const listen=comparison(head,app,active,info,()=>preview?.notes??current?.history.at(-1)?.notes??[]);
-  const blind=blindListen(head,session,listen,()=>({score,v:version(),parts}));
+  const blind=blindListen(head,session,listen,()=>({score,v:version(),parts:dynamics}),scores,meta);
   const reviews=reviewBox(head,scores.local,i=>choose(i,i),key=>{
     if(key)key.split(",").forEach(k=>current.dismissed.add(k));else current.dismissed.clear();
     draw();persist();
@@ -100,7 +120,7 @@ export function renderPiano(panel,app){
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
   node("h3",box,"Правка фразы");
-  const fields=node("div",head,"","pianoFields");
+  const fields=node("div",head,"","pianoFields rangeInputs");
   const from=number(fields,"С такта",session.first+1,count),to=number(fields,"По такт",session.last+1,count);
   const hand=select(box,"Рука",["Левая","Правая"],Number(session.hand==="right"));
   const repair=noteRepair(head,app,scores,parts,listen,()=>({score,version:version()}),showPreview,()=>{clear();draw();});
@@ -175,6 +195,7 @@ export function renderPiano(panel,app){
   }
   action(confirm,"Принять правку",()=>{
     if(!preview)return;
+    blind.accepted(preview.edit.selection);
     current.history.push(preview);clear();draw();message.textContent="Правка принята · версия "+version().revision;store();
   },"primaryButton");
   action(confirm,"Отклонить",()=>{clear();draw();});
@@ -206,11 +227,20 @@ export function renderPiano(panel,app){
       selection();
       if(preview||!persist())throw Error("Сначала завершите правку и сохраните партию.");
       listen.stop();flush();
-      app.phraseCourse.start(plan(),version(),guided);
+      app.phraseCourse.start(plan(),version(),guided,score.bars);
     }catch(err){hero.error(err.message);}
   }
   const hero=phraseLaunch(head,app,session,scores,listen,()=>preview??version(),start,anchor,change);
+  const pin=pinControls(hero.section,app,intent,session,score.bars,listen,()=>{const ok=persist();flush();return ok;},
+    (task,notes)=>{
+      listen.stop();flush();
+      const original=lessonPlan({...session,first:task.first,last:task.last,mode:task.mode,level:task.level,
+        config:{...session.config,tempo:task.tempo}},{notes},score.bars,current.variant);
+      app.phraseCourse.start({...original,key:task.key,pin:task},{notes},true);
+    });
   heading.after(hero.section);hero.section.hidden=true;
+  const journey=journeyView({app,head,hero:hero.section,save,session,intent,parts,bars:score.bars,listen,choose,
+    commit:()=>{const ok=persist();flush();return ok;},read:version});
   listen.strip.querySelector("input").addEventListener("change",()=>persist());
   async function play(mode){
     try{
@@ -254,7 +284,9 @@ export function renderPiano(panel,app){
     const course=plan();
     const invalid=!from.checkValidity()||!to.checkValidity()||from.valueAsNumber>to.valueAsNumber;
     hero.update(v,!!preview||invalid,course.started?course:null);
-    repair(score,version(),first);map();refreshSettings();blind(preview);
+    pin(course,version(),!!preview||invalid||!v.notes.length);
+    journey(!!preview||invalid||!v.notes.length);
+    repair(score,version(),first);map();refreshSettings();blind.refresh(preview);
     listen.paint(v.notes);
     timeline.replaceChildren();
     for(const b of score.bars.slice(Math.max(0,first-2),first+6)){
@@ -282,7 +314,7 @@ export function renderPiano(panel,app){
     }
     let warning="";
     if(!current.history.length){
-      const initial={...shapeVersion(score,work.result(),session.config,parts),revision:1};
+      const initial={...shapeVersion(score,work.result(),session.config,dynamics),revision:1};
       current.history=restoreVariant(score,current,initial,session);
       if(current.carry&&current.history.length===1&&!session.archive.some(x=>x?.id===current.variant)){
         try{current.history=carryMelody(score,current.carry,initial);}
@@ -313,7 +345,9 @@ export function renderPiano(panel,app){
     hold.textContent="Приостановить";hold.hidden=false;box.hidden=save.hidden=true;
     build();
   }
-  app.disposeWithPanel(()=>{clearTimeout(timer);flush();});
+  const saveHidden=()=>{if(document.hidden)flush();};
+  document.addEventListener("visibilitychange",saveHidden);
+  app.disposeWithPanel(()=>{document.removeEventListener("visibilitychange",saveHidden);clearTimeout(timer);flush();});
   level.onchange=change;
   span.onchange=()=>{change();rememberHands(session);};
   listen.seek(session.at?doc.timeMap.secondsToBeat(session.at/1000):score.bars[session.first].a);

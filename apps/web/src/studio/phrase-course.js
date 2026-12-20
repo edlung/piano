@@ -1,10 +1,10 @@
 import {node,action,rangeName} from "./elements.js";
 import {handsFor} from "./piano-score.js";
 import {setBook,saveBook} from "./piano-book.js";
-import {dayKey} from "../practice-history.js";
+import {stepTitle as label,nextDate,pinFor,schedulePin,assignments,openIntent} from "./study-agenda.js";
+import {feedback} from "./phrase-feedback.js";
 import {duetScore} from "./duet-score.js";
 
-const label={right:"Мелодия",left:"Бас",both:"Обе руки",memory:"Наизусть",done:"Урок пройден"};
 export function lessonPlan(session,v,bars,variant){
   const {first,last}=session;
   const hands=new Set();
@@ -15,13 +15,25 @@ export function lessonPlan(session,v,bars,variant){
     for(const x of [n.pitch,n.velocity,Math.round(n.startBeat*960),Math.round(n.durationBeats*960),Number(n.hand==="right")])
       hash=Math.imul(hash^x,16777619);
   }
-  const key=JSON.stringify([variant,first,last,v.revision,hash>>>0]);
+  const legacy=JSON.stringify([variant,first,last,v.revision,hash>>>0]);
+  // An unrelated bar can change the global revision or the style ranges.
+  // A lesson only depends on the keys the student will actually play.
+  const edition=session.level==null?variant:[session.mode,session.level];
+  const key=JSON.stringify([18,edition,first,last,hash>>>0]);
   const steps=["right","left"].filter(h=>hands.has(h));
   if(steps.length===2)steps.push("both");
   steps.push("memory");
-  const saved=session.courses.find(x=>x?.key===key&&(steps.includes(x.step)||x.step==="done"));
-  const step=saved?.step??steps[0];
-  return {key,steps,first,last,step,label:label[step],done:step==="done",started:!!saved,
+  const saved=session.courses.find(x=>{
+    if(!steps.includes(x?.step)&&x?.step!=="done")return false;
+    if(x.key===key||x.key===legacy)return true;
+    try{
+      const prior=JSON.parse(x.key);
+      return Array.isArray(prior)&&prior[0]===variant&&prior[1]===first&&prior[2]===last&&prior[4]===(hash>>>0);
+    }catch{return false;}
+  });
+  const pinned=session.pinned?.key===key?session.pinned:null;
+  const step=(saved??pinned)?.step??steps[0];
+  return {key,steps,first,last,step,label:label[step],done:step==="done",started:!!(saved||pinned&&(pinned.started||pinned.step!==steps[0])),
     streak:saved?.streak===1?1:0,failures:saved?.failures===1?1:0,tempo:session.config.tempo};
 }
 export function progressFor(plan,result){
@@ -38,17 +50,22 @@ export function phraseCourse(app){
   const recap=node("section",elements.resultCard,"","phraseCourse");
   elements.resultCard.querySelector(".resultStudy").before(recap);
   let live;
-  function clear(){live=null;recap.hidden=true;recap.replaceChildren();}
+  const compare=feedback(app);
+  function dismiss(){compare.stop();recap.hidden=true;recap.replaceChildren();}
+  function clear(){live=null;dismiss();}
   clear();
   function save(plan,tomorrow=false){
     const b=doc.provenance?.piano17;
     if(!b)return;
     const {key,step,streak,failures,tempo}=plan;
-    const course={key,step,streak,failures:Math.min(1,failures)};
+    const course={key,step,at:Date.now(),streak,failures:Math.min(1,failures)};
     const courses=[course,...b.courses.filter(x=>x?.key!==key)].slice(0,24);
-    const due=new Date();due.setDate(due.getDate()+1);
-    setBook(doc,{...b,config:{...b.config,tempo},courses,tomorrow:tomorrow?dayKey(due):null});
-    saveBook(app);
+    const list=assignments(b,doc.barCount()).map(t=>t.key===key?{...t,step,tempo,started:true}:t);
+    const value={...b,config:{...b.config,tempo},courses,assignments:list};
+    const next=tomorrow?schedulePin(value,plan.pin&&{...plan.pin,step,tempo,started:true},nextDate()):value;
+    if(!next){app.notify("Не удалось поставить повтор. Выберите более короткий отрывок или уберите одно из заданий.");return false;}
+    setBook(doc,next);
+    saveBook(app);return true;
   }
   function play(plan,drill=null,quick=false){
     const {first,last}=drill??plan;
@@ -67,7 +84,9 @@ export function phraseCourse(app){
     if(!quick)save(plan);
     live={plan,drill,quick,hand,first,last,version:doc.version};
   }
-  function start(plan,version,guided){
+  function start(plan,version,guided,bars){
+    const b=doc.provenance?.piano17;
+    if(b&&bars)plan={...plan,pin:pinFor(b,plan,version,bars)};
     if(plan.done)plan={...plan,step:plan.steps[0],streak:0,failures:0,done:false};
     // Classic keeps a dock on wide screens. On a narrow screen the same
     // panel overlays the keys, including the first notes to be played.
@@ -76,17 +95,19 @@ export function phraseCourse(app){
     doc.showPracticePart(handsFor(version.notes));app.afterArrangementChanged();
     play(plan,null,!guided);
   }
-  function score(result,tempo){
+  function score(result,tempo,review){
     const info=result.insight;
     recap.hidden=true;
     if(!live||live.version!==doc.version||!info||info.hand!==live.hand||
         info.first!==live.first||info.last!==live.last||!result.expected)return;
-    const {plan,drill,quick}=live;
+    const {plan,drill,quick,first,last}=live;
     live=null;
     recap.replaceChildren();recap.hidden=false;
     const title=node("strong",recap,rangeName(plan.first,plan.last));
     const row=node("div",recap,"","pianoButtons");
-    const back=()=>action(row,"К аранжировке",()=>app.open("arrange"));
+    compare.render(recap,row,review,{first,last,kind:quick||drill?"wait":plan.step,edition:plan.key},
+      quick||drill?null:slice=>play(plan,slice));
+    const back=()=>action(row,"К аранжировке",()=>{dismiss();app.open("arrange");});
     if(quick||drill){
       action(row,quick?"Открыть урок":"Вернуться к фразе",()=>play(plan));
       back();return;
@@ -97,7 +118,7 @@ export function phraseCourse(app){
     title.textContent=next.done?"Урок пройден · "+rangeName(plan.first,plan.last):
       (next.passed?next.streak?"Ещё раз вместе":"Дальше · "+next.label:"Попробуйте медленнее · "+next.label);
     if(next.done){
-      action(row,"На завтра · Мой день",()=>{save(next,true);app.open("home");});
+      action(row,"На завтра · Мой день",()=>{if(save(next,true))app.open("home");});
     }else{
       action(row,(next.passed?"Продолжить":"Повторить")+" · "+next.tempo+" %",()=>play(next));
       if(next.faster)action(row,"Быстрее · "+Math.min(120,next.tempo+5)+" %",()=>play({...next,tempo:Math.min(120,next.tempo+5)}));
@@ -118,5 +139,5 @@ export function phraseCourse(app){
     }
     back();
   }
-  return {start,score,clear};
+  return {start,score,clear,dismiss,recap,active:()=>!!live};
 }
