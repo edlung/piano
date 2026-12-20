@@ -19,5 +19,5 @@ export function describePhrase(score,version,selection,action){
   if(!bars.some(b=>b.notes.some(n=>n[4]===Number(hand==="right"))))throw Error("В этих тактах выбранная рука молчит.");
   if(bars.some(b=>b.notes.length>96)||bars.reduce((s,b)=>s+b.notes.length,0)>240)
     throw Error("Для такой плотной партии выберите меньше тактов.");
-  return {action,hand,level:version.level,span:version.span,bars};
+  return {action,hand,level:version.level,span:hand==="left"?version.leftSpan??version.span:version.span,bars};
 }

@@ -33,7 +33,7 @@ function broken(before,bar,row,version,limit){
   const roots=pitches.filter(p=>p%12===bar.chord.root);
   const bass=roots.sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];
   if(bass==null)throw Error("Слишком мало места под мелодией. Выберите другую фразу.");
-  const chord=pitches.filter(p=>p>bass&&p-bass<=version.span);
+  const chord=pitches.filter(p=>p>bass&&p-bass<=(version.leftSpan??version.span));
   const stride=version.level===0?960:pattern===2||pattern===3?240:480;
   const starts=[from];
   if(pattern!==1){

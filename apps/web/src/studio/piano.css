@@ -1,4 +1,5 @@
 @import "./astra.css";
+@import "./first-phrase.css";
 .pianoGoals,.pianoFields,.pianoButtons,.pianoRibbon{display:flex;gap:8px;flex-wrap:wrap;align-items:end;min-width:0}
 .pianoGoals>label,.pianoFields>label,.pianoBox>label{flex:1 1 88px;display:grid;gap:6px;min-width:0;font-size:13px;color:var(--muted)}
 .pianoGoals>label:first-child{flex-basis:260px}

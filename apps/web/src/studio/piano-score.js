@@ -8,11 +8,12 @@ const order=(a,b)=>tick(a.startBeat)-tick(b.startBeat)||
   Number(a.generated)-Number(b.generated)||Number(b.hand==="right")-Number(a.hand==="right")||
   (a.hand==="left"?a.pitch-b.pitch:b.pitch-a.pitch);
 
-export function playability(notes,map,level,span,filter=false) {
+export function playability(notes,map,level,span,filter=false,leftSpan=span) {
   const accepted=[],errors=[],last={};
   let held=[];
   for(const n of notes.slice().sort(order)){
     const {pitch,hand,startBeat:at}=n;
+    const reach=hand==="left"?leftSpan:span;
     const ms=1000*map.beatToSeconds(at);
     held=held.filter(a=>tick(finish(a))>tick(at));
     const same=held.filter(a=>a.hand===hand);
@@ -26,8 +27,8 @@ export function playability(notes,map,level,span,filter=false) {
     else if(held.some(a=>a.pitch===pitch)) reason="Двойное нажатие";
     else if(held.some(a=>a.hand!==hand && (hand==="left"?a.pitch<pitch:a.pitch>pitch))) reason="Пересечение рук";
     else if(keys.length>[1,2,4][level]) reason="Число клавиш";
-    else if(Math.max(...keys)-Math.min(...keys)>span) reason="Растяжка";
-    else if((gap>0 && gap<[135,80,42][level]) || (gap<450 && jump>span+Math.floor(gap/[70,44,25][level]))) reason="Смена позиции";
+    else if(Math.max(...keys)-Math.min(...keys)>reach) reason="Растяжка";
+    else if((gap>0 && gap<[135,80,42][level]) || (gap<450 && jump>reach+Math.floor(gap/[70,44,25][level]))) reason="Смена позиции";
     if(reason){
       errors.push({note:n,reason});
       if(filter)continue;

@@ -1,6 +1,14 @@
 import {levels} from "./piano-score.js";
 
 const imports=new WeakMap();
+const windows=new WeakMap();
+export function passWindow(piano,elements){
+  const dialog=elements.audioImportDialog;
+  const before=windows.get(dialog);
+  if(before&&piano&&(before.file?before.file===piano.file:before.url===piano.url)&&
+    !(piano.clip.start||piano.clip.end)){piano.window=before.window;windows.delete(dialog);}
+}
+
 export const purpose=song=>imports.get(song);
 export function handover(song,result) {
   if(imports.has(result))imports.set(song,imports.get(result));
@@ -52,11 +60,15 @@ export function bindGoal(elements,refresh){
   };
   get("youtubeUrlInput").addEventListener("input",()=>{get("linkConsent").checked=false;});
 }
-export function wholeSong(app,info,level){
+export function wholeSong(app,info,level,window=null){
   const {audioImport,elements}=app;
   if(audioImport.isRunning())return app.notify("Дождитесь текущей обработки.");
   app.close();
   audioImport.openAudioImportDialog();
+  if(window){
+    windows.set(elements.audioImportDialog,{window,file:info.file,url:info.url});
+    elements.audioImportDialog.addEventListener("close",()=>windows.delete(elements.audioImportDialog),{once:true});
+  }
   const select=id=>elements.audioImportDialog.querySelector("#"+id);
   select("importGoal").value="piano";
   select("importGoal").dispatchEvent(new Event("change"));

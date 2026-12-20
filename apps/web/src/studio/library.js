@@ -1,3 +1,4 @@
+import {conflictListen} from "./conflict-listen.js";
 import {diaryStatus,watchDiary,syncDiary} from "./diary.js";
 import {icon} from "../motion/icons.js";
 import { createSync } from "./sync.js";
@@ -131,6 +132,7 @@ export function createLibrary(app) {
     if (remote) sync.bind(project.id,project.documentId,project.revision,Date.parse(project.savedAt)||Date.now());
     app.updateUi();
     app.close();
+    if(payload.provenance?.piano17?.format===1)app.open("arrange");
     return true;
   }
 
@@ -204,6 +206,7 @@ export function createLibrary(app) {
         node("span",label,"Добавить в профиль "+items);
       }
       const copy = !!(linked()?.conflict);
+      if(copy)conflictListen(cloud,app,linked().id);
       const send = action(cloud,copy ? "Сохранить отдельную копию" : linked() ? "Синхронизировать сейчас" : "Добавить текущую пьесу",async()=>{
         send.disabled=true;
         await save(copy,!!transfer?.checked);
@@ -262,5 +265,5 @@ export function createLibrary(app) {
       }
     } catch { message.textContent="В этом браузере локальные копии недоступны."; }
   }
-  return {render,schedule,unbind,resume,linked,restore:sync.restore,flush:sync.flush};
+  return {render,schedule,unbind,resume,linked,watch:sync.watch,restore:sync.restore,flush:sync.flush};
 }

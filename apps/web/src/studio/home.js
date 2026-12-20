@@ -1,7 +1,7 @@
 import {sessionCursor} from "./diary.js";
 import {preparedQueue} from "./queue-draft.js";
 import {renderHub} from "./hub.js";
-import {action,node} from "./elements.js";
+import {action,node,rangeName} from "./elements.js";
 import {dayKey} from "../practice-history.js";
 import {teacherAdvice} from "./teacher.js";
 import {renderPriority} from "./plan.js";
@@ -38,6 +38,11 @@ export function renderHome(panel,app) {
     launchers(panel,app,true);
     action(panel,"Выбрать пьесу",()=>app.open("shelf"));
     return;
+  }
+  const phrase=doc.provenance?.piano17;
+  if(phrase?.format===1){
+    const name=phrase.tomorrow?(phrase.tomorrow<=dayKey(today)?"Пора повторить":"Повтор на завтра"):phrase.courses?.length?"Продолжить урок":"Моя аранжировка";
+    action(head,name+" · "+rangeName(phrase.first,phrase.last),()=>app.open("arrange"));
   }
   const course=app.guide.current();
   const {sessions,layout}=course;

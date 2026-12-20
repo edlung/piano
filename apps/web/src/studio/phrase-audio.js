@@ -71,7 +71,7 @@ export function phrasePlayer(app) {
       cleanup();cleanup=null;
     }
   }
-  async function play(lanes,side,button,cursor,speed,position=null) {
+  async function play(lanes,side,button,cursor,speed,position=null,finished=null) {
     const repeat=button.getAttribute("aria-pressed")==="true";
     stop();
     if(repeat) return;
@@ -100,7 +100,7 @@ export function phrasePlayer(app) {
           if(startTime<now-.12) continue;
           audio.scheduleNoteAt(n.pitch,{startTime,durationSec:n.length/speed,velocity:n.velocity,generation});
         }
-        if(now>start+lanes.duration/speed) stop();
+        if(now>start+lanes.duration/speed){stop();finished?.();}
       };
       const animate=()=>{
         if(token!==request) return;

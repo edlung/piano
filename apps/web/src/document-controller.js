@@ -96,6 +96,10 @@ export function createDocumentController(onEdit = () => {}) {
   /** @type {object|null} */
   let provenance = null;
   let transpose = 0;
+  // A guided phrase may play a derived two-hand score. Keep the original
+  // document intact for export, sync, undo and return to the arranger.
+  let practicePart = null;
+  let practiceSource = null;
   let memo = { key: "", notes: /** @type {import('./types.ts').NoteEvent[]} */ ([]) };
 
   function bothHands() {
@@ -110,6 +114,7 @@ export function createDocumentController(onEdit = () => {}) {
    * notes.  Every path that changes the arrangement ends here (D3/D6).
    */
   function reindex() {
+    if (arrangement !== practicePart) practicePart = practiceSource = null;
     version += 1;
     memo = { key: "", notes: [] };
     if (!arrangement) {
@@ -154,7 +159,21 @@ export function createDocumentController(onEdit = () => {}) {
 
     /** The fields project-store writes into a snapshot. */
     snapshotFields() {
-      return { song, arrangement, baseArrangement, harmony, baseHarmony, documentId, revision, provenance };
+      return { song, arrangement: practiceSource ?? arrangement, baseArrangement, harmony, baseHarmony, documentId, revision, provenance };
+    },
+
+    showPracticePart(hands) {
+      if (!arrangement) return;
+      practiceSource ??= arrangement;
+      arrangement = practicePart = { ...practiceSource, ...hands };
+      reindex();
+    },
+
+    hidePracticePart() {
+      if (!practiceSource) return false;
+      arrangement = practiceSource;
+      reindex();
+      return true;
     },
 
     // --- commands ---------------------------------------------------------

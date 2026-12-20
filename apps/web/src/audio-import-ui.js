@@ -1,5 +1,5 @@
 import { createImportForm } from "./studio/import-form.js";
-import {goal,rememberPurpose} from "./studio/import-goal.js";
+import {goal,rememberPurpose,passWindow} from "./studio/import-goal.js";
 import { fingerprint,cached,rememberImport,withSource } from "./studio/import-cache.js";
 import {
   cancelImportDurably,
@@ -368,6 +368,7 @@ export function createAudioImportUI(deps) {
       return;
     }
 
+    passWindow(piano,elements);
     astra?.clear(); // One confirmation per job, including after a failure.
     abandon(); // a previous import (if any) is superseded
     const token = generation;

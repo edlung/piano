@@ -806,18 +806,13 @@ def _estimate_sections(duration: float, bpm: float, beats_per_bar: int) -> list[
         return []
     bar_seconds = 60 / bpm * beats_per_bar
     phrase_seconds = max(bar_seconds * 8, 8.0)
-    labels = ["intro", "verse", "chorus", "bridge", "outro"]
+    # A fixed grid is not evidence that a particular passage is a chorus.
     sections: list[Section] = []
     start = 0.0
-    index = 0
     while start < duration:
         end = min(duration, start + phrase_seconds)
-        label = labels[min(index, len(labels) - 1)] if index < 2 else labels[1 + (index % 2)]
-        if end == duration and duration - start < phrase_seconds * 0.75:
-            label = "outro" if sections else label
-        sections.append(Section(label=label, start=round(start, 3), end=round(end, 3), confidence=0.35))
+        sections.append(Section(label="section", start=round(start, 3), end=round(end, 3), confidence=0.35))
         start = end
-        index += 1
     return sections
 
 

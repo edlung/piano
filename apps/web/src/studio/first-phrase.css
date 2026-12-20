@@ -1,0 +1,42 @@
+.pianoBox .firstPhrase[hidden],.phraseCourse[hidden]{display:none}
+.pianoBox label.applyAgain:not([hidden]){display:flex;align-items:center;gap:8px;flex-direction:row}
+.pianoBox .applyAgain input{width:20px;height:20px}
+.phraseCourse{display:grid;gap:7px;padding:9px 0;color:inherit}
+.phraseCourse .pianoButtons{display:flex;gap:6px;flex-wrap:wrap}
+.phraseCourse .pianoButtons button{padding:8px 12px;border-radius:12px}
+.resultCard:has(.phraseCourse:not([hidden])) .duetOptions{display:none}
+.resultCard .phraseCourse .pianoButtons button:first-child{background:#92e2d1;color:#12302e;font-weight:650}
+.resultCard .phraseCourse .pianoButtons{justify-content:center}
+.resultCard .phraseCourse button:focus-visible{outline:2px solid #92e2d1;outline-offset:3px}
+.pianoBox .firstPhrase{display:grid;min-width:0;gap:10px;background:radial-gradient(ellipse at 94% 0,#45386080,transparent 62%),#181c32;
+  padding:clamp(10px,2vw,18px);border:1px solid #b5acfa4a;border-radius:20px;overflow-wrap:anywhere}
+.firstPhrase .editionLine,.partHeader{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.firstPhrase .editionLine strong{color:#faf8ff;font-size:clamp(16px,3vw,21px);letter-spacing:-.03em}
+.firstPhrase .editionLine span{color:#96f0dd;background:#74ddcb13;border-radius:18px;padding:5px 10px;font-size:13px}
+.editionDetails{color:#dfd9f2;font-size:14px}
+.pianoBox .firstPhrase small,.pianoBox .themeMap small,.handSettings small{line-height:1.45;color:#c6cce0;font-size:13px}
+.pianoBox .firstPhrase .phraseStatus{color:#ffd198}
+.startPhrase,.saveTheme{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.firstPhrase .startPhrase button{font-weight:610;flex:1 1 117px;padding:9px 6px}
+.firstPhrase .startPhrase .primaryButton{background:#8ee8d3;color:#102c2b}
+.themeMap,.pianoBox .handSettings[open]{display:grid;gap:10px;min-width:0}
+.themeMap .themeRow{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-inline:contain;padding:4px 2px 8px;scroll-snap-type:x proximity}
+.pianoBox .themeRow button{scroll-snap-align:start;min-width:112px;flex:none;display:grid;align-content:center;text-align:left;gap:2px;max-width:200px}
+.pianoBox .themeRow .userPart{border-color:#ccafff80}
+.pianoBox .themeRow .repeatedPart:not([aria-pressed=true]){color:#cbbafa}
+.pianoBox .saveTheme input{flex:1 1 144px}
+.pianoBox .handSettings,.pianoBox .themeMap{border:1px solid #9f9fc631;border-radius:15px;padding:12px}
+.pianoBox .handSettings summary{font-weight:600}
+.pianoBox .handSettings label{flex:1 1 185px}
+.pianoBox .firstPhrase .pianoButtons button,.pianoBox .lessonStart{background-color:#bca2ff0e;color:#d9cbff}
+.pianoBox .firstPhrase .pianoStrip canvas{height:48px}
+@media(max-width:420px){
+  .pianoBox .firstPhrase .pianoStrip canvas{height:34px}
+  .pianoBox .firstPhrase{gap:7px}
+  .pianoBox .firstPhrase .startPhrase button{font-size:13px;flex:1 1 104px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .firstPhrase{animation:pianoAppear .23s ease-out}
+ .themeRow button,.firstPhrase button{transition:background-color .16s,transform .16s}
+ .firstPhrase button:active{transform:scale(.98)}
+}

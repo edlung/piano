@@ -1,0 +1,122 @@
+import {node,action,rangeName} from "./elements.js";
+import {handsFor} from "./piano-score.js";
+import {setBook,saveBook} from "./piano-book.js";
+import {dayKey} from "../practice-history.js";
+import {duetScore} from "./duet-score.js";
+
+const label={right:"Мелодия",left:"Бас",both:"Обе руки",memory:"Наизусть",done:"Урок пройден"};
+export function lessonPlan(session,v,bars,variant){
+  const {first,last}=session;
+  const hands=new Set();
+  let hash=2166136261;
+  for(const n of v.notes){
+    if(n.startBeat<bars[first].a||n.startBeat>=bars[last].b)continue;
+    hands.add(n.hand);
+    for(const x of [n.pitch,n.velocity,Math.round(n.startBeat*960),Math.round(n.durationBeats*960),Number(n.hand==="right")])
+      hash=Math.imul(hash^x,16777619);
+  }
+  const key=JSON.stringify([variant,first,last,v.revision,hash>>>0]);
+  const steps=["right","left"].filter(h=>hands.has(h));
+  if(steps.length===2)steps.push("both");
+  steps.push("memory");
+  const saved=session.courses.find(x=>x?.key===key&&(steps.includes(x.step)||x.step==="done"));
+  const step=saved?.step??steps[0];
+  return {key,steps,first,last,step,label:label[step],done:step==="done",started:!!saved,
+    streak:saved?.streak===1?1:0,failures:saved?.failures===1?1:0,tempo:session.config.tempo};
+}
+export function progressFor(plan,result){
+  const passed=result.expected>0&&result.accuracy>=85&&result.extras<=Math.floor(result.expected*.1)&&
+    (plan.step!=="memory"||result.insight?.memory?.stage===4&&!result.insight.memory.assisted);
+  const streak=passed?plan.streak+1:0;
+  const step=passed&&(plan.step!=="both"||streak===2)?plan.steps[plan.steps.indexOf(plan.step)+1]??"done":plan.step;
+  return {...plan,step,passed,done:step==="done",label:label[step],streak:step===plan.step?streak:0,
+    failures:passed?0:Math.min(2,plan.failures+1),faster:streak===2&&plan.tempo<120};
+}
+
+export function phraseCourse(app){
+  const {doc,elements}=app;
+  const recap=node("section",elements.resultCard,"","phraseCourse");
+  elements.resultCard.querySelector(".resultStudy").before(recap);
+  let live;
+  function clear(){live=null;recap.hidden=true;recap.replaceChildren();}
+  clear();
+  function save(plan,tomorrow=false){
+    const b=doc.provenance?.piano17;
+    if(!b)return;
+    const {key,step,streak,failures,tempo}=plan;
+    const course={key,step,streak,failures:Math.min(1,failures)};
+    const courses=[course,...b.courses.filter(x=>x?.key!==key)].slice(0,24);
+    const due=new Date();due.setDate(due.getDate()+1);
+    setBook(doc,{...b,config:{...b.config,tempo},courses,tomorrow:tomorrow?dayKey(due):null});
+    saveBook(app);
+  }
+  function play(plan,drill=null,quick=false){
+    const {first,last}=drill??plan;
+    const hand=quick||["memory","both"].includes(plan.step)?"both":plan.step;
+    const opts={first,last,hand,tempo:plan.tempo,leadIn:!quick&&elements.countInToggle.checked};
+    const pair=duetScore(doc,first,last);
+    if(!quick&&!drill&&plan.step==="memory")app.memory.resume({...opts,stage:4,autoHelp:false});
+    else if(!quick&&hand!=="both"&&pair?.playable)app.duet.resume({...opts,scores:{}});
+    else{
+      app.prepare();app.tools.backing.pause();
+      app.setPracticeMode(quick||drill?"wait":"practice");app.setHandMode(hand);
+      app.selectBarRange(first,last);app.setTempoPercent(plan.tempo);
+      elements.chunkSelect.dispatchEvent(new Event("change"));
+      app.startPlayback({leadIn:opts.leadIn});
+    }
+    if(!quick)save(plan);
+    live={plan,drill,quick,hand,first,last,version:doc.version};
+  }
+  function start(plan,version,guided){
+    if(plan.done)plan={...plan,step:plan.steps[0],streak:0,failures:0,done:false};
+    // Classic keeps a dock on wide screens. On a narrow screen the same
+    // panel overlays the keys, including the first notes to be played.
+    if(!app.motion.enabled&&matchMedia("(max-width: 960px)").matches&&
+      !elements.shell.classList.contains("sidebarCollapsed"))app.toggleSidebar();
+    doc.showPracticePart(handsFor(version.notes));app.afterArrangementChanged();
+    play(plan,null,!guided);
+  }
+  function score(result,tempo){
+    const info=result.insight;
+    recap.hidden=true;
+    if(!live||live.version!==doc.version||!info||info.hand!==live.hand||
+        info.first!==live.first||info.last!==live.last||!result.expected)return;
+    const {plan,drill,quick}=live;
+    live=null;
+    recap.replaceChildren();recap.hidden=false;
+    const title=node("strong",recap,rangeName(plan.first,plan.last));
+    const row=node("div",recap,"","pianoButtons");
+    const back=()=>action(row,"К аранжировке",()=>app.open("arrange"));
+    if(quick||drill){
+      action(row,quick?"Открыть урок":"Вернуться к фразе",()=>play(plan));
+      back();return;
+    }
+    if(info.mode!=="practice")return clear();
+    const next=progressFor({...plan,tempo:Math.min(120,Math.max(40,Math.round(tempo)))},result);
+    save(next);
+    title.textContent=next.done?"Урок пройден · "+rangeName(plan.first,plan.last):
+      (next.passed?next.streak?"Ещё раз вместе":"Дальше · "+next.label:"Попробуйте медленнее · "+next.label);
+    if(next.done){
+      action(row,"На завтра · Мой день",()=>{save(next,true);app.open("home");});
+    }else{
+      action(row,(next.passed?"Продолжить":"Повторить")+" · "+next.tempo+" %",()=>play(next));
+      if(next.faster)action(row,"Быстрее · "+Math.min(120,next.tempo+5)+" %",()=>play({...next,tempo:Math.min(120,next.tempo+5)}));
+      if(!next.passed){
+        action(row,"Медленнее",()=>play({...next,tempo:Math.max(40,next.tempo-10)}));
+        if(next.failures>=2&&next.last>next.first){
+          const bad=[...(info.bars??[])].sort((a,b)=>b.errors-a.errors)[0];
+          const first=Math.max(next.first,Math.min(next.last-1,(bad?.index??next.first)-1));
+          action(row,"Переход · "+rangeName(first,first+1),()=>play(next,{first,last:first+1}));
+        }
+        action(row,"Облегчить бас",()=>{
+          const book=doc.provenance.piano17;
+          const styles=[...book.config.styles,{first:next.first,last:next.last,style:"bass"}].slice(-64);
+          setBook(doc,{...book,config:{...book.config,styles}});
+          saveBook(app);app.open("arrange");
+        });
+      }
+    }
+    back();
+  }
+  return {start,score,clear};
+}

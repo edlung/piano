@@ -114,9 +114,15 @@ test("goal, local trial, original audio and reuse of full import parameters",asy
   await expect(box(page)).toContainText("Версия 1 ·",{timeout:60000});
   await expect(box(page).getByLabel("Сложность")).toHaveValue("0");
   await expect(btn(page,"Оригинал")).toBeEnabled();
+  await box(page).getByLabel("С такта",{exact:true}).fill("2");
+  await box(page).getByLabel("По такт",{exact:true}).fill("3");
   await btn(page,"Подготовить всю запись").click();
   await expect(page.locator("#audioClipEnd")).toHaveValue("");
   await expect(page.locator("#audioDropzoneText")).toHaveText("Test.wav");
   await expect(page.locator("#audioKindSolo")).toBeChecked();
   await expect(page.locator("#importLevel")).toHaveValue("0");
+  await page.locator("#audioImportGenerateButton").click();
+  await expect(box(page)).toContainText("Версия 1 ·",{timeout:60000});
+  await expect(box(page).getByLabel("С такта",{exact:true})).toHaveValue("2");
+  await expect(box(page).getByLabel("По такт",{exact:true})).toHaveValue("3");
 });

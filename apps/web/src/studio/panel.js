@@ -1,3 +1,4 @@
+import {phraseCourse} from "./phrase-course.js";
 import {renderPiano} from "./piano-view.js";
 import {repairController} from "./repair.js";
 import {daySession} from "./day-session.js";
@@ -92,7 +93,7 @@ export function createStudio(api) {
     inspection=null;
     body.replaceChildren();
   });
-  const app={...api,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
+  const app={...api,phraseCourse:null,day:null,course:null,midiProbe:null,earInput:null,close,open,run,listen,review,filter,prepare,disposeWithPanel,tools:null,drill:null,guide:null,duet:null,memory:null,checkpoints:null,library:null,workshop:null,openReview};
   const course=app.course=starterCourse(app);
   const checkpoints=app.checkpoints=studyProgress(app);
   const drill=app.drill=drillController(app);
@@ -114,6 +115,7 @@ export function createStudio(api) {
   const training=app.workshop=workshop(app);
   const day=app.day=daySession(app);
   const repair=repairController(app);
+  const phrase=app.phraseCourse=phraseCourse(app);
   connectDiary();
   connectQueue();
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
@@ -124,6 +126,10 @@ export function createStudio(api) {
     if (!Object.hasOwn(pages,id)) return;
     duet.cancelNext();
     if (state.playing) api.togglePause();
+    if(doc.hidePracticePart()){
+      if(state.paused)api.stopPlayback();
+      api.afterArrangementChanged();api.updateUi();api.draw();
+    }
     if(id!=="phrase" && id!=="expression") inspection=null;
     title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
     const previous=tabs.querySelector("[aria-pressed=true]");
@@ -142,6 +148,7 @@ export function createStudio(api) {
     if(id==="phrase") dismiss.focus({preventScroll:true});
   }
   function resetLesson({keepDuet=false}={}) {
+    phrase.clear();
     course.clear();
     day.clear();
     repair.clear();
@@ -219,6 +226,7 @@ export function createStudio(api) {
     training.score(result,tempo);
     day.score(result,tempo);
     repair.score(result,tempo);
+    phrase.score(result,tempo);
     if(result.insight?.mode==="practice") {
       checkpoints.finish({...memory.afterPass(result),...duet.afterPass(result)});
     }

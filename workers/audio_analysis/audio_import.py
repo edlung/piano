@@ -550,7 +550,10 @@ class AudioToMidiService:
             beatGrid=cleaned.beat_grid[:10000],
             downbeats=cleaned.downbeats[:4096],
             harmony=[{"name": c.name, "start": c.start, "end": c.end} for c in cleaned.chords[:4096]],
-            phrases=[{"label": s.label, "start": s.start, "end": s.end} for s in cleaned.sections[:1024]],
+            phrases=[
+                {"label": s.label, "start": s.start, "end": s.end, "confidence": s.confidence}
+                for s in cleaned.sections[:1024]
+            ],
         )
         # Match the two MIDI channels to the same deduped keys the student sees.
 

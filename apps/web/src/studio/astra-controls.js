@@ -11,6 +11,7 @@ export function astraControls(head,meta,scores,session,change,seek){
   tabs.setAttribute("aria-label","Версия аранжировки");
   const buttons=Object.keys(scores).map(mode=>{
     const button=action(tabs,names[mode],()=>{
+      session.manual=true;
       if(session.mode===mode)return;
       session.mode=mode;
       refresh();

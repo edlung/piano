@@ -7,7 +7,7 @@ import {loadProject,updateProject} from "../project-store.js";
 function musicalData(project) {
   const {song,arrangement,harmony,baseHarmony}=project;
   return JSON.stringify([song?.title,song?.tempo,song?.tempoEvents,song?.meterEvents,song?.pedalEvents,
-    arrangement?.leftHand,arrangement?.rightHand,project.baseArrangement?.reviewedAttacks,harmony,baseHarmony],(_,v)=>{
+    arrangement?.leftHand,arrangement?.rightHand,project.baseArrangement?.reviewedAttacks,harmony,baseHarmony,project.provenance?.piano17],(_,v)=>{
     if(v && typeof v==="object" && !Array.isArray(v))
       return Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]]));
     return v;

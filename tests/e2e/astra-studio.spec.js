@@ -31,7 +31,7 @@ for(const {width,height,song} of screens){
     await page.locator('[data-song="'+song+'"]').click();
     const dialog=studio(page);
     await expect(dialog).toContainText("Версия 1 ·");
-    await expect(button(page,"Astra Studio")).toHaveAttribute("aria-pressed","true");
+    await expect(button(page,"Гибрид")).toHaveAttribute("aria-pressed","true");
     await expect(dialog).toContainText("без списаний");
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
     await dialog.locator(".listenBar").fill("47");

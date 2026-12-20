@@ -15,6 +15,7 @@ async function demo(page,song){
   await page.locator("#openAstra").click();
   await page.locator('[data-song="'+song+'"]').click();
   await expect(box(page)).toContainText("Версия 1 ·");
+  await click(page,"Astra Studio");
 }
 
 for(const [width,song] of [[320,"pop"],[1110,"swing"]]){

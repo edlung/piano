@@ -6,7 +6,7 @@ import {exportScore} from "./musicxml.js";
 import {node,action,rangeName} from "./elements.js";
 import {purpose,wholeSong} from "./import-goal.js";
 import {comparison} from "./piano-listen.js";
-import {saveVersions,restoreVersions} from "./piano-history.js";
+import {saveVersions} from "./piano-history.js";
 import {propose,applyEdits} from "./piano-edits.js";
 import {handsFor,levels} from "./piano-score.js";
 import {astraScores,astraWork} from "./astra-score.js";
@@ -16,7 +16,15 @@ import {reviewBox} from "./review-box.js";
 import {phraseBox} from "./phrase-box.js";
 import {photoCheck} from "./sheet-review.js";
 
-const sessions=new WeakMap();
+import {bookFor,carryMelody,restoreVariant,variantId,writeBook,saveBook,rememberHands} from "./piano-book.js";
+import {shapeVersion} from "./arranger-style.js";
+import {phraseLaunch} from "./phrase-launch.js";
+import {lessonPlan} from "./phrase-course.js";
+import {recommend} from "./recommend.js";
+import {detectForm,restoreWindow} from "./song-form.js";
+import {songMap,settings} from "./song-map.js";
+import {blindListen} from "./blind-listen.js";
+import {noteRepair} from "./note-repair.js";
 function select(parent,title,values,initial) {
   const label=node("label",parent,title);
   const field=/** @type {HTMLSelectElement} */(node("select",label));
@@ -36,20 +44,23 @@ export function renderPiano(panel,app){
   const info=purpose(song);
   const scores=astraScores(doc);
   const meta=song.analysis?.astra;
-  const preferred=scores.hybrid?.review.length?"hybrid":scores.studio?"studio":scores.vision?"vision":"local";
+  const preferred=scores.hybrid?.review.length?"hybrid":recommend(scores).mode;
+  const parts=detectForm(scores.local);
   const key=JSON.stringify([scope(),doc.documentId,layoutFor(doc).score]);
-  const initial=info?.level??meta?.level;
-  if(sessions.get(song)?.key!==key)sessions.set(song,{key,variants:new Map(),mode:preferred,
-    level:[0,1,2].includes(initial)?initial:1,
-    span:Number.isInteger(meta?.span)&&meta.span>=5&&meta.span<=12?meta.span:9});
-  const session=sessions.get(song);
-  if(!scores[session.mode])session.mode=preferred;
+  const session=bookFor(doc,info?.level??meta?.level,preferred,meta,restoreWindow(doc,info?.window));
+  if(!Object.hasOwn(scores,session.mode))session.mode=preferred;
   let score=scores[session.mode];
   const active={map:score.map,get notes(){return score.notes;},get bars(){return score.bars;}};
   const head=node("section",panel,"","studioBlock pianoBox");
   const heading=node("h3",head,"Версия для пианино");
   heading.tabIndex=-1;
-  node("small",head,"Исходник остаётся в недавних. Изменения сохраняются на этом устройстве.");
+  const sync=node("small",head);
+  sync.setAttribute("role","status");
+  const syncStatus=()=>{sync.textContent=app.library.linked()?.conflict?"Требует решения · откройте библиотеку":
+    app.library.linked()?cloudStatus:"На этом устройстве · добавьте пьесу в библиотеку для синхронизации";};
+  let cloudStatus="";
+  app.disposeWithPanel(app.library.watch(text=>{cloudStatus=text;syncStatus();}));
+  const anchor=node("h3",head,"Сравнение и настройки");anchor.tabIndex=-1;
   const data=song.analysis;
   if(data?.mixReview)node("p",head,mixReviewText(data.mixReview));
   if(info?.mix&&!meta)node("small",head,"Общий микс · обе руки определены по высоте и движению голосов.");
@@ -65,7 +76,8 @@ export function renderPiano(panel,app){
   });
   const controls=node("div",head,"","pianoFields");
   const level=select(controls,"Сложность",levels,session.level);
-  const span=select(controls,"Размах руки",[5,6,7,8,9,10,11,12].map(n=>n+" полут."),session.span-5);
+  const span=select(controls,"Размах руки · правая",[5,6,7,8,9,10,11,12].map(n=>n+" полут."),session.span-5);
+  const refreshSettings=settings(head,session,select,change,()=>{draw();persist();});
   const status=node("p",head);
   status.setAttribute("role","status");
   const hold=action(head,"Приостановить",()=>{
@@ -76,18 +88,25 @@ export function renderPiano(panel,app){
   let current,work,preview=null,paused=false,timer;
   const version=()=>current.history.at(-1);
   const listen=comparison(head,app,active,info,()=>preview?.notes??current?.history.at(-1)?.notes??[]);
-  const reviews=reviewBox(head,scores.local,i=>{
-    from.value=to.value=String(i+1);
-    range();
+  const blind=blindListen(head,session,listen,()=>({score,v:version(),parts}));
+  const reviews=reviewBox(head,scores.local,i=>choose(i,i),key=>{
+    if(key)key.split(",").forEach(k=>current.dismissed.add(k));else current.dismissed.clear();
+    draw();persist();
   });
+  const count=score.bars.length;
+  const map=songMap(head,parts,session,count,choose,()=>Math.max(0,Math.min(count-1,
+    doc.barIndexAtBeat(doc.timeMap.secondsToBeat(listen.position())))),()=>{draw();persist();});
   const timeline=node("div",head,"","pianoRibbon");
   const caption=node("small",head);
   const box=node("section",panel,"","studioBlock pianoBox");
   node("h3",box,"Правка фразы");
   const fields=node("div",head,"","pianoFields");
-  const count=score.bars.length;
-  const from=number(fields,"С такта",1,count),to=number(fields,"По такт",Math.min(4,count),count);
-  const hand=select(box,"Рука",["Левая","Правая"],0);
+  const from=number(fields,"С такта",session.first+1,count),to=number(fields,"По такт",session.last+1,count);
+  const hand=select(box,"Рука",["Левая","Правая"],Number(session.hand==="right"));
+  const repair=noteRepair(head,app,scores,parts,listen,()=>({score,version:version()}),showPreview,()=>{clear();draw();});
+  function choose(first,last,keepAudio=false){
+    from.value=String(first+1);to.value=String(last+1);range(keepAudio);
+  }
   const command=/** @type {HTMLInputElement} */(node("input",node("label",box,"Задача для выбранных тактов")));
   command.placeholder="Одиночный бас или тише";
   command.maxLength=180;
@@ -103,26 +122,28 @@ export function renderPiano(panel,app){
   };
   const phrasing=phraseBox(box,app,()=>({score,version:version(),selection:selection()}),
     showPreview,message,()=>{clear();draw();});
-  function clear(){
+  function clear(keepAudio=false){
     phrasing.clear();
-    preview=null;confirm.hidden=true;message.textContent="";listen.stop();
+    preview=null;confirm.hidden=true;message.textContent="";if(!keepAudio)listen.stop();
   }
-  function range(){
-    clear();
+  function range(keepAudio=false){
+    keepAudio=keepAudio&&!preview;
+    clear(keepAudio);
     try{
-      const {first}=selection();
-      listen.seek(score.bars[first].a);
-      draw();
-    }catch(err){draw();message.textContent=err.message;}
+      const next=selection();
+      Object.assign(session,next);
+      if(!keepAudio)listen.seek(score.bars[next.first].a);
+      draw();persist();
+    }catch(err){draw();message.textContent=err.message;hero.error(err.message);}
   }
   // A blur-time redraw can replace the target between pointerdown and
   // click in WebKit. Invalidate the preview when the value changes.
-  from.oninput=to.oninput=hand.onchange=range;
+  from.oninput=to.oninput=hand.onchange=()=>range();
   command.oninput=()=>{clear();draw();};
   function showPreview(result,selected,origin=""){
-    preview=result;
+    preview={...result,listenRange:selected};
     listen.seek(score.bars[selected.first].a);
-    message.textContent=(origin?origin+" · ":"")+"Предпросмотр · "+rangeName(selected.first,selected.last)+" · "+(hand.selectedIndex?"правая":"левая")+
+    message.textContent=(origin?origin+" · ":"")+"Предпросмотр · "+rangeName(selected.first,selected.last)+" · "+(selected.hand==="right"?"правая":"левая")+
       ". Было нот "+version().notes.length+", станет "+preview.notes.length+". Сравните оба варианта.";
     confirm.hidden=false;
     draw();
@@ -142,12 +163,12 @@ export function renderPiano(panel,app){
   action(choices,"Предложить правку",()=>edit(command.value));
   const undo=action(choices,"Отменить правку",()=>{if(current.history.length>1)current.history.pop();clear();draw();store();});
   function store(){
-    if(!saveVersions(current.id,current.history))message.textContent="Правки временные. Скачайте MIDI перед закрытием.";
+    saveVersions(current.id,current.history);persist();
   }
   for(const [i,label] of ["До правки","После правки"].entries()){
     const play=action(confirm,label,()=>{
       if(!preview)return;
-      const {first,last}=preview.edit.selection;
+      const {first,last}=preview.listenRange;
       listen.phrase(play,i?preview.notes:version().notes,first,last);
     });
     play.setAttribute("aria-pressed","false");
@@ -164,19 +185,47 @@ export function renderPiano(panel,app){
   const launch=node("div",save,"","pianoButtons");
   const output=()=>song.title+(meta?" · "+names[session.mode]:"")+" · "+levels[session.level]+" · v"+version().revision;
   const bytes=()=>writeArrangementMidi(song,handsFor(version().notes));
+  let pending,dirty=false;
+  function flush(){
+    clearTimeout(pending);
+    if(dirty&&app.doc.song===song)saveBook(app);
+    dirty=false;
+  }
+  function persist(){
+    if(app.doc.song!==song||preview)return false;
+    if(!current?.history.length){changed=true;return false;}
+    if(!writeBook(app,session,current,listen.position())){
+      sync.textContent="Не удалось сохранить все правки. Скачайте MIDI перед закрытием.";return false;
+    }
+    dirty=true;clearTimeout(pending);pending=setTimeout(flush,300);
+    return true;
+  }
+  const plan=()=>lessonPlan(session,version(),score.bars,current.variant);
+  function start(guided){
+    try{
+      selection();
+      if(preview||!persist())throw Error("Сначала завершите правку и сохраните партию.");
+      listen.stop();flush();
+      app.phraseCourse.start(plan(),version(),guided);
+    }catch(err){hero.error(err.message);}
+  }
+  const hero=phraseLaunch(head,app,session,scores,listen,()=>preview??version(),start,anchor,change);
+  heading.after(hero.section);hero.section.hidden=true;
+  listen.strip.querySelector("input").addEventListener("change",()=>persist());
   async function play(mode){
     try{
       const {first,last}=selection();
       if(preview)throw Error("Примите или отклоните правку.");
       if(!version().notes.some(n=>n.startBeat>=score.bars[first].a&&n.startBeat<score.bars[last].b))
         throw Error("В этом отрывке нет нажатий.");
-      listen.stop();
-      if(await app.study(bytes(),output()))sendToLesson(app,first,Math.min(last,doc.barCount()-1),mode);
+      listen.stop();persist();flush();
+      if(await app.study(bytes(),output()))sendToLesson(app,first,Math.min(last,doc.barCount()-1),mode,session.config.tempo);
     }catch(err){message.textContent=err.message;}
   }
   action(launch,"Открыть партию",()=>play("play"),"primaryButton");
   for(const [mode,title] of [["day","Мой день"],["duet","Дуэт"],["steps","По ступеням"]])action(launch,title,()=>play(mode));
   const files=node("div",save,"","pianoButtons");
+  action(files,"Сохранить в библиотеке",()=>{if(persist()){flush();app.open("shelf");}});
   action(files,"Скачать MIDI",()=>app.downloadBlob(bytes(),output()+".mid","audio/midi"));
   action(files,"Скачать MusicXML",()=>{
     const notes=version().notes;
@@ -184,7 +233,11 @@ export function renderPiano(panel,app){
       notesIn:(a,b)=>notes.filter(n=>n.startBeat<b&&n.startBeat+n.durationBeats>a)});
     app.downloadBlob(xml,output()+".musicxml","application/vnd.recordare.musicxml+xml");
   });
-  if(info&&(info.clip.start||info.clip.end))action(save,"Подготовить всю запись",()=>wholeSong(app,info,session.level));
+  if(info&&(info.clip.start||info.clip.end))action(save,"Подготовить всю запись",()=>{const {first,last}=session;
+    const offset=Number(info.clip.start)||0;
+    wholeSong(app,info,session.level,[offset+score.map.beatToSeconds(score.bars[first].a),
+      offset+score.map.beatToSeconds(score.bars[last].b)]);
+  });
   photoCheck(panel,app,active,selection);
   function draw(){
     if(!current?.history.length)return;
@@ -197,7 +250,11 @@ export function renderPiano(panel,app){
     const first=Math.max(0,Math.min(count-1,Math.floor(from.valueAsNumber-1)||0));
     const bar=score.bars[first];
     selectedCaption.textContent=rangeName(first,Math.max(first,Math.min(count-1,Math.floor(to.valueAsNumber-1)||0)))+" · занятие";
-    const marked=reviews(score,v);
+    const marked=reviews(score,v,current.dismissed,session.first,session.last);
+    const course=plan();
+    const invalid=!from.checkValidity()||!to.checkValidity()||from.valueAsNumber>to.valueAsNumber;
+    hero.update(v,!!preview||invalid,course.started?course:null);
+    repair(score,version(),first);map();refreshSettings();blind(preview);
     listen.paint(v.notes);
     timeline.replaceChildren();
     for(const b of score.bars.slice(Math.max(0,first-2),first+6)){
@@ -208,12 +265,14 @@ export function renderPiano(panel,app){
       btn.classList.toggle("reviewBar",b.review||marked.has(b.i));
     }
     const part=v.notes.filter(n=>n.startBeat>=bar.a&&n.startBeat<bar.b);
-    caption.textContent="Такт "+(first+1)+(bar.section?" · "+bar.section+" (предположение)":"")+
+    const title=session.tags.find(t=>first>=t.first&&first<=t.last)?.title??
+      parts.find(p=>first>=p.first&&first<=p.last)?.label;
+    caption.textContent="Такт "+(first+1)+(title?" · "+title:"")+
       (bar.pattern&&Number(bar.pattern)!==first+1?" · повтор рисунка такта "+bar.pattern:"")+
       (bar.review||marked.has(first)?" · проверьте на слух":"")+" · "+(bar.chord?.inferred?"гармония предположительная":"по анализу")+
       ". "+(part.map(n=>(n.generated?"+":"")+app.pitchName(n.pitch)).join(" ")||"Пауза")+" · + добавленная нота.";
     undo.disabled=current.history.length<2||!!preview;
-    for(const button of save.querySelectorAll("button"))button.disabled=!!preview||!v.notes.length;
+    for(const button of save.querySelectorAll("button"))button.disabled=!!preview||!v.notes.length||invalid;
   }
   function build(){
     if(paused||!panel.isConnected)return;
@@ -221,22 +280,43 @@ export function renderPiano(panel,app){
       status.textContent="Готово тактов "+work.position()+" из "+count;
       timer=setTimeout(build,16);return;
     }
-    if(!current.history.length)current.history=restoreVersions(score,current.id,{...work.result(),revision:1});
-    hold.hidden=true;box.hidden=save.hidden=false;
+    let warning="";
+    if(!current.history.length){
+      const initial={...shapeVersion(score,work.result(),session.config,parts),revision:1};
+      current.history=restoreVariant(score,current,initial,session);
+      if(current.carry&&current.history.length===1&&!session.archive.some(x=>x?.id===current.variant)){
+        try{current.history=carryMelody(score,current.carry,initial);}
+        catch{warning="Не все правки мелодии совместимы с этим басом. Они остались в предыдущем рисунке.";}
+      }
+      delete current.carry;
+    }
+    hold.hidden=true;hero.section.hidden=box.hidden=save.hidden=false;
     draw();
+    if(warning)message.textContent=warning;
+    if(current.incompatible)sync.textContent="Часть правок не совпала с исходником. Оригинал сохранён.";
+    if(changed)persist();
   }
+  let changed=false;
   function change(){
+    changed=!!current;
+    hero.section.hidden=true;
     clearTimeout(timer);clear();paused=false;
     session.level=level.selectedIndex;session.span=span.selectedIndex+5;
     score=scores[session.mode];
-    const variant=(meta?session.mode+(session.mode==="hybrid"?"-2-":"-"):"")+session.level+"-"+session.span;
-    if(!session.variants.has(variant))session.variants.set(variant,{id:key+variant,history:[],work:astraWork(score,session.level,session.span)});
+    const variant=variantId(session,meta);
+    if(!session.variants.has(variant)){
+      const melody=session.mode+"-"+session.level+"-"+session.span;
+      const carry=melody===current?.melody&&current.history.length>1?current.history:null;
+      session.variants.set(variant,{variant,melody,carry,id:key+variant,history:[],work:astraWork(score,session.level,session.span)});
+    }
     current=session.variants.get(variant);work=current.work;
     hold.textContent="Приостановить";hold.hidden=false;box.hidden=save.hidden=true;
     build();
   }
-  app.disposeWithPanel(()=>clearTimeout(timer));
-  level.onchange=span.onchange=change;
+  app.disposeWithPanel(()=>{clearTimeout(timer);flush();});
+  level.onchange=change;
+  span.onchange=()=>{change();rememberHands(session);};
+  listen.seek(session.at?doc.timeMap.secondsToBeat(session.at/1000):score.bars[session.first].a);
   change();
   queueMicrotask(()=>heading.focus({preventScroll:true}));
 }

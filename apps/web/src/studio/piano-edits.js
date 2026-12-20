@@ -21,7 +21,8 @@ export function applyEdits(score,version,selection,changes) {
     must(bar&&Number.isInteger(edit.bar)&&edit.revision===version.revision&&i>=first&&i<=last&&!touched.has(i));
     touched.add(i);
     const before=notes.filter(n=>within(n,bar,hand));
-    must(before.length&&Array.isArray(edit.keep)&&Array.isArray(edit.review)&&Array.isArray(edit.add)&&edit.add.length<=64);
+    const manual=edit.intent==="note";
+    must((before.length||manual)&&Array.isArray(edit.keep)&&Array.isArray(edit.review)&&Array.isArray(edit.add)&&edit.add.length<=64);
     const ids=new Set(before.map(n=>n.id));
     for(const group of [edit.keep,edit.review])must(new Set(group).size===group.length&&group.every(id=>ids.has(id)));
     if(edit.review.length)review.add(i);
@@ -32,15 +33,19 @@ export function applyEdits(score,version,selection,changes) {
       must(n.hand===hand&&["pitch","tick","length","velocity"].every(k=>Number.isInteger(n[k]))&&
         n.pitch>=21&&n.pitch<=108&&n.length>0&&n.tick>=0&&n.length+n.tick<=tick(bar.b-bar.a)&&
         n.velocity>=1&&n.velocity<=127&&["arranged_bass","arranged_chord","harmony","melody"].includes(n.role));
-      if(n.role==="melody")must(before.some(orig=>orig.pitch===n.pitch&&tick(orig.startBeat-bar.a)===n.tick));
+      if(manual){
+        must(n.role==="melody"&&(edit.restore===true&&hand==="right"||before.some(orig=>
+          Math.abs(orig.pitch-n.pitch)===12&&tick(orig.startBeat-bar.a)===n.tick&&tick(orig.durationBeats)===n.length)));
+      }else if(n.role==="melody")must(before.some(orig=>orig.pitch===n.pitch&&tick(orig.startBeat-bar.a)===n.tick));
       else must(bar.chord?.tones.includes(n.pitch%12));
       return {hand,pitch:n.pitch,startBeat:bar.a+n.tick/480,durationBeats:n.length/480,velocity:n.velocity,
         id:"rev-"+version.revision+"-"+i+"-"+j,generated:true,role:n.role};
     });
-    must(keep.size+add.length>0);
+    must(keep.size+add.length>0||manual&&before.length===1);
     notes=notes.filter(n=>!ids.has(n.id)||keep.has(n.id)).concat(add);
   }
-  const check=playability(notes,score.map,version.level,version.span);
+  must(notes.length>0);
+  const check=playability(notes,score.map,version.level,version.span,false,version.leftSpan??version.span);
   if(check.errors.length)throw Error(check.errors[0].reason+". Правка отклонена.");
   must(new Set(notes.map(n=>n.id)).size===notes.length);
   return {...version,notes:check.accepted,revision:version.revision+1,review:[...review]};

@@ -2,15 +2,15 @@ import {layoutFor} from "./lesson-path.js";
 import {pacedTask} from "./tempo-steps.js";
 import {node,action} from "./elements.js";
 
-export function sendToLesson(app,first,last,mode) {
+export function sendToLesson(app,first,last,mode,tempo=85) {
   const {doc}=app;
   app.selectBarRange(first,last);
   if(mode==="duet")return app.open("duet");
   if(mode==="play")return;
-  const task=app.day.choose({score:layoutFor(doc).score,tempo:85,anchor:first,hand:"both"},last,"piece");
+  const task=app.day.choose({score:layoutFor(doc).score,tempo,anchor:first,hand:"both"},last,"piece");
   if(mode==="steps"){
     const control={...task,block:"control",mode:"practice",tempo:task.target,lead:true};
-    app.day.replace(pacedTask(control,65));
+    app.day.replace(pacedTask(control,Math.max(40,tempo-20)));
   }else app.day.replace(task);
 }
 

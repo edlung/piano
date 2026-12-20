@@ -36,18 +36,27 @@ export function comparison(box,app,score,info,getNotes){
     time.textContent=clock(t)+" / "+clock(max)+" · Такт "+(1+app.doc.barIndexAtBeat(map.secondsToBeat(t)));
   }
   const group=node("div",box,"","pianoButtons");
+  const label=node("label",box,"","applyAgain");
+  const loop=/** @type {HTMLInputElement} */(node("input",label));
+  loop.type="checkbox";node("span",label,"Повторять фразу по кругу");
   const cursor=node("span",box,"","pianoCursor");
   const original=new Audio();
-  let url="",request=0,pending;
+  let url="",request=0,pending,stopAt=max,loopStart=0;
   function stop() {
     request++;
     pending?.abort();
-    original.pause();
+    original.pause();stopAt=max;loopStart=0;
     player.stop();
     originalButton.setAttribute("aria-pressed","false");
+    sourceControl.setAttribute("aria-pressed","false");
   }
-  const originalButton=action(group,"Оригинал",async()=>{
-    const playing=!original.paused;
+  const originalButton=action(group,"Оригинал",()=>sourceExcerpt(originalButton,bar.valueAsNumber,max));
+  let sourceControl=originalButton;
+  let repeatAudio=false;
+  async function sourceExcerpt(button,from,until,short=false){
+    const playing=!original.paused&&button===sourceControl;
+    sourceControl.setAttribute("aria-pressed","false");
+    sourceControl=button;
     stop();
     if(playing)return;
     const id=request;
@@ -65,21 +74,28 @@ export function comparison(box,app,score,info,getNotes){
         url=URL.createObjectURL(blob);
         original.src=url;
       }
-      original.currentTime=start+bar.valueAsNumber;
+      stopAt=until;loopStart=from;repeatAudio=short;
+      original.currentTime=start+from;
       await original.play();
-      if(id===request)originalButton.setAttribute("aria-pressed","true");
+      if(id===request)button.setAttribute("aria-pressed","true");
     }catch{if(id===request)app.notify("Исходник недоступен. Откройте аудиофайл для сравнения.");}
-  });
+  }
   originalButton.disabled=!src?.file&&!info?.job;
   originalButton.setAttribute("aria-pressed","false");
+  function restartSource(){
+    if(repeatAudio&&loop.checked&&stopAt-loopStart>.04&&original.duration>start+loopStart+.04){
+      original.currentTime=start+loopStart;
+      void original.play().catch(stop);
+    }else{const restart=loopStart;stop();position(restart);}
+  }
   original.ontimeupdate=()=>{
     if(original.paused)return;
     const t=original.currentTime-start;
-    if(t>=max||src?.end!=null&&original.currentTime>=src.end){stop();position(0);}
+    if(t>=stopAt||src?.end!=null&&original.currentTime>=src.end)restartSource();
     else position(Math.max(0,t));
   };
-  original.onended=()=>{stop();position(0);};
-  function excerpt(button,notes,from,until){
+  original.onended=restartSource;
+  function excerpt(button,notes,from,until,speed=1,short=false){
     const playing=button.getAttribute("aria-pressed")==="true";
     stop();
     if(playing)return;
@@ -90,7 +106,11 @@ export function comparison(box,app,score,info,getNotes){
       const time=Math.max(from,map.beatToSeconds(n.startBeat));
       if(time<t)music.push({pitch:n.pitch,velocity:n.velocity,time,length:t-time});
     }
-    player.play({music,start:from,duration:until-from},"music",button,cursor,1,position);
+    const play=()=>player.play({music,start:from,duration:until-from},"music",button,cursor,speed,position,()=>{
+      if(short&&loop.checked&&until-from>.04&&!document.hidden)void play();
+      else if(short)position(from);
+    });
+    void play();
   }
   for(const [index,label] of ["Распознано","Для пианино"].entries()){
     const button=action(group,label,()=>{
@@ -108,7 +128,8 @@ export function comparison(box,app,score,info,getNotes){
     if(url)URL.revokeObjectURL(url);
   });
   position(0);
-  const phrase=(button,notes,first,last)=>excerpt(button,notes,
-    map.beatToSeconds(score.bars[first].a),map.beatToSeconds(score.bars[last].b));
-  return {stop,paint,phrase,seek:beat=>{stop();position(map.beatToSeconds(beat));}};
+  const phrase=(button,notes,first,last,speed=1)=>excerpt(button,notes,
+    map.beatToSeconds(score.bars[first].a),map.beatToSeconds(score.bars[last].b),speed,true);
+  const source=(button,first,last)=>sourceExcerpt(button,map.beatToSeconds(score.bars[first].a),map.beatToSeconds(score.bars[last].b),true);
+  return {stop,paint,phrase,source,hasSource:!originalButton.disabled,position:()=>bar.valueAsNumber,strip,time,seek:beat=>{stop();position(map.beatToSeconds(beat));}};
 }

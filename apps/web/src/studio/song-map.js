@@ -1,0 +1,99 @@
+import {action,node,rangeName} from "./elements.js";
+import {colors,density} from "./arranger-style.js";
+import {rememberHands} from "./piano-book.js";
+
+const group=p=>node("div",p,"","pianoButtons");
+export function songMap(parent,parts,session,count,select,at,changed){
+  const section=node("section",parent,"","themeMap");
+  const heading=node("div",section,"","partHeader");
+  node("strong",heading,"Карта песни");
+  const note=node("small",heading);
+  const list=node("div",section,"","themeRow");
+  list.setAttribute("aria-label","Части песни");
+  const quick=group(section);
+  for(const length of [2,4,8])action(quick,length+(length===8?" тактов":" такта"),()=>{
+    select(session.first,Math.min(count-1,session.first+length-1));
+  });
+  const points=group(section);
+  action(points,"Начало здесь",()=>{
+    const i=at();select(i,Math.max(i,session.last),true);
+  });
+  action(points,"Конец здесь",()=>{
+    const i=at();select(Math.min(i,session.first),i,true);
+  });
+  const mark=node("div",section,"","saveTheme");
+  const tag=/** @type {HTMLInputElement} */(node("input",mark));
+  tag.placeholder="Название фразы";tag.maxLength=52;
+  tag.setAttribute("aria-label","Название выбранной фразы");
+  let editing=null;
+  const save=action(mark,"Сохранить фразу",()=>{
+    const {first,last}=session;
+    const title=tag.value.trim()||rangeName(first,last);
+    session.tags=[...session.tags.filter(t=>t!==editing&&(t.first!==first||t.last!==last)),{first,last,title}].slice(-100);
+    editing=null;tag.value="";save.textContent="Сохранить фразу";
+    rebuild();changed();
+  });
+  const cancel=action(mark,"Снять метку",()=>{
+    if(!editing)return;
+    session.tags=session.tags.filter(t=>t!==editing);
+    reset();rebuild();changed();
+  });
+  function reset(){
+    tag.value="";editing=null;save.textContent="Сохранить фразу";cancel.hidden=true;
+  }
+  function update(){
+    for(const b of list.querySelectorAll("button"))b.setAttribute("aria-pressed",String(
+      Number(b.dataset.from)===session.first&&Number(b.dataset.to)===session.last));
+    note.textContent=rangeName(session.first,session.last);
+    cancel.hidden=!editing;
+  }
+  function rebuild(){
+    list.replaceChildren();
+    for(const part of [...session.tags,...parts]){
+      const mine=!!part.title;
+      const label=mine?part.title:part.hook?"Припев? · "+part.label:part.label;
+      const b=action(list,label,()=>{
+        reset();
+        if(mine){tag.value=part.title;editing=part;save.textContent="Обновить фразу";}
+        select(part.first,part.last);update();
+      },mine?"userPart":part.theme?"repeatedPart":"");
+      b.dataset.from=String(part.first);b.dataset.to=String(part.last);
+      if(mine||part.theme)node("small",b,rangeName(part.first,part.last));
+    }
+    update();
+  }
+  rebuild();
+  node("small",section,"Метки со знаком вопроса основаны на повторах. Укажите границы на слух или передвиньте ползунок.");
+  return update;
+}
+
+export function settings(parent,session,select,change,save){
+  const panel=node("details",parent,"","handSettings");
+  node("summary",panel,"Сопровождение и темп");
+  const grid=node("div",panel,"","pianoFields");
+  const {config}=session;
+  const styles=Object.keys(colors);
+  const style=select(grid,"Рисунок левой руки",Object.values(colors),styles.indexOf(config.style));
+  const left=select(grid,"Размах левой руки",Array.from({length:8},(_,i)=>(i+5)+" полут."),config.left-5);
+  const amount=select(grid,"Плотность",density,config.density);
+  const tempo=select(grid,"Стартовый темп",Array.from({length:17},(_,i)=>(40+i*5)+" %"),Math.round((config.tempo-40)/5));
+  const status=node("small",panel);
+  function rebuild(){
+    rememberHands(session);change();
+  }
+  style.onchange=()=>{config.style=styles[style.selectedIndex];config.styles=[];rebuild();};
+  left.onchange=()=>{config.left=left.selectedIndex+5;rebuild();};
+  amount.onchange=()=>{config.density=amount.selectedIndex;rebuild();};
+  tempo.onchange=()=>{config.tempo=40+tempo.selectedIndex*5;rememberHands(session);save();};
+  const part=select(grid,"Для выбранных тактов",Object.values(colors),3);
+  const buttons=group(panel);
+  action(buttons,"Применить к фразе",()=>{
+    const {first,last}=session;
+    config.styles=[...config.styles,{first,last,style:styles[part.selectedIndex]}].slice(-64);
+    status.textContent=rangeName(first,last)+" · "+colors[styles[part.selectedIndex]];
+    rebuild();
+  });
+  action(buttons,"Везде один рисунок",()=>{config.styles=[];status.textContent="Рисунок применён ко всей песне.";rebuild();});
+  node("small",panel,"Правые ноты сохраняются при смене сопровождения. У каждого рисунка своя история правок.");
+  return ()=>{tempo.selectedIndex=Math.round((config.tempo-40)/5);};
+}
