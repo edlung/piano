@@ -44,7 +44,7 @@ export function bookFor(doc,initial,preferred,meta,window){
     .slice(-100).map(t=>({...readRange(t,count),title:t.title.slice(0,52)})):[];
   return {...range,voicing:saved&&saved.voicing!==18?17:18,pinned:null,source:score,span,level:clamp(saved?.level??initial,0,2,1),
     hand:saved?.hand==="right"?"right":"left",mode:saved?.mode??preferred,
-    config:preferences(raw,count),tags,variants:new Map(),archive:Array.isArray(saved?.variants)?saved.variants.slice(0,16):[],
+    config:preferences(raw,count),tags,sections23:saved?.sections23,variants:new Map(),archive:Array.isArray(saved?.variants)?saved.variants.slice(0,16):[],
     courses:Array.isArray(saved?.courses)?saved.courses.slice(0,24):[],manual:saved?.manual===true,
     at:clamp(saved?.at,0,86400000,0),existing:!!saved,tomorrow:saved?.tomorrow};
 }
@@ -110,7 +110,7 @@ export function writeBook(app,session,current,position){
     [n.pitch,time(n.startBeat),time(Math.min(end,n.startBeat+n.durationBeats))-time(n.startBeat),n.velocity??72]);
   const prior=doc.provenance?.piano17;
   const carried=prior?.source===source?prior:null;
-  const value={format:1,voicing:session.voicing,source,mode,level,span,first,last,hand,config,tags,manual,at,
+  const value={format:1,voicing:session.voicing,source,mode,level,span,first,last,hand,config,tags,sections23:session.sections23,manual,at,
     practice20:{...carried?.practice20,edition:session.edition20,control:session.goal20?.chosen?session.control20:undefined,goal:session.goal20??carried?.practice20?.goal},
     assignments:carried?.assignments??[],journeys:carried?.journeys??[],
     variants:session.archive,courses:carried?.courses??courses,preview,tomorrow:carried?.tomorrow??null};

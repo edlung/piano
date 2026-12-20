@@ -1,5 +1,6 @@
 """Owner-scoped programmes. Only score references and review summaries may travel."""
 
+import json
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -57,6 +58,20 @@ class Run(Strict):
     rows: list[Row] = Field(min_length=1, max_length=3)
 
 
+class Proof(Strict):
+    phase: Literal["short1", "short2", "context", "recall", "practice"]
+    parent: Identity | None
+    first: Bar
+    last: Bar
+    tempo: int = Field(ge=40, le=120)
+    target: int = Field(ge=40, le=120)
+    reading: bool
+    assisted: bool
+    hold: bool = False
+    hand: Literal["both", "left", "right"]
+    due: Day | None = None
+
+
 class Step(Strict):
     attempt: Identity
     id: Identity
@@ -64,7 +79,17 @@ class Step(Strict):
     bar: Bar
     at: Timestamp
     day: Day
-    result: Literal["win", "fail", "defer", "hint"]
+    result: Literal["win", "fail", "defer", "hint", "pace"]
+    proof: Proof | None = None
+
+    @model_validator(mode="after")
+    def valid_range(self) -> "Step":
+        p = self.proof
+        if p and (not p.first <= self.bar <= p.last or p.parent == self.attempt):
+            raise ValueError("Invalid step")
+        if self.result == "pace" and (not p or p.phase != "practice"):
+            raise ValueError("Missing practice target")
+        return self
 
 
 class Programme(Strict):
@@ -80,12 +105,22 @@ class Catalogue(Strict):
     items: list[Programme] = Field(default_factory=list, max_length=100)
 
 
+class Cursor(Strict):
+    h: Bar
+    s: Bar
+    run: Identity | None
+    step: Identity | None
+
+
 class Delivery(Strict):
+    cursors: dict[Identity, Cursor] | None = Field(default=None, max_length=100)
     item: Programme | None = None
 
 
 class Reply(Catalogue):
     conflict: bool = False
+    more: bool = False
+    reset: list[Identity] = Field(default_factory=list)
 
 
 def reconcile(raw: str, change: Delivery) -> Reply:
@@ -102,8 +137,20 @@ def reconcile(raw: str, change: Delivery) -> Reply:
     runs = {r.id: r for r in item.history}
     events = {e.attempt: e for e in item.steps}
     if previous:
-        runs.update({r.id: r for r in previous.history})
-        events.update({e.attempt: e for e in previous.steps})
+        old_runs = {r.id: r for r in previous.history}
+        old_steps = {e.attempt: e for e in previous.steps}
+        runs = old_runs | {k: v for k, v in runs.items() if k not in old_runs}
+        events = old_steps | {k: v for k, v in events.items() if k not in old_steps}
+    for step in item.steps:
+        if step.proof:
+            target = runs.get(step.id)
+            if (
+                change.cursors is None
+                or not target
+                or step.slot >= len(target.rows)
+                or target.rows[step.slot].ref.tempo != step.proof.target
+            ):
+                raise HTTPException(422, "Missing or mismatched target")
     if (not previous and len(data.items) >= 100) or len(runs) > 2048 or len(events) > 8192:
         raise HTTPException(409, "Programme capacity reached")
     item = item.model_copy(
@@ -115,26 +162,81 @@ def reconcile(raw: str, change: Delivery) -> Reply:
     return result
 
 
+def page(result: Reply, cursors: dict[str, Cursor] | None) -> Reply:
+    if cursors is None:
+        return result
+    items = []
+    reset = []
+    more = False
+    for p in result.items:
+        c = cursors.get(p.id)
+        h, s = (c.h, c.s) if c else (0, 0)
+        if c and (
+            h > len(p.history)
+            or s > len(p.steps)
+            or (h and p.history[h - 1].id != c.run)
+            or (s and p.steps[s - 1].attempt != c.step)
+        ):
+            reset.append(p.id)
+            h = s = 0
+        more |= h + 128 < len(p.history) or s + 256 < len(p.steps)
+        items.append(p.model_copy(update={"history": p.history[h : h + 128], "steps": p.steps[s : s + 256]}))
+    return Reply(items=items, conflict=result.conflict, reset=reset, more=more)
+
+
+def stored(raw: str, evidence: str, change: Delivery) -> tuple[Reply, str, str]:
+    # Old servers must be able to open and update their catalogue on rollback.
+    # Keep the complete 2.3 events alongside it in the same transaction.
+    base = Catalogue.model_validate_json(raw)
+    side = json.loads(evidence)
+    for p in base.items:
+        p.steps.extend(Step.model_validate(e) for e in side.get(p.id, []))
+    full = reconcile(base.model_dump_json(), change)
+    data = {}
+    public = []
+    for p in full.items:
+        modern = [e.model_dump(exclude_none=False) for e in p.steps if e.proof]
+        if modern:
+            data[p.id] = modern
+        public.append(p.model_copy(update={"steps": [e for e in p.steps if not e.proof]}))
+    compatible = Catalogue(items=public)
+    payload = compatible.model_dump_json(exclude={"items": {"__all__": {"steps": {"__all__": {"proof"}}}}})
+    if change.cursors is None:
+        full = Reply(items=public, conflict=full.conflict)
+    return page(full, change.cursors), payload, json.dumps(data, separators=(",", ":"))
+
+
 @db._cancellation_safe
 async def exchange(owner: str, change: Delivery) -> Reply:
-    def merge(raw: str) -> tuple[Reply, str]:
-        current = reconcile(raw, change)
-        return current, current.model_dump_json(exclude={"conflict"})
-
     if db._use_postgres():
         async with db._pg_connection() as conn, conn.transaction():
             await conn.execute(
                 "INSERT INTO piano_programmes(owner,payload) VALUES ($1,'{}') ON CONFLICT DO NOTHING", owner
             )
             raw = await conn.fetchval("SELECT payload FROM piano_programmes WHERE owner=$1 FOR UPDATE", owner)
-            response, payload = merge(raw)
+            extra = await conn.fetchval("SELECT payload FROM piano_practice_evidence WHERE owner=$1", owner)
+            response, payload, meta = stored(raw, extra or "{}", change)
+            if change.item and not response.conflict and meta != (extra or "{}"):
+                await conn.execute(
+                    "INSERT INTO piano_practice_evidence(owner,payload) VALUES ($1,$2) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                    owner,
+                    meta,
+                )
             if change.item and not response.conflict and raw != payload:
                 await conn.execute("UPDATE piano_programmes SET payload=$1 WHERE owner=$2", payload, owner)
             return response
     async with db._sqlite_write() as conn:
         row = await (await conn.execute("SELECT payload FROM piano_programmes WHERE owner=?", (owner,))).fetchone()
         raw = row[0] if row else "{}"
-        response, payload = merge(raw)
+        extra = await (
+            await conn.execute("SELECT payload FROM piano_practice_evidence WHERE owner=?", (owner,))
+        ).fetchone()
+        response, payload, meta = stored(raw, extra[0] if extra else "{}", change)
+        if change.item and not response.conflict and meta != (extra[0] if extra else "{}"):
+            await conn.execute(
+                "INSERT INTO piano_practice_evidence(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
+                (owner, meta),
+            )
         if change.item and not response.conflict and raw != payload:
             await conn.execute(
                 "INSERT INTO piano_programmes(owner,payload) VALUES (?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload",
@@ -143,6 +245,6 @@ async def exchange(owner: str, change: Delivery) -> Reply:
         return response
 
 
-@router.post("/programmes")
+@router.post("/programmes", response_model_exclude_unset=True)
 async def programmes(change: Delivery, user: dict[str, Any] = Depends(get_current_user)) -> Reply:  # noqa: B008
     return await exchange(user["user_id"], change)

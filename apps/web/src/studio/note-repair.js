@@ -68,7 +68,7 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
   both.type="checkbox";node("span",label,"Изменить и прослушанный повтор");
   const status=node("small",box);
   status.setAttribute("role","status");
-  let active=0,compared=false,last,items=[];
+  let active=0,compared=false,last,items=[],signature="";
   function forget(){
     compared=false;both.disabled=true;both.checked=false;
   }
@@ -76,10 +76,15 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
     try{
       const {score,version}=read();
       const other=compared&&both.checked?Number(repeat.value):null;
+      if(other!=null){
+        if(!sameTheme(parts,active,active).some(p=>p.first===other))throw Error("Граница изменилась. Выберите повтор заново.");
+        const protectedBar=read().history?.some(v=>v.edit?.changes?.some(e=>e.bar===other+1));
+        if(protectedBar)throw Error("Такт "+(other+1)+" уже исправлен вручную. Измените его отдельно.");
+      }
       const result=repairNote(score,version,active,items[note.selectedIndex],op,op==="restore"?scores[donor.value]:null,other);
       status.textContent="";
       reset();show(result,{first:active,last:active,hand:result.edit.selection.hand},
-        other==null?"Правка ноты":"Также изменится такт "+(other+1)+" · "+result.edit.changes.map(c=>{
+        other==null?"Правка ноты":"Из такта "+(active+1)+" в такт "+(other+1)+" · "+result.edit.changes.map(c=>{
           const before=version.notes.filter(n=>starts(n,score.bars[c.bar-1])&&n.hand===result.edit.selection.hand&&!c.keep.includes(n.id));
           const names=list=>list.map(n=>pitchName(n.pitch)).join(", ")||"пауза";
           return "т. "+c.bar+" · "+names(before)+" → "+names(c.add);
@@ -88,7 +93,9 @@ export function noteRepair(parent,app,scores,parts,listen,read,show,reset){
   }
   repeat.onchange=forget;
   return (score,version,i)=>{
-    if(last===version&&active===i)return;
+    const key=sameTheme(parts,i,i).map(o=>o.first).join(",");
+    if(last===version&&active===i&&signature===key)return;
+    signature=key;
     last=version;active=i;forget();status.textContent="";
     heading.textContent=rangeName(i,i)+" · ноты, звучащие за его границей, защищены.";
     disputed(score,version,i);

@@ -1,6 +1,7 @@
+import {exchange} from "./programme-sync.js";
 import {authFetchJson,isAuthenticated} from "../auth-client.js";
 import {node,action} from "./elements.js";
-import {order,reference,size,combine,submission,pieceKey} from "./programme-events.js";
+import {order,reference,size,combine,pieceKey} from "./programme-events.js";
 
 export function blank(){
   return {programId:crypto.randomUUID(),name:"Моя программа",line:[],history:[],steps:[],revision:0};
@@ -27,9 +28,7 @@ export function programmeLibrary(app,active,get,store,recover,message){
     if(!read&&!pending)return;
     busy=true;
     try{
-      const item=pending?submission(pending):null;
-      const {items,conflict}=await authFetchJson("/api/practice/programmes",{method:"POST",
-        headers:{"Content-Type":"application/json"},body:JSON.stringify({item})});
+      const {items,conflict}=await exchange(authFetchJson,start,pending,canSend);
       if(!active())return;
       if(start!==get()){queued=true;return;}
       const update=p=>{

@@ -1,0 +1,21 @@
+.studioPanel .keyChoice label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-wrap:normal}
+.studioPanel .keyChoice select{width:100%}
+.stageKeys .octaveRow{box-sizing:border-box;touch-action:none}
+.stageKeys .octaveRow button{touch-action:none;user-select:none;-webkit-user-select:none}
+.stageKeys .octaveRow button.raisedKey{max-width:10.6%}
+.dayTask .reviewNext,.concertBody .reviewNext{color:#b0f0db;line-height:1.45}
+.studioPanel .reviewTools{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.studioPanel .reviewTools button{min-width:0;min-height:44px;max-width:100%}
+.studioPanel .repairChoice .stepScale{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:6px}
+.studioPanel .stepScale button{padding-inline:3px}
+.studioPanel .repairChoice small,.concertReport .reviewBreakdown{line-height:1.45}
+.reviewBreakdown[open]{display:grid;gap:6px}
+.studioPanel .reviewBreakdown summary{cursor:pointer}
+.studioPanel .concertReport details.reviewBreakdown:not([open]) summary::after{content:"+"}
+.studioPanel .reviewBreakdown button[aria-pressed=true]{border-color:#9ff8d3}
+.reviewBreakdown summary:focus-visible{outline:2px solid #a1ecd4}
+.studioPanel .reviewNeedsHelp{color:#ffe1a1}
+.studioPanel .reviewFeedback{padding:8px 0;display:grid;gap:5px}
+.studioPanel .reviewFeedback small{line-height:1.4}
+@media(min-width:550px){.studioPanel .keyChoice label{grid-template-columns:minmax(110px,auto) minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.dayTask .reviewNext{animation:practice-arrive .24s ease-out}}

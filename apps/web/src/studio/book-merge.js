@@ -117,6 +117,7 @@ export function mergeBooks(base,a,b,documentFor=null){
       goals.set(item.key,{...recent,id:prior.id,cadence:pick(undefined,item.cadence,prior.cadence),manual:chosen.manual,due:chosen.due,anchor:!!(item.anchor||prior.anchor)});
     }
     out.assignments=[...goals.values()];
+    out.sections23=pick(base?.sections23,a.sections23,b.sections23);
     out.tags=rows(base?.tags,a.tags,b.tags,x=>x.first+"-"+x.last,100);
     out.variants=rows(base?.variants,a.variants,b.variants,x=>x.id,16,(root,x,y)=>{
       if(alike(x,y)||alike(root,x)||alike(root,y))return pick(root,x,y);

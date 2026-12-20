@@ -154,7 +154,23 @@ test("two offline programmes merge independently of the open project and retry i
     await expect(fold(q)).toContainText("в библиотеке");
     await fold(p).click();await click(p,"Обновить программы");
     await expect(p.locator(".repairChoice")).toContainText("1 из 2");
+    // Both devices have the first success. Each now does only short step two.
+    for(const tab of [p,q]){
+      await tab.context().setOffline(true);
+      await click(tab,"Сыграть такты 1–2");await perform(tab,[2,2],80);
+      await expect(tab.locator(".repairChoice")).toContainText("В контексте",{timeout:9500});
+      await expect(fold(tab)).toContainText("ожидает отправки");
+    }
+    for(const tab of [p,q]){
+      await tab.context().setOffline(false);
+      await expect(fold(tab)).toContainText("в библиотеке");
+      await expect(tab.locator(".repairChoice")).toContainText("В контексте");
+    }
     await close(q);await open(q);
     await expect(q.locator(".concertReport")).toContainText("Все прогоны · 2");
+    await expect(button(q,"Сыграть такты 1–3")).toBeVisible();
+    await fold(p).click();await click(p,"Обновить программы");
+    await expect(p.locator(".repairChoice")).toContainText("В контексте");
+    await expect(button(p,"Сыграть такты 1–3")).toBeVisible();
   }finally{await other.close();}
 });

@@ -127,7 +127,7 @@ export function renderPiano(panel,app){
   const fields=node("div",head,"","pianoFields rangeInputs");
   const from=number(fields,"С такта",session.first+1,count),to=number(fields,"По такт",session.last+1,count);
   const hand=select(box,"Рука",["Левая","Правая"],Number(session.hand==="right"));
-  const repair=noteRepair(head,app,scores,parts,listen,()=>({score,version:version()}),showPreview,()=>{clear();draw();});
+  const repair=noteRepair(head,app,scores,parts,listen,()=>({score,version:version(),history:current.history}),showPreview,()=>{clear();draw();});
   const points=listeningPoints(head,doc,session,scores,listen,choose);
   function choose(first,last,keepAudio=false){
     from.value=String(first+1);to.value=String(last+1);range(keepAudio);
@@ -166,7 +166,10 @@ export function renderPiano(panel,app){
   from.oninput=to.oninput=hand.onchange=()=>range();
   command.oninput=()=>{clear();draw();};
   function showPreview(result,selected,origin=""){
-    preview={...result,listenRange:selected};
+    const edits=result.edit?.changes??[];
+    const copyBar=edits.length===2&&edits.every(e=>e.intent==="note")?edits.find(e=>e.bar!==selected.first+1)?.bar:null;
+    preview={...result,listenRange:selected,copyBar:copyBar==null?null:copyBar-1};
+    hearCopy.hidden=copyBar==null;
     listen.seek(score.bars[selected.first].a);
     message.textContent=(origin?origin+" · ":"")+"Предпросмотр · "+rangeName(selected.first,selected.last)+" · "+(selected.hand==="right"?"правая":"левая")+
       ". Было нот "+version().notes.length+", станет "+preview.notes.length+". Сравните оба варианта.";
@@ -198,6 +201,9 @@ export function renderPiano(panel,app){
     });
     play.setAttribute("aria-pressed","false");
   }
+  const hearCopy=action(confirm,"Слушать исправленный повтор",()=>{
+    if(preview?.copyBar!=null)listen.phrase(hearCopy,preview.notes,preview.copyBar,preview.copyBar);
+  });
   action(confirm,"Принять правку",()=>{
     if(!preview)return;
     blind.accepted(preview.edit.selection);

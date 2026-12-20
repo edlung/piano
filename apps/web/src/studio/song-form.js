@@ -105,7 +105,10 @@ function subdivisions(pair,patterns){
     // Short varied cadences often follow a complete four-bar phrase.
     const pulses=patterns[i+k].pulses;
     const pivot=pulses[0]?.[0]===0&&patterns[i+k-1].pulses.at(-1)?.[1]===pulses[0]?.[1];
-    const fit=contrast+.32*Number(k%4===0)+.10*Number(tail%4===0)+
+    // A full closing phrase is a useful prior for a repeated cycle beginning
+    // on the downbeat. After an anacrusis keep the opening grid instead.
+    const closing=i===0&&!ending;
+    const fit=contrast+(closing?.08:.32)*Number(k%4===0)+(closing?.48:.10)*Number(tail%4===0)+
       .32*Number(pivot&&ending)+.30*Number(tail===2)-.09*Math.abs(k-tail);
     if(contrast<.26||fit<=rating)continue;
     rating=fit;best=k;
@@ -165,7 +168,7 @@ export function detectForm(score,legacy=false){
 export function sameTheme(parts,first,last){
   const group=parts.find(p=>p.first<=first&&p.last>=last&&p.theme);
   if(!group)return [];
-  return parts.filter(p=>p.theme===group.theme&&p!==group)
+  return parts.filter(p=>p.theme===group.theme&&p!==group&&p.last-p.first>=last-group.first)
     .map(p=>({first:p.first+first-group.first,last:p.first+last-group.first}));
 }
 export function restoreWindow(doc,seconds){

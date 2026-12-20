@@ -15,9 +15,10 @@ export function table(name) {
     return new Promise((resolve,reject)=>{
       const transaction=db.transaction("rows",mode);
       const store=transaction.objectStore("rows");
-      const req=run(store);
+      let error;
+      const req=run(store,reason=>{error=reason;transaction.abort();});
       transaction.oncomplete=()=>resolve(req.result);
-      transaction.onabort=transaction.onerror=()=>reject(transaction.error);
+      transaction.onabort=transaction.onerror=()=>reject(error??transaction.error);
     });
   }
   return {
@@ -25,12 +26,15 @@ export function table(name) {
     get:id=>tx("readonly",s=>s.get(id)),
     put:row=>tx("readwrite",s=>s.put(row)),
     remove:id=>tx("readwrite",s=>s.delete(id)),
-    change:(id,fn)=>tx("readwrite",s=>{
+    change:(id,fn,create=false)=>tx("readwrite",(s,abort)=>{
       const read=s.get(id);
       read.onsuccess=()=>{
-        if(!read.result) return;
-        const next=fn(read.result);
-        if(next) s.put(next); else s.delete(id);
+        if(!read.result&&!create) return;
+        try{
+          const next=fn(read.result);
+          if(next)s.put(next);
+          else if(next===null)s.delete(id);
+        }catch(error){abort(error);}
       };
       return read;
     }),

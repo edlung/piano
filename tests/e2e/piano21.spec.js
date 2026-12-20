@@ -117,7 +117,8 @@ async function program(p){
   await click(p,"Остановить исполнение");await click(p,"Продолжить прогон");
   await expect(p.locator(".concertReport")).toContainText("Прервано",{timeout:9500});
 
-  await expect(p.locator(".concertReport")).toContainText("8/8");
+  await expect(p.locator(".concertReport")).toContainText("Prelude · Полное исполнение · Нужные ноты 8 из 8 · лишних 0");
+  await expect(p.locator(".concertReport")).toContainText("Совпало 8 из 8 нажатий");
   await p.context().setOffline(false);
 }
 
@@ -169,7 +170,7 @@ test("piano stand preferences survive reload, device panel uses current build",a
   await setup.locator("summary").click();
   await expect(setup.locator("select")).toHaveValue("81");await expect(setup.locator("input")).not.toBeChecked();
   await click(p,"Устройство");
-  await expect(panel(p)).toContainText("Piano Trainer 2.2.0");
+  await expect(panel(p)).toContainText("Piano Trainer 2.3.0");
   await expect(p.locator(".pedalCheck")).toContainText("CC 64");
 });
 

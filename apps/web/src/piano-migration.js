@@ -3,7 +3,7 @@
 export function withPlan(provenance,piano17){
   const {source,assignments,journeys,voicing}=piano17;
   const {proofs,program,drill}=piano17.practice20??{};
-  return {...provenance,piano17,piano22:{source,drills:piano17.practice20?.drills},piano21:{source,proofs,program,drill},piano20:{source,practice20:piano17.practice20},piano18:{source,assignments,journeys,voicing}};
+  return {...provenance,piano17,piano23:{source,sections:piano17.sections23??(provenance?.piano23?.source===source?provenance.piano23.sections:undefined)},piano22:{source,drills:piano17.practice20?.drills},piano21:{source,proofs,program,drill},piano20:{source,practice20:piano17.practice20},piano18:{source,assignments,journeys,voicing}};
 }
 export function restoredBook(provenance){
   const prior=provenance?.piano17,plan=provenance?.piano18;
@@ -24,5 +24,7 @@ export function restoredBook(provenance){
   const extra22=provenance.piano22;
   if(extra22?.source===book.source&&extra22?.drills&&book.practice20&&!book.practice20.drills)
     book={...book,practice20:{...book.practice20,drills:extra22.drills}};
+  const manual=provenance.piano23;
+  if(manual?.source===book.source&&manual?.sections&&!book.sections23)book={...book,sections23:manual.sections};
   return book;
 }

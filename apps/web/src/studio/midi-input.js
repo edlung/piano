@@ -23,6 +23,7 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
     document.body.classList.toggle("midiPedal",down);
     elements.inputStatus.textContent=down?"MIDI · педаль нажата":"MIDI · педаль отпущена";
     onPedal(down);
+    window.dispatchEvent(new CustomEvent("piano:cc64",{detail:down}));
   }
   function message(input,{data}) {
     const [status,pitch,velocity]=data;

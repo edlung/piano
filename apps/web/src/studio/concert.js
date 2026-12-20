@@ -63,7 +63,11 @@ export function concertPanel(parent,app,open=false){
   const body=node("div",section,"","concertBody");
   const message=node("small",section);message.setAttribute("role","status");
   const active=()=>section.isConnected&&owner===scope();
-  let state,writing=false,lastStatus="",request=null;
+  const samples=new Map();
+  const intent=app.repairIntent;
+  app.repairIntent=null;
+  let state,writing=false,lastStatus="",request=intent?.code??null,autoplay=!!intent;
+  app.disposeWithPanel(()=>samples.clear());
   const listen=phrasePlayer(app);
   async function prepare(refs){
     const available=await pins.list();
@@ -82,7 +86,7 @@ export function concertPanel(parent,app,open=false){
   if(app.library.linked())app.disposeWithPanel(app.library.watch(text=>{lastStatus=text;}));
   const error=e=>{if(active())message.textContent=e.message||"Проверьте свободное место на устройстве.";};
   async function store(next,callback=null,change=true){
-    if(owner!==scope()||writing)return;
+    if(owner!==scope()||writing){if(active())app.notify("Сохранение ещё не завершено. Повторите действие.");return false;}
     if(change&&next.linked&&!next.run)next={...next,dirty:true};
     if(next.programId===state?.programId){
       const keep=new Set(next.history.flatMap(h=>h.rows.map(r=>pieceKey(r.ref))));
@@ -95,14 +99,31 @@ export function concertPanel(parent,app,open=false){
     }
     writing=true;
     try{
-      const current=await local.get(id);
-      if(current?.programId===next.programId){
-        next={...next,history:historyOf(next.history,current.history),steps:stepsOf(next.steps,current.steps)};
-      }
-      await local.put({...next,id});
+      await local.change(id,current=>{
+        if(owner!==scope())return;
+        if(current?.programId===next.programId){
+          const history=historyOf(next.history,current.history),steps=stepsOf(next.steps,current.steps);
+          const concurrent=history.length>next.history.length||steps.length>(next.steps?.length??0);
+          next={...next,history,steps,dirty:next.dirty||concurrent&&current.dirty};
+        }
+        return {...next,id};
+      },true);
+      const prior=state;
       state=await local.get(id);
       if(!active())return;
-      if(callback)callback();else draw();
+      // A server acknowledgement must not interrupt a hint, restart the
+      // countdown or close a comparison that is already playing.
+      const quietAck=!change&&prior?.dirty&&!state.dirty&&!state.conflict&&
+        prior.programId===state.programId&&prior.history.length===state.history.length&&
+        prior.steps?.length===state.steps?.length&&body.querySelector(".reviewNeedsHelp");
+      if(callback)callback();
+      else if(quietAck){
+        const title=body.querySelector(".programList>summary");
+        if(title)title.textContent=state.name+" · в библиотеке";
+        body.querySelector(".pendingProgramme")?.remove();
+        message.textContent="";
+      }else if(!section.classList.contains("onStage"))draw();
+      return true;
     }catch{
       error(Error("Не удалось сохранить программу. Освободите место и повторите."));
       if(active()){
@@ -129,7 +150,7 @@ export function concertPanel(parent,app,open=false){
       return;
     }
     library.render(body);
-    node("small",body,"До трёх пьес. Оценки появятся в конце. Записывается только итог, без звука и нажатий.");
+    node("small",body,"До трёх пьес. Оценки появятся в конце. Для сравнения нажатия хранятся в памяти до закрытия окна. Сохраняется только итог.");
     if(line.length){
       for(const [i,item] of line.entries()){
         const slot=node("div",body,"","concertItem");
@@ -157,6 +178,7 @@ export function concertPanel(parent,app,open=false){
           const saved=await local.get(id);
           if(!valid(saved?.line)||identity(line)!==identity(saved.line))throw Error("Состав изменён. Откройте программу заново.");
           if(!line.every(p=>playable(p.score,app)))throw Error("Проверьте доступные клавиши.");
+          samples.clear();
           const run={id:crypto.randomUUID(),index:0,rows:[],separate:longer};
           await store({...state,run},()=>start(run));
         }catch(e){error(e);}finally{launch.disabled=false;}
@@ -213,10 +235,20 @@ export function concertPanel(parent,app,open=false){
       action(body,"Подготовить сохранённую программу",()=>use(saved.refs));
       if(saved.other)action(body,"Другой порядок · "+saved.other.map(r=>r.title).join(" → "),()=>use(saved.other));
     }
+    if(state.dirty)node("small",body,"Ожидает синхронизации · итоги сохранены на устройстве","pendingProgramme");
     if(lastStatus)node("small",body,lastStatus);
     action(body,"Проверить звук и MIDI",()=>app.open("device"));
-    report(body,state,app,{listen,practice,back,left,changed,save:(steps,code)=>{
-      void store({...state,steps},()=>back(code));
+    const direct=autoplay&&intent?.programId===state.programId&&intent.owner===owner;
+    autoplay=false;
+    report(body,state,app,{listen,practice,back,left,changed,samples,direct,save:(steps,code,after=null)=>{
+      return store({...state,steps},after?()=>{
+        if(state.linked){
+          const title=body.querySelector(".programList>summary");
+          if(title)title.textContent=state.name+" · ожидает отправки";
+          message.textContent="Ожидает синхронизации";
+        }
+        after();
+      }:()=>back(code));
     }},request);
   }
   function setKeys(i,keys){
@@ -238,7 +270,7 @@ export function concertPanel(parent,app,open=false){
     (target?.querySelector(".repairChoice")??target)?.scrollIntoView({block:"center"});
   }
   function separate(score){
-    practice(score,"Разбор по рукам · без оценки",()=>draw());
+    practice(score,"Разбор фрагмента · без оценки",()=>draw());
   }
   function practice(score,title,finish){
     if(!active())return;
@@ -275,7 +307,7 @@ export function concertPanel(parent,app,open=false){
       const index=run.index+1;
       if(index>=state.line.length){finish(rows);return;}
       void store({...state,run:{...run,rows,index,interrupted:null}});
-    },!run.separate);
+    },!run.separate,take=>samples.set(run.id+"/"+run.index,take));
   }
   async function load(){
     try{

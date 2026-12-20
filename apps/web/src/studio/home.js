@@ -61,7 +61,7 @@ export function renderHome(panel,app) {
   const metrics=node("div",head,"","dayStats");
   for(const [label,value,page] of [
     ["Обе руки",learned+" / "+layout.playable.length,"mastery"],
-    ["Тактов к повтору",due,"mastery"],
+    ["К повтору в пьесе",due,"mastery"],
     ["Точность",attempts.length?Math.round(attempts.reduce((a,r)=>a+r.accuracy,0)/attempts.length)+" %":"—","plan"],
   ]) {
     const b=action(metrics,"",()=>app.open(page));

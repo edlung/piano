@@ -1,3 +1,4 @@
+import {captureStage} from "./stage-feedback.js";
 import {stageKeys} from "./stage-keys.js";
 import {createTimeMap} from "../musical-time.js";
 import {createEvaluationSession,judgeMisses,judgeNoteOn} from "../live-evaluator.js";
@@ -10,18 +11,18 @@ import {node,action} from "./elements.js";
 import {scope} from "./import-cache.js";
 import {durationText} from "./practice-clock.js";
 
-// Frozen score, no input recordings. Trials and concerts cannot mutate a
+// Only the panel can access the temporary comparison. Concerts cannot mutate a
 // lesson, attach hand edits, or award an independent practice achievement.
 export function stageScore(doc,notes,tempo,reading=true,entries=[],first=0,last=doc.barCount()-1){
   const {tempoEvents,meterEvents}=doc.timeMap;
   const start=doc.beatAtBarIndex(first),end=Math.min(doc.endBeat(),doc.beatAtBarIndex(last+1));
   const list=notes.filter(n=>n.startBeat>=start&&n.startBeat<end)
-    .map(({pitch,hand,startBeat,durationBeats},i)=>({pitch,hand,startBeat,durationBeats,id:i+1}))
+    .map(({pitch,hand,startBeat,durationBeats,velocity},i)=>({pitch,hand,startBeat,durationBeats,velocity,id:i+1}))
     .sort((a,b)=>a.startBeat-b.startBeat||a.pitch-b.pitch);
   if(!list.length)throw Error("Нет нот на выбранном участке.");
   const limit=Math.max(end,...list.slice(-64).map(n=>n.startBeat+n.durationBeats));
   const length=(doc.timeMap.beatToSeconds(limit)-doc.timeMap.beatToSeconds(start))*100/tempo;
-  return {tempoEvents,meterEvents,start,end:limit,seconds:length,tempo,reading,entries,notes:list};
+  return {tempoEvents,meterEvents,pedalEvents:doc.song?.pedalEvents,start,end:limit,seconds:length,tempo,reading,entries,notes:list};
 }
 
 export function stageResult(piece,session,complete){
@@ -69,7 +70,7 @@ export function stageResult(piece,session,complete){
     bar:result.missedBar??spot?.index,reason:result.qualified?"Уверенный проход":result.reason};
 }
 
-export function perform(parent,app,piece,title,finish,countTime=true){
+export function perform(parent,app,piece,title,finish,countTime=true,compare=null){
   const owner=scope();
   const {audio,clock}=app;
   const map=createTimeMap(piece),ratio=piece.tempo/100;
@@ -85,16 +86,34 @@ export function perform(parent,app,piece,title,finish,countTime=true){
   const stop=action(panel,"Остановить исполнение",()=>end(false),"stageStop");
   stop.focus();
   const held=new Map();
+  const sample=compare?captureStage(piece,map):null;
+  const pedal=e=>{if(playing)sample?.pedal(e.detail,elapsed());};
+  const lift=pitch=>{if(playing)sample?.release(pitch,elapsed());release(pitch);};
+  window.addEventListener("piano:cc64",pedal);
+  let accompaniment=0;
+  function partner(t){
+    const notes=piece.partner;
+    if(!notes)return;
+    while(accompaniment<notes.length){
+      const n=notes[accompaniment];
+      const onset=(map.beatToSeconds(n.startBeat)-start)/ratio;
+      if(onset>t+.14)break;
+      accompaniment++;
+      if(onset<t-.15)continue;
+      audio.scheduleNoteAt(n.pitch,{generation:-4700,startTime:zero+onset,velocity:Math.round((n.velocity??80)*.72),
+        durationSec:(map.beatToSeconds(n.startBeat+n.durationBeats)-start)/ratio-onset});
+    }
+  }
   function release(pitch){
     const generation=held.get(pitch);
     if(generation!=null)audio.releaseVoices({generation});
     held.delete(pitch);
   }
-  stageKeys(panel,piece,attack,release);
+  stageKeys(panel,piece,(p,v,hold=false)=>attack(p,v,hold,false),release);
   let playing=false,closed=false,timer=0,zero=0,index=0,opening=false;
   const count=Math.min(2.4,(map.beatToSeconds(piece.start+3)-start)/ratio);
   const elapsed=()=>audio.context.currentTime-zero;
-  function attack(pitch,velocity,sustain=false){
+  function attack(pitch,velocity,sustain=false,midi=true){
     if(closed||!playing||document.hidden||owner!==scope())return;
     const t=elapsed()-Number(app.state.latency?.latencyMs||0)/1000;
     if(t<-.18)return;
@@ -105,7 +124,9 @@ export function perform(parent,app,piece,title,finish,countTime=true){
       audio.scheduleNoteAt(pitch,{velocity,durationSec:15,generation});
     }else audio.playNote(pitch,.42,velocity||75);
     const beat=map.secondsToBeat(start+t*ratio);
-    if(judgeNoteOn(group,piece.notes,{pitch,beat}).type==="extra"){
+    const matched=judgeNoteOn(group,piece.notes,{pitch,beat});
+    sample?.attack(pitch,velocity,t,matched,midi);
+    if(matched.type==="extra"){
       group.extraBars??=new Set();
       group.extraBars.add(map.barAtBeat(Math.max(piece.start,beat)).bar);
     }
@@ -114,10 +135,11 @@ export function perform(parent,app,piece,title,finish,countTime=true){
     if(closed)return;
     const t=elapsed();
     if(t>=piece.seconds+.15){end(true);return;}
+    partner(t);
     if(countTime&&t>=0&&!opening){opening=true;clock.start("concert",false);}
     meter.value=Math.max(0,t);
     const beat=map.secondsToBeat(start+Math.max(0,t)*ratio);
-    const value=t<0?"Отсчёт · "+Math.ceil(-t*3/count):"Такт "+(map.barAtBeat(beat).bar+1)+" · "+
+    const value=t<0?"Отсчёт · "+Math.min(3,Math.ceil(-t*3/count)):"Такт "+(map.barAtBeat(beat).bar+1)+" · "+
       durationText(Math.ceil(Math.max(0,piece.seconds-t)));
     if(status.textContent!==value)status.textContent=value;
     if(!piece.reading){if(!now.textContent)now.textContent="Наизусть";return;}
@@ -135,9 +157,18 @@ export function perform(parent,app,piece,title,finish,countTime=true){
     next.textContent=group.i<list.length?"Далее · "+names(group.i).text:"";
   }
   function hidden(){if(document.hidden)end(false,"Уход в фон");}
+  function blur(){
+    for(const key of panel.querySelectorAll(".pressedKey")){
+      key.dispatchEvent(new Event("piano:release"));
+    }
+  }
+  window.addEventListener("blur",blur);
   function cleanup(){
     if(closed)return;
     closed=true;clearInterval(timer);
+    window.removeEventListener("piano:cc64",pedal);
+    window.removeEventListener("blur",blur);
+    if(piece.partner)audio.releaseVoices({generation:-4700});
     if(opening)clock.stop("concert");
     document.removeEventListener("visibilitychange",hidden);
     window.removeEventListener("piano:port-lost",lost);
@@ -149,12 +180,13 @@ export function perform(parent,app,piece,title,finish,countTime=true){
   function end(complete,stopReason="Остановлено"){
     if(closed)return;
     cleanup();
+    if(complete&&sample&&owner===scope())compare(sample.finish());
     if(owner===scope())finish({...stageResult(piece,group,complete),stopReason:complete?null:stopReason});
   }
   document.addEventListener("visibilitychange",hidden);
   window.addEventListener("piano:port-lost",lost);
   app.midiProbe=attack;
-  app.midiRelease=release;
+  app.midiRelease=lift;
   app.disposeWithPanel(()=>end(false,"Окно закрыто"));
   void Promise.resolve(audio.resume()).then(()=>{
     if(closed)return;

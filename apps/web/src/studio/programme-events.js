@@ -51,15 +51,22 @@ export function previous(history,key){
 }
 
 // An allow-list keeps local snapshots, audio, device bindings and performed notes off the wire.
-export function submission(state){
+export function submission(state,known=null){
   const {programId:id,name,revision=0,line}=state;
   const history=[],steps=[];
+  const sent=new Set(known?.history.map(h=>h.id));
+  const confirmed=new Set(known?.steps.map(s=>s.attempt));
+  const available=new Set();
   for(const run of state.history){
     if(!run.id||!run.rows.every(r=>r.ref?.remote))continue;
+    available.add(run.id);
+    if(sent.has(run.id))continue;
     const rows=run.rows.map(({ref,status,hits,expected,extras,accuracy,rhythm,issues})=>
       ({ref,status,hits,expected,extras,accuracy,rhythm,issues}));
     history.push({id:run.id,at:run.at,rows});
-    steps.push(...(state.steps??[]).filter(e=>e.id===run.id));
+  }
+  for(const e of state.steps??[]){
+    if(available.has(e.id)&&!confirmed.has(e.attempt))steps.push(e);
   }
   return {id,name,revision,refs:line.map(reference),history,steps};
 }

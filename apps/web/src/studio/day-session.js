@@ -1,3 +1,4 @@
+import {loadReview,showReview} from "./review-home.js";
 import {studioStart,otherReviews} from "./today-studio.js";
 import {previous} from "./journal.js";
 import {preparedQueue,watchQueue,syncQueue,saveDraft} from "./queue-draft.js";
@@ -381,6 +382,8 @@ export function daySession(app) {
     const panel=node("section",parent,"","dayRoute");
     const area=node("div",panel,"","dayTask");
     const status=node("small",panel,"","diaryStatus");
+    let review=null,skipReview=false;
+    const refreshReview=state=>{review=state;draw();};
     let touched=false,player=null,others=[],ordinary=false;
     function actions(row){
       const durations=node("div",area,"","timeOptions");
@@ -395,6 +398,8 @@ export function daySession(app) {
       const last=draft();
       const {task,why,prepared}=recommendation();
       const active=task.id===last?.id && !last?.closed;
+      if(!ordinary&&!skipReview&&!active&&!prepared&&!last?.route?.promise&&review&&
+        showReview(area,app,review,task,others,actions,()=>{skipReview=true;draw();},refreshReview))return;
       if(!ordinary&&!active&&!prepared&&!last?.route?.promise&&doc.song&&studioStart(area,app,task.minutes,others)){
         actions(task);
         const opts=node("div",area,"","dayActions");
@@ -479,6 +484,10 @@ export function daySession(app) {
       action(controls,"Свободная игра",()=>{clear();app.prepare();});
       if(active)action(controls,"Завершить",()=>closeDay(task));
     }
+    const checkProgramme=()=>void loadReview(area,value=>{if(!touched)refreshReview(value);});
+    checkProgramme();
+    window.addEventListener("online",checkProgramme);
+    app.disposeWithPanel(()=>window.removeEventListener("online",checkProgramme));
     if(doc.song)otherReviews(app,area,list=>{
       if(!touched&&JSON.stringify(others)!==JSON.stringify(list)){others=list;draw();}
     });

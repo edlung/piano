@@ -1,3 +1,4 @@
+import {boundaries,mappedParts,splitRanges} from "./phrase-boundaries.js";
 import {action,node,rangeName} from "./elements.js";
 import {sameTheme} from "./song-form.js";
 import {colors,density} from "./arranger-style.js";
@@ -5,6 +6,11 @@ import {rememberHands} from "./piano-book.js";
 
 const group=p=>node("div",p,"","pianoButtons");
 export function songMap(parent,parts,session,count,select,at,changed,listen){
+  const inferred=parts.slice();
+  session.sections23=boundaries(session.sections23,count);
+  const sync=()=>parts.splice(0,parts.length,...mappedParts(inferred,session.sections23));
+  sync();
+  const past=[];
   const section=node("section",parent,"","themeMap");
   const heading=node("div",section,"","partHeader");
   node("strong",heading,"Карта песни");
@@ -15,22 +21,37 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
   for(const length of [2,4,8])action(quick,length+(length===8?" тактов":" такта"),()=>{
     select(session.first,Math.min(count-1,session.first+length-1));
   });
+  const undo=action(quick,"Отменить изменение границ",async()=>{
+    if(!past.length)return;
+    const prior=past.pop();session.sections23=prior.map;
+    sync();reset();selected="";rebuild();select(prior.first,prior.last);
+    undo.disabled=!past.length;
+    if(!await changed())note.textContent="Сохраните карту в файл.";
+  });
+  undo.disabled=true;
+  function commit(groups,offset){
+    const next=splitRanges(session.sections23,groups,offset,count);
+    if(!next){note.textContent="Проверьте диапазон. В карте доступно до 128 частей.";return false;}
+    past.push({map:session.sections23,first:session.first,last:session.last});
+    if(past.length>30)past.shift();
+    session.sections23=next;
+    undo.disabled=false;selected="";sync();reset();rebuild();
+    return true;
+  }
   const boundary=group(section);
   function border(){
     boundary.replaceChildren();
     const {first,last}=session;
-    const ranges=[...session.tags,...parts];
+    const ranges=parts;
     const right=ranges.find(p=>p.first===last+1);
     if(!right||!ranges.some(p=>p.first===first&&p.last===last))return;
     const hear=action(boundary,"Слушать границу · "+(last+1)+"–"+(last+2),()=>listen(hear,last,last+1));
     for(const shift of [-1,1]){
       const at=last+shift;
       const button=action(boundary,shift<0?"Граница −1 такт":"Граница +1 такт",async()=>{
-        const old=session.tags;
-        const tags=old.filter(t=>!(t.first===first&&t.last===last)&&t!==right);
-        for(const [a,b] of [[first,at],[at+1,right.last]])tags.push({first:a,last:b,title:rangeName(a,b)});
-        if(tags.length>100){note.textContent="Сначала снимите ненужные метки.";return;}
-        session.tags=tags;reset();select(first,at);rebuild();
+        const pair={first,last:right.last};
+        if(!commit([pair],at-first+1))return;
+        select(first,at);
         if(!await changed())note.textContent="Сохраните новые границы в файл.";
       });
       button.disabled=at<first||at>=right.last;
@@ -49,19 +70,8 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
     const index=input.valueAsNumber-1;
     if(!Number.isInteger(index)||index<=first||index>last){noteSplit.textContent="Укажите такт внутри части.";return;}
     const groups=[{first,last},...(check.checked?sameTheme(parts,first,last):[])];
-    const tags=session.tags.slice();
-    for(const g of groups){
-      const point=g.first+index-first;
-      if(g.last>=count||point>g.last)return;
-      const old=tags.find(t=>t.first===g.first&&t.last===g.last);
-      if(old)tags.splice(tags.indexOf(old),1);
-      for(const [a,b] of [[g.first,point-1],[point,g.last]]){
-        if(!tags.some(t=>t.first===a&&t.last===b))
-          tags.push({first:a,last:b,title:rangeName(a,b)});
-      }
-    }
-    if(tags.length>100){noteSplit.textContent="Сначала снимите ненужные метки.";return;}
-    session.tags=tags;reset();rebuild();
+    if(!commit(groups,index-first))return;
+    select(first,index-1);
     noteSplit.textContent="Сохранение…";
     const stored=await changed();
     noteSplit.textContent=stored?"Разделено частей · "+groups.length+" · сохранено на устройстве":
@@ -115,15 +125,15 @@ export function songMap(parent,parts,session,count,select,at,changed,listen){
     list.replaceChildren();
     for(const part of [...session.tags,...parts]){
       const mine=!!part.title;
-      const label=mine?part.title:part.hook?"Припев? · "+part.label:part.label;
+      const label=mine?part.title:part.manual?"Моя граница · "+part.label:part.hook?"Припев? · "+part.label:part.label;
       const b=action(list,label,()=>{
         reset();
         if(mine){tag.value=part.title;editing=part;save.textContent="Обновить фразу";}
         select(part.first,part.last);update();
-      },mine?"userPart":part.theme?"repeatedPart":"");
+      },mine||part.manual?"userPart":part.theme?"repeatedPart":"");
       b.dataset.from=String(part.first);b.dataset.to=String(part.last);
-      if(mine||part.theme)node("small",b,rangeName(part.first,part.last));
-      if(!mine&&part.theme){
+      if(!part.manual&&(mine||part.theme))node("small",b,rangeName(part.first,part.last));
+      if(!mine&&part.theme&&!part.manual){
         if(part.occurrence){
           node("small",b,part.exact?"Точный повтор":"Похожая тема");
           if(!part.exact&&part.common)node("mark",b,"Общее начало · "+rangeName(part.first,part.first+part.common-1));

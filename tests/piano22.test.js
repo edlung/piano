@@ -57,7 +57,7 @@ const sample=fragment(piece,1,0);
 assert.equal(sample.tempo,80);assert.equal(sample.notes.length,4);assert.equal(sample.end,8);
 assert.equal(fragment(piece,1,3,true).reading,false);
 assert.deepEqual(layout({...piece,reading:false}).keys,[3,5]);
-assert(!layout({...piece,reading:false,notes:notes.concat({...notes[0],pitch:61})}).ready);
+assert(!layout({...piece,reading:false,notes:notes.concat({...notes[0],pitch:60})}).ready);
 const day="2026-12-31";
 const steps=[1,2,3].map(i=>({attempt:"s"+i,result:"win",id:"A",slot:1,bar:1,at:i+4,day}));
 assert.equal(stepsOf(steps,steps.slice().reverse()).length,3);

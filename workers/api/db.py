@@ -319,6 +319,9 @@ def _canonical_status_sql(placeholder: str) -> str:
     return ", ".join(f"'{status}'" for status in sorted(JOB_ALL_STATUSES))
 
 
+_PRACTICE_EVIDENCE_DDL = (
+    "CREATE TABLE IF NOT EXISTS piano_practice_evidence (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+)
 _PROGRAMME_DDL = "CREATE TABLE IF NOT EXISTS piano_programmes (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 _QUEUE_DDL = "CREATE TABLE IF NOT EXISTS piano_queues (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
 _ROUTE_DDL = "CREATE TABLE IF NOT EXISTS piano_routes (owner TEXT PRIMARY KEY, payload TEXT NOT NULL)"
@@ -344,6 +347,7 @@ def _migrate_sqlite(path: Path) -> None:
             conn.execute(_ROUTE_DDL)
             conn.execute(_QUEUE_DDL)
             conn.execute(_PROGRAMME_DDL)
+            conn.execute(_PRACTICE_EVIDENCE_DDL)
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS projects (
                     id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',
@@ -422,6 +426,7 @@ async def _migrate_postgres() -> None:
         await conn.execute(_ROUTE_DDL)
         await conn.execute(_QUEUE_DDL)
         await conn.execute(_PROGRAMME_DDL)
+        await conn.execute(_PRACTICE_EVIDENCE_DDL)
         await conn.execute(
             """CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'Untitled',
