@@ -1,3 +1,4 @@
+import {mergeClock} from "./practice-clock.js";
 import {mergeVariant} from "./edition-merge.js";
 
 // A queue entry carries the edition its writer actually opened. Never infer
@@ -34,6 +35,17 @@ function rows(base,a,b,key,limit,resolve=pick){
 function course(base,a,b){
   if(a&&b&&alike({...a,at:0},{...b,at:0}))return (a.at??0)>(b.at??0)?a:b;
   return pick(base,a,b);
+}
+function progress(base,a,b){
+  if(!a||!b||!a.full||a.full!==b.full||a.entry!==b.entry||a.section!==b.section||
+    !alike(a.config,b.config))return pick(base,a,b);
+  // A shared take is identified by its result id. The route stores the
+  // furthest reached step, never the sum of two replicas' run counters.
+  const recent=a.at>b.at||a.at===b.at&&canonical(a)>canonical(b)?a:b;
+  const stage=[a.stage,b.stage];
+  return {...recent,stage:stage.includes("whole")?"whole":stage.includes("joined")?"joined":"bridge",
+    bridge:!!(a.bridge||b.bridge),joined:!!(a.joined||b.joined),qualified:!!(a.qualified||b.qualified),
+    runs:Math.max(a.runs??0,b.runs??0)};
 }
 function task(base,a,b){
   if(!base||!a||!b||base.key!==a.key||base.key!==b.key)return pick(base,a,b);
@@ -73,6 +85,18 @@ export function mergeBooks(base,a,b,documentFor=null){
     const out={...active};
     out.config={...active.config,tempo:pick(base?.config?.tempo,a.config?.tempo,b.config?.tempo)};
     out.tomorrow=pick(base?.tomorrow??null,a.tomorrow??null,b.tomorrow??null);
+    const [prior,one,two]=[base,a,b].map(v=>v?.practice20??{});
+    if(a.practice20||b.practice20){
+      const goal=pick(prior.goal,one.goal,two.goal);
+      const results=rows(prior.results,one.results,two.results,x=>x.id,160).sort((x,y)=>x.at-y.at||x.id.localeCompare(y.id)).slice(-80);
+      const shared=rows(prior.shared,one.shared,two.shared,x=>x.id,4);
+      const selected=[a,b].filter(x=>alike(x.practice20?.goal,goal)&&x.config?.tempo===out.config.tempo&&alike(edit(x),choice));
+      // Combined changes may have no evaluated target. Never confer an
+      // achievement until a target with the new score has been computed.
+      const edition=selected.includes(active)?active.practice20?.edition:selected[0]?.practice20?.edition;
+      const control=selected.find(x=>x.practice20?.edition===edition)?.practice20?.control;
+      out.practice20={goal,edition,control,results,shared,clock:mergeClock(one.clock,two.clock)};
+    }
     out.assignments=rows(base?.assignments,a.assignments,b.assignments,x=>x.id,64,task);
     // Concurrent pins may have different UUIDs. Only coalesce provably
     // identical targets. Divergent manual dates require an explicit choice.
@@ -96,7 +120,7 @@ export function mergeBooks(base,a,b,documentFor=null){
       if(!row)throw ambiguous;
       return row;
     });
-    out.journeys=rows(base?.journeys,a.journeys,b.journeys,x=>x.key,32);
+    out.journeys=rows(base?.journeys,a.journeys,b.journeys,x=>x.key,32,progress);
     const recents=rows(base?.courses,a.courses,b.courses,x=>x.key,48,course);
     out.courses=recents.sort((x,y)=>(y.at??0)-(x.at??0)).slice(0,24);
     return out;

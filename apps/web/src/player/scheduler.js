@@ -105,6 +105,7 @@ export function createScheduler(player) {
     if (state.countingIn && !transport.isCountingIn(player.clockTime())) {
       // The count-in bar is over — say so instead of leaving "Отсчёт..." up.
       state.countingIn = false;
+      player.studio?.clock.start("play",false);
       state.attempt.resume();
       recorder?.align();
       const status = loopStatus(state.currentRepeat, state.repeatCount);

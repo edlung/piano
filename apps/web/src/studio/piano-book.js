@@ -111,6 +111,7 @@ export function writeBook(app,session,current,position){
   const prior=doc.provenance?.piano17;
   const carried=prior?.source===source?prior:null;
   const value={format:1,voicing:session.voicing,source,mode,level,span,first,last,hand,config,tags,manual,at,
+    practice20:{...carried?.practice20,edition:session.edition20,control:session.goal20?.chosen?session.control20:undefined,goal:session.goal20??carried?.practice20?.goal},
     assignments:carried?.assignments??[],journeys:carried?.journeys??[],
     variants:session.archive,courses:carried?.courses??courses,preview,tomorrow:carried?.tomorrow??null};
   setBook(doc,JSON.parse(JSON.stringify(value)));

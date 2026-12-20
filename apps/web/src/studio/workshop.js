@@ -56,11 +56,12 @@ export function workshop(app) {
     if(pair) app.selectBarRange(pair.bar,pair.bar+1);
     app.setTempoPercent(tempo);
     elements.chunkSelect.dispatchEvent(new Event("change"));
-    run={...config,origin,version:doc.version,changed:false};
+    run={...config,id:crypto.randomUUID(),origin,version:doc.version,changed:false};
     state.beatAtStart=app.selectedChunk().startBeat;
     name.textContent=kind==="recital"?"Контроль · "+tempo+" %":
       (kind==="short"?"Стык · "+config.wins+"/2":"Вместе")+" · Такты "+(pair.bar+1)+"–"+(pair.bar+2);
     if(config.linked)app.day.attachBridge(config.linked);
+    if(config.goal)app.tools.recorder.capture();
     app.startPlayback({leadIn});
   }
   function update() {
@@ -75,7 +76,7 @@ export function workshop(app) {
       beat=>doc.barIndexAtBeat(beat),beat=>state.attempt.secondsAt(doc.timeMap,beat),mode);
     if(!valid()) return transitions.length?{transitions}:{};
     if(run?.kind==="repair")return {transitions,support:"miss",passage:{short:true,bar:run.missed}};
-    if(blind()) return {transitions,recital:{target:run.tempo,paused:!!run.paused,stable:!run.changed && state.tempoPercent===run.tempo}};
+    if(blind()) return {transitions,recital:{id:run.id,target:run.tempo,goalSpec:run.goal,paused:!!run.paused,stable:!run.changed && state.tempoPercent===run.tempo}};
     return {transitions,passage:{short:run.kind==="short",bar:run.pair.bar,stable:!run.changed}};
   }
   function score(result,tempo) {
@@ -178,7 +179,7 @@ export function workshop(app) {
     const {hits,misses,extras}=app.practice.stats;
     if(!(hits+misses+extras))return;
     storeRecital(app,{expected:hits+misses||1,accuracy:Math.round(100*hits/Math.max(1,hits+misses)),
-      insight:{rhythm:null,flow:null,recital:{complete:false,qualified:false,label:"Репетиция · остановка"}}},state.attempt.minimumTempo);
+      insight:{rhythm:null,flow:null,recital:{id:run.id,complete:false,qualified:false,label:"Репетиция · остановка"}}},state.attempt.minimumTempo);
   }
   function retry() {
     if(!blind())return false;
@@ -198,8 +199,8 @@ export function workshop(app) {
     if(pair)action(parent,"Отработать стык "+(point.bar+1)+"–"+(point.bar+2),()=>
       start({kind:"short",pair,hand:row.hand,tempo:row.target,leadIn:true,wins:0,before:point.ms,linked:row.id}));
   }
-  return {render,grade,blind,windowFor,clear,update,score,result,offer,boundary,interrupted,retry,
+  return {render,grade,blind,concealed:()=>blind()&&!run.goal?.reading,windowFor,clear,update,score,result,offer,boundary,interrupted,retry,
     pause:()=>{if(valid())run.paused=true;},
     changed:tempo=>{if(valid() && (state.playing||state.paused) && run.tempo!==tempo) run.changed=true;},
-    recital:(tempo,leadIn)=>start({kind:"recital",hand:"both",tempo,leadIn})};
+    recital:(tempo,leadIn,goal=null)=>start({kind:"recital",hand:"both",tempo,leadIn,goal})};
 }

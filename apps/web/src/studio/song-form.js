@@ -35,7 +35,7 @@ export function repeatScore(a,b){
 }
 // Use note-bearing anchors instead of a grid of four-bar downbeats. Keep
 // recent matches bounded even in long pieces with a repeated ostinato.
-function locate(patterns){
+function locate(patterns,legacy){
   const byOpening=new Map(),pairs=[];
   const similarity=(a,b)=>likeness(patterns[a],patterns[b]);
   const min=patterns.length>=8?3:2;
@@ -56,14 +56,22 @@ function locate(patterns){
         }
         total+=value;length++;
       }
-      if(length<min||total/length<.77)continue;
+      // Two near-identical bars can anchor a short cadence, but a
+      // solitary shared prefix cannot establish a recurring section.
+      const varied=!legacy&&length>=2&&length<limit&&total/length>=.90&&
+        patterns[i+length].root!=null&&patterns[i+length].root===patterns[j+length].root&&
+        patterns[i+length].beats===patterns[j+length].beats&&
+        Math.min(patterns[i+length].pulses.length,patterns[j+length].pulses.length)>=1&&
+        Math.min(patterns[i+length].pulses.length,patterns[j+length].pulses.length)*3<=
+          Math.max(patterns[i+length].pulses.length,patterns[j+length].pulses.length)*2;
+      if((length<min&&!varied)||total/length<.77)continue;
       const sample=patterns.slice(i,i+length);
       const confidence=repeatScore(sample,patterns.slice(j,j+length));
       if(confidence<.77)continue;
       const lastA=patterns[i+length],lastB=patterns[j+length];
       // Preserve a short varied ending without absorbing an unrelated bar.
       let ending=false;
-      if(length<limit&&length>=3&&lastA?.pulses.length&&lastB?.pulses.length&&
+      if(varied||length<limit&&length>=3&&lastA?.pulses.length&&lastB?.pulses.length&&
         lastA.root===lastB.root&&lastA.beats===lastB.beats&&
         Math.min(lastA.pulses.length,lastB.pulses.length)<=Math.max(lastA.pulses.length,lastB.pulses.length)/2){
         ending=true;length++;
@@ -77,7 +85,7 @@ function locate(patterns){
   return pairs.sort((a,b)=>b.length*b.confidence-a.length*a.confidence||a.i-b.i||a.j-b.j);
 }
 
-export function detectForm(score){
+export function detectForm(score,legacy=false){
   const bars=score.bars,patterns=bars.map(features);
   const slots=new Array(bars.length),themes=[];
   const free=(i,n)=>!slots.slice(i,i+n).some(Boolean);
@@ -87,7 +95,7 @@ export function detectForm(score){
     slots.fill(part,first,first+n);
     group.push(part);
   }
-  for(const {i,j,length,confidence,ending} of locate(patterns)){
+  for(const {i,j,length,confidence,ending} of locate(patterns,legacy)){
     if(!free(j,length))continue;
     let group=themes.find(items=>items[0].first===i&&items[0].last===i+length-1);
     if(!group){

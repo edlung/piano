@@ -4,11 +4,11 @@ import {readFileSync,existsSync} from "node:fs";
 import {resolve,sep,extname} from "node:path";
 import {writeArrangementMidi} from "../apps/web/src/midi-writer.js";
 import assert from "node:assert/strict";
-// Run with the four archived storage/static directories, never a live data directory.
+// Run with the five archived storage/static directories, never a live data directory.
 // A unique loopback origin keeps these updates out of the user's project and browser.
-const [from15,from16,from17,from18]=process.argv.slice(2);
-if(!from15||!from16||!from17||!from18)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18");
-const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve("storage/static")};
+const [from15,from16,from17,from18,from19]=process.argv.slice(2);
+if(!from15||!from16||!from17||!from18||!from19)throw Error("Usage: node tools/check-upgrade.mjs STATIC_15 STATIC_16 STATIC_17 STATIC_18 STATIC_19");
+const versions={15:resolve(from15),16:resolve(from16),17:resolve(from17),18:resolve(from18),19:resolve(from19),20:resolve("storage/static")};
 for(const root of Object.values(versions)){
   for(const file of ["index.html","precache-manifest.json","sw.js"])assert(existsSync(resolve(root,file)));
 }
@@ -67,8 +67,8 @@ try{
  await expect($(".studioDialog")).toContainText("Версия 2 ·");
  const midi=await download();await page.keyboard.press("Escape");
  console.log("1.5 edited MIDI",midi.length);
- let xml,pinned=false,anchor=false;
- for(const num of [16,17,18,19,18,19]){
+ let xml,pinned=false,anchor=false,goal=false;
+ for(const num of [16,17,18,19,18,19,20,19,20]){
    await change(num);await enter();
    assert((await download()).equals(midi));console.log("same bytes",num);
    if(num>=17){
@@ -81,11 +81,19 @@ try{
    }else if(num>=18){
      if(!pinned){await btn("На завтра").click();pinned=true;}
      else {await page.keyboard.press("Escape");await $("#home").click();}
-     if(num===19)await $(".futureReviews > summary").click();
+     if(num>=19)await $(".futureReviews > summary").click();
      if(anchor)await expect($(".assignmentTile")).toHaveCount(2);
      await btn("Повтор на завтра · Такты 1–2").click();
      await expect($(".firstPhrase")).toContainText("Такты 1–2");
      await btn("2 такта").click();
+     if(num===20){
+       await $(".concertGoal summary").first().click();
+       const date=$(".concertGoal input[type=date]").first();
+       if(!goal){
+         await date.fill("2030-05-04");await btn("Сохранить цель").click();
+         await expect($(".firstPhrase")).toBeVisible();goal=true;
+       }else await expect(date).toHaveValue("2030-05-04");
+     }
      if(num===19&&!anchor){
        await btn("4 такта").click();await btn("Опора наизусть").click();anchor=true;
        await expect($(".assignmentTile")).toHaveCount(2);
@@ -107,6 +115,6 @@ try{
  });
  await context.setOffline(true);await page.reload();await title();await enter();
  assert((await download()).equals(midi));await expect($(".firstPhrase")).toContainText("Такты 1–2");
- assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.8 → 1.9 → 1.8 → 1.9");
+ assert.deepEqual(errors,[]);console.log("Offline edit and export restored, 1.5 → 1.6 → 1.7 → 1.8 → 1.9 → 1.8 → 1.9 → 2.0 → 1.9 → 2.0");
 }
 finally{await browser.close();server.closeAllConnections();server.close();}

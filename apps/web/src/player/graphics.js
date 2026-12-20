@@ -317,8 +317,8 @@ export function createGraphics(player) {
       pending = doc.notesIn(Math.max(chunk.startBeat, beat - 0.15), Math.min(chunk.endBeat, beat + 0.5), elements.handModeSelect.value)
         .filter((note) => note.startBeat >= beat - 0.15 && !judged.has(note.id));
     }
-    pending=player.studio?.workshop.blind()?[]:player.studio?.memory.filter(pending)??pending;
-    const resting = mode === "wait" && state.waitRest && !player.studio?.workshop.blind() && !player.studio?.memory.active?.();
+    pending=player.studio?.workshop.concealed()?[]:player.studio?.memory.filter(pending)??pending;
+    const resting = mode === "wait" && state.waitRest && !player.studio?.workshop.concealed() && !player.studio?.memory.active?.();
     const signature = resting ? "rest:"+state.waitRest.toBeat : pending.map((note) => `${note.pitch}${note.hand === "left" ? "L" : "R"}`).sort().join(",");
     if (signature === state.expectedKeySignature) {
       return;

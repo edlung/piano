@@ -25,7 +25,7 @@ export function storeRecital(app,result,tempo) {
   const take=result.insight?.recital;
   if(!take || app.state.attempt.shortened || !result.expected)return "";
   const journal=current(app);
-  const mark={id:crypto.randomUUID(),at:Date.now(),tempo,accuracy:result.accuracy,rhythm:result.insight.rhythm,
+  const mark={id:take.id??crypto.randomUUID(),at:Date.now(),tempo,accuracy:result.accuracy,rhythm:result.insight.rhythm,
     flow:result.insight.flow,hits:take.hits,expected:take.expected,complete:take.complete,qualified:take.qualified,label:take.label};
   const row=m=>({tempo:m.tempo,accuracy:m.accuracy,insight:{score:journal.score,first:0,last:app.doc.barCount()-1,
     mode:"practice",hand:"both",rhythm:m.rhythm}});

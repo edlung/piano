@@ -30,6 +30,11 @@ export function assessStep(task,result,tempo,helper=false,strict=false,entry=nul
   const {insight:info}=result;
   const timing=info?.transitions?.find(t=>t.bar===task.split-1);
   const practice=info?.mode==="practice"&&info.hand==="both"&&!info.duet&&!info.support&&!info.memory;
+  if(task.stage==="whole"&&!helper&&info?.recital?.rules===2){
+    const passed=!!info.recital.qualified;
+    return {passed,task:{...task,runs:(task.runs??0)+Number(passed),
+      failures:passed?0:Math.min(2,(task.failures??0)+1),qualified:!!(passed||task.qualified)}};
+  }
   const validEntry=entry?entry.ok:result.hits===result.expected;
   const complete=!!(validEntry&&result.expected>0&&result.hits>0&&practice&&!helper&&tempo===task.tempo&&
     result.accuracy>=85&&result.extras<=Math.floor(result.expected*.1)&&

@@ -1,3 +1,5 @@
+import {plannedEdition} from "./today-studio.js";
+import {durationText,left as secondsLeft} from "./practice-clock.js";
 import {node,action,rangeName} from "./elements.js";
 import {handsFor} from "./piano-score.js";
 import {setBook,saveBook} from "./piano-book.js";
@@ -157,6 +159,14 @@ export function phraseCourse(app){
       (next.passed?next.streak?"Ещё раз вместе":"Дальше · "+next.label:"Попробуйте медленнее · "+next.label);
     if(next.done){
       const later=assignments(doc.provenance?.piano17,doc.barCount()).find(t=>t.key===plan.key);
+      const clock=app.clock.active();
+      const remaining=clock?secondsLeft(clock):0;
+      const following=remaining&&plannedEdition(doc,today,clock.minutes,elements.countInToggle.checked,remaining);
+      if(following){
+        const proceed=action(row,(following.short?"Короткая проверка":"Дальше")+" · "+following.text+" · "+durationText(remaining),
+          ()=>{dismiss();openIntent(app,{...following.request,auto:true,short:following.short,budget:remaining});});
+        row.prepend(proceed);
+      }
       if(later)node("small",recap,"Выполнено · следующий повтор "+later.due);
       action(row,later?.due===nextDate()?"На завтра · Мой день":"Мой день",()=>app.open("home"));
       if(!later)action(row,"Назначить повтор",()=>{if(save(next,true))app.open("home");});

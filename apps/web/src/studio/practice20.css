@@ -1,0 +1,36 @@
+#rollArea:has(.practiceStand:not([hidden])) :is(.lessonEntry,.rotateHint){display:none!important}
+.lessonTimerPrefs label{display:flex;align-items:center;gap:10px;min-height:44px}
+.studioPanel .lessonTimerPrefs input[type=checkbox],.studioPanel .standConfig input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:#a991ff}
+.practiceStand:not([hidden]){display:grid;position:absolute;z-index:8;inset:6px 2% auto;max-height:78%;overflow:auto;gap:6px;padding:10px clamp(8px,2vw,24px);border-radius:16px;border:1px solid #adf4e563;background:#131328f7;color:#f9f9ff;box-shadow:0 8px 26px #0606203a;text-align:left;pointer-events:auto;line-height:1.25;overflow-wrap:anywhere}
+.standLines,.standButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center}
+.standLines strong{font-size:clamp(17px,2.4vw,32px);color:#8ef1da}
+.standLines span{font-size:clamp(14px,1.7vw,23px);color:#d8ccff}
+.standButtons{grid-template-columns:repeat(4,minmax(0,1fr))}
+.standButtons button{min-height:46px;border-radius:12px;background:#34324d;color:#fff;min-width:0;white-space:normal;line-height:1.15;padding:4px}
+.standButtons button:first-child{background:#9bf8dc;color:#16152c}
+.standButtons button:focus-visible{outline:3px solid white}
+.standConfig label{display:grid;gap:5px}
+@media(max-width:520px){.standButtons{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){.practiceStand:not([hidden]){animation:standIn .2s ease-out}@keyframes standIn{from{opacity:0;transform:translateY(-4px)}}}
+.rehearsal,.followPanel,.followKeys{display:grid;gap:10px;min-width:0}
+.rehearsal{padding:14px;border-radius:18px;border:1px solid #74e1cb4a;background:linear-gradient(125deg,#6ef7ca0d,#9071e719)}
+.followPanel[hidden],.rehearsal [hidden]{display:none!important}
+.followKeys{grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}
+.followPanel strong,.followPanel small{overflow-wrap:anywhere}
+.studioPanel .followKeys button{min-height:72px;color:#17102c;background:linear-gradient(#fff,#dbd2ff);font-weight:700}
+.followPanel:focus-visible{outline:2px solid var(--mint)}
+.studioPanel .firstPhrase .saveEdition{min-height:44px;width:100%;border-color:#a690f96e;color:#dfd4ff}
+.studioPanel .editionStorage{font-size:12px;color:#bbc0d4;line-height:1.35}
+.concertGoal,.goalSummary,.lessonBalance,.arrangeTrial{display:grid;gap:9px;padding:12px;border:1px solid #94ded03c;background:linear-gradient(130deg,#68e9c60b,#9282ff0a);border-radius:16px;min-width:0;overflow-wrap:anywhere}
+.concertGoal,.arrangeTrial{display:block}
+.studioPanel :is(.concertGoal,.arrangeTrial) summary{min-height:44px;line-height:1.45;cursor:pointer;display:flex;align-items:center;color:var(--mint);font-weight:650}
+:is(.concertGoal,.arrangeTrial) summary:after{content:"+";margin-left:auto;padding-left:4px}
+:is(.concertGoal,.arrangeTrial)[open] summary:after{content:"−"}
+.concertGoal[open]>*+*,.arrangeTrial[open]>*+*{margin-top:9px}
+.goalGrid,.goalParts,.concertGoal label,.concertGoal[open] small{display:grid;min-width:0;gap:6px}
+.goalGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr))}
+.studioPanel :is(.concertGoal,.goalSummary,.lessonBalance,.arrangeTrial) :is(button,input,select){max-width:100%;min-width:0;white-space:normal;min-height:44px;overflow-wrap:anywhere}
+.concertGoal :is(select,input){width:100%;padding:8px;border-radius:10px;color:inherit;background:#161932;border:1px solid #97a2c650;color-scheme:dark}
+.studioPanel :is(.concertGoal,.goalSummary,.lessonBalance,.arrangeTrial) :focus-visible,.saveEdition:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.goalSummary small,.lessonBalance small,.concertGoal small{color:#c7d0df;line-height:1.4}
+.goalSummary strong{color:var(--mint)}

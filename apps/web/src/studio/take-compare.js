@@ -4,7 +4,7 @@ import {action,node,hands} from "./elements.js";
 export function compatible(a,b) {
   if(!a || !b || a.id===b.id || a.partial || b.partial || !a.document || a.document!==b.document ||
     a.mode!=="practice" || b.mode!==a.mode || a.owner!==b.owner || a.hand!==b.hand ||
-    a.tempo!==b.tempo || !a.reference?.length || a.reference.length!==b.reference?.length) return false;
+    a.goal!==b.goal || a.tempo!==b.tempo || !a.reference?.length || a.reference.length!==b.reference?.length) return false;
   return a.reference.every((n,i)=>{
     const r=b.reference[i];
     return n.pitch===r.pitch && n.hand===r.hand && n.bar===r.bar && n.beat===r.beat &&

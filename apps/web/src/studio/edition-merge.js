@@ -36,7 +36,7 @@ function replay(doc,book,row,check=null){
   if(!score||row.id!==variantId(session,doc.song.analysis?.astra))throw Error("Unknown variant");
   const work=astraWork(score,book.level,book.span);
   while(!work.advance()){}
-  const parts=book.voicing===18?detectForm(scores.local):legacyForm(scores.local);
+  const parts=book.voicing===18?detectForm(scores.local,true):legacyForm(scores.local);
   let v={...shapeVersion(score,work.result(),session.config,parts),revision:1};
   for(const [i,edit] of row.edits.entries()){
     if(check&&i>=check.start){

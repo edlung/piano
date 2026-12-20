@@ -1,3 +1,4 @@
+import {showGoal} from "./goal-card.js";
 import {sessionCursor,diaryZone} from "./diary.js";
 import {preparedQueue} from "./queue-draft.js";
 import {renderHub} from "./hub.js";
@@ -63,7 +64,9 @@ export function renderHome(panel,app) {
     const b=action(metrics,"",()=>app.open(page));
     node("strong",b,value);node("small",b,label);
   }
-  if(phrase?.format===1)agenda(head,app,phrase,today);
+  app.clock.controls(head);
+  app.desk.controls(head);
+  if(phrase?.format===1){showGoal(head,app,phrase);agenda(head,app,phrase,today);}
   renderHub(panel,app,refresh);
   renderPriority(panel,app,course);
   launchers(panel,app,true);

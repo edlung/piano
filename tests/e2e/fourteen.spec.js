@@ -71,9 +71,9 @@ for(const good of [false,true])test("explicit recital in a five minute lesson ·
   await perform(p,good?8:1);
   const first=await cursor(p);
   expect(first.closed).toBe(false);
-  expect(first.elapsed).toBeGreaterThanOrEqual(4);
-  expect(first.elapsed).toBeLessThanOrEqual(5);
-  await expect(p.locator(".dayOutcome")).toContainText(/Осталось 4:5[56]/);
+  // Eight beats plus one four-beat count-in at 120 bpm, billed once.
+  expect(first.elapsed).toBe(6);
+  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:54");
   await expect(p.locator(".dayNext")).toBeFocused();
   if(good){
     await expect(p.locator("#resultTitle")).toHaveText("Цель достигнута");
@@ -97,6 +97,18 @@ for(const good of [false,true])test("explicit recital in a five minute lesson ·
     await expect(p.locator(".pathStrip")).toContainText("Контроль");
     expect((await cursor(p)).block).toBe("recital");
   }
+});
+
+test("skip the count-in in the same timer when requested",async({page:p})=>{
+  await load(p);await p.locator("#home").click();
+  await btn(p,"Сегодня меньше времени").click();
+  await p.locator(".dayLengths").getByText("5 мин",{exact:true}).click();
+  await p.locator(".lessonTimerPrefs summary").click();
+  await modal(p).getByLabel("Учитывать отсчёт").uncheck();
+  await modal(p).getByRole("button",{name:/Проверить целиком ·/}).click();
+  await perform(p);
+  expect((await cursor(p)).elapsed).toBe(4);
+  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:56");
 });
 
 test("four pieces, balanced plan, choose two, pin, reload and start with help",async({page:p})=>{

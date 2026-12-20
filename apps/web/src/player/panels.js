@@ -157,7 +157,7 @@ export function createPanels(player) {
     updatePracticeOverlay:player.updatePracticeOverlay, setTempoPercent:player.setTempoPercent, startPlayback:player.startPlayback, chunkDisplayName:player.chunkDisplayName, updateSaveWarning:player.updateSaveWarning,
     updateStats:player.updateStats, announce:player.announce, progressIdentity:player.progressIdentity, updateUi:player.updateUi, updateRecentProgress:player.updateRecentProgress, drafts, syncLibrary: () => player.studio?.library.schedule(),
     retryRecital:()=>player.studio?.workshop.retry(),
-    onFinish:()=>{player.studio?.tools.recorder.finish();player.studio?.tools.backing.pause();player.studio?.duet.finish();},
+    onFinish:()=>{player.studio?.clock.stop();player.studio?.tools.recorder.finish();player.studio?.tools.backing.pause();player.studio?.duet.finish();},
     onResult:summary=>{
       player.studio?.drill.update();
       player.studio?.guide.result(summary);
@@ -211,6 +211,7 @@ export function createPanels(player) {
     elements,state,refresh:player.updateKeyboard,play:(pitch,velocity)=>{
       if(!player.studio?.probe(pitch,velocity)) player.triggerInputPitch(pitch,velocity,false,true);
     },pitchName,notify,view:()=>player.view,
+    onLost:()=>player.studio?.desk?.lost(),onCommand:n=>player.studio?.desk?.command(n),
     onRelease:pitch=>player.studio?.tools?.release(pitch),onPedal:down=>player.studio?.tools?.pedal(down),
   });
 

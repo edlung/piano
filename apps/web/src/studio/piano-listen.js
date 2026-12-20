@@ -41,6 +41,8 @@ export function comparison(box,app,score,info,getNotes){
   loop.type="checkbox";node("span",label,"Повторять фразу по кругу");
   const cursor=node("span",box,"","pianoCursor");
   const original=new Audio();
+  original.onplaying=()=>app.clock?.start("listen");
+  original.onpause=()=>app.clock?.stop("listen");
   let url="",request=0,pending,stopAt=max,loopStart=0;
   function stop() {
     request++;

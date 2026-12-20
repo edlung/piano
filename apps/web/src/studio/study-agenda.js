@@ -1,3 +1,4 @@
+import {satisfied} from "./performance-goal.js";
 import {journeys,stepRange,stages} from "./journey-plan.js";
 import {sessionCursor,diaryZone} from "./diary.js";
 import {civilDay,addDays,statusFor,cadence,intervals} from "./review-calendar.js";
@@ -128,7 +129,7 @@ export function agenda(head,app,book,today){
   if(!tasks.length&&!book.tomorrow)container.remove();
   const cursor=sessionCursor();
   const left=cursor&&!cursor.closed?remaining(cursor):Infinity;
-  const routes=journeys(book,count).sort((a,b)=>b.at-a.at);
+  const routes=journeys(book,count).filter(t=>!satisfied(book,t,count)).sort((a,b)=>b.at-a.at);
   for(const journey of routes.slice(0,3)){
     const {first,last}=stepRange(journey,count);
     const seconds=i=>doc.timeMap.beatToSeconds(doc.beatAtBarIndex(i));

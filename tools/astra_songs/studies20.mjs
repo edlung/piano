@@ -1,4 +1,5 @@
 // Independent of the detector and performance follower. Freeze before tuning.
+/** @type {Array<[string,string,number,number]>} */
 export const pieces20=[
   ["azure","X1 J3 K4 J3*",108,4],["bay","H5 T2 H5*",94,3],
   ["coral","X2 P4 Q2 -2 P4 R1",122,4],["drift","K3 L5 K3 M1",82,3],

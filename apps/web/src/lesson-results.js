@@ -1,3 +1,4 @@
+import {judgeControl} from "./studio/performance-goal.js";
 import {evaluateTake} from "./studio/performance.js";
 import {enqueueAttempt} from "./studio/diary.js";
 import {learner} from "./studio/learner.js";
@@ -124,7 +125,13 @@ export function createLessonResults({
       const missing=targetNotes().filter(n=>practice.evaluation.missedNoteIds.has(n.id))
         .reduce((beat,n)=>Math.min(beat,n.startBeat),Infinity);
       lesson.recital=evaluateTake(summary,info,tempo,chunk.id==="__full__" && state.attempt.start<=chunk.startBeat+.001);
-      if(Number.isFinite(missing) && summary.hits && !lesson.recital.qualified)
+      const target=lesson.recital.goalSpec;
+      delete lesson.recital.goalSpec;
+      if(target){
+        const review=reviewAttempt(doc,state,practice,insight.mode,hand,tempo);
+        lesson.recital=judgeControl(lesson.recital,review,target);
+      }
+      if(Number.isFinite(missing) && summary.hits && !lesson.recital.qualified && lesson.recital.missedBar==null)
         lesson.recital.missedBar=barIndexAtBeat(missing);
     }
     return {...summary,insight:{...insight,timing,technique:technique(targetNotes(),practice.evaluation,insight.mode),first,last,hand,...lesson},
@@ -263,6 +270,7 @@ export function createLessonResults({
     const chunk = selectedChunk();
     const seconds = state.attempt.seconds;
     const rows=recordSession(localStorage, {
+      attemptId:summary.insight?.recital?.id,
       dayGoal:learner().minutes,...dayRecord?.(summary,seconds,partial),
       title: doc.song.title,
       documentId: doc.documentId,

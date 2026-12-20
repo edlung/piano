@@ -159,9 +159,12 @@ test("five minute session offers bars 5–8 and keeps an early finish",async({pa
   await expect(p.locator(".dayNext")).toContainText("Такты 5–8");
   const row=await cursor(p);
   expect(row).toMatchObject({minutes:5,first:4,last:7,steps:2,closed:false});
-  // The untimed phrase accepts immediate taps. Only the control has fixed timing.
-  expect(row.elapsed).toBe((await history(p)).reduce((sum,r)=>sum+r.seconds,0));
-  expect(row.elapsed).toBeGreaterThanOrEqual(7);
+  // The diary records playing time. The session also budgets a four-beat
+  // count-in at 120 bpm. Compare after rounding the combined intervals.
+  const played=(await history(p)).reduce((sum,r)=>sum+r.seconds,0);
+  expect(played).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(row.elapsed-played-2)).toBeLessThanOrEqual(1);
+  expect(row.elapsed).toBeGreaterThanOrEqual(10);
   expect(row.elapsed).toBeLessThan(50);
   await p.locator(".dayOutcome").getByText("Завершить занятие").click();
   await expect(p.locator(".daySummary")).toContainText("По вашему выбору");

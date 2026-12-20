@@ -87,5 +87,5 @@ export function routeContext(session,v,bars,map,score,saved,parts){
     }
     return null;
   }
-  return {active,rows,make,advance,route};
+  return {active,rows,make,advance,route,full};
 }

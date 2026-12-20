@@ -1,3 +1,5 @@
+import {goalCard} from "./goal-card.js";
+import {recentGoal,targetFor} from "./performance-goal.js";
 import {routeContext} from "./section-route.js";
 import {node,action,rangeName} from "./elements.js";
 import {journeys,neighbours,stages,stepRange} from "./journey-plan.js";
@@ -66,6 +68,7 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
     const pair=context.advance(current);
     if(pair){inputs.forEach((f,i)=>{f.value=String(pair[keys[i]]+1);});update();launch.focus();}
   });
+  const goal=goalCard(app,hero,session,count,commit,choose,start);
   let current,locked,score,context,stamp="",firstRun=true;
   function start(task){
     if(locked||!task||!commit())return;
@@ -96,7 +99,8 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
       node("span",tags,"Есть изменения · проверьте затронутые части.");
     const runs=saved.reduce((s,t)=>s+(t.runs??0),0);
     if(runs)node("span",tags,"Целиком · "+runs+" при "+tempo+" %");
-    if(saved.some(t=>t.whole&&t.qualified))node("span",tags,"Цель достигнута · "+tempo+" %");
+    const progress=recentGoal(book?.practice20,session.edition20);
+    if(progress.wins.length)node("span",tags,progress.label+" · "+tempo+" %");
     if(count<2)return;
     const valid=inputs.every(f=>f.checkValidity()&&Number.isInteger(f.valueAsNumber))&&first<split&&split<=last;
     launch.disabled=full.disabled=reset.disabled=skip.disabled=locked||!valid;
@@ -126,6 +130,7 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
     locked=blocked;
     score=lessonPlan({...session,first:0,last:count-1},read(),bars,"").key;
     context=routeContext(session,read(),bars,app.doc.timeMap,score,journeys(app.doc.provenance?.piano17,count),parts);
+    session.edition20=targetFor(session.goal20,{...session,full:context.full,tempo:session.config.tempo},count).id;
     const value=JSON.stringify([session.tags,first,last]);
     if(value!==stamp){
       const pair=(firstRun&&intent.journey)||neighbours(parts,session.tags,first,last,count);
@@ -141,12 +146,17 @@ export function journeyView({app,head,hero,save,session,intent,parts,bars,listen
     }
     sounds.hidden=!others.length;
     update();
+    goal(context,count>1?current:null,read(),locked);
+    if(intent.goal&&firstRun){
+      const card=hero.querySelector(".concertGoal");card.open=true;
+      requestAnimationFrame(()=>jump(card,card.querySelector("summary")));
+    }
     if(firstRun){
       firstRun=false;
       if(intent.auto&&!intent.short&&intent.journey&&!launch.disabled&&
           (intent.journey.section?current.section===intent.journey.section&&
-           (current.stage!=="whole"||current.full===intent.journey.full):current.score===intent.journey.score)){
-        queueMicrotask(()=>{if(head.isConnected&&!launch.disabled)start(current);});
+           (intent.journey.stage!=="whole"||current.full===intent.journey.full):current.score===intent.journey.score)){
+        queueMicrotask(()=>{if(head.isConnected&&!launch.disabled)start(intent.journey?.stage==="whole"?{...current,stage:"whole"}:current);});
       }else if(intent.journey||intent.repair!=null)requestAnimationFrame(()=>{
         if(head.isConnected)jump(intent.journey?route:repair,intent.journey?joinLink:revise);
       });

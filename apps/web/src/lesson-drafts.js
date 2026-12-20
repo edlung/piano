@@ -84,6 +84,17 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     } catch { /* avoid replacing the stored entry if the index is inaccessible */ }
     return id + "-" + crypto.randomUUID();
   }
+  // Adding the current guest piece to an account creates a new bookmark.
+  // Never let later account edits land in the guest's draft or overwrite
+  // a pre-existing profile copy.
+  function adoptProfile(){
+    const prefix=ownerPrefix(),id=state.currentRecentId;
+    if(!prefix||!id||id.startsWith(prefix))return null;
+    if(id.startsWith("profile:"))throw Error("Пьеса открыта в другом профиле.");
+    opened={};
+    state.currentRecentId=scopedId("shelf-"+crypto.randomUUID());
+    return state.currentRecentId;
+  }
   function bookmark() {
     const id = state.currentRecentId;
     if (!id || !doc.arrangement) return;
@@ -229,7 +240,7 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     if (dirty && !durable) { e.preventDefault(); e.returnValue = true; }
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) bookmark(); });
-  return { position, start, saved, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
+  return { position, start, saved, adoptProfile, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
     quickPosition, restorePosition, scopedId,
     started() { if (!state.currentRecentId) registerPreview(); },
     edited() { document.body.classList.add("hasEdits"); edited(); },

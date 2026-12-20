@@ -1,5 +1,6 @@
 // Keep the access object alive and refresh bindings when a USB port returns.
-export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal}) {
+export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal,onLost=()=>{},onCommand=(_n)=>{}}) {
+  const switches=new WeakMap();
   const held=new Map();
   const pedals=new Set();
   let access;
@@ -28,7 +29,11 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
     const command=status&0xf0;
     const notes=held.get(input);
     if(!notes || data.length<3) return;
-    if(command===0xb0 && pitch===64) {
+    if(command===0xb0 && pitch>=80 && pitch<=83){
+      const down=switches.get(input);
+      if(velocity>=64){if(!down.has(pitch))onCommand(pitch);down.add(pitch);}
+      else down.delete(pitch);
+    } else if(command===0xb0 && pitch===64) {
       if(velocity>=64) pedals.add(input); else pedals.delete(input);
       pedal();
     } else if(command===0x90 && velocity>0) {
@@ -49,12 +54,13 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
     for(const [port,notes] of held) if(!live.includes(port)) {
       port.onmidimessage=null;
       held.delete(port);
+      onLost();
       notes.forEach(release);
       if(pedals.delete(port)) pedal();
       refresh();
     }
     for(const port of live) if(!held.has(port)) {
-      held.set(port,new Set());
+      held.set(port,new Set());switches.set(port,new Set());
       port.onmidimessage=e=>message(port,e);
     }
     const ok=!!live.length;

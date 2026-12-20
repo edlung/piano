@@ -288,6 +288,7 @@ export function createViewport(player) {
     }
     const endBeat = songEndBeat();
     const beat = clampBeat(beatOverride ?? player.currentBeat(), endBeat);
+    player.studio?.desk?.tick(beat);
     const pct = endBeat > 0 ? (beat / endBeat) * 100 : 0;
     elements.timelineSlider.disabled = false;
     elements.timelineTrack.classList.remove("disabled");
@@ -352,7 +353,7 @@ export function createViewport(player) {
     // Interval intersection, so a long hold that started before the window is
     // still drawn (D3), in O(log n + visible) instead of a scan of the song.
     const notes=doc.notesIn(rangeStart, rangeEnd, elements.handModeSelect.value);
-    return player.studio?.workshop.blind()?[]:player.studio?.memory.filter(notes)??notes;
+    return player.studio?.workshop.concealed()?[]:player.studio?.memory.filter(notes)??notes;
   }
 
   return {

@@ -2,6 +2,7 @@
 // score, independent of the form detector and both transcription models.
 import {pathToFileURL} from "node:url";
 import {study} from "./studies18.mjs";
+/** @type {Array<[string,string,number,number]>} */
 export const pieces19=[
   ["lantern","X1 B3 -1 C4 B3*",103,3],
   ["oak","A5 C3 A5 D2",127,4],

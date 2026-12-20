@@ -50,6 +50,7 @@ function metronome(panel,app) {
 }
 
 export function renderDevice(panel,app) {
+  app.desk.controls(panel);
   const head=node("section",panel,"","studioBlock academyLead");
   node("small",head,"Piano Trainer 1.0","academyKicker");
   node("h3",head,"Проверка перед игрой");

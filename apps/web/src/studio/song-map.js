@@ -102,6 +102,11 @@ export function songMap(parent,parts,session,count,select,at,changed){
       },mine?"userPart":part.theme?"repeatedPart":"");
       b.dataset.from=String(part.first);b.dataset.to=String(part.last);
       if(mine||part.theme)node("small",b,rangeName(part.first,part.last));
+      if(!mine&&part.theme){
+        if(part.ending)node("small",b,"Разные окончания · проверьте такт "+(part.last+1));
+        else if(part.last-part.first>=5||part.confidence<.87)
+          node("small",b,part.confidence<.87?"Проверьте границы":"Возможны две темы · уточните границу");
+      }
     }
     update();
   }

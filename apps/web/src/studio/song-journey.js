@@ -1,3 +1,7 @@
+import {left} from "./practice-clock.js";
+import {targetFor,recordControl,recentGoal} from "./performance-goal.js";
+import {civilDay} from "./review-calendar.js";
+import {diaryZone} from "./diary.js";
 import {action,node,rangeName} from "./elements.js";
 import {handsFor} from "./piano-score.js";
 import {setBook,saveBook} from "./piano-book.js";
@@ -33,7 +37,8 @@ export function songJourney(app){
     const leadIn=helper?.entry||elements.countInToggle.checked;
     if(!app.motion.enabled&&matchMedia("(max-width: 960px)").matches&&
         !elements.shell.classList.contains("sidebarCollapsed"))app.toggleSidebar();
-    if(task.stage==="whole"&&!helper)app.workshop.recital(tempo,leadIn);
+    if(task.stage==="whole"&&!helper)app.workshop.recital(tempo,leadIn,
+      targetFor(doc.provenance?.piano17?.practice20?.goal,task,doc.barCount()));
     else{
       app.prepare();app.tools.backing.pause();
       app.setPracticeMode(helper?.range&&!helper.entry?"wait":"practice");app.setHandMode(hand);
@@ -58,7 +63,8 @@ export function songJourney(app){
     const {first,last,hand,task,helper,edition}=run,info=result.insight;
     if(!info||first!==info.first||last!==info.last||info.hand!==hand||!result.expected)return;
     const strict=task.stage!=="whole"&&boundaries(doc.allNotes(),b=>doc.barIndexAtBeat(b)).some(p=>p.bar===task.split-1);
-    const entry=entryCheck(review,task.split);
+    const recital=task.stage==="whole"&&!helper?info.recital:null;
+    const entry=recital?{...(recital.entry??{ok:true,bar:recital.missedBar,text:recital.reason})}:entryCheck(review,task.split);
     if(run.paused||app.state.attempt.changedTempo){
       entry.ok=false;entry.text="Повторите без пауз и смены темпа.";
     }else if(entry.ok&&strict&&task.stage!=="whole"){
@@ -68,7 +74,13 @@ export function songJourney(app){
     const {task:finished,passed}=assessStep(task,result,tempo,helper,strict,entry);
     if(!helper&&!passed)retry=result;
     if(!helper)save(finished);
-    budget=Math.max(0,budget-app.state.attempt.seconds);
+    if(recital?.goal){
+      const book=doc.provenance.piano17;
+      const practice20=recordControl(book.practice20,recital,result,civilDay(new Date(),diaryZone()),Date.now(),recital.id);
+      setBook(doc,{...book,practice20});saveBook(app);
+    }
+    const clock=app.clock.active();
+    budget=clock?left(clock):Math.max(0,budget-app.state.attempt.seconds);
     const following=passed&&task.stage==="joined"&&advance?.(task);
     const next=following||finished;
     if(following)save(following);
@@ -97,6 +109,14 @@ export function songJourney(app){
         if(!entry.ok)row.prepend(repeat);
       }
     }
+    if(recital&&result.hits){
+      if(passed){
+        const progress=recentGoal(doc.provenance.piano17.practice20);
+        const done=action(row,progress.confirmed?"В репертуар":"Завершить · Мой день",()=>{dismiss();app.open("home");});
+        row.prepend(done);
+      }
+      app.tools.recorder.offer(row,recital.goal);
+    }
     if(!passed&&!helper&&next.failures>=2){
       if(next.tempo>40)action(row,"Медленнее · "+Math.max(40,next.tempo-15)+" %",()=>play(next,edition,{tempo:Math.max(40,next.tempo-15)}));
       for(const hand of ["right","left"]){
@@ -107,8 +127,8 @@ export function songJourney(app){
     compare.render(recap,row,review,{first,last,kind:task.stage+(helper?"-help":""),edition:task.key},
       helper?null:range=>play(next,edition,{range}));
     if(!helper&&passed){
-      if(task.stage==="whole")node("small",recap,info.recital?.qualified?"Цель достигнута":"Сыграно целиком · "+info.recital?.reason);
-      const anchor=entry.bar??task.split;
+      if(recital)node("small",recap,recentGoal(doc.provenance.piano17.practice20).label);
+      const anchor=entry.bar??(recital?0:task.split);
       action(row,"Завтра наизусть · такт "+(anchor+1),()=>{
         const book=doc.provenance?.piano17;
         if(!book||book.source!==task.source)return;

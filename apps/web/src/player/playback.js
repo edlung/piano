@@ -118,6 +118,7 @@ export function createPlayback(player) {
     const generation = transport.start({ beat: startBeat, now, countInBeats });
     practice.beginAttempt();
     state.streak = 0;
+    player.studio?.clock.start("play",countInBeats>0);
     state.attempt.begin(player.visibleNotes(), chunk, startBeat, countInBeats > 0);
     state.attempt.tempo(doc.timeMap,startBeat,state.tempoPercent);
     player.studio?.tools.recorder.begin(player.targetNotes());
@@ -189,6 +190,7 @@ export function createPlayback(player) {
    * played so far is shown as an unfinished attempt (not recorded as progress).
    */
   function stopPlayback({ showPartial = false, keepSelection = false } = {}) {
+    player.studio?.clock.stop();
     player.studio?.guide.clear();
     player.studio?.duet.clear();
     player.studio?.memory.clear();
@@ -241,6 +243,7 @@ export function createPlayback(player) {
     // Wait mode holds its own beat; otherwise the audio clock decides where the
     // music actually was when the pause landed.
     const inWaitMode = elements.modeSelect.value === "wait";
+    player.studio?.clock.stop();
     state.attempt.pause();
     player.studio?.day.pause();
     player.studio?.pauseEdition?.();
@@ -270,6 +273,7 @@ export function createPlayback(player) {
 
   function resumePlayback() {
     toasts.clearForPlayback();
+    player.studio?.clock.start();
     player.studio?.tools.recorder.resume();
     if (!state.countingIn) state.attempt.resume();
     const startBeat = elements.modeSelect.value === "wait"

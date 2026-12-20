@@ -5,6 +5,7 @@ import {layoutFor} from "./lesson-path.js";
 import {exportScore} from "./musicxml.js";
 import {node,action,rangeName} from "./elements.js";
 import {purpose,wholeSong} from "./import-goal.js";
+import {arrangementTrial} from "./arrangement-trial.js";
 import {comparison} from "./piano-listen.js";
 import {saveVersions} from "./piano-history.js";
 import {propose,applyEdits} from "./piano-edits.js";
@@ -51,7 +52,7 @@ export function renderPiano(panel,app){
   const parts=detectForm(scores.local);
   const key=JSON.stringify([scope(),doc.documentId,layoutFor(doc).score]);
   const session=bookFor(doc,info?.level??meta?.level,preferred,meta,restoreWindow(doc,info?.window));
-  const dynamics=session.voicing===17?legacyForm(scores.local):parts;
+  const dynamics=session.voicing===17?legacyForm(scores.local):detectForm(scores.local,true);
   const intent=useIntent(app,session,scores.local.bars.length,scores);
   session.pinned=intent.task;
   if(!Object.hasOwn(scores,session.mode))session.mode=preferred;
@@ -233,6 +234,11 @@ export function renderPiano(panel,app){
     }catch(err){hero.error(err.message);}
   }
   const hero=phraseLaunch(head,app,session,scores,listen,()=>preview??version(),start,anchor,change);
+  let playChoice=false;
+  const trial=arrangementTrial(hero.section,session,dynamics,listen,()=>({score,blocked:preview||!from.checkValidity()||
+    !to.checkValidity()||from.valueAsNumber>to.valueAsNumber}), (n,first,last)=>{
+    choose(first,last);level.selectedIndex=n;playChoice=true;change();
+  });
   const pin=pinControls(hero.section,app,intent,session,score.bars,listen,()=>{const ok=persist();flush();return ok;},
     (task,notes)=>{
       listen.stop();flush();
@@ -257,7 +263,24 @@ export function renderPiano(panel,app){
   action(launch,"Открыть партию",()=>play("play"),"primaryButton");
   for(const [mode,title] of [["day","Мой день"],["duet","Дуэт"],["steps","По ступеням"]])action(launch,title,()=>play(mode));
   const files=node("div",save,"","pianoButtons");
-  action(files,"Сохранить в библиотеке",()=>{if(persist()){flush();app.open("shelf");}});
+  const shelve=action(hero.section,"Сохранить в библиотеке",()=>{
+    if(preview){hero.error("Примите или отклоните правку.");return;}
+    if(persist()){flush();app.open("shelf");}
+  },"saveEdition");
+  hero.section.querySelector(".startPhrase").after(shelve);
+  // Safari can skip buttons on Tab. Preserve the short path through this
+  // one group, leaving the browser to move beyond either end.
+  head.addEventListener("keydown",event=>{
+    if(event.key!=="Tab"||event.altKey||event.ctrlKey||event.metaKey)return;
+    const path=[heading,listen.strip.querySelector("input"),...hero.section.querySelectorAll(".startPhrase button"),shelve]
+      .filter(item=>item&&!item.disabled&&item.getClientRects().length);
+    const i=path.indexOf(document.activeElement);
+    const next=path[i+(event.shiftKey?-1:1)];
+    if(i>=0&&next){event.preventDefault();next.focus();}
+  });
+  const where=node("small",hero.section,"","editionStorage");
+  shelve.after(where);
+  app.disposeWithPanel(app.library.watch(text=>{where.textContent=app.library.linked()?text:"На этом устройстве · сохраните для переноса";}));
   action(files,"Скачать MIDI",()=>app.downloadBlob(bytes(),output()+".mid","audio/midi"));
   action(files,"Скачать MusicXML",()=>{
     const notes=version().notes;
@@ -287,7 +310,7 @@ export function renderPiano(panel,app){
     const invalid=!from.checkValidity()||!to.checkValidity()||from.valueAsNumber>to.valueAsNumber;
     hero.update(v,!!preview||invalid,course.started?course:null);
     pin(course,version(),!!preview||invalid||!v.notes.length);
-    journey(!!preview||invalid||!v.notes.length);
+    journey(!!preview||invalid||!v.notes.length);trial();
     repair(score,version(),first);points(v,!!preview||invalid);map();refreshSettings();blind.refresh(preview);
     listen.paint(v.notes);
     timeline.replaceChildren();
@@ -329,6 +352,7 @@ export function renderPiano(panel,app){
     if(warning)message.textContent=warning;
     if(current.incompatible)sync.textContent="Часть правок не совпала с исходником. Оригинал сохранён.";
     if(changed)persist();
+    if(playChoice){playChoice=false;if(!current.incompatible)start(true);return;}
     if(intent.auto&&!current.incompatible&&(intent.task||intent.short)){
       const pinned=intent.task;
       queueMicrotask(()=>{

@@ -55,14 +55,16 @@ export function daySession(app) {
   function minutes() {
     const active=draft();
     if(active && !active.closed)return active.minutes;
+    if(app.clock.active())return app.clock.active().minutes;
     try {
       const saved=JSON.parse(sessionStorage.getItem(lengthKey())||"null");
       if(saved?.day===today() && durations.includes(saved.value))return saved.value;
     } catch { /* Read the profile below. */ }
-    return learner().minutes;
+    return app.clock.active()?.minutes??learner().minutes;
   }
   function resize(value) {
     if(!durations.includes(value))return;
+    app.clock.resize(value);
     const saved=draft();
     if(saved && !saved.closed) {
       const update=valid();
@@ -83,6 +85,8 @@ export function daySession(app) {
     if(state.playing)pause();
     const current=draft();
     if(current?.id===row.id && !current.closed && current.changed>row.changed)row=current;
+    row=app.clock.sync(row);
+    app.clock.end();
     const closed=saveCursor(seal(row,remaining(row)?"manual":"time"));
     clear();
     try {sessionStorage.removeItem(lengthKey());} catch { /* private browsing */ }
@@ -102,7 +106,8 @@ export function daySession(app) {
   }
   function progress(seconds) {
     if(!valid())return;
-    const elapsed=Math.max(live.row.elapsed,Math.min(86400,live.from+Math.round(seconds)));
+    const elapsed=app.clock.active()?.cursor===live.row.id?app.clock.sync(live.row).elapsed:
+      Math.max(live.row.elapsed,Math.min(86400,live.from+Math.round(seconds)));
     if(elapsed!==live.row.elapsed)live.row=saveCursor(routeFor({...live.row,elapsed},{intent:"progress"}));
   }
   function pause() {if(live)live.paused=true;progress(state.attempt.seconds);}
@@ -115,7 +120,8 @@ export function daySession(app) {
       const info=result.insight;
       const block=doc.song?.exerciseKind?.startsWith("course-")?"course":
         info?.week?"week":info?.recital?"recital":info?.support?"repair":"free";
-      return {block,...(partial && doc.arrangement?{scoreVersion:layoutFor(doc).score}:{})};
+      const x=app.clock.active();
+      return {block,...(x?{session:x.cursor??x.id,dayGoal:x.minutes}:{}),...(partial && doc.arrangement?{scoreVersion:layoutFor(doc).score}:{})};
     }
     progress(seconds);
     const row=live.row;
@@ -155,6 +161,7 @@ export function daySession(app) {
     if(!reason)next=optionalPractice(doc,row,next);
     if(!next.closed && (!remaining(next) || (matches(next) && !fit(doc,prepareSlot(app,next)))))next=seal(next,"time");
     if(next.closed && !next.route?.promise)next=seal(next,"done");
+    if(next.closed)app.clock.end();
     if(next.closed)try {sessionStorage.removeItem(lengthKey());} catch { /* no override */ }
     recap={row:saveCursor(next),result,reason,played:row};
     live=null;
@@ -222,9 +229,10 @@ export function daySession(app) {
       if(prior?.id===row.id && (prior.closed || prior.steps>row.steps || prior.changed>row.changed))return app.open("home");
       if(row.route?.parent && row.route.intent==="restart" && prior?.id!==row.id && prior?.id!==row.route.parent)return app.open("home");
       if(!matches(row))return app.open("home");
-      row=prepareSlot(app,row);
+      row=prepareSlot(app,app.clock.sync(row));
       const task=fit(doc,row);
       if(!task)return closeDay({...row,deferred:true});
+      app.clock.attach(task);
       if(task.block==="recital")app.workshop.recital(task.tempo,task.lead);
       else if(task.block==="course") {
         if(task.style!==learner().style)return app.open("change");
@@ -288,7 +296,7 @@ export function daySession(app) {
       const task=enqueue(baseline(profile,line.minutes),line.line);
       return {task,why:"Ваша очередь · "+line.line.length+" пьес. "+(task.block==="phrase"?"Начните с подсказками.":"Проверка без подсказок."),prepared:true};
     }
-    return {...choice,prepared:false};
+    return {...choice,task:app.clock.sync(choice.task),prepared:false};
   }
   function pending() {
     const current=draft();
@@ -405,7 +413,7 @@ export function daySession(app) {
         !pick?"Полная фраза не помещается в оставшееся время. Завершите занятие или измените длительность.":
         (row.deferred?"На контроль не хватит времени. Повторите один такт без зачёта.":why)+" По нотам "+clock(duration(doc,row))+
         (row.lead?" с отсчётом":"")+(row.mode==="wait"?" · в своём темпе":""));
-      const name=active?"Продолжить · осталось "+Math.ceil(remaining(row)/60)+" мин":last?.route?.promise?"Продолжить · "+rangeName(row.first,row.last):"Начать "+row.minutes+" минут";
+      const name=active||app.clock.active()?"Продолжить · осталось "+clock(remaining(row)):last?.route?.promise?"Продолжить · "+rangeName(row.first,row.last):"Начать "+row.minutes+" минут";
       const go=action(area,prepared?"Начать очередь · "+row.minutes+" мин":same?pick?name:"Закончить и перенести":row.project?"Открыть сохранённую версию":row.example?"Открыть встроенный пример":row.route?.ref && row.route?.ref!==eventId(doc.documentId)?"Найти на устройстве":"Открыть мои пьесы",()=>{
         if(!same && !row.project && !row.example && (!row.route?.ref || row.route.ref===eventId(doc.documentId)))return app.open("shelf");
         if(prepared)return activateQueue(task);
@@ -488,6 +496,7 @@ export function daySession(app) {
     return ()=>{if(!touched && area.isConnected)draw();};
   }
   return {render,change,attachBridge,minutes,resize,start,startLine,pending,quickStart,choose,replace,record,score,pause,outcome,clear,
+    finishClock(){const row=draft();if(!row||row.closed||row.id!==app.clock.active()?.cursor)return false;closeDay(row);return true;},
     retryReason:result=>recap?.result===result?recap.reason:"",
     grade:()=>valid() && !live.bridge?{goalTempo:live.row.target,
       ...(live.row.block==="control"?{dailyControl:true}:paced(live.row)?{paced:true}:{})}:{},

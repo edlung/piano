@@ -1,3 +1,5 @@
+import {durationText,left} from "./practice-clock.js";
+import {satisfied,recentGoal} from "./performance-goal.js";
 import {scope} from "./import-cache.js";
 import {overview,fetchOverview} from "./journal.js";
 import {civilDay} from "./review-calendar.js";
@@ -8,22 +10,29 @@ import {duration} from "./daily-plan.js";
 import {action,node,rangeName} from "./elements.js";
 import {loadProject} from "../project-store.js";
 
-export function plannedEdition(doc,date,minutes,lead){
+export function plannedEdition(doc,date,minutes,lead,remaining=minutes*60){
   const book=doc.provenance?.piano17;
   if(!book||book.format!==1)return null;
   const count=doc.barCount();
   const tasks=assignments(book,count).sort((a,b)=>a.due.localeCompare(b.due));
   const active=tasks.find(t=>t.working&&t.due<=date);
   const due=tasks.find(t=>t.due<=date);
-  const journey=journeys(book,count).filter(t=>!t.runs).sort((a,b)=>b.at-a.at)[0];
-  const task=active??(journey?.failures?null:due);
+  const routes=journeys(book,count).sort((a,b)=>b.at-a.at);
+  const win=recentGoal(book.practice20).wins.at(-1);
+  const ready=win&&routes.find(t=>t.qualified&&satisfied(book,t,count));
+  const manual=book.practice20?.goal?.chosen&&journeys({...book,journeys:[book.practice20.control]},count)[0];
+  const unfinished=routes.find(t=>!t.runs&&!satisfied(book,t,count)&&(!manual||t.full===manual.full&&t.tempo===manual.tempo));
+  const journey=unfinished??(ready?{...ready,stage:"whole"}:manual||null);
+  const task=active??(journey?.failures&&!due?.manual?null:due);
   if(!task&&!journey)return null;
   const choice=task??journey;
   const range=task??stepRange(journey,count);
-  const reason=active?"Продолжить урок":task?task.due<date?"Пропущенный повтор":"Сегодня по плану":"Продолжить по частям";
+  const reason=!task&&ready&&journey?.stage==="whole"?
+    (recentGoal(book.practice20).confirmed?"В репертуаре · повтор по желанию":win.day===date?"Цель достигнута · подтвердите в другой день":"Подтвердить цель"):
+    active?"Продолжить урок":task?task.due<date?"Пропущенный повтор":"Сегодня по плану":journey===manual?"Цель пьесы":"Продолжить по частям";
   const kind=task?task.step==="done"||task.anchor?"Проверка наизусть":stepTitle[task.step]:stages[journey.stage];
   const length=duration(doc,{...range,tempo:choice.tempo,lead});
-  const budget=minutes*60;
+  const budget=remaining;
   const repeat=task||journey.stage!=="whole";
   const projected=length*(repeat?2:1);
   const short=projected>budget;
@@ -36,7 +45,10 @@ export function plannedEdition(doc,date,minutes,lead){
 export function studioStart(area,app,minutes,others){
   const {doc}=app;
   const date=civilDay(new Date(),diaryZone());
-  const local=plannedEdition(doc,date,minutes,app.elements.countInToggle.checked);
+  const clock=app.clock.active();
+  if(clock)minutes=clock.minutes;
+  const budget=clock?left(clock):minutes*60;
+  const local=plannedEdition(doc,date,minutes,app.elements.countInToggle.checked,budget);
   const pending=others.filter(t=>t.due<=date);
   const candidate=pending.find(t=>(t.local||navigator.onLine)&&(!local||!local.working&&local.at&&t.due<local.at));
   if(!navigator.onLine&&pending.some(t=>!t.local))
@@ -53,7 +65,8 @@ export function studioStart(area,app,minutes,others){
     (app.elements.countInToggle.checked?" и отсчётом":"")+".";
   node("p",area,note);
   const owner=scope();
-  const go=action(area,"Начать "+minutes+" минут",async()=>{
+  const go=action(area,clock?"Продолжить · осталось "+durationText(budget):"Начать "+minutes+" минут",async()=>{
+    if(clock&&!budget){app.clock.finish();return;}
     go.disabled=true;
     try{
       if(candidate){
@@ -64,14 +77,16 @@ export function studioStart(area,app,minutes,others){
         }
         if(scope()!==owner||doc.documentId!==candidate.documentId)return;
       }
-      const current=plannedEdition(doc,date,minutes,app.elements.countInToggle.checked);
+      const current=plannedEdition(doc,date,minutes,app.elements.countInToggle.checked,budget);
       if(!current||candidate&&current.request.task?.id!==candidate.id){
         app.open("home");app.notify("Задание изменилось. Проверьте план.");return;
       }
+      app.clock.begin(minutes);
       openIntent(app,{...current.request,auto:true,short:current.short,budget:current.budget});
     }catch{app.notify("Сохранённая пьеса недоступна. Задание осталось в очереди.");}
     finally{go.disabled=false;}
   },"primaryButton dayStart");
+  if(clock&&!budget)go.textContent="Подвести итог";
   return true;
 }
 export function otherReviews(app,panel,accept){

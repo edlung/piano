@@ -93,9 +93,15 @@ export function createLibrary(app) {
         return;
       }
       drafts.started();
-      await drafts.snapshot();
+      const adopted=drafts.adoptProfile();
+      const stored=await drafts.snapshot();
       if(user!==owner() || song!==doc.song) return;
       const data=snapshot(transfer && !prior);
+      if(adopted&&stored){
+        const payload=JSON.stringify({...data,provenance:{...data.provenance,lesson:undefined}});
+        await app.recent.remember({id:adopted,kind:"project",title:song.title,payload}).catch(()=>{});
+        if(user!==owner()||song!==doc.song)return;
+      }
       data.revision=1;
       if(copy) data.documentId=createProjectDocumentId();
       const result=await saveProject(data);
@@ -103,7 +109,7 @@ export function createLibrary(app) {
       if(user!==owner() || song!==doc.song) return;
       if(copy && prior) await sync.discard(prior.writer);
       sync.bind(result.id,data.documentId,1);
-      notify("Пьеса сохранена на Mac mini");
+      notify(stored?"Пьеса сохранена на Mac mini":"Пьеса сохранена на Mac mini. Для локальной копии освободите место.");
     } catch {
       notify("Не удалось сохранить на Mac mini. Черновик остался на устройстве.",{type:"error"});
     }
@@ -163,7 +169,7 @@ export function createLibrary(app) {
     label(cloud,"Личная библиотека на Mac mini","lock");
     const help=node("details",cloud,"","syncHelp");
     node("summary",help,"Что синхронизируется");
-    node("p",help,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. С пьесой передаются ноты, карта тактов, программы и 24 последних разбора. В дневнике аккаунта хранятся итоги за 32 дня и текущий блок занятия. Имена несохранённых файлов не передаются. Исходное аудио и дубли остаются отдельно.");
+    node("p",help,"Войдите с тем же профилем на другом устройстве. Открытые из библиотеки пьесы синхронизируются после паузы, попытки и правок, пока вкладка открыта. После перезапуска отправка возобновится автоматически. С пьесой передаются ноты, карта тактов, программы и 24 последних разбора. В дневнике аккаунта хранятся итоги за 32 дня и текущий блок занятия. Имена несохранённых файлов не передаются. Исходное аудио хранится отдельно. Для переноса исполнения выберите «Передать дубль в библиотеку».");
     const account = owner();
     if(!account)panel.insertBefore(cloud,local);
     if (!account && expiredOwner()) {

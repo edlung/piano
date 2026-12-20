@@ -67,6 +67,7 @@ export function phrasePlayer(app) {
     request++;
     clearInterval(timer);cancelAnimationFrame(frame);
     if(cleanup) {
+      app.clock?.stop("listen");
       audio.releaseVoices({generation});
       cleanup();cleanup=null;
     }
@@ -80,6 +81,7 @@ export function phrasePlayer(app) {
       await audio.resume();
       if(token!==request) return;
       const context=audio.context;
+      app.clock?.start("listen");
       const start=context.currentTime+.05;
       const events=lanes[side];
       let i=0;

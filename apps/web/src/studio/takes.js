@@ -1,3 +1,4 @@
+import {transfer} from "./take-transfer.js";
 import {renderTakePair} from "./take-compare.js";
 import { addExpression } from "./expression.js";
 import { referenceFor } from "./phrase-data.js";
@@ -19,16 +20,16 @@ export function compareTake(row) {
 }
 
 export function takes(app) {
-  let take=null,last=null,armed=false,loading=0;
+  let take=null,last=null,armed=false,loading=0,volatile=false,candidate=null;
   const held=new Map();
   const {doc,state,audio,elements,notify}=app;
   function begin(notes) {
     finish();
-    if(!armed || elements.modeSelect.value!=="practice") return;
+    if((!armed&&!volatile)||elements.modeSelect.value!=="practice") return;
     take={id:crypto.randomUUID(),owner:scope(),title:doc.song.title,document:doc.documentId,at:Date.now(),
       start:clock(),offset:0,pause:null,notes:[],pedal:[],tempo:state.tempoPercent,
       revision:doc.revision,hand:elements.handModeSelect.value,mode:"practice",targets:notes};
-    document.body.classList.add("recordingTake");
+    if(!volatile)document.body.classList.add("recordingTake");
   }
   function at() {return Math.max(0,(take.pause??clock())-take.start-take.offset);}
   function pause() {if(take && take.pause==null)take.pause=clock();}
@@ -66,12 +67,35 @@ export function takes(app) {
     armed=false;
     take=null;
     document.body.classList.remove("recordingTake");
+    if(volatile){
+      candidate=!partial&&row.notes.length?row:null;
+      volatile=false;return;
+    }
     if(!row.notes.length) {notify("В дубле нет нажатий. Запись не сохранена.");return;}
     last=row;
     saved.put(row).then(async()=>{
       const rows=(await saved.all()).filter(r=>r.owner===row.owner).sort((a,b)=>b.at-a.at);
-      for(const old of rows.slice(10)) await saved.remove(old.id);
+      for(const old of rows.filter(r=>!r.pin).slice(10)) await saved.remove(old.id);
     }).catch(()=>notify("Дубль остался в памяти вкладки. Скачайте MIDI."));
+  }
+  function offer(parent,goal){
+    const row=candidate;
+    candidate=null;
+    if(!row)return;
+    const save=action(parent,"Сохранить исполнение",async()=>{
+      if(row.owner!==scope())return;
+      save.disabled=true;
+      try{
+        await saved.put({...row,goal,pin:true});
+        save.textContent="Сохранено на устройстве";
+        action(parent,"Сравнить исполнения",()=>app.open("takes"));
+      }catch{save.disabled=false;notify("Мало места. Экспортируйте исполнение в MIDI.");
+        action(parent,"Скачать дубль MIDI",()=>download(row));}
+    });
+  }
+  function download(row){
+    const rightHand=row.notes.map(n=>({pitch:n.pitch,velocity:n.velocity,startBeat:n.time*2,durationBeats:n.length*2}));
+    app.downloadBlob(writeArrangementMidi({pedalEvents:row.pedal},{rightHand,leftHand:[]}),"performance.mid","audio/midi");
   }
   function stopListening(){
     clearInterval(loading);loading=0;
@@ -138,7 +162,9 @@ export function takes(app) {
     if(last && last.owner===scope() && !rows.some(r=>r.id===last.id)) rows.push(last);
     if(!panel.isConnected) return;
     const compare=node("div",panel);
-    const recent=rows.sort((a,b)=>b.at-a.at).slice(0,10);
+    const recent=rows.sort((a,b)=>Number(!!b.pin)-Number(!!a.pin)||b.at-a.at);
+    node("small",card,"Закреплено · "+rows.filter(r=>r.pin).length+" · "+Math.ceil(new Blob([JSON.stringify(rows)]).size/1024)+" КиБ на устройстве");
+    const share=transfer(app,saved,recent,card);
     renderTakePair(compare,recent,listen,stopListening);
     for(const row of recent){
       const block=node("section",panel,"","studioBlock");
@@ -152,9 +178,10 @@ export function takes(app) {
       action(controls,"Эталон",()=>listen(row,true));
       action(controls,"Мой дубль",()=>listen(row,false));
       action(controls,"Стоп",stopListening);
-      action(controls,"Скачать MIDI",()=>{
-        const rightHand=row.notes.map(n=>({pitch:n.pitch,velocity:n.velocity,startBeat:n.time*2,durationBeats:n.length*2}));
-        app.downloadBlob(writeArrangementMidi({pedalEvents:row.pedal},{rightHand,leftHand:[]}),"performance.mid","audio/midi");
+      action(controls,"Скачать MIDI",()=>download(row));
+      share(controls,row);
+      action(controls,row.pin?"Открепить дубль":"Закрепить дубль",async()=>{
+        try{await saved.put({...row,pin:!row.pin});app.open("takes");}catch{notify("Не удалось изменить закрепление.");}
       });
       action(controls,"Удалить дубль",async()=>{
         if(!confirm("Удалить этот дубль с устройства?")) return;
@@ -169,6 +196,6 @@ export function takes(app) {
       });
     }
   }
-  return {begin,note,release,pedal,pause,resume,finish,render,active:()=>!!take,
+  return {capture(){volatile=true;candidate=null;},offer,begin,note,release,pedal,pause,resume,finish,render,active:()=>!!take,
     align(){if(take)Object.assign(take,{start:clock(),offset:0,pause:null});}};
 }

@@ -1,3 +1,4 @@
+import {rehearsal} from "./rehearsal.js";
 import { action,hands,node,rangeName } from "./elements.js";
 import { duetScore,findPair,initialBars,otherHand } from "./duet-score.js";
 
@@ -85,6 +86,7 @@ export function renderDuet(panel,app,{begin,sound,level,change,config}) {
     const button=action(listen,name,()=>{
       if(!score) return;
       const side=[hand,otherHand(hand),"both"][i];
+      follow.stop();
       sound.preview({score,side,hand,speed:tempo.valueAsNumber/100,button,cursor,notify:app.notify});
     });
     button.setAttribute("aria-pressed","false");
@@ -127,7 +129,7 @@ export function renderDuet(panel,app,{begin,sound,level,change,config}) {
     previews[1].disabled=!score?.[otherHand(hand)].length || !mix.valueAsNumber;
   }
   mix.oninput=()=>{change(mix.valueAsNumber);volume();};
-  tempo.oninput=()=>{sound.stop();timing();};
+  tempo.oninput=()=>{follow.stop();sound.stop();timing();};
   function timing() {
     showTempo();
     info.textContent=score?rangeName(score.first,score.last)+" · "+Math.ceil(score.duration*100/tempo.valueAsNumber)+" с":"";
@@ -147,8 +149,10 @@ export function renderDuet(panel,app,{begin,sound,level,change,config}) {
   const start=action(bottom,"Начать дуэт",()=>{
     if(score?.playable) begin({first:score.first,last:score.last,hand,tempo:tempo.valueAsNumber,leadIn:lead.checked,smart:smart.checked});
   },"primaryButton");
+  const follow=rehearsal(panel,app,()=>({score,hand,speed:tempo.valueAsNumber/100,volume:mix.valueAsNumber,preview:sound,
+    solo:(part,speed)=>begin({first:part.first,last:part.last,hand:"both",tempo:speed,leadIn:lead.checked})}));
   function refresh() {
-    sound.stop();
+    follow.stop();sound.stop();
     score=duetScore(doc,first.valueAsNumber-1,last.valueAsNumber-1);
     for(const {side,button,role,count} of parts) {
       button.setAttribute("aria-pressed",String(hand===side));
@@ -160,6 +164,7 @@ export function renderDuet(panel,app,{begin,sound,level,change,config}) {
     previews[0].disabled=!score?.[hand].length;
     volume();
     previews[2].disabled=start.disabled=!score?.playable;
+    follow.enable(!!score?.playable);
     notice.hidden=!!score?.playable;
     if(!notice.hidden) {
       reason.textContent=!score?"Укажите такты от 1 до "+total+" по порядку.":
