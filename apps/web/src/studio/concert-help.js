@@ -13,7 +13,7 @@ export function helpTargets(state,options,queue,week,budget){
     if(t.past||t.ref.reading||t.run||t.helped||checks.some(o=>o.code===t.id))continue;
     checks.push({owner:null,row:{ref:t.ref},issue:{bar:t.bar},work:{assisted:false},code:t.id});
   }
-  for(const goal of week.joints??[]){
+  for(const goal of [...(week.joints??[]),...(week.retention??[])]){
     if(!goal.waiting||goal.reading||goal.helped)continue;
     for(const bar of [goal.last-1,goal.last]){
       if(!checks.some(o=>o.issue.bar===bar&&pieceKey(o.row.ref)===goal.key))

@@ -1,4 +1,5 @@
-import {fragmentChecks,fragmentStats,jointChecks,fullRuns,weekLength} from "./fragment-week.js";
+import {retentionPanel} from "./retention.js";
+import {fragmentChecks,fragmentStats,jointChecks,fullRuns,weekLength,oneDay} from "./fragment-week.js";
 import {historyOf,pieceKey,refAt,reference,stepsOf} from "./programme-events.js";
 import {progress} from "./review-progress.js";
 import {civilDay} from "./review-calendar.js";
@@ -86,7 +87,7 @@ export function followUp(state,now=Date.now()){
       results.push(previous);
     }
   }
-  return {joints:jointChecks(lists,byKey,hints,now),trained:results.length,checked,clean,results,unverified,independent,recalls,expired};
+  return {retention:jointChecks(lists,byKey,hints,now,oneDay),joints:jointChecks(lists,byKey,hints,now),trained:results.length,checked,clean,results,unverified,independent,recalls,expired};
 }
 
 export function pendingWholes(state,day){
@@ -122,12 +123,14 @@ export function weekPanel(parent,state,week,app,tools,budget){
     if(parts.midi)node("small",box,"Для полной проверки нужен MIDI · "+parts.midi);
   }
   if(week.joints.length){
+    retentionPanel(box,state,week.retention,app,tools,budget);
     const joints=node("details",box,"","jointWeek");
-    joints.open=!latest.length;
+    joints.open=false;
     const checked=week.joints.filter(t=>t.run&&!t.disputed);
     const success=checked.filter(t=>t.independent);
     const memory=checked.filter(t=>!t.reading);
     node("summary",joints,"Вместе → в пьесе · проверено "+checked.length+" из "+week.joints.length);
+    node("small",joints,"Первый полный прогон, включая репетицию сразу после упражнения.");
     if(memory.length)node("small",joints,"Самостоятельно наизусть · "+success.length+" из "+memory.length);
     const pending=week.joints.filter(t=>t.waiting&&!t.disputed);
     const disputed=week.joints.filter(t=>t.disputed);

@@ -60,7 +60,7 @@ export function reviewQueue(state,budget,day=today()){
 export function report(panel,state,app,tools,requested=null){
   const {history,steps,line}=state;
   if(!history?.length){
-    if(state.fragments?.some(e=>e.kind==="win"&&!e.bridge&&e.tempo===e.ref.tempo)){
+    if(state.fragments?.some(e=>e.kind==="win"&&e.tempo===e.ref.tempo)){
       const clock=app.clock.active();
       weekPanel(panel,state,followUp(state),app,tools,clock?tools.left(clock):(app.day.minutes()||10)*60);
     }
@@ -127,7 +127,7 @@ export function report(panel,state,app,tools,requested=null){
     if(row.flow){
       node("small",block,row.flow.text,"flowReport");
       const current=state.line.find(p=>pieceKey(reference(p))===pieceKey(row.ref));
-      if(current)action(block,"Играть дальше · такт "+(row.flow.bar+1),()=>tools.recover(current,row.flow.bar));
+      if(current)action(block,"Играть дальше · такт "+(row.flow.bar+1),()=>tools.recover(current,row.flow.bar,row.flow.hand,row.flow.back));
     }
     if(row.timing)node("small",block,(row.timing.bar==null?"":"Такт "+(row.timing.bar+1)+" · ")+row.timing.message,"timingAdvice");
     const {guard,repeat,warning}=comparison(row);

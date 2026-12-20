@@ -1,5 +1,6 @@
 // The sheet reads the same frozen programme used by My Day. Keep attempts
 // independent from full recital history, including after a reload or rollback.
+import {exerciseSettings,entryActions,failedEntry,focusAction,cues} from "./flow-practice.js";
 import {recovery} from "./flow-report.js";
 import {restorePart,span,together} from "./continuity.js";
 import {connectionPanel} from "./connection-panel.js";
@@ -51,7 +52,16 @@ export function keyboardJourney(parent,item,app,tools,opened){
     async function run(which=part,repetitions=1,drill=false,localOnly=false,help=false){
       if(!valid()||busy||!speed.reportValidity()||state.conflicts.length)return;
       const pace=speed.valueAsNumber;
+      if(which.mode==="flow")which=exerciseSettings(which,feedback?.which??last??part,help);
       const exercise=sectionScore(score,which,pace);
+      if(which.mode==="flow"){
+        exercise.guide=!!(which.guide&cues.pulse);
+        exercise.motion=!!(which.guide&cues.motion);
+        exercise.sound=!!(which.guide&cues.sound);
+        exercise.reading=!!(which.guide&cues.notes);
+        help=!!(which.guide&11);
+        if(!help)exercise.partner=null;
+      }
       if(!playable(exercise,app)){status.textContent="Для этого упражнения нужен MIDI.";return;}
       status.replaceChildren();
       const source=drill?(feedback?.origin??feedback?.which??part):which;
@@ -64,7 +74,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
         }
         return;
       }
-      if(help)exercise.reading=true;
+      if(help&&which.mode!=="flow")exercise.reading=true;
       const play=n=>{
         const name=item.title+" · "+rangeName(which.first,which.last)+" · "+hands[which.hand]+
           (drill?" · повтор "+n+" из "+repetitions:which.bridge?" · стык":which.mode==="flow"?" · играть дальше":which.mode?" · фраза":"")+
@@ -75,11 +85,12 @@ export function keyboardJourney(parent,item,app,tools,opened){
           if(drill&&n<repetitions&&result.complete&&result.hits){play(n+1);return;}
           const ok=passed(result);
           const details={id:key,which,result,sample,tempo:pace,drill,origin:source,localOnly};
-          if(localOnly||drill||which.mode==="flow"||["stopped","silent"].includes(result.status)){
+          if(localOnly||drill||["stopped","silent"].includes(result.status)){
             tools.restore(details);return;
           }
-          const kind=which.mode==="chain"?(ok?"chainWin":"chainMiss"):ok?"win":"miss";
-          const e=makeEvent(item,rows,which,kind,index,pace,hold);
+          const kind=which.mode==="flow"?(ok?"flowWin":"flowMiss"):which.mode==="chain"?(ok?"chainWin":"chainMiss"):ok?"win":"miss";
+          const recorded=kind==="flowMiss"?failedEntry(score,which,result):which;
+          const e=makeEvent(item,rows,recorded,kind,index,pace,hold);
           if(ok&&!which.bridge&&!which.mode)e.index=nextPart(route,rows.concat(e),index,goal,pace);
           const written=await tools.write(e);
           tools.restore({...details,unsaved:written?null:e});
@@ -111,18 +122,25 @@ export function keyboardJourney(parent,item,app,tools,opened){
       note.tabIndex=-1;note.setAttribute("role","status");
       node("small",note,rangeName(which.first,which.last)+" · "+hands[which.hand]+" · "+feedback.tempo+" %");
       node("p",note,feedback.localOnly?"Локальная игра завершена. Позиция и итог не сохранены.":advice(result));
+      entryActions(note,feedback,{score,parts:route,joins,part,run,canPlay:p=>playable(p,app),whole:()=>tools.whole(item,"parts")});
       if(result.flow){
-        node("small",note,result.flow.text,"flowReport");
-        const target=recovery(score,result.flow.bar,which.hand);
-        if(target)action(note,"Играть дальше · такт "+(result.flow.bar+1),()=>run(target));
+        const brief=result.flow.hand==="both"?"Продолжайте в темпе. Вход в такте "+(result.flow.bar+1)+".":
+          hands[result.flow.hand]+" рука · вернитесь в такте "+(result.flow.bar+1)+".";
+        node("small",note,brief,"flowReport");
+        const detail=node("details",note);
+        node("summary",detail,"Разбор ритма");
+        node("small",detail,result.flow.text);
+        const target=recovery(score,result.flow.bar,which.hand==="both"?result.flow.hand:which.hand,result.flow.back);
+        if(target&&playable(target,app))detail.before(action(note,"Играть дальше · такт "+(result.flow.bar+1),()=>run({...target,
+          returnTo:which.returnTo,guide:which.guide}),"primaryButton"));
       }
-      if(feedback.drill)action(note,"Вернуться к упражнению",()=>run(feedback.origin??part));
+      if(feedback.drill)action(note,"Вернуться к упражнению",()=>run(feedback.origin??part),"primaryButton");
       if(unsaved){
         fold.closest(".concertBody")?.querySelector(".retryConcert")?.remove();
         node("small",note,"Итог остался на этом экране.");
         action(note,"Повторить сохранение",async()=>{
           if(await commit(unsaved)){feedback.unsaved=null;status.textContent="Итог сохранён.";draw();}
-        });
+        },"primaryButton saveEntry");
       }
       if(!passed(result)&&result.status!=="stopped"&&result.status!=="silent"){
         const retry=()=>run(feedback.drill?feedback.origin??part:which);
@@ -210,7 +228,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
         }
       });
     }
-    if(all||app.desk.kit.connected){
+    if(all||app.desk.kit.connected||rows.some(e=>e.bridge&&e.kind==="win"&&e.hand==="both"&&e.tempo===goal)){
       const whole=node("div",panel,"","nextRecital");
       node("small",whole,full?"Полное исполнение проверяется отдельно.":"Для полной пьесы подключите MIDI. Фрагменты доступны здесь.");
       if(full)action(whole,"Сыграть пьесу целиком",()=>tools.whole(item,"parts"),"primaryButton");
@@ -225,19 +243,20 @@ export function keyboardJourney(parent,item,app,tools,opened){
     }
     node("small",panel,tools.hint(),"fragmentSync");
     if(opened?.fromDay)action(panel,"Вернуться к занятию",tools.home);
+    focusAction(panel);
     if(opened?.launch&&opened.id===key){
       opened.launch=false;
       if(opened.full&&full)tools.whole(item,"parts");
       else if(opened.bar!=null){
-        const both=recovery(score,opened.bar);
+        const both=recovery(score,opened.bar,opened.hand??"both",opened.backBar);
         const exercise=both&&(both.ready||app.desk.kit.connected)?both:
-          ["right","left"].map(hand=>recovery(score,opened.bar,hand)).find(p=>p?.ready);
-        if(exercise)void run(exercise);
+          ["right","left"].map(hand=>recovery(score,opened.bar,hand,opened.backBar)).find(p=>p?.ready);
+        if(exercise)void run({...exercise,returnTo:{mode:"whole",hand:"both",first:0,last:0}});
         else status.textContent="Для возврата подключите MIDI.";
       }else if(opened.exercise){
         const {range}=opened;
         const extra=range?.mode?span(score,range.first,range.last,range.hand,range.mode):null;
-        if(extra&&range.anchor!=null)Object.assign(extra,{anchor:range.anchor});
+        if(extra)Object.assign(extra,{anchor:range.anchor,returnTo:range.returnTo,guide:range.guide});
         const suggested=[...route,...joins,...together(score,joins),extra].find(p=>p&&tag(p)===opened.exercise);
         if(!suggested){status.textContent="Позиция изменилась. Выберите фрагмент.";return;}
         speed.value=String(opened.tempo);
@@ -246,7 +265,7 @@ export function keyboardJourney(parent,item,app,tools,opened){
       else panel.querySelector("button")?.focus();
     }else if(feedback){
       const verdict=panel.querySelector(".partVerdict");
-      if(verdict instanceof HTMLElement){verdict.focus({preventScroll:true});verdict.scrollIntoView({block:"nearest"});}
+      if(verdict instanceof HTMLElement){verdict.focus({preventScroll:true});verdict.scrollIntoView({block:"center"});}
       else panel.querySelector("button")?.focus();
     }
   }

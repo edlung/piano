@@ -26,7 +26,7 @@ export function restorePart(score,route,joins,e){
   if(!pendingPart(e))return null;
   if(variant(e)){
     const part=span(score,e.first,e.last,e.hand,variant(e));
-    return part?{...part,anchor:e.anchor}:null;
+    return part?{...part,anchor:e.anchor,guide:e.guide,returnTo:e.returnTo}:null;
   }
   return [...route,...joins,...together(score,joins)].find(p=>tag(p)===tag(e));
 }

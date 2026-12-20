@@ -34,6 +34,7 @@ def capacity(path: Path = Path("storage"), reserve: int = 0, *, exact: bool = Fa
                 snapshotReady=free >= minimum,
                 importReady=basic and free >= minimum + reserve,
                 fullImportReady=basic and free >= minimum + estimate(),
+                afterFullImportMiB=(free - minimum - estimate()) // MIB,
             )
     if exact:
         # Only used inside the server. Round solely for display.
@@ -67,6 +68,7 @@ def forecast(path: Path, size: int, job: dict) -> dict:
         return {
             "ready": need <= available,
             "requiredMiB": (need + MIB - 1) // MIB,
+            "afterImportMiB": (available - need) // MIB,
             "missingMiB": (max(0, need - available) + MIB - 1) // MIB,
             "shorterSeconds": lo if 3 <= lo < duration else None,
             "duration": duration,

@@ -1,3 +1,4 @@
+import {enrich} from "./flow-summary.js";
 import {mergeFragments} from "./fragment-events.js";
 
 // Compare the musical target, independently of names, positions and server revisions.
@@ -82,5 +83,5 @@ export function submission(state,known=null){
 export function combine(state,item){
   const other=item.history.map(run=>({...run,rows:run.rows.map(row=>({...row,
     complete:row.status==="full",title:row.ref.title}))}));
-  return {...state,fragments:mergeFragments(state.fragments,item.fragments),bookings:item.period?.bookings??state.bookings,history:historyOf(state.history,other),steps:stepsOf(state.steps,item.steps)};
+  return {...state,dateChoices:{...state.dateChoices,...item.dateChoices},fragments:mergeFragments(state.fragments,item.fragments),bookings:item.period?.bookings??state.bookings,history:enrich(historyOf(state.history,other),item.fragments),steps:stepsOf(state.steps,item.steps)};
 }

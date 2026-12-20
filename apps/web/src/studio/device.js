@@ -10,7 +10,8 @@ export function diskText(disk) {
     disk.freeMiB<Math.max(6144,disk.reserveMiB+1024,(disk.snapshotMiB||0)+1024);
   return (low?"Мало места · ":"")+(disk.freeMiB/1024).toFixed(1)+" ГиБ свободно · резерв "+
     (disk.reserveMiB/1024).toFixed(1)+" ГиБ"+(disk.snapshotUnknown?" · объём копии неизвестен":Number.isFinite(disk.snapshotMiB)?
-      " · минимум для следующей копии "+disk.snapshotMiB+" МиБ · "+(disk.snapshotReady?"запас "+(disk.freeMiB-disk.snapshotMiB)+" МиБ":"места не хватает"):"");
+      " · минимум для следующей копии "+disk.snapshotMiB+" МиБ · "+(disk.snapshotReady?"запас "+(disk.freeMiB-disk.snapshotMiB)+" МиБ":"места не хватает"):"")+
+    (Number.isFinite(disk.afterFullImportMiB)?" · после полного импорта и резерва копии "+(disk.afterFullImportMiB<0?"не хватает ":"останется ")+Math.abs(disk.afterFullImportMiB)+" МиБ":"");
 }
 export function backupText(backup) {
   if(!backup) return "Не настроены в этой среде";

@@ -16,6 +16,8 @@ export function phrasingOptions(panel,first,cut,last,copies,listen,apply){
   let selected=cut-first+1;
   const label=n=>n+" + "+(7-n);
   const choices=node("div",area,"","pianoButtons");
+  const original=action(choices,"Послушать без акцента",()=>listen(original,first+1,first+4));
+  original.title="Те же четыре такта с исходной динамикой";
   for(const n of lengths){
     const b=action(choices,"Послушать "+label(n),()=>{
       selected=n;
@@ -27,12 +29,13 @@ export function phrasingOptions(panel,first,cut,last,copies,listen,apply){
   const explain=()=>{
     const copy=copies();
     const start=first+selected;
-    status.textContent="Упражнения · "+rangeName(first,start-1)+" и "+rangeName(start,last).toLowerCase()+
+    status.textContent="Переход "+start+" → "+(start+1)+". Упражнения · "+rangeName(first,start-1)+" и "+rangeName(start,last).toLowerCase()+
       (copy?". Повтор · "+rangeName(copy.first,copy.first+selected-1)+" и "+
         rangeName(copy.first+selected,copy.last).toLowerCase():"")+". Правки нот сохранятся.";
     confirm.textContent=(selected===cut-first+1?"Оставить ":"Выбрать ")+label(selected);
     repeat.replaceChildren();
     if(copy){
+      const raw=action(repeat,"Повтор без акцента",()=>listen(raw,copy.first+1,copy.first+4));
       const b=action(repeat,"Послушать повтор "+label(selected),()=>listen(b,copy.first+1,copy.first+4,copy.first+selected));
     }
   };

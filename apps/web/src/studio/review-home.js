@@ -16,11 +16,13 @@ import {programmes,pendingWholes} from "./recital-week.js";
 import {prepareDay,unfinished,showPart,launchPart} from "./fragment-home.js";
 const local=table("concert-21");
 const today=()=>civilDay(new Date(),diaryZone());
-export async function loadReview(area,accept){
+export async function loadReview(area,accept,ready=()=>{}){
   const owner=scope();
   try{
     const original=await local.get("concert:"+owner);
     const state=await prepareDay(original,owner);
+    if(area.isConnected&&scope()===owner&&state&&!state.run&&programmes(state).some(p=>p.history?.length||p.fragments?.length))accept(state);
+    ready();
     const valid=()=>area.isConnected&&scope()===owner;
     if(!valid()||state?.run||!state)return;
     const offline=()=>{if(valid()&&programmes(state).some(p=>p.history?.length||p.fragments?.length))accept(state);};
@@ -44,7 +46,7 @@ export async function loadReview(area,accept){
       return updated;
     });
     if(updated&&valid())accept(updated);
-  }catch{ /* Offline work is available from the last committed snapshot. */ }
+  }catch{ready(); /* Keep offline work available. */ }
 }
 
 export function dailyQueue(state,budget,date){
@@ -70,7 +72,7 @@ export function showReview(area,app,state,task,others,actions,replace,refresh){
   const whole=booked.find(t=>playable(t.piece.score,app)&&Math.ceil(t.piece.score.seconds+2.4)<=budget);
   const item=options.find(o=>o.score?.notes.length&&playable(o.score,app)&&duration(o)<=budget);
   const part=unfinished(state,app,date,budget)[0];
-  if(!whole&&!item&&part)return showPart(area,app,state,part,task,actions,replace,local,()=>loadReview(area,refresh));
+  if(!whole&&part&&(!item||part.retry||part.won||part.part.mode==="flow"||part.due))return showPart(area,app,state,part,task,actions,replace,local,()=>loadReview(area,refresh));
   if(!whole&&!item){
     if(state.catalogue?.some(p=>p.fragments?.length&&!programmes(state).some(x=>x.programId===p.id)))
       node("small",area,"Подготовьте программу в репертуаре, чтобы продолжить фрагмент.");

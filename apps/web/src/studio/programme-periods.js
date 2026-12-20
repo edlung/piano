@@ -1,3 +1,4 @@
+import {compact,expand,enrich} from "./flow-summary.js";
 import {action,node} from "./elements.js";
 import {pieceKey,reference,historyOf,stepsOf,submission} from "./programme-events.js";
 import {reviewQueue} from "./concert-review.js";
@@ -19,19 +20,27 @@ function summary(row){
   const ref=fields(row.ref,["docId","edition","title","tempo","reading","remote"]);
   const issues=(row.issues??[]).map(i=>fields(i,["bar","kind","hand","mandatory","note"]));
   const {status,hits,expected,extras,accuracy,rhythm}=row;
-  return {status,hits,expected,extras,accuracy,rhythm,ref,issues};
+  const flow=compact(row.flow);
+  return {status,hits,expected,extras,accuracy,rhythm,ref,issues,...(flow?{flow:expand(flow)}:{})};
 }
 export function packHistory(state){
   const history=state.history.filter(h=>h.id&&h.rows.every(r=>r.ref)).map(h=>({
     id:h.id,at:h.at,rows:h.rows.map(summary)}));
   const keys=new Set(history.map(h=>h.id));
   const data=segment({format,history,fragments:state.fragments??[],steps:(state.steps??[]).filter(s=>keys.has(s.id))});
+  const bookings=Object.fromEntries(Object.entries(state.bookings??{}).filter(([k])=>keys.has(k.split("/")[0])));
+  if(Object.keys(bookings).length||history.some(h=>h.rows.some(r=>r.flow))||
+    state.fragments?.some(e=>e.kind==="review"||e.kind.startsWith("flow")&&e.kind!=="flow")){
+    data.base=data.format;data.format="piano-history-27";data.bookings=bookings;
+  }
   unpackHistory(data,state);
   return data;
 }
 
 export function unpackHistory(input,state){
-  const file=assemble(input);
+  const extended=input?.format==="piano-history-27";
+  if(extended)requireValue([format,"piano-history-26"].includes(input.base)&&input.bookings&&typeof input.bookings==="object"&&!Array.isArray(input.bookings));
+  const file=assemble(extended?{...input,format:input.base}:input);
   requireValue([format,"piano-history-24"].includes(file?.format)&&Array.isArray(file.history)&&Array.isArray(file.steps));
   const known=new Set([...state.line,...(state.frozen??[])].map(p=>pieceKey(reference(p))));
   for(const h of state.history)for(const r of h.rows)if(r.ref)known.add(pieceKey(r.ref));
@@ -45,6 +54,7 @@ export function unpackHistory(input,state){
     requireValue(id(h.id)&&Number.isSafeInteger(h.at)&&h.at>0&&Array.isArray(h.rows)&&h.rows.length>0&&h.rows.length<=3);
     const rows=h.rows.map(row=>{
       const r=summary(row);
+      if(row.flow)requireValue(!!r.flow);
       requireValue(known.has(pieceKey(r.ref))&&typeof r.ref.title==="string"&&r.ref.title.length<=512&&
         (!r.ref.remote||typeof r.ref.remote==="string"&&/^[a-f0-9]{32}$/.test(r.ref.remote)));
       requireValue(["full","wrong","silent","partial","stopped"].includes(r.status)&&count(r.hits)&&count(r.extras)&&
@@ -81,7 +91,15 @@ export function unpackHistory(input,state){
   const fragments=readFragments(file.fragments,known);
   orderedQueue(steps,e=>e.attempt,e=>e.proof?.parent?[e.proof.parent]:[]);
   orderedQueue(fragments,e=>e.uid,e=>e.parents);
-  return {history,steps,fragments};
+  const bookings={};
+  for(const [key,value] of Object.entries(extended?input.bookings:{})){
+    const [run,slot,bar]=key.split("/");
+    requireValue(key===run+"/"+Number(slot)+"/"+Number(bar)&&day(value)&&
+      new Date(String(value)).toISOString().slice(0,10)===value&&runs.get(run)?.rows[Number(slot)]?.issues.some(i=>i.bar===Number(bar)));
+    bookings[key]=value;
+  }
+  requireValue(Object.keys(bookings).length<=512);
+  return {history:enrich(history,fragments),steps,fragments,bookings};
 }
 export function periodPlan(state,day=undefined){
   const list=state.catalogue??[],item=list.find(i=>i.id===state.programId);
@@ -142,7 +160,7 @@ export function periodPanel(fold,state,store,close,active){
     a.href=URL.createObjectURL(blob);
     a.download="piano-history.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   });
-  node("small",box,"Итоги, шаги и фрагменты без звука и нажатий. Восстанавливаются в ту же редакцию, без замены существующих результатов.");
+  node("small",box,"Итоги, назначения, разбор ритма и фрагменты без звука и нажатий. Восстанавливаются в ту же редакцию, без замены существующих результатов.");
   const input=/** @type {HTMLInputElement} */(node("input",node("label",box,"Загрузить историю")));
   input.type="file";input.accept=".json,application/json";
   const preview=node("div",box);
@@ -160,7 +178,15 @@ export function periodPanel(fold,state,store,close,active){
       }
       const incoming=unpackHistory(JSON.parse(await f.text()),state);
       if(!active()||input.files[0]!==f)return;
-      const history=historyOf(state.history,incoming.history),steps=stepsOf(incoming.steps,state.steps);
+      const prior=new Map(incoming.history.map(h=>[h.id,h]));
+      const history=historyOf(state.history,incoming.history).map(h=>{
+        const other=prior.get(h.id);
+        if(!other||other===h)return h;
+        return {...h,rows:h.rows.map((r,i)=>{
+          const row=other.rows[i];
+          return !r.flow&&row?.flow&&pieceKey(r.ref)===pieceKey(row.ref)&&h.at===other.at?{...r,flow:row.flow}:r;
+        })};
+      }),steps=stepsOf(incoming.steps,state.steps);
       const fragments=mergeFragments(state.fragments,incoming.fragments);
       capacity(fragments);
       const added=history.length-state.history.length+steps.length-(state.steps?.length??0)+fragments.length-(state.fragments?.length??0);
@@ -169,10 +195,23 @@ export function periodPanel(fold,state,store,close,active){
       info.textContent="Проверено · "+incoming.history.length+" прогонов. Добавится · "+(history.length-state.history.length)+
         " прогонов и "+(steps.length-(state.steps?.length??0))+" шагов. Новых отметок по частям · "+(fragments.length-(state.fragments?.length??0));
       node("small",preview,"Новых событий · "+added+" · повторных · "+duplicate+" · отсутствующих редакций · 0 · открытых проверок · "+open);
+      const bookings={...incoming.bookings,...state.bookings};
+      const dates=Object.entries(incoming.bookings);
+      const conflicts=dates.filter(([k,v])=>state.bookings?.[k]&&state.bookings[k]!==v);
+      node("small",preview,"Назначений · "+dates.length+" · разных дат · "+conflicts.length);
+      for(const [key,date] of conflicts){
+        const [rid,slot,bar]=key.split("/");
+        const title=prior.get(rid)?.rows[Number(slot)]?.ref.title;
+        const label=node("label",preview,title+" · такт "+(Number(bar)+1));
+        const select=/** @type {HTMLSelectElement} */(node("select",label));
+        select.add(new Option("Оставить · "+bookings[key],bookings[key]));
+        select.add(new Option("Из файла · "+date,String(date)));
+        select.onchange=()=>{bookings[key]=select.value;};
+      }
       const confirm=action(preview,"Восстановить историю",async()=>{
         if(!active()||!box.isConnected||input.files[0]!==f)return;
         confirm.disabled=true;
-        if(!await store({...state,history,steps,fragments})){
+        if(!await store({...state,history,steps,fragments,bookings})){
           info.textContent="Не удалось записать историю. Проверьте память устройства.";
           confirm.disabled=false;
         }

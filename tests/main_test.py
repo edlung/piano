@@ -18,7 +18,7 @@ class FastAPIAppTests(unittest.TestCase):
         from workers.api.main import app
 
         self.assertEqual(app.title, "Piano Beginner Arranger")
-        self.assertEqual(app.version, "2.6.0")
+        self.assertEqual(app.version, "2.7.0")
 
     def test_health_endpoint_registered(self):
         """Verify /api/health route exists."""

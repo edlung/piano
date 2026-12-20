@@ -1,3 +1,4 @@
+import {validEntry} from "./flow-summary.js";
 import {pieceKey,reference} from "./programme-events.js";
 import {table} from "./storage.js";
 import {civilDay} from "./review-calendar.js";
@@ -9,9 +10,9 @@ import {createTimeMap} from "../musical-time.js";
 export const dayHere=()=>civilDay(new Date(),diaryZone());
 // Old seam results had no parent and never selected a new position.
 export const variant=p=>p.mode??(p.kind?.startsWith("chain")?"chain":p.kind?.startsWith("flow")?"flow":"");
-const move=e=>["move","skip","chain","flow","chainSkip","flowSkip","chainWin","chainMiss"].includes(e.kind)||
+const move=e=>["move","skip","chain","flow","flowStart","flowMiss","flowWin","flowLater","chainSkip","flowSkip","chainWin","chainMiss"].includes(e.kind)||
   ["miss","win"].includes(e.kind)&&(!e.bridge||!!e.parents.length);
-export const pendingPart=e=>!!e&&(["move","skip","chain","flow","chainSkip","flowSkip","chainMiss","miss"].includes(e.kind));
+export const pendingPart=e=>!!e&&(["move","skip","chain","flow","flowStart","flowMiss","flowLater","chainSkip","flowSkip","chainMiss","miss"].includes(e.kind));
 const success=e=>["win","chainWin","carried"].includes(e.kind);
 const order=(a,b)=>a.at-b.at||a.uid.localeCompare(b.uid);
 export function mergeFragments(...lists){
@@ -30,12 +31,17 @@ export function heads(rows){
 export function makeEvent(item,rows,part,kind,index,tempo,hold=false,when=""){
   const {docId,edition,reading,tempo:target}=reference(item);
   const {first,last,hand}=part;
-  if(kind==="skip"&&part.mode)kind=part.mode+"Skip";
+  if(kind==="skip"&&part.mode)kind=part.mode==="flow"?"flowLater":part.mode+"Skip";
+  if(kind==="flow"&&(part.returnTo||part.guide!=null))kind="flowStart";
   const event={uid:crypto.randomUUID(),ref:{docId,edition,tempo:target,reading},
     ...(part.mode==="flow"&&part.anchor!=null?{anchor:part.anchor}:{}),
+    ...(kind.startsWith("flow")&&part.returnTo?{returnTo:part.returnTo}:{}),
+    ...(kind.startsWith("flow")&&part.guide!=null?{guide:part.guide}:{}),
     day:dayHere(),at:Math.max(Date.now(),(rows.at(-1)?.at??0)+1),kind,first,last,hand,
     tempo,hold,bridge:!!part.bridge,index,parents:[],when};
-  if(move(event))event.parents=heads(rows).slice(-64).map(e=>e.uid);
+  // Fresh bridge wins must close the saved start. Only historic parentless
+  // bridge results have no position of their own.
+  if(move(event)||event.bridge&&["win","miss"].includes(kind))event.parents=heads(rows).slice(-64).map(e=>e.uid);
   return event;
 }
 export const tag=p=>[p.first,p.last,p.hand,!!p.bridge,variant(p)].join("/");
@@ -98,7 +104,7 @@ export async function oldPosition(owner,item){
   return legacyStore.get(id).catch(()=>null);
 }
 
-const fields=["uid","ref","day","at","kind","first","last","hand","tempo","hold","bridge","index","parents","when","anchor"];
+const fields=["uid","ref","day","at","kind","first","last","hand","tempo","hold","bridge","index","parents","when","anchor","guide","returnTo","reports"];
 export function readFragments(data,known){
   if(data===undefined)return [];
   const integer=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
@@ -107,16 +113,16 @@ export function readFragments(data,known){
   if(!Array.isArray(data)||data.length>131072)throw Error("Объём упражнений");
   const ids=new Set();
   for(const e of data){
-    if(!e||Object.keys(e).some(k=>!fields.includes(k))||!uid(e.uid)||ids.has(e.uid)||
+    if(!e||!validEntry(e)||Object.keys(e).some(k=>!fields.includes(k))||!uid(e.uid)||ids.has(e.uid)||
       !known.has(pieceKey(e.ref))||Object.keys(e.ref).some(k=>!["docId","edition","tempo","reading"].includes(k))||
       !date(e.day)||!Number.isSafeInteger(e.at)||e.at<=0||e.at>8640000000000000||
       !integer(e.first)||!integer(e.last)||e.last<e.first||e.last-e.first>7||!integer(e.index)||
-      !["move","win","miss","legacy","carried","hint","book","skip","flow","chain","chainWin","chainMiss","chainSkip","flowSkip","seamUnknown","seamMiss","renew"].includes(e.kind)||
+      !["move","win","miss","legacy","carried","hint","book","skip","flow","chain","chainWin","chainMiss","chainSkip","flowSkip","seamUnknown","seamMiss","renew","flowStart","flowMiss","flowWin","flowLater","review"].includes(e.kind)||
       e.anchor!==undefined&&(variant(e)!=="flow"||!integer(e.anchor)||e.anchor<e.first||e.anchor>e.last)||
       !["both","left","right"].includes(e.hand)||!integer(e.tempo)||e.tempo<40||e.tempo>120||
       typeof e.hold!=="boolean"||typeof e.bridge!=="boolean"||e.bridge&&e.last!==e.first+1||
       !Array.isArray(e.parents)||e.parents.length>64||!e.parents.every(p=>uid(p)&&p!==e.uid)||
-      (["skip","chainSkip","flowSkip","book"].includes(e.kind)?!date(e.when):e.when!==""))throw Error("Некорректное упражнение");
+      (["skip","chainSkip","flowSkip","flowLater","book"].includes(e.kind)?!date(e.when):e.when!==""))throw Error("Некорректное упражнение");
     ids.add(e.uid);
   }
   if(!data.every(e=>e.parents.every(p=>ids.has(p))))throw Error("Нет предыдущего упражнения");

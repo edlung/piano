@@ -2,7 +2,8 @@
 import {stageResult} from "../../apps/web/src/studio/stage-play.js";
 import {createEvaluationSession,judgeNoteOn} from "../../apps/web/src/live-evaluator.js";
 import {pendingWholes} from "../../apps/web/src/studio/recital-week.js";
-import {reference,submission} from "../../apps/web/src/studio/programme-events.js";
+import {exchange} from "../../apps/web/src/studio/programme-sync.js";
+import {reference,combine,submission} from "../../apps/web/src/studio/programme-events.js";
 import {packHistory,unpackHistory} from "../../apps/web/src/studio/programme-periods.js";
 
 function play(groups,skip){
@@ -46,7 +47,13 @@ const parsed=unpackHistory(file,{line:state.line,history:[]});
 const restored={line:state.line,...parsed};
 console.log("booked full runs before and after file import",
   pendingWholes(state,tomorrow).length,pendingWholes(restored,tomorrow).length);
-for(const [path,data] of Object.entries({local:state,submission:submission(state),restored:parsed})){
+// The shared 2.6 projection omits the new stream. Exercise a whole 2.7 exchange as well.
+const reply=await exchange(async(_,opts)=>{
+  const wire=JSON.parse(opts.body);
+  return {items:[wire.item],fragments:{[state.programId]:wire.fragments},periods:{[state.programId]:{bookings:state.bookings}}};
+},{},state,()=>true);
+const synced=combine({history:[],steps:[]},reply.items[0]);
+for(const [path,data] of Object.entries({local:state,projection26:submission(state),synced,restored:parsed})){
   const row=data.history[0].rows[0];
   console.log(path,row.hits+"/"+row.expected,"issues",row.issues.length,
     "first",row.flow?.first,"stable",row.flow?.stable);

@@ -1,3 +1,5 @@
+import {settings,origin} from "./flow-practice.js";
+import {scope} from "./import-cache.js";
 import {node,action,rangeName,hands} from "./elements.js";
 import {sectionScore} from "./keyboard-route.js";
 import {bridges,duration,phrases,span} from "./continuity.js";
@@ -44,7 +46,10 @@ export function connectionPanel(panel,ctx){
   box.open=!!feedback&&(focus.bridge||!!focus.mode)&&feedback.result?.complete;
   node("summary",box,"Связная фраза и возврат в ритм");
   node("small",box,"Держите пульс через границу тактов. Эти повторы не меняют зачёт фрагментов.");
-  const next=options.find(p=>can(p)&&p.last-p.first>focus.last-focus.first&&!achieved(rows,p,tempo).target);
+  const session=JSON.stringify([scope(),app.clock.active()?.id??dayHere(),key]);
+  let skipped=app.skippedPhrase===session;
+  try{skipped||=sessionStorage.getItem("piano-skip-phrase")===session;}catch{ /* memory fallback */ }
+  const next=!skipped&&options.find(p=>can(p)&&p.last-p.first>focus.last-focus.first&&!achieved(rows,p,tempo).target);
   for(const p of options){
     const seconds=duration(sectionScore(score,p,tempo));
     const label=(achieved(rows,p,tempo).target?"✓ ":"")+rangeName(p.first,p.last)+" · "+hands[p.hand]+
@@ -61,7 +66,14 @@ export function connectionPanel(panel,ctx){
       }
       else later.disabled=false;
     });
-    action(box,"Пропустить фразу",()=>{box.open=false;panel.querySelector(".nextRecital button")?.focus();});
+    action(box,"Пропустить фразу",()=>{
+      app.skippedPhrase=session;
+      try{sessionStorage.setItem("piano-skip-phrase",session);}catch{ /* memory fallback */ }
+      draw();
+      const status=node("small",panel,"Пропущено до конца занятия. Ручной выбор доступен.");
+      status.setAttribute("role","status");
+      panel.querySelector(".chainRoute summary")?.focus();
+    });
   }
   const flow=last?.mode==="flow"?last:can(focus)?focus:part;
   const group=node("div",box,"","flowAnchor");
@@ -76,11 +88,12 @@ export function connectionPanel(panel,ctx){
     });
     button.setAttribute("aria-pressed",String(b===anchor));buttons.push(button);
   }
+  const flags=settings(box,flow);
   const start=help=>{
     const p=span(score,flow.first,flow.last,flow.hand,"flow");
-    if(p)void run({...p,anchor},1,false,false,help);
+    if(p)void run({...p,anchor,guide:flags(),returnTo:origin(flow)},1,false,false,help);
   };
-  node("small",box,"После ошибки музыка продолжается. Вступите на сильную долю. Показ нот считается помощью.");
+  node("small",box,"Вступите в выбранном такте. Пульс и показ нот считаются помощью.");
   action(box,"Играть дальше",()=>start(false)).disabled=!can(flow);
   action(box,"С подсказкой нот",()=>start(true)).disabled=!can(flow);
 }

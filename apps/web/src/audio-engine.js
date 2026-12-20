@@ -984,5 +984,6 @@ export class AudioEngine {
     oscillator.connect(gain).connect(this.output());
     oscillator.start(time);
     oscillator.stop(time + 0.05);
+    return oscillator;
   }
 }

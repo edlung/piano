@@ -36,11 +36,13 @@ for(const id of ids){
   let waiting=0,whole=0,sameDay=0,variants=0,disabled=0;
   for(const edge of both){
     const state=success(item,edge);
-    const week=followUp(state,t+86400000);
+    // The win is recorded 1 ms after the start. Advance exactly 24 h from the win.
+    const now=state.fragments[1].at+86400000;
+    const week=followUp(state,now);
     waiting+=week.joints.filter(j=>j.waiting).length;
-    if(unfinished(state,midi,today,600)[0]?.full)whole++;
+    if(unfinished(state,midi,today,600,now)[0]?.full)whole++;
     const run={id:crypto.randomUUID(),at:t+60000,rows:[{ref:reference(item),status:"full",issues:[]}]};
-    const first=followUp({...state,history:[run]},t+86400000).joints[0];
+    const first=followUp({...state,history:[run]},now).joints[0];
     if(first?.run===run.at&&first.independent)sameDay++;
   }
   for(const j of joins)for(const p of phrases(score,j,screen)){

@@ -1,3 +1,4 @@
+import {reportsFor,enrich} from "./flow-summary.js";
 import {submission} from "./programme-events.js";
 
 // The catalogue is an acknowledged, append-only server snapshot. Never advance
@@ -13,7 +14,7 @@ export function appointments(state,catalogue){
   const keys=new Set([...Object.keys(old),...Object.keys(dates)]);
   return [...keys].filter(k=>dates[k]!==old[k]).map(k=>{
     const [run,slot,bar]=k.split("/");
-    return {run,slot:Number(slot),bar:Number(bar),day:dates[k]??null};
+    return {run,slot:Number(slot),bar:Number(bar),day:dates[k]??null,previous:old[k]??null};
   });
 }
 // A peer clock can lag behind its parent. Preserve the supplied order for
@@ -41,10 +42,15 @@ export async function exchange(fetchJson,start,pending,valid,close=null){
   let items=start.catalogue??[];
   let item=delta(pending,items),conflict=false;
   const agenda=appointments(pending,items);
+  const asked=agenda.slice();
   const runs=item?.history.slice()??[];
   const steps=orderedQueue(item?.steps??[],e=>e.attempt,e=>e.proof?.parent?[e.proof.parent]:[]);
   const sent=new Set(items.find(p=>p.id===pending?.programId)?.fragments?.map(e=>e.uid));
   const queue=orderedQueue((pending?.fragments??[]).filter(e=>!sent.has(e.uid)),e=>e.uid,e=>e.parents);
+  if(pending){
+    for(const e of queue)sent.add(e.uid);
+    queue.push(...reportsFor(pending.history,sent));
+  }
   let at=0;
   for(let page=0;page<1024;page++){
     if(!valid())throw Error("Profile changed");
@@ -59,7 +65,7 @@ export async function exchange(fetchJson,start,pending,valid,close=null){
     const bookings=item&&!runs.length?agenda.splice(0,128):[];
     const fragments=conflict?[]:queue.slice(at,at+512);
     const reply=await fetchJson("/api/practice/programmes",{method:"POST",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify({item,cursors,v24:true,v26:true,close,bookings,positions,fragments})});
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({item,cursors,v24:true,v26:true,v27:true,close,bookings,positions,fragments})});
     if(!valid())throw Error("Profile changed");
     at+=fragments.length;close=null;conflict||=!!reply.conflict;
     items=reply.items.map(p=>{
@@ -76,7 +82,18 @@ export async function exchange(fetchJson,start,pending,valid,close=null){
       item={...item,revision:current.revision,history:[],steps:[]};
     }else{
       item=null;
-      if(!reply.more)return {items,conflict};
+      if(!reply.more){
+        const changed=items.find(p=>p.id===pending?.programId);
+        if(changed&&!conflict&&asked.length){
+          const clash={};
+          for(const b of asked){
+            const key=[b.run,b.slot,b.bar].join("/");
+            if((changed.period?.bookings?.[key]??null)!==b.day)clash[key]=b.day;
+          }
+          if(Object.keys(clash).length)changed.dateChoices=clash;
+        }
+        return {items:items.map(p=>({...p,history:enrich(p.history,p.fragments)})),conflict};
+      }
     }
   }
   throw Error("Incomplete programme history");

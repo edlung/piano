@@ -124,6 +124,7 @@ class ClosePeriod(Strict):
 
 
 class Booking(Strict):
+    previous: Day | None = None
     run: Identity
     slot: int = Field(ge=0, le=2)
     bar: Bar
@@ -135,6 +136,7 @@ class Delivery(Strict):
     positions: dict[Identity, FragmentCursor] | None = Field(default=None, max_length=100)
     v24: bool = False
     v26: bool = False
+    v27: bool = False
     close: ClosePeriod | None = None
     bookings: list[Booking] = Field(default_factory=list, max_length=512)
     cursors: dict[Identity, Cursor] | None = Field(default=None, max_length=100)
@@ -346,6 +348,10 @@ def with_periods(raw: str, evidence: str, vault: str, change: Delivery) -> tuple
                 ):
                     raise HTTPException(422, "Unknown appointment")
                 key = f"{b.run}/{b.slot}/{b.bar}"
+                if change.v27 and "previous" in b.model_fields_set and agenda.get(key) != b.previous:
+                    # A second client booked this slot while this device was offline.
+                    # Return the authoritative date for an explicit choice.
+                    continue
                 if b.day:
                     try:
                         date.fromisoformat(b.day)
@@ -379,6 +385,7 @@ def fragment_page(raw: str, change: Delivery, response: Reply) -> str:
         [] if response.conflict else change.fragments,
         change.positions,
         change.v26,
+        change.v27,
     )
     response.more |= more
     return result

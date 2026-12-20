@@ -79,7 +79,21 @@ export function programmeLibrary(app,active,get,store,recover,message){
     const fold=node("details",parent,"","programList");
     node("summary",fold,name+" · "+(state.conflict?"выберите порядок":state.dirty?"ожидает отправки":
       state.linked?"в библиотеке":"на устройстве"));
-    if(state.conflict)fold.open=true;
+    if(state.conflict||Object.keys(state.dateChoices??{}).length)fold.open=true;
+    for(const [key,date] of Object.entries(state.dateChoices??{})){
+      const [id,slot,bar]=key.split("/");
+      const title=state.history.find(h=>h.id===id)?.rows[Number(slot)]?.ref.title;
+      const group=node("div",fold,"","programTools");
+      node("small",group,(title??"Пьеса")+" · такт "+(Number(bar)+1)+". Устройства выбрали разные даты.");
+      const decide=value=>{
+        const dateChoices={...state.dateChoices},bookings={...state.bookings};
+        delete dateChoices[key];
+        if(value)bookings[key]=value;else delete bookings[key];
+        void store({...state,bookings,dateChoices});
+      };
+      action(group,"На устройстве · "+(date??"отменить"),()=>decide(date));
+      action(group,"В библиотеке · "+(state.bookings?.[key]??"отменить"),()=>decide(state.bookings?.[key]));
+    }
     const tools=node("div",fold,"","programTools");
     periodPanel(fold,state,store,closePeriod,active);
     const input=/** @type {HTMLInputElement} */(node("input",tools));

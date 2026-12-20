@@ -1,3 +1,4 @@
+import {pulseGuide} from "./flow-pulse.js";
 import {flowReport} from "./flow-report.js";
 import {sections} from "./keyboard-route.js";
 import {seamReport} from "./fragment-joins.js";
@@ -149,6 +150,7 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
   let playing=false,closed=false,timer=0,zero=0,index=0,opening=false;
   const count=Math.min(2.4,(map.beatToSeconds(piece.start+3)-start)/ratio);
   const elapsed=()=>audio.context.currentTime-zero;
+  const guide=pulseGuide(piece,map,audio,count,now,next);
   function attack(pitch,velocity,sustain=false,midi=true){
     if(closed||!playing||document.hidden||owner!==scope())return;
     const t=elapsed()-Number(app.state.latency?.latencyMs||0)/1000;
@@ -183,14 +185,8 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
     const value=t<0?"Отсчёт · "+Math.min(3,Math.ceil(-t*3/count)):"Такт "+(map.barAtBeat(beat).bar+1)+" · "+
       durationText(Math.ceil(Math.max(0,piece.seconds-t)));
     if(status.textContent!==value)status.textContent=value;
-    if(piece.mode==="flow"&&!piece.reading){
-      const pos=map.barAtBeat(beat);
-      const anchor=piece.anchor??piece.first;
-      const pulse=Math.floor(pos.beatInBar*pos.meter.denominator/4)+1;
-      const text=pos.bar<anchor?"Вход в такте "+(anchor+1):"Доля "+pulse+" · держите пульс";
-      if(now.textContent!==text)now.textContent=text;
-      return;
-    }
+    guide?.tick(t,zero,beat);
+    if(guide&&!piece.reading)return;
     if(!piece.reading){if(!now.textContent)now.textContent="Наизусть";return;}
     const list=piece.notes;
     while(index<list.length&&list[index].startBeat<beat-.22)index++;
@@ -214,7 +210,7 @@ export function perform(parent,app,piece,title,finish,countTime=true,compare=nul
   window.addEventListener("blur",blur);
   function cleanup(){
     if(closed)return;
-    closed=true;clearInterval(timer);
+    closed=true;clearInterval(timer);guide?.stop();
     window.removeEventListener("piano:cc64",pedal);
     window.removeEventListener("blur",blur);
     if(piece.partner)audio.releaseVoices({generation:-4700});

@@ -72,7 +72,8 @@ export function withSeams(state,run){
   }
   return marks.length?mergeFragments(state.fragments,marks):state.fragments;
 }
-export function jointChecks(lists,runs,hints,now){
+export const oneDay=24*3600000;
+export function jointChecks(lists,runs,hints,now,delay=0){
   const log=mergeFragments(...lists.map(p=>p.fragments));
   const seamResults=new Map(log.filter(e=>["seamMiss","seamUnknown"].includes(e.kind))
     .map(e=>[pieceKey(e.ref)+"/"+e.last+"/"+e.at,e.kind]));
@@ -82,21 +83,22 @@ export function jointChecks(lists,runs,hints,now){
     if(e.kind==="renew"){resets.set(key,e.at);continue;}
     if(e.kind!=="win"||!e.bridge||e.hand!=="both"||e.tempo!==e.ref.tempo)continue;
     const edge=key+"/"+e.last,prior=windows.get(edge);
-    if(prior&&e.at<=prior.deadline&&!(resets.get(key)>prior.at&&prior.run&&e.at>prior.run))continue;
+    if(prior&&e.at<=prior.deadline&&(delay||!(resets.get(key)>prior.at&&prior.run&&e.at>prior.run)))continue;
     const deadline=e.at+weekLength;
     const all=runs.get(key)??[];
     const assistance=[e.first,e.last].flatMap(b=>hints.get(key+"/"+b)??[]);
-    const candidates=all.filter(x=>x.run.at>e.at&&x.run.at<=deadline);
+    const dueAt=e.at+delay;
+    const candidates=all.filter(x=>x.run.at>e.at&&x.run.at>=dueAt&&x.run.at<=deadline);
     const totals=new Map();
     for(const x of candidates)totals.set(x.run.at,(totals.get(x.run.at)??0)+1);
     const valid=t=>!assistance.includes(t)&&totals.get(t)===1&&seamResults.get(edge+"/"+t)!=="seamUnknown";
-    const first=candidates.findLast(x=>valid(x.run.at))??candidates.at(-1);
+    const first=delay?candidates.at(-1):candidates.findLast(x=>valid(x.run.at))??candidates.at(-1);
     const at=first?.run.at;
     const helped=assistance.some(t=>t>=e.at&&t<=(at??now));
     const seam=seamResults.get(edge+"/"+at);
-    const disputed=first?!valid(at):all.some(x=>x.run.at===e.at);
+    const disputed=first?!valid(at):!delay&&all.some(x=>x.run.at===e.at);
     const clear=!!first&&seam!=="seamMiss"&&!first.row.issues?.some(i=>i.bar===e.first||i.bar===e.last);
-    const item={key,ref:e.ref,last:e.last,deadline,at:e.at,run:at,disputed,helped,clear,waiting:!first&&now<=deadline,
+    const item={key,ref:e.ref,last:e.last,deadline,dueAt,at:e.at,run:at,disputed,helped,clear,waiting:!first&&now<=deadline,
       independent:clear&&!disputed&&!helped&&!e.ref.reading,reading:e.ref.reading};
     attempts.push(item);windows.set(edge,item);
   }

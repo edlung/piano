@@ -1,1 +1,1 @@
-export const clientVersion="2.6.0";
+export const clientVersion="2.7.0";

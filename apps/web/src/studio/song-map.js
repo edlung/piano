@@ -70,6 +70,10 @@ export function songMap(parent,parts,session,count,select,at,changed,listen,trai
     const preview=node("div",options,"","pianoButtons");
     const decision=node("small",options);
     const updateOptions=phrasingOptions(options,first,last,right.last,other,listen,move);
+    if(updateOptions){
+      const state=node("small",options,"Сравните исходное звучание и два акцента. Карта изменится после выбора.");
+      options.prepend(options.querySelector("summary"),state);
+    }
     targets.onchange=()=>{
       updateOptions?.();
       preview.replaceChildren();

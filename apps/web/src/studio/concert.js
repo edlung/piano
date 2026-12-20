@@ -15,8 +15,8 @@ import {reviewQueue,report} from "./concert-review.js";
 import {keyboardChoice,playable} from "./stage-keys.js";
 import {helpTargets,withHints} from "./concert-help.js";
 import {describeMap,mapOption,pinMap,updatePiece} from "./concert-map.js";
-import {mergeFragments} from "./fragment-events.js";
-import {legacyProgress,barClip} from "./keyboard-route.js";
+import {mergeFragments,makeEvent,forItem} from "./fragment-events.js";
+import {legacyProgress,barClip,sections} from "./keyboard-route.js";
 import {keyboardJourney} from "./fragment-trainer.js";
 import {pins} from "./offline.js";
 
@@ -299,7 +299,15 @@ export function concertPanel(parent,app,open=false){
     report(body,state,app,{listen,practice,back,left,changed,samples,direct,whole,returnToDay:!!intent,
       wholeIntent:direct&&intent?.whole,
       home,
-      recover:(item,bar)=>{routeOpen={id:pieceKey(reference(item)),bar,launch:true};draw();},
+      recover:(item,bar,hand,backBar)=>{routeOpen={id:pieceKey(reference(item)),bar,hand,backBar,launch:true};draw();},
+      schedule:(item,date)=>{
+        const rows=forItem(state.fragments,item);
+        const part=sections(item.score)[0];
+        if(part){
+          const event=makeEvent(item,rows,part,"book",0,item.score.tempo,false,date);
+          return store({...state,fragments:mergeFragments(state.fragments,[event])});
+        }
+      },
       book:(id,date)=>store({...state,bookings:{...state.bookings,[id]:date}},()=>back(request)),
       protect:(pending,done)=>store(withHints(state,pending),()=>done(state.steps)),
       save:(steps,code,after=null)=>{

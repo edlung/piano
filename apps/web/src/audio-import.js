@@ -330,7 +330,8 @@ export function estimateMessage(budget) {
   if(!budget || budget.unknown || typeof budget.ready!=="boolean")
     return "Не удалось проверить место. Повторите позже или откройте MIDI.";
   const copy=Number.isFinite(budget.snapshotMiB)?" Минимум для следующей копии · "+budget.snapshotMiB+" МиБ.":"";
-  if(budget.ready)return "Места хватает · нужно около "+budget.requiredMiB+" МиБ на "+budget.duration+" с."+copy;
+  const left=Number.isFinite(budget.afterImportMiB)?" С учётом резерва останется "+budget.afterImportMiB+" МиБ.":"";
+  if(budget.ready)return "Места хватает · нужно около "+budget.requiredMiB+" МиБ на "+budget.duration+" с."+copy+left;
   const advice=budget.shorterSeconds?"Выберите отрывок до "+budget.shorterSeconds+" с.":
     "Сокращение отрывка на сервере не поможет. Выберите меньший файл.";
   return "Не хватает "+budget.missingMiB+" МиБ. "+advice+" Можно открыть MIDI или отложить импорт."+copy;

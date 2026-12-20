@@ -1,5 +1,9 @@
+import {original} from "./flow-practice.js";
 import {legacyProgress,sectionScore,sections} from "./keyboard-route.js";
 import {bridges,duration,restorePart,shorter,phrases} from "./continuity.js";
+import {followUp} from "./recital-week.js";
+import {civilDay} from "./review-calendar.js";
+import {diaryZone} from "./diary.js";
 import {fullRuns} from "./fragment-week.js";
 import {variant} from "./fragment-events.js";
 import {transitions} from "./fragment-joins.js";
@@ -16,7 +20,8 @@ const taskBudget=(app,task)=>app.clock.active()?left(app.clock.active()):task.mi
 export async function prepareDay(state,owner){
   return state?legacyProgress(state,owner):null;
 }
-export function unfinished(state,app,date,budget){
+export function unfinished(state,app,date,budget,now=Date.now()){
+  const waiting=followUp(state,now).retention.filter(g=>g.waiting&&!g.disputed&&g.dueAt<=now);
   const choices=[],history=fullRuns(state);
   for(const p of [state,...(state.others??[])]){
     if(p.run||p.conflict||!p.fragments?.length)continue;
@@ -30,11 +35,18 @@ export function unfinished(state,app,date,budget){
       const book=rows.filter(e=>e.kind==="book").at(-1);
       const runs=history.get(key)??[];
       const played=at=>runs.some(h=>h.run.at>at);
-      const due=book?.when<=date&&!played(book.at);
+      const verification=waiting.filter(g=>g.key===key);
+      const booked=book&&!runs.some(h=>h.run.at>book.at&&civilDay(new Date(h.run.at),diaryZone())>=book.when);
+      const scheduled=booked&&book.when<=date;
+      const due=scheduled||verification.length>0&&!(booked&&book.when>date);
       const target=item.score.tempo;
       const ready=parts.every(part=>achieved(rows,part,tempo).target);
       const joins=transitions(item.score,parts);
-      const resume=restorePart(item.score,parts,joins,last);
+      const won=last.kind==="flowWin"&&!played(last.at);
+      const retry=last.kind==="flowMiss";
+      const legacyWin=last.kind==="move"&&last.bridge&&rows.some(e=>e.kind==="win"&&e.at>last.at&&
+        e.tempo===tempo&&e.bridge&&tag(e)===tag(last)&&!e.parents.length);
+      const resume=legacyWin?null:won?original(item.score,parts,joins,last)??parts[index]:restorePart(item.score,parts,joins,last);
       const done=position.target===parts.length;
       const recent=rows.findLast(e=>e.kind==="win"&&e.tempo===target);
       if(!conflicts.length&&!due&&!resume&&done&&recent&&played(recent.at))continue;
@@ -44,13 +56,15 @@ export function unfinished(state,app,date,budget){
       const canPlay=playable(item.score,app);
       const canFinish=canPlay&&duration(item.score)<=budget;
       const manual=resume&&available(resume);
-      const offer=done&&ready&&!bridge&&recent&&!played(recent.at)&&(!book||book.at<recent.at);
+      const offer=done&&ready&&!bridge&&recent&&!played(recent.at)&&!booked;
       const roomForBoth=joint&&duration(sectionScore(item.score,joint.part,tempo))+duration(item.score)<=budget;
-      const full=!conflicts.length&&!manual&&canFinish&&(due||offer&&!roomForBoth);
+      const full=!conflicts.length&&canFinish&&(scheduled||won&&last.returnTo?.mode==="whole"||!manual&&(due||offer&&!roomForBoth));
       if(!conflicts.length&&!resume&&!due&&!full&&!bridge&&done&&(!offer||!canPlay&&!joint)&&book?.when>date)continue;
       let part=manual?resume:bridge||joint?.part||parts[index];
       let reason=manual&&item.notice?item.notice:manual?"Последнее выбранное упражнение. Начнём с отсчёта.":resume?"Место сохранено для MIDI.":
         part===joint?.part?joint.reason:!canPlay&&done?"Для общей проверки подключите MIDI. Пока можно закрепить партию.":"";
+      if(won)reason=full?"Вход отработан. Вернитесь к полному исполнению.":"Вход отработан. Проверьте фразу без ориентира.";
+      if(retry&&manual)reason="В прошлый раз был пропуск. Повторим вход с отсчётом.";
       if(!full&&done&&!manual&&!bridge&&!joint&&!canPlay&&joins.length){
         const focus=joins.at(-1);
         part=phrases(item.score,focus,app).find(p=>p.last-p.first>1&&available(p)&&!achieved(rows,p,tempo).target)??focus;
@@ -63,30 +77,32 @@ export function unfinished(state,app,date,budget){
         part=brief.part;score=brief.score;
         reason=duration(score)>budget?"Продолжите здесь завтра или сыграйте сверх времени.":"С отсчётом успеем сыграть короткий фрагмент.";
       }
-      choices.push({p,item,key,rows,position,part,score,due,full,reason,canPlay,conflict:!!conflicts.length});
+      if(due&&verification.length)reason="Проверим в пьесе · "+verification.map(g=>g.last+" → "+(g.last+1)).join(", ")+". "+(full?"Сыграйте переход без помощи.":!canPlay?"Нужен MIDI. Можно поработать по рукам.":"Полный прогон остаётся в плане.");
+      choices.push({p,item,key,rows,position,part,score,due,scheduled,full,reason,canPlay,won,retry:retry&&manual,conflict:!!conflicts.length});
     }
   }
-  return choices.sort((a,b)=>Number(!!b.due)-Number(!!a.due)||b.position.last.at-a.position.last.at);
+  return choices.sort((a,b)=>Number(!!b.scheduled)-Number(!!a.scheduled)||Number(!!b.due)-Number(!!a.due)||b.position.last.at-a.position.last.at);
 }
 export function launchPart(app,state,next,task){
   if(state.id!=="concert:"+scope())return;
   if(!app.clock.active())app.clock.begin(task.minutes);
   app.repairIntent={programId:next.p.programId,fragment:next.key,full:next.full,previous:state.programId,
-    owner:scope(),exercise:tag(next.part),tempo:next.score.tempo,range:{first:next.part.first,last:next.part.last,hand:next.part.hand,mode:variant(next.part),anchor:next.part.anchor}};
+    owner:scope(),exercise:tag(next.part),tempo:next.score.tempo,range:{first:next.part.first,last:next.part.last,hand:next.part.hand,mode:variant(next.part),anchor:next.part.anchor,guide:next.part.guide,returnTo:next.part.returnTo}};
   app.openProgram=true;app.open("repertoire");
 }
 export function showPart(area,app,state,next,task,actions,replace,local,refresh){
   const {p,item,position,part,score,full,conflict}=next;
-  const name=full?"Сыграть "+item.title+" целиком":part.bridge?(part.first===position.last.first&&position.last.bridge?"Продолжить переход ":"Соединить такты ")+(part.first+1)+" → "+(part.last+1):
+  const name=full?"Сыграть «"+item.title+"» целиком":next.won?"Вернуться к фразе":next.retry?"Повторить вход · такт "+((part.anchor??part.first)+1):part.bridge?(part.first===position.last.first&&position.last.bridge?"Продолжить переход ":"Соединить такты ")+(part.first+1)+" → "+(part.last+1):
     part.mode==="flow"?"Играть дальше":part.mode==="chain"?"Сыграть фразу":"Продолжить с такта "+(part.first+1);
   const bpm=Math.round(createTimeMap(score).bpmAtBeat(score.start??0)*score.tempo/100);
-  const mode=score.reading?"с нотами":"наизусть";
+  const mode=score.reading||!full&&part.mode==="flow"&&(part.guide&8)?"с нотами":
+    !full&&part.mode==="flow"&&((part.guide??5)&3)?"с пульсом":"наизусть";
   node("small",area,full?"Сегодня · полный прогон":"Продолжить по частям","academyKicker");
   node("strong",area,item.title+" · "+(full?"целиком":rangeName(part.first,part.last).toLowerCase()));
   node("small",area,(full?"Обе руки":hands[part.hand])+" · "+mode+" · "+score.tempo+" % · цель "+item.score.tempo+" % · "+bpm+" уд/мин");
   node("small",area,p.name+" · "+durationText(Math.ceil(score.seconds+2.4))+" с отсчётом"+
     (p.dirty?" · ожидает отправки":""));
-  if(next.reason&&!conflict&&!full)node("small",area,next.reason);
+  if(next.reason&&!conflict&&(!full||next.due||next.won))node("small",area,next.reason);
   if(conflict)node("small",area,"Устройства выбрали разные места. Выберите, откуда продолжить.");
   if(next.due&&!full&&!next.reason)node("small",area,"Сегодня назначена вся пьеса. Проверьте MIDI и время занятия.");
   const positionDay=dayHere();
@@ -96,7 +112,7 @@ export function showPart(area,app,state,next,task,actions,replace,local,refresh)
     launchPart(app,state,next,task);
   },"primaryButton dayStart");
   node("small",area,"Разобрано · "+position.done+" из "+position.marks.length+" · на цели "+position.target+
-    (full?"":part.bridge?" · затем обеими руками":part.first?" · дальше проверим переход":" · дальше следующий фрагмент"),"reviewNext");
+    (full||next.won||next.retry||part.mode==="flow"?"":part.bridge?" · затем обеими руками":part.first?" · дальше проверим переход":" · дальше следующий фрагмент"),"reviewNext");
   actions(task);
   const box=node("div",area,"","reviewTools");
   if(!conflict&&!full&&next.canPlay)action(box,"Сразу целиком"+(duration(item.score)>taskBudget(app,task)?" · сверх времени":""),
