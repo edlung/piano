@@ -1,5 +1,7 @@
 # Piano Trainer 1.9
 
+[План развития 2.0 · От первой фразы до выступления](reports/roadmap-2.0/README.md) · [Проверка удобства и оценки в 1.9](reports/roadmap-2.0/CHECKS.md)
+
 [Что нового в 1.9 и как это проверено](reports/roadmap-1.9/RESULTS.md) · [Результаты по 22 пьесам](reports/roadmap-1.9/benchmark.tsv)
 
 [План развития 1.9 · Сегодня, завтра и наизусть](reports/roadmap-1.9/README.md) · [Проверки перед планированием](reports/roadmap-1.9/CHECKS.md)
