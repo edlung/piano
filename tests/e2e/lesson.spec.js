@@ -61,8 +61,13 @@ test("a pause and a faster ending leave the next pass whole",async({page})=>{
   await page.keyboard.press("2");
   await expect(page.locator("#modeSelect")).toHaveValue("practice");
   const play=page.locator("#play"),timeline=page.locator("#timeline"),card=page.locator("#resultCard");
+  // An attempt in which nothing was pressed is not recorded at all.
+  const press=()=>page.locator('.key[data-pitch="72"]').evaluate(el=>{
+    for(const type of ["pointerdown","pointerup"])el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
+  });
   await play.click();
   await expect.poll(async()=>Number(await timeline.getAttribute("aria-valuenow"))).toBeGreaterThan(2);
+  await press();
   await page.keyboard.press("Space");
   await expect(page.locator("#practiceSummary")).toContainText("Пауза");
   await page.keyboard.press("Space");
@@ -76,6 +81,7 @@ test("a pause and a faster ending leave the next pass whole",async({page})=>{
   await page.locator("#resultCloseButton").click();
   await play.click();
   await expect(card).toBeHidden();
+  await press();
   await expect(card).toBeVisible();
   expect((await diary(page)).at(-1).partial).toBeUndefined();
   await expect(page.locator("#attemptCount")).toHaveText("2");
@@ -355,7 +361,7 @@ for(const layout of ["motion","classic"]){
     if(layout==="classic")await classicWorkspace({page});
     await page.goto("/");
     await page.locator("#midiFile").setInputFiles({name:"scale.mid",mimeType:"audio/midi",buffer:exercise([60])});
-    await expect(page.locator("#songTitle")).toContainText("scale");
+    await expect(page.locator("#songTitle")).toContainText("Scale");
     await page.locator("#modeSelect").selectOption("wait",{force:true});
     await page.locator(layout==="classic"?"#playButton":"#play").click();
     await key(page,60);

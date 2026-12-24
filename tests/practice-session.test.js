@@ -247,10 +247,7 @@ function identity(overrides = {}) {
   const passed = practice.passedChunks(notes, chunks);
   assert.deepEqual(passed.map(({ chunkId, hits, misses }) => [chunkId, hits, misses]), [["first", 2, 0], ["second", 1, 1]]);
 
-  practice.recordResult({ chunkId: "__full__", summary: { accuracy: 60, hits: 3, misses: 1, extras: 0 }, tempoPercent: 100 });
-  for (const { chunkId, hits, misses, noteIds } of passed) {
-    practice.recordResult({ chunkId, summary: { accuracy: 100, hits, misses, extras: 0 }, tempoPercent: 100, within: noteIds });
-  }
+  practice.recordResult({ chunkId: "__full__", summary: { accuracy: 60, hits: 3, misses: 1, extras: 0 }, tempoPercent: 100, passed });
   assert.equal(attemptCount(practice.progress), 1, "one sitting, one attempt");
   assert.equal(practice.progress.chunks.first.mastered, true);
   assert.deepEqual(Object.keys(practice.progress.chunks.second.problemNotes).sort(), ["r2", "r3"]);

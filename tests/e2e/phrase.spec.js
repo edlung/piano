@@ -168,6 +168,10 @@ for(const [width,height] of [[320,568],[390,844],[844,390]]) {
     await page.setViewportSize({width,height});
     await load(page,[note(60,0),note(64,.4),note(67,.8),note(72,1.2,.1)]);
     await perform(page);
+    // One press is enough: an attempt without any has nothing to review.
+    await page.locator('.key[data-pitch="60"]').evaluate(key=>{
+      for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
+    });
     await page.locator("#resultReview").click();
     await expect(page.locator(".phraseBlock")).toBeVisible();
     expect(await page.locator(".studioContent").evaluate(d=>d.scrollWidth-d.clientWidth)).toBeLessThanOrEqual(1);

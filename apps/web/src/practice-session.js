@@ -195,26 +195,30 @@ export function createPracticeSession({ storage = null } = {}) {
     },
 
     /**
-     * Record one finished attempt against the chunk it was played on.
-     * `within` holds the note ids of a chunk played as part of a longer run.
-     * @param {{chunkId: string, summary: any, tempoPercent: number, identity?: any, within?: Set<string>|null}} result
+     * Record one finished attempt against the chunk it was played on, and
+     * against the chunks `passed` on the way (see passedChunks): a good run of
+     * the whole piece must not leave its fragments untouched.  One attempt is
+     * one write, so it is stored whole or not at all.
+     * @param {{chunkId: string, summary: any, tempoPercent: number, identity?: any,
+     *   passed?: Array<{chunkId: string, expected: number, hits: number, misses: number, extras: number, noteIds: Set<string>}>}} result
      */
-    recordResult({ chunkId, summary, tempoPercent, identity, within = null }) {
+    recordResult({ chunkId, summary, tempoPercent, identity, passed = [] }) {
       const errors = this.noteErrors();
-      progress = recordAttempt(
-        progress,
-        chunkId,
-        summary,
-        tempoPercent,
-        within
-          ? {
-            missedNoteIds: [...errors.missedNoteIds].filter((id) => within.has(id)),
-            timingErrorsByNote: new Map([...errors.timingErrorsByNote].filter(([id]) => within.has(id))),
-          }
-          : errors,
-        identity,
-        { passing: within !== null },
-      );
+      progress = recordAttempt(progress, chunkId, summary, tempoPercent, errors, identity);
+      for (const { chunkId: id, expected, hits, misses, extras, noteIds } of passed) {
+        progress = recordAttempt(
+          progress,
+          id,
+          { accuracy: Math.round((hits / expected) * 100), hits, misses, extras },
+          tempoPercent,
+          {
+            missedNoteIds: [...errors.missedNoteIds].filter((note) => noteIds.has(note)),
+            timingErrorsByNote: new Map([...errors.timingErrorsByNote].filter(([note]) => noteIds.has(note))),
+          },
+          identity,
+          { passing: true },
+        );
+      }
       save();
       return progress;
     },

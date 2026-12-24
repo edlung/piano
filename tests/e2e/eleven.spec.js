@@ -40,7 +40,7 @@ async function piano(p,length=10,name="Piece") {
   const rightHand=Array.from({length},(_,i)=>({startBeat:i,durationBeats:.95,pitch:60,velocity:85}));
   const data=writeArrangementMidi({tempoEvents:[{beat:0,bpm:100}]},{leftHand:[],rightHand});
   await p.locator("#midiFile").setInputFiles({name:name+".mid",mimeType:"audio/midi",buffer:Buffer.from(data)});
-  await expect(p.locator("#title")).toHaveText(name);
+  await expect(p.locator("#title")).toHaveText(name.replaceAll("-"," "));
 }
 
 test("five durations and a short override keep the profile unchanged",async({page})=>{
@@ -142,7 +142,7 @@ test("a saved long phrase resumes in another browser and an unsaved version is n
     const other=await ctx.newPage();await visit(other);await account(other,user,pass);await close(other);await home(other);
     await expect(other.locator(".dayStart")).toHaveText("Открыть сохранённую версию");
     await click(other,".dayStart");
-    await expect(other.locator("#title")).toHaveText("Private-Work");
+    await expect(other.locator("#title")).toHaveText("Private Work");
     await expect(other.locator("#tempoSlider")).toHaveValue("60");
     await expect(other.locator("#chunkSelect")).toHaveValue("__bars__");
     await note(other);await click(other,"#play");await home(other);

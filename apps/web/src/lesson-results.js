@@ -68,24 +68,6 @@ export function createLessonResults({
       isLearned(practice.progress, doc.arrangement?.practiceChunks ?? []);
   }
 
-  /**
-   * Played through as part of something longer, a fragment counts all the
-   * same: a good run of the whole piece must not leave its fragments untouched.
-   */
-  function creditFragments(tempoPercent) {
-    const own = selectedChunk().id;
-    const passed = practice.passedChunks(targetNotes(), (doc.arrangement?.practiceChunks ?? []).filter((chunk) => chunk.id !== own));
-    for (const { chunkId, expected, noteIds, hits, misses, extras } of passed) {
-      practice.recordResult({
-        chunkId,
-        summary: { accuracy: Math.round((hits / expected) * 100), hits, misses, extras },
-        tempoPercent,
-        identity: progressIdentity(),
-        within: noteIds,
-      });
-    }
-  }
-
   function finishPractice() {
     onFinish();
     state.attempt.pause();
@@ -142,8 +124,9 @@ export function createLessonResults({
         summary,
         tempoPercent: tempo,
         identity: progressIdentity(),
+        passed: practice.passedChunks(targetNotes(),
+          (doc.arrangement?.practiceChunks ?? []).filter((chunk) => chunk.id !== selectedChunk().id)),
       });
-      creditFragments(tempo);
     }
     if (result) result.learned = !learnedBefore && pieceLearned();
     updateSaveWarning();
