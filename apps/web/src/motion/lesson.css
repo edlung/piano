@@ -1,9 +1,11 @@
 .motion .key .fingerHint {
-  position:absolute; left:50%; bottom:17%; translate:-50% 0; z-index:3;
+  position:absolute; left:50%; bottom:calc(10% - 4px); translate:-50% 0; z-index:3;
   display:grid; place-items:center; color:white; background:#141426df; width:min(21px,94%);
   aspect-ratio:1; border-radius:50%; line-height:1; font-size:clamp(9px,1.2vw,13px); font-weight:700;
   box-shadow:0 1px 5px #0004; pointer-events:none;
 }
+/* The number stands where the name was; the falling note still carries it. */
+.motion .key:has(.fingerHint) .keyLabel {visibility:hidden}
 .motion .key.black .fingerHint {bottom:9%;}
 .motion:not(.reduced) .fingerHint {animation:fingerIn .24s var(--ease);}
 @keyframes fingerIn {from {opacity:.1;transform:translateY(-9px) scale(.8);}to {opacity:1;transform:none;}}

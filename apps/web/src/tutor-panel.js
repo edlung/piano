@@ -34,6 +34,8 @@ import { nextTutorChunk, tutorExercises, tutorMessage } from "./tutor.js";
  * @param {() => Promise<void>} deps.startPlayback
  * @param {() => void} deps.draw
  * @param {(chunk: object) => string} [deps.chunkDisplayName] how a fragment is named
+ * @param {(beat: number) => string} [deps.placeOf] names a place in the music ("такт 3")
+ * @param {(from: number, to: number) => void} [deps.selectBeats] selects the bars around a spot
  */
 export function createTutorPanel(deps) {
   const {
@@ -64,7 +66,7 @@ export function createTutorPanel(deps) {
       elements.exerciseList.hidden = true;
       return;
     }
-    const exercises = tutorExercises(chunk.id, practice.progress, doc.arrangement);
+    const exercises = tutorExercises(chunk.id, practice.progress, doc.arrangement, { placeOf: deps.placeOf });
     if (exercises.length === 0) {
       elements.exerciseList.hidden = true;
       return;
@@ -114,9 +116,14 @@ export function createTutorPanel(deps) {
     if (exercise.chunkId) {
       elements.chunkSelect.value = exercise.chunkId;
       state.beatAtStart = selectedChunk().startBeat;
+    } else if (Number.isFinite(exercise.targetEndBeat)) {
+      // Otherwise it is about one spot: just the bars around it.
+      deps.selectBeats?.(exercise.targetStartBeat, exercise.targetEndBeat);
     }
     setTempoPercent(exercise.recommendedTempo);
     elements.handModeSelect.value = exercise.recommendedHandMode;
+    // Progress is kept per hand: the change has to be heard, not only shown.
+    elements.handModeSelect.dispatchEvent?.(new Event("change"));
     setLoopEnabled(Number(exercise.recommendedLoops || 1) > 1);
     elements.modeSelect.value = "practice";
     updateHarmonyUi();
@@ -130,16 +137,21 @@ export function createTutorPanel(deps) {
     const chunks = doc.arrangement?.practiceChunks ?? [];
     const next = nextTutorChunk(chunks, practice.progress);
     elements.tutorMessage.textContent = tutorMessage(chunks, practice.progress, deps.chunkDisplayName ?? null);
-    elements.focusChunk.disabled = !next;
+    // Every fragment is there: what is left is the piece they make.
+    const whole = !next && chunks.length > 1;
+    elements.focusChunk.disabled = !next && !whole;
+    elements.focusChunk.hidden = chunks.length > 0 && !next && !whole;
+    elements.focusChunk.textContent = whole ? "Выбрать всю пьесу" : "Перейти к этому фрагменту";
     updateExercises();
   }
 
   function selectFocus() {
-    const next = nextTutorChunk(doc.arrangement?.practiceChunks ?? [], practice.progress);
-    if (!next) {
+    const chunks = doc.arrangement?.practiceChunks ?? [];
+    const next = nextTutorChunk(chunks, practice.progress);
+    if (!next && chunks.length < 2) {
       return;
     }
-    elements.chunkSelect.value = next.chunkId;
+    elements.chunkSelect.value = next?.chunkId ?? "__full__";
     state.beatAtStart = selectedChunk().startBeat;
     updateHarmonyUi();
     updateProgressUi();

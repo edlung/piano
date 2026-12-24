@@ -2,7 +2,7 @@ import { zoomPitchWindow, fitPitchWindow, keyMetrics } from "../pitch-window.js"
 import { neededPitchRange } from "../sample-cache.js";
 import { elements } from "./elements.js";
 import { isBlackPitch, pitchName, barSelectionLabel, formatSemitones, clampBeat, timelineStep } from "../piano-utils.js";
-import { songSummaryLine, plural, WORDS, fragmentOptionLabel, difficultyLabel, formatClock } from "../ux-format.js";
+import { songSummaryLine, plural, WORDS, fragmentOptionLabel, difficultyLabel, formatClock, readableTitle } from "../ux-format.js";
 import { MAX_VISIBLE_BEATS } from "../piano-roll-view.js";
 
 /** @param {import("./api.ts").Player} player */
@@ -87,13 +87,13 @@ export function createViewport(player) {
   function updateUi() {
     const song = doc.song;
     const arrangement = doc.arrangement;
-    elements.songTitle.textContent = song.title;
+    elements.songTitle.textContent = readableTitle(song.title);
     elements.songMeta.textContent = songSummaryLine({
       seconds: doc.timeMap.beatToSeconds(songEndBeat()),
       bars: songBarCount(),
       difficulty: arrangement.summary?.estimatedDifficulty ?? null,
     });
-    document.title = `${song.title} — Piano Trainer`;
+    document.title = `${readableTitle(song.title)} — Piano Trainer`;
     elements.startScreen.hidden = true;
     document.body.classList.remove("noDocument");
     elements.play.disabled = false;

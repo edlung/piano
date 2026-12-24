@@ -168,7 +168,7 @@ test("a paused duet survives a speed change, restores the original loop and reme
   await expect(page.locator("#playButton")).toHaveAttribute("aria-label","Воспроизвести");
   await expect(page.locator("#loopSelect")).toHaveAttribute("aria-pressed","false");
   await page.locator("#speed").click();
-  await page.getByRole("button",{name:"0.75×"}).click();
+  await page.getByRole("button",{name:"75 %"}).click();
   await page.locator("#play").click();
   await expect(page.locator("#tempoSlider")).toHaveValue("75");
   await expect(page.locator(".duetMute")).toContainText("45 %");

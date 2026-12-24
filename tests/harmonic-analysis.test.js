@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { EXAMPLES } from "../apps/web/src/examples.js";
+import { parseMidi } from "../apps/web/src/midi.js";
 import { analyzeHarmony, estimateChords, estimateKey, formatChord } from "../apps/web/src/harmonic-analysis.js";
 
 const notes = [
@@ -19,6 +21,16 @@ const notes = [
 const key = estimateKey(notes);
 assert.equal(key.tonic, "C");
 assert.equal(key.mode, "major");
+
+// The built-in pieces are in C major, except Für Elise in A minor.  An evenly
+// spread one used to be called E minor (the profiles were summed, not
+// correlated).
+for (const { id, createMidi } of EXAMPLES) {
+  const found = estimateKey(parseMidi(createMidi().buffer, `${id}.mid`).notes);
+  assert.equal(`${found.tonic} ${found.mode}`, id === "elise" ? "A minor" : "C major", id);
+  assert.ok(found.confidence > 0.7 && found.confidence <= 1);
+}
+assert.equal(estimateKey([]).confidence, 0);
 
 const chords = estimateChords(notes, 4, 16);
 assert.deepEqual(chords.map(formatChord), ["C", "F", "G", "C"]);

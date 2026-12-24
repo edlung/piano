@@ -7,7 +7,7 @@ import { timingEvidence } from "./studio/teacher.js";
 import { reviewAttempt } from "./studio/phrase-data.js";
 import { technique } from "./studio/mentor.js";
 import { loopStatus, shouldContinueLoop } from "./loop-practice.js";
-import { attemptResultModel, weakSpotsFromMisses, snapTempo } from "./ux-format.js";
+import { attemptResultModel, weakSpotsFromMisses, snapTempo, silentAttemptModel, isLearned } from "./ux-format.js";
 import { renderHistory, renderResultCard } from "./app-ui.js";
 import { analyseAttempt, coachTempo } from "./studio/coach.js";
 import { progressRange } from "./attempt-window.js";
@@ -17,7 +17,7 @@ import { recordSession, loadHistory } from "./practice-history.js";
 export function createLessonResults({
   doc, state, elements, practice, motion, targetNotes, barIndexAtBeat, selectedChunk,
   updatePracticeOverlay, setTempoPercent, startPlayback, chunkDisplayName, updateSaveWarning,
-  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson, dayRecord, retryRecital,
+  updateStats, announce, progressIdentity, updateUi, updateRecentProgress, drafts, syncLibrary, onFinish, onResult, onDismiss, onScore, gradeLesson, dayRecord, retryRecital, inputs,
 }) {
   const pulse=adaptivePulse();
   elements.metronomeToggle.addEventListener("change",pulse.reset);
@@ -29,6 +29,61 @@ export function createLessonResults({
   function playedTempo() {
     const slowest = state.attempt.minimumTempo;
     return Number.isFinite(slowest) ? slowest : Number(elements.tempoSlider.value);
+  }
+
+  /** An exercise of the course, or any step with a verdict of its own. */
+  function inLesson() {
+    if (typeof doc.song?.exerciseKind === "string" && doc.song.exerciseKind.startsWith("course-")) return true;
+    const { startBeat, endBeat } = selectedChunk();
+    const task = gradeLesson(barIndexAtBeat(startBeat), barIndexAtBeat(Math.max(startBeat, endBeat - 1e-6)),
+      elements.modeSelect.value, elements.handModeSelect.value);
+    return ["fixedEdition", "goalTempo", "passage", "recital", "week", "lesson", "duet", "memory"].some((key) => task[key]);
+  }
+
+  /**
+   * A graded attempt in which not one key reached the app: most often the
+   * piano is simply not connected, and "0 %" would blame the player.  A few
+   * notes let pass are just missed.
+   */
+  function nothingHeard() {
+    const { hits, misses, extras } = practice.stats;
+    return elements.modeSelect.value === "practice" && hits + extras === 0 && misses >= 4 && !inLesson();
+  }
+
+  function silentAttempt() {
+    const model = silentAttemptModel(inputs());
+    elements.practiceSummary.textContent = model.title;
+    announce(`${model.title}. ${model.help}`);
+    return {
+      silent: true, stars: 0, title: model.title, accuracyText: "", countsText: model.help, tempoChange: null,
+      weakText: null, nextAction: "repeat", weakSpots: [], review: null, partial: true, segment: false,
+      summary: { accuracy: 0, hits: 0, misses: 0, extras: 0 }, chunkId: selectedChunk().id, start: state.attempt.start,
+    };
+  }
+
+  /** The whole piece, both hands, clean and at the written tempo. */
+  function pieceLearned() {
+    const { handMode, evaluationMode } = progressIdentity();
+    return handMode === "both" && evaluationMode === "practice" &&
+      isLearned(practice.progress, doc.arrangement?.practiceChunks ?? []);
+  }
+
+  /**
+   * Played through as part of something longer, a fragment counts all the
+   * same: a good run of the whole piece must not leave its fragments untouched.
+   */
+  function creditFragments(tempoPercent) {
+    const own = selectedChunk().id;
+    const passed = practice.passedChunks(targetNotes(), (doc.arrangement?.practiceChunks ?? []).filter((chunk) => chunk.id !== own));
+    for (const { chunkId, expected, noteIds, hits, misses, extras } of passed) {
+      practice.recordResult({
+        chunkId,
+        summary: { accuracy: Math.round((hits / expected) * 100), hits, misses, extras },
+        tempoPercent,
+        identity: progressIdentity(),
+        within: noteIds,
+      });
+    }
   }
 
   function finishPractice() {
@@ -50,6 +105,12 @@ export function createLessonResults({
     // Short notes at the end can finish before the miss window expires.
     // Close the evaluation before computing its totals and per-note detail.
     practice.missesAt(targetNotes(),Number.POSITIVE_INFINITY);
+    if (nothingHeard()) {
+      pulse.reset();
+      updateStats();
+      showAttemptResult(silentAttempt());
+      return false;
+    }
     const expected = targetNotes().length;
     const setting = Number(elements.tempoSlider.value);
     const tempo = playedTempo();
@@ -74,12 +135,17 @@ export function createLessonResults({
     }
     const again = shouldContinueLoop(state.currentRepeat, state.repeatCount);
     const result = again ? null : buildAttemptResult(summary, { partial: false, tempoPercent: tempo, setting });
-    if(!summary.insight?.passage?.short && summary.insight?.recital?.complete!==false) practice.recordResult({
-      chunkId: progressRange(selectedChunk()),
-      summary,
-      tempoPercent: tempo,
-      identity: progressIdentity(),
-    });
+    const learnedBefore = pieceLearned();
+    if(!summary.insight?.passage?.short && summary.insight?.recital?.complete!==false) {
+      practice.recordResult({
+        chunkId: progressRange(selectedChunk()),
+        summary,
+        tempoPercent: tempo,
+        identity: progressIdentity(),
+      });
+      creditFragments(tempo);
+    }
+    if (result) result.learned = !learnedBefore && pieceLearned();
     updateSaveWarning();
     recordHistory(summary, tempo,{partial:summary.insight?.recital?.complete===false});
     onScore(summary,tempo,result?.review);
@@ -144,7 +210,7 @@ export function createLessonResults({
     const weakSpots = weakSpotsFromMisses(missedNotes, barIndexAtBeat);
     const model = attemptResultModel({ summary, tempoPercent: setting, partial, weakSpots });
     const review=reviewAttempt(doc,state,practice,elements.modeSelect.value,elements.handModeSelect.value,tempoPercent,partial);
-    return { ...model, review, weakSpots, summary, chunkId: selectedChunk().id, segment: false, start: null };
+    return { ...model, review, weakSpots, summary, chunkId: selectedChunk().id, segment: false, start: null, learned: false };
   }
 
   /** What was played before Stop, as an unfinished attempt. */
@@ -158,6 +224,9 @@ export function createLessonResults({
     if (hits + misses + extras === 0) {
       return null;
     }
+    if (!recital && nothingHeard()) {
+      return silentAttempt();
+    }
     const tempo = playedTempo();
     const summary = practice.summarize(hits + misses, tempo);
     recordHistory(summary, tempo, { partial: true,recital });
@@ -169,8 +238,12 @@ export function createLessonResults({
     state.lastResult = result;
     const chunks = doc.arrangement?.practiceChunks ?? [];
     const index = chunks.findIndex((chunk) => chunk.id === result.chunkId);
-    const hasNext = index >= 0 && index < chunks.length - 1;
-    const tip = result.segment ? "Оценён только сыгранный участок. Темп сохранён." : result.partial
+    // Fragment by fragment, and from the last one to the piece they make.
+    const last = index === chunks.length - 1;
+    const hasNext = index >= 0 && chunks.length > 1;
+    elements.resultNextButton.textContent = last ? "Сыграть целиком" : "Следующий фрагмент";
+    if (result.learned) result.title = "Пьеса выучена!";
+    const tip = result.learned ? "Целиком, чисто и в темпе оригинала." : result.segment ? "Оценён только сыгранный участок. Темп сохранён." : result.partial
       ? "Попытка не закончена, поэтому в прогресс не записана."
       : result.summary.message ?? sessionRecommendation(result.summary, "").text;
     renderResultCard(
@@ -197,10 +270,15 @@ export function createLessonResults({
     onResult(result.summary);
     const reviewButton=document.getElementById("resultReview");
     const take=result.summary.insight?.recital;
-    const silent=!!take?.silent;
+    const silent=!!take?.silent || !!result.silent;
     elements.resultAccuracy.parentElement.hidden=silent;
     elements.resultRetryButton.textContent=take?"Повторить":"Ещё раз";
-    elements.resultSlowerButton.hidden=!!take;
+    elements.resultSlowerButton.hidden=!!take || !!result.silent;
+    elements.resultInputButton.hidden=!result.silent;
+    if(result.silent) {
+      elements.resultStars.hidden=true;
+      elements.resultNextButton.hidden=true;
+    }
     if(take) {
       elements.resultNextButton.hidden=true;
       elements.resultSlowerButton.classList.remove("primaryButton");
@@ -251,12 +329,11 @@ export function createLessonResults({
   function playNextFragment() {
     const chunks = doc.arrangement?.practiceChunks ?? [];
     const index = chunks.findIndex((chunk) => chunk.id === state.lastResult?.chunkId);
-    const next = chunks[index + 1];
     hideResultCard();
-    if (!next) {
+    if (index < 0) {
       return;
     }
-    elements.chunkSelect.value = next.id;
+    elements.chunkSelect.value = chunks[index + 1]?.id ?? "__full__";
     elements.chunkSelect.dispatchEvent(new Event("change"));
     startPlayback();
   }

@@ -84,7 +84,7 @@ test("two devices share a position and keep both versions on conflict",async({br
   try {
     await visit(page);
     await page.locator("#speed").click();
-    await page.getByRole("button",{name:"0.75×"}).click();
+    await page.getByRole("button",{name:"75 %"}).click();
     await signIn(page,true);
     await button(page,"Добавить текущую пьесу").click();
     await expect(button(page,"Синхронизировать сейчас")).toBeVisible();

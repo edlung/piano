@@ -27,6 +27,7 @@ function mergeProgress(local,cloud) {
     const history=[...seen.values()].sort((x,y)=>x.at.localeCompare(y.at));
     chunks[key]={...a,bestAccuracy:Math.max(a.bestAccuracy,b.bestAccuracy),
       mastered:a.mastered||b.mastered,bestTempoPercent:Math.max(a.bestTempoPercent,b.bestTempoPercent),
+      ...((b.attempts>a.attempts?b:a).passing?{passing:(b.attempts>a.attempts?b:a).passing}:{}),
       attempts:Math.max(a.attempts,b.attempts,history.length),lastAttempt:history.at(-1),history:history.slice(-10)};
   }
   return {...local,chunks};

@@ -8,6 +8,7 @@
  * clean, and progress recorded under one identity is never read under another.
  */
 
+import { attemptCount } from "../apps/web/src/progress-store.js";
 import assert from "node:assert/strict";
 import { createPracticeSession } from "../apps/web/src/practice-session.js";
 
@@ -223,6 +224,37 @@ function identity(overrides = {}) {
   });
   assert.equal(practice.progress.chunks["chunk-1"].attempts, 1);
   assert.equal(practice.clearProgress(), true);
+}
+
+{
+  // A run through the whole piece credits every fragment played from its first
+  // note to its last, and counts as one attempt.
+  const storage = createStorage();
+  const practice = createPracticeSession({ storage });
+  practice.useDocument({ song: SONG, arrangement: ARRANGEMENT, identity: identity() });
+  const notes = [0, 1, 4, 5, 8].map((startBeat, index) => ({ id: `r${index}`, pitch: 60 + index, startBeat, durationBeats: 1 }));
+  const chunks = [
+    { id: "first", startBeat: 0, endBeat: 4 },
+    { id: "second", startBeat: 4, endBeat: 8 },
+    { id: "third", startBeat: 8, endBeat: 12 },
+    { id: "silent", startBeat: 12, endBeat: 16 },
+  ];
+  practice.beginAttempt();
+  for (const note of [notes[0], notes[1], notes[2]]) {
+    practice.noteOn(notes, { pitch: note.pitch, beat: note.startBeat, mode: "practice" });
+  }
+  practice.missesAt(notes, 7);
+  const passed = practice.passedChunks(notes, chunks);
+  assert.deepEqual(passed.map(({ chunkId, hits, misses }) => [chunkId, hits, misses]), [["first", 2, 0], ["second", 1, 1]]);
+
+  practice.recordResult({ chunkId: "__full__", summary: { accuracy: 60, hits: 3, misses: 1, extras: 0 }, tempoPercent: 100 });
+  for (const { chunkId, hits, misses, noteIds } of passed) {
+    practice.recordResult({ chunkId, summary: { accuracy: 100, hits, misses, extras: 0 }, tempoPercent: 100, within: noteIds });
+  }
+  assert.equal(attemptCount(practice.progress), 1, "one sitting, one attempt");
+  assert.equal(practice.progress.chunks.first.mastered, true);
+  assert.deepEqual(Object.keys(practice.progress.chunks.second.problemNotes).sort(), ["r2", "r3"]);
+  assert.ok(!("r3" in practice.progress.chunks.first.problemNotes), "another fragment's mistake stays there");
 }
 
 console.log("Practice session tests passed.");

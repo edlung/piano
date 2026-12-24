@@ -102,6 +102,7 @@ export function createPlayback(player) {
 
   async function beginChunkAttempt() {
     toasts.clearForPlayback();
+    player.stopAddingNote();
     const chunk = player.selectedChunk();
     const inside = state.beatAtStart >= chunk.startBeat && state.beatAtStart < chunk.endBeat;
     const cursor = state.currentRepeat === 1 && inside ? state.beatAtStart : chunk.startBeat;

@@ -11,7 +11,7 @@
 
 import { dailySummary, streakDays, todaySummary } from "./practice-history.js";
 import { relativeDay } from "./recent-store.js";
-import { WORDS, plural } from "./ux-format.js";
+import { WORDS, plural, readableTitle } from "./ux-format.js";
 
 /** Build an element with a class and text in one line. */
 function el(tag, className = "", text = "") {
@@ -196,7 +196,7 @@ export function renderRecent({ block, list }, entries, { onOpen, onForget, onRes
     const button = el("button");
     button.type = "button";
     button.dataset.recent = entry.id;
-    button.append(el("strong", "", entry.title));
+    button.append(el("strong", "", readableTitle(entry.title)));
     const progress = entry.progress;
     const parts = [relativeDay(entry.openedAt, now), KIND_TEXT[entry.kind] ?? ""].filter(Boolean);
     if (progress?.total) {
@@ -214,7 +214,7 @@ export function renderRecent({ block, list }, entries, { onOpen, onForget, onRes
     const forget = el("button", "recentForget", "×");
     forget.type = "button";
     forget.title = "Убрать из списка";
-    forget.setAttribute("aria-label", `Убрать «${entry.title}» из недавних`);
+    forget.setAttribute("aria-label", `Убрать «${readableTitle(entry.title)}» из недавних`);
     forget.addEventListener("click", async (event) => {
       event.stopPropagation();
       const removed = await onForget(entry.id);
@@ -222,7 +222,7 @@ export function renderRecent({ block, list }, entries, { onOpen, onForget, onRes
         return;
       }
       // A recording takes minutes to recognise: a slip must not cost it.
-      const note = el("p", "recentGone", `«${entry.title}» убрана.`);
+      const note = el("p", "recentGone", `«${readableTitle(entry.title)}» убрана.`);
       note.setAttribute("role", "status");
       if (removed) {
         const back = el("button", "linkButton", "Вернуть");

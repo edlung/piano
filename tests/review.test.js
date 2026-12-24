@@ -31,7 +31,7 @@ assert.equal(nextLowConfidenceNote(arrangement, null).id, "b");
 assert.equal(nextLowConfidenceNote(arrangement, "b").id, "c");
 assert.equal(nextLowConfidenceNote(arrangement, "e").id, "b");
 assert.equal(confidenceLabel(0.456), "46%");
-assert.equal(confidenceLabel(undefined), "n/a");
+assert.equal(confidenceLabel(undefined), "—");
 assert.equal(confidenceClass(0.3), "low");
 assert.equal(confidenceClass(0.6), "medium");
 assert.equal(confidenceClass(0.9), "high");

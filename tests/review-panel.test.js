@@ -19,6 +19,9 @@ function fakeElement() {
 function fakeElements() {
   return {
     reviewSection: fakeElement(),
+    reviewTitle: fakeElement(),
+    reviewIntro: fakeElement(),
+    startReview: fakeElement(),
     lowConfidenceCount: fakeElement(),
     lowChordCount: fakeElement(),
     noteConfidenceAvg: fakeElement(),
@@ -92,6 +95,20 @@ function setUp() {
   assert.equal(elements.lowConfidenceCount.textContent, "", "the rest of the panel is left untouched while hidden");
 }
 
+// --- a MIDI song only has estimated chords: it is not called a recording --
+
+{
+  const doc = createDocumentController();
+  doc.adoptArrangement({ rightHand: [{ id: "a", pitch: 60 }], leftHand: [], practiceChunks: [], summary: {} });
+  doc.setHarmony({ chords: [{ root: "C", quality: "maj", startBeat: 0, durationBeats: 4, confidence: 0.4 }] });
+  const elements = fakeElements();
+  createReviewPanel({ state: {}, elements, doc, ...fakeCallbacks() }).update();
+  assert.equal(elements.reviewSection.hidden, false);
+  assert.equal(elements.reviewTitle.textContent, "Аккорды");
+  assert.equal(elements.startReview.hidden, true);
+  assert.ok(!elements.reviewIntro.textContent.includes("из записи"));
+}
+
 // --- update() populates counts, averages and the selected note/chord -----
 
 {
@@ -100,6 +117,8 @@ function setUp() {
   state.selectedChordKey = null;
   panel.update();
   assert.equal(elements.reviewSection.hidden, false);
+  assert.equal(elements.reviewTitle.textContent, "Проверка распознавания");
+  assert.equal(elements.startReview.hidden, false);
   assert.equal(elements.lowConfidenceCount.textContent, "1");
   assert.equal(elements.lowChordCount.textContent, "1");
   assert.equal(elements.selectedConfidence.textContent, "90%");

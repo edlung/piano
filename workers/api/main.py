@@ -71,7 +71,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Piano Beginner Arranger",
-    version="2.8.0",
+    version="2.9.0",
     lifespan=lifespan,
 )
 

@@ -2,6 +2,7 @@ import { writeArrangementMidi } from "../midi-writer.js";
 import { restoreProjectState } from "../project-store.js";
 import { action,node } from "./elements.js";
 import { dress } from "../motion/catalog.js";
+import { readableTitle } from "../ux-format.js";
 
 /** With more pieces than this a search field saves the scrolling. */
 const SEARCH_FROM=6;
@@ -56,16 +57,16 @@ export function shelfList(parent,{midi,remove}) {
   return {
     add(item,open) {
       const line=node("div",list,"","studioLine");
-      const entry=action(line,item.title+" ",open);
+      const entry=action(line,readableTitle(item.title)+" ",open);
       node("small",entry,savedWhen(item.savedAt));
       entry.classList.add("withCover");
       dress(entry,item.title);
       const file=action(line,"MIDI",()=>midi(item),"quiet");
       file.title="Скачать MIDI";
-      file.setAttribute("aria-label","Скачать MIDI: "+item.title);
+      file.setAttribute("aria-label","Скачать MIDI: "+readableTitle(item.title));
       const gone=action(line,"×",()=>remove(item),"quiet");
       gone.title="Удалить из библиотеки";
-      gone.setAttribute("aria-label","Удалить из библиотеки: "+item.title);
+      gone.setAttribute("aria-label","Удалить из библиотеки: "+readableTitle(item.title));
       rows.push({line,title:item.title});
       return entry;
     },

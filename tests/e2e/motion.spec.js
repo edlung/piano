@@ -14,9 +14,9 @@ test("opens an actual arrangement and controls its transport", async ({ page }) 
   await expect(page.locator("#handModeSelect")).toHaveValue("right");
   await expect(page.locator("#keyboard .lit")).toHaveCount(2);
   await page.locator("#speed").click();
-  await page.getByRole("button", { name: "0.75×" }).click();
+  await page.getByRole("button", { name: "75 %" }).click();
   await expect(page.locator("#tempoSlider")).toHaveValue("75");
-  await expect(page.locator("#bpm")).toHaveText("54 BPM");
+  await expect(page.locator("#bpm")).toHaveText("54 уд/мин");
   await page.locator("#beat").click();
   await expect(page.locator("#metronomeToggle")).toBeChecked();
   await page.locator("#loop").click();
@@ -58,7 +58,7 @@ test("library, file import, editing and export use the same document", async ({ 
     mimeType: "audio/midi",
     buffer: Buffer.from(findExample("twinkle").createMidi()),
   });
-  await expect(page.locator("#title")).toContainText("my-lesson");
+  await expect(page.locator("#title")).toContainText("My lesson");
   await page.getByRole("button", { name: "Прогресс", exact: true }).click();
   await expect(page.locator("#panelPractice")).toBeVisible();
   await page.locator("#tabSong").click();
@@ -117,7 +117,7 @@ test("switches layouts without discarding position, tempo or selection", async (
   await page.locator("#toggleSidebarButton").click();
   await page.locator("#switchToMotion").click();
   await expect(page.locator("#right")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#speed")).toContainText("0.95×");
+  await expect(page.locator("#speed")).toContainText("95 %");
   await expect(page.locator("#position")).toHaveText("0:42");
 });
 

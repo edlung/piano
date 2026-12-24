@@ -54,7 +54,11 @@ export function saveProgress(storage, key, progress) {
   storage.setItem(STORAGE_PREFIX + key, JSON.stringify(normalizeProgress(progress)));
 }
 
-export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErrors, identity = null) {
+/**
+ * `passing`: the chunk was played as part of a longer run, which is counted as
+ * an attempt of its own.
+ */
+export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErrors, identity = null, { passing = false } = {}) {
   const next = normalizeProgress(progress);
   if (identity) {
     // Keep the record self-describing: the key alone cannot be read back.
@@ -72,6 +76,9 @@ export function recordAttempt(progress, chunkId, summary, tempoPercent, noteErro
   };
 
   current.attempts += 1;
+  if (passing) {
+    current.passing = (current.passing ?? 0) + 1;
+  }
   current.bestAccuracy = Math.max(current.bestAccuracy, summary.accuracy);
   current.bestTempoPercent = Math.max(current.bestTempoPercent, !summary.extras && summary.accuracy >= MASTERED_ACCURACY ? tempoPercent : 0);
   current.mastered = current.bestAccuracy >= MASTERED_ACCURACY && current.bestTempoPercent >= MASTERED_TEMPO;
@@ -195,13 +202,18 @@ export function sessionRecommendation(summary, chunkName) {
 export function summarizeProgress(progress, chunks) {
   const normalized = normalizeProgress(progress);
   const mastered = chunks.filter((chunk) => normalized.chunks[chunk.id]?.mastered).length;
-  const attempts = Object.values(normalized.chunks).reduce((sum, chunk) => sum + chunk.attempts, 0);
   return {
     mastered,
     total: chunks.length,
-    attempts,
+    attempts: attemptCount(normalized),
     percent: chunks.length === 0 ? 0 : Math.round((mastered / chunks.length) * 100),
   };
+}
+
+/** Times the player sat down to play: a run through five chunks is one. */
+export function attemptCount(progress) {
+  return Object.values(progress?.chunks ?? {})
+    .reduce((sum, chunk) => sum + (chunk.attempts ?? 0) - (chunk.passing ?? 0), 0);
 }
 
 export function chunkLabel(chunk, progress) {

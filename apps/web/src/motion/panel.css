@@ -162,20 +162,6 @@
   border-color: #ffffff1c;
   background: #ffffff0d;
 }
-.motion .burst {
-  position: absolute;
-  top: calc((100% - var(--keyboard-height)) / 2);
-  left: 50%;
-  z-index: 7;
-  pointer-events: none;
-}
-.motion .burst i {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: 0 0 14px currentColor;
-}
 /* Low screens: the card may cover the keys, but never loses its buttons. */
 @media (max-height: 720px) {
   .motion:has(.resultCard:not([hidden])) .rollArea {

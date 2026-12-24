@@ -92,6 +92,14 @@ export function createReviewPanel(deps) {
     if (elements.reviewSection.hidden) {
       return;
     }
+    // Chords are estimated for every song, a MIDI file included; only a
+    // transcription has notes the program was unsure about.
+    const transcribed = hasReviewableContent(doc.arrangement, null);
+    elements.reviewTitle.textContent = transcribed ? "Проверка распознавания" : "Аккорды";
+    elements.reviewIntro.textContent = transcribed
+      ? "Ноты сделаны из записи автоматически. Проверьте места, в которых программа не уверена."
+      : "Аккорды определены по нотам автоматически. Если какой-то звучит иначе, поправьте его здесь.";
+    elements.startReview.hidden = !transcribed;
     const doubtful = lowConfidenceNotes(doc.arrangement);
     const doubtfulChords = lowConfidenceChords(doc.harmony);
     const noteAverage = arrangementConfidence(doc.arrangement);
@@ -109,7 +117,7 @@ export function createReviewPanel(deps) {
     elements.reviewStatusValue.className = status.state === "complete" ? "high" : status.state === "needs_review" ? "medium" : "unknown";
     elements.selectedConfidence.textContent = confidenceLabel(note?.confidence);
     elements.selectedConfidence.className = confidenceClass(note?.confidence);
-    elements.selectedChordConfidence.textContent = chord ? `${formatChord(chord)} · ${confidenceLabel(chord.confidence)}` : "n/a";
+    elements.selectedChordConfidence.textContent = chord ? `${formatChord(chord)} · ${confidenceLabel(chord.confidence)}` : "—";
     elements.selectedChordConfidence.className = confidenceClass(chord?.confidence);
     elements.nextLowConfidence.disabled = doubtful.length === 0;
     elements.nextLowChord.disabled = doubtfulChords.length === 0;

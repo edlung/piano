@@ -28,7 +28,8 @@ export function estimateKey(notes) {
   return {
     tonic: NOTE_NAMES[best.tonic],
     mode: best.mode,
-    confidence: confidenceFromScore(best.score),
+    // A correlation is already a 0–1 measure of fit.
+    confidence: Math.max(0, Math.round(best.score * 100) / 100),
   };
 }
 
@@ -85,12 +86,28 @@ function pitchClassHistogram(notes) {
   return histogram;
 }
 
+/**
+ * Pearson correlation of the notes with a key profile (Krumhansl–Schmuckler).
+ *
+ * A plain weighted sum is not comparable between the two profiles: the minor
+ * one adds up to more, so an evenly spread C major piece came out as E minor.
+ */
 function profileScore(histogram, profile, tonic) {
-  let score = 0;
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const notesMean = mean(histogram);
+  const profileMean = mean(profile);
+  let shared = 0;
+  let notesSpread = 0;
+  let profileSpread = 0;
   for (let index = 0; index < 12; index += 1) {
-    score += histogram[(index + tonic) % 12] * profile[index];
+    const note = histogram[(index + tonic) % 12] - notesMean;
+    const expected = profile[index] - profileMean;
+    shared += note * expected;
+    notesSpread += note * note;
+    profileSpread += expected * expected;
   }
-  return score / Math.max(1, histogram.reduce((sum, value) => sum + value, 0));
+  const scale = Math.sqrt(notesSpread * profileSpread);
+  return scale > 0 ? shared / scale : 0;
 }
 
 function chordScore(histogram, root, intervals) {

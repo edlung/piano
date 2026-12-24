@@ -103,6 +103,8 @@ export function createPanels(player) {
     startPlayback:player.startPlayback,
     draw:player.draw,
     chunkDisplayName:player.chunkDisplayName,
+    placeOf:(beat)=>`такт\u00a0${player.barIndexAtBeat(beat) + 1}`,
+    selectBeats:(from,to)=>player.selectBarRange(player.barIndexAtBeat(from),player.barIndexAtBeat(Math.max(from,to-0.001))),
   });
   const {
     update: updateTutorUi,
@@ -157,6 +159,7 @@ export function createPanels(player) {
     updatePracticeOverlay:player.updatePracticeOverlay, setTempoPercent:player.setTempoPercent, startPlayback:player.startPlayback, chunkDisplayName:player.chunkDisplayName, updateSaveWarning:player.updateSaveWarning,
     updateStats:player.updateStats, announce:player.announce, progressIdentity:player.progressIdentity, updateUi:player.updateUi, updateRecentProgress:player.updateRecentProgress, drafts, syncLibrary: () => player.studio?.library.schedule(),
     retryRecital:()=>player.studio?.workshop.retry(),
+    inputs:()=>({midi:!!player.view?.midiConnected(),microphone:player.listening.on,touch:matchMedia("(hover: none)").matches,letters:motion.enabled}),
     onFinish:()=>{player.studio?.clock.stop();player.studio?.tools.recorder.finish();player.studio?.tools.backing.pause();player.studio?.duet.finish();},
     onResult:summary=>{
       player.studio?.drill.update();

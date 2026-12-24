@@ -169,15 +169,51 @@ export function createPracticeSession({ storage = null } = {}) {
       return true;
     },
 
-    /** Record one finished attempt against the chunk it was played on. */
-    recordResult({ chunkId, summary, tempoPercent, identity }) {
+    /**
+     * The chunks played from their first note to their last in this attempt,
+     * whatever range was selected.
+     * @param {Array<{id: string, startBeat: number}>} notes the notes in play
+     * @param {Array<{id: string, startBeat: number, endBeat: number}>} chunks
+     */
+    passedChunks(notes, chunks) {
+      return chunks.flatMap((chunk) => {
+        const inside = notes.filter((note) => note.startBeat >= chunk.startBeat && note.startBeat < chunk.endBeat);
+        if (inside.length === 0 || !inside.every((note) => judged.has(note.id))) {
+          return [];
+        }
+        const misses = inside.filter((note) => evaluation.missedNoteIds.has(note.id)).length;
+        const foreign = extraNotes.filter(({ beat }) => beat >= chunk.startBeat && beat < chunk.endBeat).length;
+        return [{
+          chunkId: chunk.id,
+          expected: inside.length,
+          hits: inside.length - misses,
+          misses,
+          extras: foreign,
+          noteIds: new Set(inside.map((note) => note.id)),
+        }];
+      });
+    },
+
+    /**
+     * Record one finished attempt against the chunk it was played on.
+     * `within` holds the note ids of a chunk played as part of a longer run.
+     * @param {{chunkId: string, summary: any, tempoPercent: number, identity?: any, within?: Set<string>|null}} result
+     */
+    recordResult({ chunkId, summary, tempoPercent, identity, within = null }) {
+      const errors = this.noteErrors();
       progress = recordAttempt(
         progress,
         chunkId,
         summary,
         tempoPercent,
-        this.noteErrors(),
+        within
+          ? {
+            missedNoteIds: [...errors.missedNoteIds].filter((id) => within.has(id)),
+            timingErrorsByNote: new Map([...errors.timingErrorsByNote].filter(([id]) => within.has(id))),
+          }
+          : errors,
         identity,
+        { passing: within !== null },
       );
       save();
       return progress;

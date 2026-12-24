@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {
   detectIntervalErrors,
   detectProblemNotes,
@@ -112,6 +113,8 @@ function testGenerateExercises() {
   console.assert(typeof ex.type === "string", "exercise has type");
   console.assert(typeof ex.label === "string", "exercise has label");
   console.assert(typeof ex.recommendedTempo === "number", "exercise has tempo");
+  const words = exercises.map((e) => `${e.label} ${e.description}`).join(" ");
+  assert.doesNotMatch(words, /beat|Ramp|Играй |Повышай|Опаздываешь|Спешишь/, "one language, one tone");
   console.log("✓ generateExercises: " + exercises.length + " exercises generated");
 }
 

@@ -1,6 +1,6 @@
 import { elements } from "./elements.js";
 import { renderHud, renderFragmentList } from "../app-ui.js";
-import { plural, WORDS, chordPrompt } from "../ux-format.js";
+import { plural, WORDS, chordPrompt, keyLabel } from "../ux-format.js";
 import { findArrangementNote } from "../editor.js";
 import { pitchName } from "../piano-utils.js";
 import { confidenceLabel } from "../review.js";
@@ -252,7 +252,7 @@ export function createGraphics(player) {
     const chunkChords = isFull
       ? harmony.chords
       : harmony.chords.filter((chord) => chord.startBeat < chunk.endBeat && chord.startBeat + chord.durationBeats > chunk.startBeat);
-    elements.keyValue.textContent = key ? `${key.tonic} ${key.mode === "minor" ? "минор" : key.mode === "major" ? "мажор" : key.mode}` : "—";
+    elements.keyValue.textContent = keyLabel(key);
     elements.chunkChordValue.textContent = chunkChords.length > 0 ? formatChord(chunkChords[0]) : "—";
     elements.chordStrip.textContent = chunkChords.slice(0, 16).map(formatChord).join("  ·  ") || "Аккордов не найдено";
   }

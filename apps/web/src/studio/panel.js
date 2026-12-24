@@ -1,3 +1,4 @@
+import {readableTitle} from "../ux-format.js";
 import {musicStand} from "./music-stand.js";
 import {practiceClock} from "./practice-clock.js";
 import {songJourney} from "./song-journey.js";
@@ -140,7 +141,7 @@ export function createStudio(api) {
       api.afterArrangementChanged();api.updateUi();api.draw();
     }
     if(id!=="phrase" && id!=="expression") inspection=null;
-    title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title) || "Моя студия";
+    title.textContent=({profile:"Профиль",course:"Мой курс",month:"Итоги месяца",device:"Устройство"})[id] || (id==="phrase" ? inspection?.title : doc.song?.title && readableTitle(doc.song.title)) || "Моя студия";
     const previous=tabs.querySelector("[aria-pressed=true]");
     for(const t of tabs.querySelectorAll("button")) t.setAttribute("aria-pressed",String(t.dataset.page===(id==="arrange"?"compare":["mentor","takes","batch","phrase","duet","expression"].includes(id)?"tools":(["profile","month","course","device","memory","mastery","repertoire","passages","home","teacher","week","technique","ear"].includes(id)?"plan":id))));
     release();

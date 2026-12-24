@@ -22,7 +22,7 @@ async function start(page,pitches=undefined) {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await loadFile(page, exercise(pitches));
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
 }
 async function key(page,pitch) {
   const target=page.locator('.key[data-pitch="'+pitch+'"]');
@@ -57,7 +57,7 @@ test("a pause and a faster ending leave the next pass whole",async({page})=>{
   await loadFile(page,Buffer.from(writeArrangementMidi({
     tempoEvents:[{beat:0,bpm:200}],timeSignature:{numerator:4,denominator:4},meterEvents:[],
   },{rightHand:[60,62,64,65,67,69,71,72].map((pitch,startBeat)=>({pitch,velocity:90,startBeat,durationBeats:.9})),leftHand:[]})));
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
   await page.keyboard.press("2");
   await expect(page.locator("#modeSelect")).toHaveValue("practice");
   const play=page.locator("#play"),timeline=page.locator("#timeline"),card=page.locator("#resultCard");
@@ -155,7 +155,7 @@ test("the first start waits for the sound: no note and no beat of the count-in i
   });
   await page.goto("/");
   await loadFile(page);
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
   const heard=kind=>page.evaluate(k=>/** @type {any} */(window).heard(k),kind),lost=()=>page.evaluate(()=>/** @type {any} */(window).lost());
   await page.locator("body").click({position:{x:1,y:1}});
   expect(await page.evaluate(()=>/** @type {any} */(window).openSound())).toBeGreaterThan(0);
@@ -240,19 +240,19 @@ test("editing, cancelling navigation, keeping a draft and opening it again",asyn
     await expect(page.locator("#unsavedDialog")).toBeVisible();
   };
   await leave();await page.locator('#unsavedDialog button[value="cancel"]').click();
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
   await leave();await page.locator('#unsavedDialog button[value="keep"]').click();
   await expect(page.locator("#title")).toHaveText("Ода к радости");
   await page.locator('[data-panel=library]').first().click();
   await page.locator("#recentList button").filter({hasText:"step"}).first().click();
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
   await expect(page.locator('.key[data-pitch="61"]')).toHaveClass(/lit/);
   await page.locator("#speed").click();
-  await page.getByRole("button",{name:"0.75×"}).click();
+  await page.getByRole("button",{name:"75 %"}).click();
   await page.locator("#left").click();
   await page.locator("#timeline").press("ArrowRight");
   await page.reload();
-  await expect(page.locator("#title")).toHaveText("step");
+  await expect(page.locator("#title")).toHaveText("Step");
   await expect(page.locator("#handModeSelect")).toHaveValue("right");
   await expect(page.locator("#tempoSlider")).toHaveValue("75");
   await expect(page.locator("#timeline")).not.toHaveAttribute("aria-valuenow","0");

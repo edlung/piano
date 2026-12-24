@@ -1,4 +1,5 @@
 import {dress} from "./catalog.js";
+import {readableTitle} from "../ux-format.js";
 import {loadHistory,dayKey} from "../practice-history.js";
 import {overview,eventsFor,unionEvents} from "../studio/journal.js";
 import {diaryEvents,diaryZone,onDiaryChange} from "../studio/diary.js";
@@ -124,7 +125,7 @@ function fileActions(parent) {
   const details=node("small",text);
   return (app)=>{
     const {doc}=app;
-    name.textContent=doc.song?.title||"Откройте пьесу";
+    name.textContent=doc.song?.title?readableTitle(doc.song.title):"Откройте пьесу";
     dress(hero,doc.song?.title??"");
     details.textContent=doc.arrangement?"Нот в аранжировке · "+(doc.arrangement.leftHand.length+doc.arrangement.rightHand.length):"Выберите файл проекта";
   };
@@ -189,7 +190,7 @@ export function createDesk(app) {
     if(changed)panel.style.setProperty("--travel",order.indexOf(active)<order.indexOf(panel.dataset.desk)?"-9px":"9px");
     panel.dataset.desk=active;
     title.textContent={progress:"Прогресс",editor:"Редактор нот",files:"Файлы и экспорт"}[active];
-    label.textContent=active==="files"?"Студия":doc.song?.title||"Студия";
+    label.textContent=active==="files"||!doc.song?.title?"Студия":readableTitle(doc.song.title);
     if(changed) for(const pane of [practice,song,files])if(!pane.hidden)pane.scrollTop=0;
     if(active==="progress")refreshWeek();
     if(active==="editor"){counts();syncSelection();}

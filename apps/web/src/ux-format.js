@@ -45,6 +45,7 @@ export function plural(count, forms) {
 
 export const WORDS = {
   bar: /** @type {[string, string, string]} */ (["такт", "такта", "тактов"]),
+  piece: /** @type {[string, string, string]} */ (["пьеса", "пьесы", "пьес"]),
   track: /** @type {[string, string, string]} */ (["дорожка", "дорожки", "дорожек"]),
   note: /** @type {[string, string, string]} */ (["нота", "ноты", "нот"]),
   fragment: /** @type {[string, string, string]} */ (["фрагмент", "фрагмента", "фрагментов"]),
@@ -52,6 +53,7 @@ export const WORDS = {
   day: /** @type {[string, string, string]} */ (["день", "дня", "дней"]),
   minute: /** @type {[string, string, string]} */ (["минута", "минуты", "минут"]),
   second: /** @type {[string, string, string]} */ (["секунда", "секунды", "секунд"]),
+  octave: /** @type {[string, string, string]} */ (["октава", "октавы", "октав"]),
 };
 
 /**
@@ -125,11 +127,11 @@ export function fragmentOptionLabel(name, progress) {
 
 /**
  * Header line under the song title: "0:24 · 4 такта · ★★☆".
- * @param {{seconds: number, bars: number, difficulty?: number|null}} info
+ * @param {{seconds: number, bars: number, difficulty?: number|null,
+ *   label?: ReturnType<typeof difficultyLabel>}} info
  */
-export function songSummaryLine({ seconds, bars, difficulty = null }) {
+export function songSummaryLine({ seconds, bars, difficulty = null, label = difficultyLabel(difficulty) }) {
   const parts = [formatClock(seconds), plural(Math.max(0, Math.round(bars)), WORDS.bar)];
-  const label = difficultyLabel(difficulty);
   if (label) {
     parts.push(label.text);
   }
@@ -153,6 +155,19 @@ export function difficultyLabel(score) {
     return { stars: 2, text: "средняя", description: "Обе руки, умеренный темп — начните с 60–70 % темпа." };
   }
   return { stars: 3, text: "сложная", description: "Плотная фактура или быстрый темп — учите по фрагментам и медленно." };
+}
+
+/** The hand-picked level (1–3) of a built-in piece, in the same words. */
+export function levelLabel(level) {
+  return difficultyLabel([0, 20, 50, 80][level]);
+}
+
+/**
+ * How much of the keyboard is on screen: "5 октав", "4 октавы".
+ * @param {number} semitones
+ */
+export function octaveSpan(semitones) {
+  return plural(Math.max(1, Math.round(semitones / 12)), WORDS.octave);
 }
 
 /**
@@ -220,6 +235,92 @@ export function attemptResultModel({ summary, tempoPercent, partial = false, wea
     partial,
     nextAction,
   };
+}
+
+/**
+ * What to say when a whole attempt went by without a single key: most often
+ * the app simply does not hear the instrument, and "0 %" would blame the player.
+ *
+ * @param {{midi?: boolean, microphone?: boolean, touch?: boolean, letters?: boolean}} input
+ *   what the player can play: a connected MIDI keyboard, a piano the microphone
+ *   listens to, a touch screen, and whether the letters are printed on the
+ *   on-screen keys
+ */
+export function silentAttemptModel({ midi = false, microphone = false, touch = false, letters = false } = {}) {
+  const help = microphone
+    ? "Микрофон включён, но пианино до него не доносится. Положите устройство поближе к инструменту."
+    : midi
+      ? "Клавиатура подключена, но нот от неё не было. Проверьте, что она включена."
+      : touch
+        ? "Включите микрофон, чтобы играть на своём пианино, или нажимайте клавиши на экране."
+        : letters
+          ? "Подключите своё пианино или играйте на компьютерной клавиатуре: буквы подписаны на клавишах."
+          : "Подключите своё пианино или играйте буквами A S D F… на компьютерной клавиатуре.";
+  return {
+    title: "Не слышно ни одной ноты",
+    help: `${help} Попытка не записана.`,
+    offerMidi: !midi && !microphone,
+    /** What the button about the microphone says; null when it is of no use. */
+    microphoneLabel: microphone ? "Проверить микрофон" : midi ? null : "Обычное пианино",
+    /** A phone lies on the piano; a computer rather has a cable to it. */
+    leading: microphone || (touch && !midi) ? "microphone" : midi ? "retry" : "midi",
+  };
+}
+
+/**
+ * Learned is the end of the road: the whole piece, clean, at the written
+ * tempo.  A piece of a single fragment is that fragment.
+ * @param {{chunks?: Record<string, {bestTempoPercent?: number}>}|null|undefined} progress
+ * @param {{id: string}[]} chunks
+ */
+export function isLearned(progress, chunks) {
+  const whole = chunks.length === 1 ? ["__full__", chunks[0].id] : ["__full__"];
+  return whole.some((id) => (progress?.chunks?.[id]?.bestTempoPercent ?? 0) >= 100);
+}
+
+const MAJOR_KEYS = ["до", "ре-бемоль", "ре", "ми-бемоль", "ми", "фа", "фа-диез", "соль", "ля-бемоль", "ля", "си-бемоль", "си"];
+const MINOR_KEYS = ["до", "до-диез", "ре", "ми-бемоль", "ми", "фа", "фа-диез", "соль", "соль-диез", "ля", "си-бемоль", "си"];
+const TONICS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+/**
+ * A key the way it is said in Russian, with the chord sign beginners meet in
+ * the chord list: "до мажор · C", "ля минор · Am".
+ * @param {{tonic: string, mode: string}|null|undefined} key
+ */
+export function keyLabel(key) {
+  const index = TONICS.indexOf(key?.tonic ?? "");
+  if (index < 0) {
+    return "—";
+  }
+  return key.mode === "minor"
+    ? `${MINOR_KEYS[index]} минор · ${key.tonic}m`
+    : `${MAJOR_KEYS[index]} мажор · ${key.tonic}`;
+}
+
+/**
+ * A file name the way a person would write it: "o-holy-night" → "O holy
+ * night".  For showing only: progress and exports go by the original.
+ * @param {string} title
+ */
+export function readableTitle(title) {
+  const name = String(title ?? "").trim();
+  // Recordings opened before they had names of their own.
+  if (name === "Generated MIDI") return UNNAMED_RECORDING;
+  const words = (/\s/.test(name) ? name.replace(/_+/g, " ") : name.replace(/[-_]+/g, " ")).replace(/\s+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : name;
+}
+
+export const UNNAMED_RECORDING = "Ноты из записи";
+
+/** "Песня (live).mp3" is called "Песня (live)". */
+export function fileTitle(fileName) {
+  return String(fileName ?? "").replace(/\.[a-z0-9]{2,4}$/i, "").trim();
+}
+
+/** "4,2 МБ", "310 КБ". */
+export function formatFileSize(bytes) {
+  const kb = Math.max(1, Math.round(bytes / 1024));
+  return kb < 1000 ? `${kb} КБ` : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} МБ`;
 }
 
 /**

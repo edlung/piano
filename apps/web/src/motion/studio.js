@@ -6,6 +6,7 @@ import { icon } from "./icons.js";
 import { installTimeline } from "./timeline.js";
 import { createSheets } from "./sheets.js";
 import { savePreferences } from "./preferences.js";
+import { readableTitle } from "../ux-format.js";
 
 const $ = (id) => document.getElementById(id);
 const speedText = (value) => value + " %";
@@ -141,7 +142,7 @@ export function installMotion(app) {
   function songChanged() {
     if (!prefs.enabled || !doc.song) return;
     const example = app.examples.find((item) => item.title === doc.song.title);
-    $("title").textContent = doc.song.title;
+    $("title").textContent = readableTitle(doc.song.title);
     $("composer").textContent = example?.id === "clair" ? "Учебная обработка" : example?.author || el.songMeta.textContent;
     /** @type {HTMLImageElement} */ (document.querySelector(".ms .cover")).src = coverFor(doc.song.title);
     if (doc.song !== lastSong) {
@@ -406,6 +407,7 @@ export function installMotion(app) {
     sync,
     songChanged,
     position: track.position,
+    midiConnected: () => midiLinked,
     midi(connected, label) {
       midiLinked = connected;
       const button = document.querySelector(".ms .midi");

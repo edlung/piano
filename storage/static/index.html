@@ -55,8 +55,8 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-D9mWBkz9.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Dk3U3FbV.css">
+    <script type="module" crossorigin src="/assets/index-CT5FyRTD.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BUa2YT5w.css">
   </head>
   <body class="neothesiaSkin">
     <script>
@@ -242,6 +242,7 @@
                 <button type="button" class="linkButton" data-studio="plan">Открыть план и карту ошибок</button>
               </details>
               <div class="resultActions">
+                <button id="resultInputButton" type="button" data-studio="device" hidden>Проверить пианино</button>
                 <button id="resultRetryButton" type="button">Ещё раз</button>
                 <button id="resultSlowerButton" type="button">Медленнее</button>
                 <button id="resultNextButton" type="button" class="primaryButton">Следующий фрагмент</button>
@@ -426,7 +427,7 @@
           </section>
 
           <section class="sidebarSection" id="reviewSection" hidden>
-            <h2>Проверка распознавания</h2>
+            <h2><span id="reviewTitle">Проверка распознавания</span></h2>
             <p id="reviewIntro" class="sidebarHint">Ноты сделаны из записи автоматически. Проверьте места, в которых программа не уверена.</p>
             <button id="startReviewButton" type="button" class="primaryButton">Проверить по шагам</button>
             <details class="sidebarCollapsible">

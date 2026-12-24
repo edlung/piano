@@ -14,6 +14,15 @@
 
 Автоматические сценарии находятся в `tests/e2e/lesson.spec.js`, `motion.spec.js`, `offline.spec.js` и `release-cache.spec.js`. Эмуляция размеров в Chromium не подтверждает поведение конкретного телефона.
 
+## Что проверить в 2.9
+
+1. Откройте больше двенадцати пьес. В «Библиотеке» нажмите «Показать все», уберите одну и верните её.
+2. Нажмите N и добавьте ноту на дорожке. C отдаёт её другой руке, Delete удаляет, «Вернуть» возвращает.
+3. Включите повтор и потяните края фрагмента на дорожке.
+4. В «Настройках» выберите «До Ре Ми», перезагрузите страницу: подписи остались.
+5. Сыграйте фрагмент «С оценкой», не нажимая клавиш: появится «Не слышно ни одной ноты», темп и история не изменятся.
+6. На ширине 1200 и 1440 откройте «Прогресс»: все кнопки сцены видны и нажимаются. На телефоне окна открываются снизу.
+
 ## Legacy reference for the classic UI
 
 The original checklist below is retained for older classic views. Several controls have since moved or been retired.
@@ -57,7 +66,7 @@ The original checklist below is retained for older classic views. Several contro
 
 ## 4. Practice Flow
 
-- [ ] Mode help text updates when switching between Просмотр/Практика/Ожидание
+- [ ] Mode help text updates when switching between Просмотр/Практика/Разбор
   - Просмотр: "Просмотр без оценки."
   - Практика: "Играйте вместе, ошибки считаются."
   - Ожидание: "Песня ждёт правильные ноты."

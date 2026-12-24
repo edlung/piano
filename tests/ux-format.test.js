@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import {
+  isLearned,
   accuracyStars,
+  fileTitle,
+  formatFileSize,
+  readableTitle,
   attemptResultModel,
   barRangeLabel,
   chordPrompt,
   difficultyLabel,
+  levelLabel,
+  octaveSpan,
   formatApproxDuration,
   formatClock,
+  keyLabel,
+  silentAttemptModel,
   fragmentName,
   fragmentOptionLabel,
   plural,
@@ -52,6 +60,11 @@ assert.equal(fragmentOptionLabel("Ф", { attempts: 2, bestAccuracy: 95, mastered
 // Header summary.
 assert.equal(songSummaryLine({ seconds: 24, bars: 4 }), "0:24 · 4 такта");
 assert.equal(songSummaryLine({ seconds: 24, bars: 4, difficulty: 62 }), "0:24 · 4 такта · средняя");
+assert.equal(songSummaryLine({ seconds: 24, bars: 4, label: levelLabel(2) }), "0:24 · 4 такта · средняя");
+assert.deepEqual([1, 2, 3].map((level) => levelLabel(level).stars), [1, 2, 3]);
+assert.equal(octaveSpan(61), "5 октав");
+assert.equal(octaveSpan(50), "4 октавы");
+assert.equal(octaveSpan(12), "1 октава");
 assert.equal(difficultyLabel(0), null);
 assert.equal(difficultyLabel(20).stars, 1);
 assert.equal(difficultyLabel(80).stars, 3);
@@ -117,5 +130,52 @@ assert.equal(snapTempo(73), 75);
 assert.equal(snapTempo(12), 40);
 assert.equal(snapTempo(200), 120);
 assert.equal(snapTempo(Number.NaN), 100);
+
+// A silent attempt says what to press on this very device.
+const silentMouse = silentAttemptModel({ letters: true });
+assert.match(silentMouse.help, /буквы подписаны/);
+assert.match(silentMouse.help, /не записана/);
+assert.equal(silentMouse.offerMidi, true);
+assert.match(silentAttemptModel({ touch: true, letters: true }).help, /клавиши на экране/);
+const silentMidi = silentAttemptModel({ midi: true });
+assert.match(silentMidi.help, /Проверьте, что она включена/);
+assert.equal(silentMidi.offerMidi, false, "no point offering what is already connected");
+assert.equal(silentMidi.microphoneLabel, null);
+assert.equal(silentMidi.leading, "retry");
+// Whoever has no cable is offered the microphone, a phone before anything else.
+assert.equal(silentMouse.microphoneLabel, "Обычное пианино");
+assert.equal(silentMouse.leading, "midi");
+assert.equal(silentAttemptModel({ touch: true }).leading, "microphone");
+const silentPiano = silentAttemptModel({ microphone: true, touch: true });
+assert.match(silentPiano.help, /поближе к инструменту/);
+assert.equal(silentPiano.offerMidi, false);
+assert.equal(silentPiano.microphoneLabel, "Проверить микрофон");
+assert.equal(silentPiano.leading, "microphone");
+
+// Keys are named in words, with the chord sign next to them.
+assert.equal(keyLabel({ tonic: "C", mode: "major" }), "до мажор · C");
+assert.equal(keyLabel({ tonic: "A", mode: "minor" }), "ля минор · Am");
+assert.equal(keyLabel(null), "—");
+
+// File names read like titles; a real title is left alone.
+assert.equal(readableTitle("o-holy-night"), "O holy night");
+assert.equal(readableTitle("fur_elise__v2"), "Fur elise v2");
+assert.equal(readableTitle("Chopin - Nocturne in E-flat major"), "Chopin - Nocturne in E-flat major");
+assert.equal(readableTitle("К Элизе (начало)"), "К Элизе (начало)");
+assert.equal(readableTitle("Generated MIDI"), "Ноты из записи");
+assert.equal(fileTitle("Песня (live) 2024.mp3"), "Песня (live) 2024");
+assert.equal(fileTitle("Op. 9 No. 2"), "Op. 9 No. 2");
+assert.equal(formatFileSize(300), "1 КБ");
+assert.equal(formatFileSize(4.2 * 1024 * 1024), "4,2 МБ");
+assert.equal(readableTitle("---"), "---");
+assert.equal(readableTitle(null), "");
+
+// Learned: the whole piece, clean (that is what a best tempo means), as written.
+const two = [{ id: "chunk-1" }, { id: "chunk-2" }];
+assert.equal(isLearned({ chunks: { __full__: { bestTempoPercent: 100 } } }, two), true);
+assert.equal(isLearned({ chunks: { __full__: { bestTempoPercent: 95 } } }, two), false);
+assert.equal(isLearned({ chunks: { "chunk-1": { bestTempoPercent: 110 }, "chunk-2": { bestTempoPercent: 110 } } }, two), false);
+assert.equal(isLearned({ chunks: { "chunk-1": { bestTempoPercent: 100 } } }, two.slice(0, 1)), true, "one fragment is the piece");
+assert.equal(isLearned(null, []), false);
 
 console.log("UX format tests passed.");

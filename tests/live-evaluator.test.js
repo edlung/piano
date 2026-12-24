@@ -24,6 +24,19 @@ const waitSession = createEvaluationSession();
 assert.equal(judgeNoteOn(waitSession, notes, { pitch: 64, beat: 1.25, mode: "wait" }).type, "hit");
 assert.equal(judgeNoteOn(waitSession, notes, { pitch: 64, beat: 1.25, mode: "wait" }).type, "extra");
 
+// The page was busy: the note was given up before the press that was in time
+// could be heard.  The press knows its own beat, and the miss is taken back.
+{
+  const session = createEvaluationSession({ toleranceBeats: 0.25 });
+  judgeNoteOn(session, notes, { pitch: 60, beat: 0 });
+  assert.deepEqual(judgeMisses(session, notes, 1.4).map((n) => n.id), ["b"]);
+  assert.equal(judgeNoteOn(session, notes, { pitch: 64, beat: 1.3 }).type, "extra", "really late stays late");
+  assert.equal(judgeNoteOn(session, notes, { pitch: 64, beat: 1.05 }).type, "hit");
+  assert.deepEqual([session.hits, session.misses, session.extras], [2, 0, 1]);
+  assert.deepEqual(judgeMisses(session, notes, 1.5), [], "and is not given up again");
+  assert.equal(judgeNoteOn(session, notes, { pitch: 64, beat: 1.05 }).type, "extra", "one press, one note");
+}
+
 // ---------------------------------------------------------------------------
 // Phase 3 (D3): the evaluator is indexed by pitch and walks time once
 // ---------------------------------------------------------------------------

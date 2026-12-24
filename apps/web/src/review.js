@@ -100,7 +100,7 @@ export function chordKey(chord) {
 
 export function confidenceLabel(confidence) {
   if (typeof confidence !== "number") {
-    return "n/a";
+    return "—";
   }
   return `${Math.round(confidence * 100)}%`;
 }

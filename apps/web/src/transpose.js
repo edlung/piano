@@ -1,3 +1,5 @@
+import { HIGHEST_PITCH, LOWEST_PITCH } from "./pitch-window.js";
+
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const NOTE_TO_PC = {
   C: 0,
@@ -47,8 +49,8 @@ export function transposeArrangement(arrangement, semitones) {
   return {
     ...arrangement,
     options: { ...arrangement.options, transposeSemitones: semitones },
-    rightHand: arrangement.rightHand.map((note) => transposeNote(note, semitones, 36, 96)),
-    leftHand: arrangement.leftHand.map((note) => transposeNote(note, semitones, 24, 72)),
+    rightHand: arrangement.rightHand.map((note) => transposeNote(note, semitones)),
+    leftHand: arrangement.leftHand.map((note) => transposeNote(note, semitones)),
     summary: {
       ...arrangement.summary,
       transposeSemitones: semitones,
@@ -77,10 +79,11 @@ export function transposeRoot(root, semitones) {
   return NOTE_NAMES[mod(pitchClass + semitones, 12)];
 }
 
-function transposeNote(note, semitones, minPitch, maxPitch) {
+/** Only the ends of the keyboard stop a note: a hand may well cross middle C. */
+function transposeNote(note, semitones) {
   return {
     ...note,
-    pitch: clamp(note.pitch + semitones, minPitch, maxPitch),
+    pitch: clamp(note.pitch + semitones, LOWEST_PITCH, HIGHEST_PITCH),
   };
 }
 

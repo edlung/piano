@@ -94,7 +94,7 @@ test.describe("production server", () => {
     await expect(page.locator("html")).toHaveAttribute("data-requested-backend","piano_transcription");
     expect(result.timelineTrack.analysis.engine).toBe("auto");
     await expect(page.locator("#audioImportDialog")).toBeHidden({ timeout: 60000 });
-    await expect(page.locator("#title")).toHaveText("motion-tone");
+    await expect(page.locator("#title")).toHaveText("Motion tone");
     await expect(page.locator("#play")).toBeEnabled();
     await expect(page.locator("#position")).toHaveText("0:00");
     await page.getByRole("button",{name:"План занятия",exact:true}).click();

@@ -52,9 +52,11 @@ export function judgeNoteOn(session, notes, event) {
   const pitch = Number(event.pitch);
   const beat = Number(event.beat);
   const mode = event.mode ?? "practice";
+  // A note given up a moment ago may still have been struck in time: the press
+  // reached the page late, and its own beat says so.
   const candidates = pitchIndexFor(notes)
     .get(pitch)
-    ?.filter((note) => !session.judgedNoteIds.has(note.id)) ?? [];
+    ?.filter((note) => !session.judgedNoteIds.has(note.id) || session.missedNoteIds.has(note.id)) ?? [];
   const expected = mode === "wait"
     ? candidates.find((note) => note.startBeat <= beat && beat < note.startBeat + Math.max(0.05, note.durationBeats))
     : nearestCandidate(candidates, beat, session.toleranceBeats);
@@ -64,6 +66,9 @@ export function judgeNoteOn(session, notes, event) {
     return { type: "extra", pitch, beat };
   }
 
+  if (session.missedNoteIds.delete(expected.id)) {
+    session.misses -= 1;
+  }
   const timingErrorBeats = beat - expected.startBeat;
   session.judgedNoteIds.add(expected.id);
   session.hits += 1;

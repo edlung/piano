@@ -1,4 +1,5 @@
 import { generateExercises } from "./exercise-generator.js";
+import { isLearned } from "./ux-format.js";
 
 export function buildTutorPlan(chunks, progress) {
   const chunkProgress = progress?.chunks ?? {};
@@ -35,7 +36,9 @@ export function tutorMessage(chunks, progress, nameOf = null) {
     return "Откройте песню — я подскажу, с какого фрагмента начать.";
   }
   if (plan.length === 0) {
-    return "Все фрагменты освоены! Поднимите темп или сыграйте песню целиком.";
+    return isLearned(progress, chunks)
+      ? "Пьеса выучена. Возвращайтесь к ней иногда — пальцы забывают быстрее головы."
+      : "Все фрагменты освоены! Осталось сыграть пьесу целиком при 100 %.";
   }
   const next = plan[0];
   const chunk = chunks.find((candidate) => candidate.id === next.chunkId);
@@ -43,8 +46,8 @@ export function tutorMessage(chunks, progress, nameOf = null) {
   return `${name}: ${next.reason}.`;
 }
 
-export function tutorExercises(chunkId, progress, arrangement) {
-  return generateExercises(chunkId, progress, arrangement);
+export function tutorExercises(chunkId, progress, arrangement, options) {
+  return generateExercises(chunkId, progress, arrangement, options);
 }
 
 function scorePriority(attempts, bestAccuracy, mastered) {

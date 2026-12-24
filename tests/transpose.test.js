@@ -17,6 +17,10 @@ assert.equal(shifted.rightHand[0].pitch, 62);
 assert.equal(shifted.leftHand[0].pitch, 38);
 assert.equal(shifted.summary.transposeSemitones, 2);
 
+// Crossed hands move with the rest: only the ends of the keyboard stop a note.
+const crossed = transposeArrangement({ rightHand: [{ id: "r", pitch: 33 }], leftHand: [{ id: "l", pitch: 76 }, { id: "top", pitch: 107 }] }, 2);
+assert.deepEqual([crossed.rightHand[0].pitch, crossed.leftHand[0].pitch, crossed.leftHand[1].pitch], [35, 78, 108]);
+
 const harmony = transposeHarmony({
   key: { tonic: "F#", mode: "major" },
   chords: [{ root: "F#", quality: "maj" }, { root: "B", quality: "maj" }],

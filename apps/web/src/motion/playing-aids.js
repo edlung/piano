@@ -88,8 +88,8 @@ export function playingAids({state,motion,elements,doc,setPitchWindow}) {
   }
   function streak(count) {
     if (!motion.enabled || motion.reduced || !motion.sparks || count<4 || count%4 || !keys.animate) return;
-    keys.animate([{boxShadow:"0 -1px 2px #82eadb22"},{boxShadow:"0 -5px 30px #82eadbcc",offset:.26},
-      {boxShadow:"0 -1px 2px #82eadb00"}],{duration:600,easing:"ease-out"});
+    keys.animate([{boxShadow:"0 -1px 2px #bb9bff22"},{boxShadow:"0 -5px 30px #bb9bffcc",offset:.26},
+      {boxShadow:"0 -1px 2px #bb9bff00"}],{duration:600,easing:"ease-out"});
   }
   return {move,follow,label,streak};
 }

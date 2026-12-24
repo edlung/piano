@@ -1,5 +1,10 @@
 /** Detect error patterns and generate targeted exercises. */
 
+import { formatBeat, pitchName } from "./piano-utils.js";
+
+/** Where a note stands, when the caller does not know the bars. */
+const beatPlace = (beat) => `доля ${formatBeat(beat + 1)}`;
+
 const MISS_THRESHOLD = 2;       // notes missed ≥ this many times are "problematic"
 const TIMING_THRESHOLD = 0.2;   // beats — timing errors larger than this are "unstable"
 const ISOLATION_WINDOW = 4;     // notes around a problem spot to include
@@ -60,8 +65,8 @@ export function detectIntervalErrors(chunkProgress, arrangement) {
         interval,
         missCount: problemNotes.find((p) => p.noteId === next.id)?.missCount ?? 0,
         description: interval >= 7
-          ? `Скачок ${pitchName(current.pitch)}→${pitchName(next.pitch)} (${interval} пт)`
-          : `Переход ${pitchName(current.pitch)}→${pitchName(next.pitch)}`,
+          ? `Скачок ${pitchName(current.pitch)} → ${pitchName(next.pitch)}`
+          : `Переход ${pitchName(current.pitch)} → ${pitchName(next.pitch)}`,
         confidence: Math.min(0.9, 0.4 + problemNotes.find((p) => p.noteId === next.id).missCount * 0.15),
       });
     }
@@ -81,7 +86,7 @@ export function detectIntervalErrors(chunkProgress, arrangement) {
 /**
  * Find notes with consistently large timing errors.
  */
-export function detectRhythmErrors(chunkProgress, arrangement) {
+export function detectRhythmErrors(chunkProgress, arrangement, placeOf = beatPlace) {
   const problemNotes = chunkProgress?.problemNotes ?? {};
   const allNotes = arrangementNotes(arrangement);
 
@@ -100,8 +105,8 @@ export function detectRhythmErrors(chunkProgress, arrangement) {
             avgTimingError: avgError,
             tendency: avgError > 0 ? "late" : "early",
             description: avgError > 0
-              ? `Опаздываешь на ${pitchName(note.pitch)} (beat ${formatBeat(note.startBeat)})`
-              : `Спешишь на ${pitchName(note.pitch)} (beat ${formatBeat(note.startBeat)})`,
+              ? `${pitchName(note.pitch)} звучит поздно (${placeOf(note.startBeat)})`
+              : `${pitchName(note.pitch)} звучит рано (${placeOf(note.startBeat)})`,
             confidence: Math.min(0.85, 0.3 + Math.abs(avgError) * 1.2),
           });
         }
@@ -114,7 +119,7 @@ export function detectRhythmErrors(chunkProgress, arrangement) {
 /**
  * Find beats where both hands have notes and either is often missed.
  */
-export function detectHandOverlapErrors(chunkProgress, arrangement) {
+export function detectHandOverlapErrors(chunkProgress, arrangement, placeOf = beatPlace) {
   if (!arrangement) return [];
   const problemNotes = chunkProgress?.problemNotes ?? {};
   const problemSet = new Set(Object.keys(problemNotes).filter(
@@ -137,7 +142,7 @@ export function detectHandOverlapErrors(chunkProgress, arrangement) {
           rightNote: rn,
           leftNote: ln,
           startBeat: rn.startBeat,
-          description: `Обе руки на beat ${formatBeat(rn.startBeat)}: ${pitchName(rn.pitch)} + ${pitchName(ln.pitch)}`,
+          description: `Обе руки вместе (${placeOf(rn.startBeat)}): ${pitchName(ln.pitch)} + ${pitchName(rn.pitch)}`,
           confidence: 0.55,
         });
       }
@@ -159,8 +164,10 @@ export function detectHandOverlapErrors(chunkProgress, arrangement) {
 
 /**
  * Generate all relevant exercises for a chunk based on error history.
+ * `placeOf` names a place in the music the way the rest of the screen does
+ * ("такт 3").
  */
-export function generateExercises(chunkId, progress, arrangement) {
+export function generateExercises(chunkId, progress, arrangement, { placeOf = beatPlace } = {}) {
   if (!arrangement) return [];
   const chunkProgress = progress?.chunks?.[chunkId];
   if (!chunkProgress || chunkProgress.attempts < 2) return [];
@@ -175,13 +182,13 @@ export function generateExercises(chunkId, progress, arrangement) {
   }
 
   // 2. Rhythm exercises
-  const rhythmErrors = detectRhythmErrors(chunkProgress, arrangement);
+  const rhythmErrors = detectRhythmErrors(chunkProgress, arrangement, placeOf);
   for (const pattern of rhythmErrors.slice(0, 1)) {
     exercises.push(buildRhythmExercise(pattern, arrangement));
   }
 
   // 3. Hands-separate exercises
-  const overlapErrors = detectHandOverlapErrors(chunkProgress, arrangement);
+  const overlapErrors = detectHandOverlapErrors(chunkProgress, arrangement, placeOf);
   for (const pattern of overlapErrors.slice(0, 1)) {
     const exercise = buildHandsSeparateExercise(pattern, chunkId);
     if (exercise) exercises.push(exercise);
@@ -212,7 +219,7 @@ function buildIsolationExercise(pattern, arrangement) {
   return {
     type: "isolation",
     label: pattern.description,
-    description: `Изолируй переход и повтори 3 раза медленно`,
+    description: "Повторите только этот переход, медленно",
     chunkId: null,
     targetNotes: windowNotes,
     targetStartBeat: windowNotes[0]?.startBeat ?? 0,
@@ -238,8 +245,8 @@ function buildRhythmExercise(pattern, arrangement) {
     type: "rhythm",
     label: pattern.description,
     description: pattern.tendency === "late"
-      ? "Играй с метрономом, старайся нажимать чуть раньше"
-      : "Играй с метрономом, жди клик перед нажатием",
+      ? "Играйте с метрономом и нажимайте чуть раньше"
+      : "Играйте с метрономом и дожидайтесь щелчка",
     chunkId: null,
     targetNotes: allNotes.length >= 2 ? allNotes : [note],
     targetStartBeat: note.startBeat,
@@ -257,7 +264,7 @@ function buildHandsSeparateExercise(pattern, chunkId) {
   return {
     type: "hands_separate",
     label: pattern.description,
-    description: "Сыграй правой рукой отдельно, потом левой, потом вместе",
+    description: "Сначала правая рука, затем левая, потом вместе",
     chunkId,
     targetNotes: null,
     targetStartBeat: pattern.startBeat,
@@ -285,8 +292,8 @@ function buildTempoRampExercise(chunkId, chunkProgress) {
 
   return {
     type: "tempo_ramp",
-    label: "Повышай темп постепенно",
-    description: `Ramp: ${steps.join("→")}%`,
+    label: "Поднимайте темп постепенно",
+    description: `По шагам: ${steps.join(" → ")} %`,
     chunkId,
     targetNotes: null,
     targetStartBeat: 0,
@@ -313,13 +320,4 @@ function detectHand(notes) {
   if (right > 0 && left === 0) return "right";
   if (left > 0 && right === 0) return "left";
   return "both";
-}
-
-function pitchName(pitch) {
-  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  return `${names[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
-}
-
-function formatBeat(beat) {
-  return beat % 1 === 0 ? String(beat) : beat.toFixed(2);
 }
