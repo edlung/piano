@@ -33,6 +33,9 @@ async function load(page, name, notes) {
 const close = (page) => dialog(page).locator(".studioClose").click();
 const account = () => ({ name: "shelf-" + randomUUID(), password: randomUUID() });
 
+// WebKit does not let a test hold a request that passes through the offline cache.
+test.use({ serviceWorkers: "block" });
+
 test("pieces reach the library by themselves and another device finds, downloads and removes them", async ({ page, browser, baseURL }) => {
   test.slow();
   const user = account();
