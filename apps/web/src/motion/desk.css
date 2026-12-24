@@ -115,7 +115,7 @@
   display:flex;align-items:center;gap:14px;border-radius:16px;padding:15px;
   background:linear-gradient(90deg,#27243ced 35%,#1c1c30bb),url("./art/nocturne.webp") center 61%/cover;
 }
-.motion .scoreIdentity>span {width:52px;height:52px;flex:none;background:url("./art/moon.svg") center/cover;border-radius:13px;display:grid;place-items:center}
+.motion .scoreIdentity>span {width:52px;height:52px;flex:none;background:var(--cover,url("./art/moon.svg")) center/cover;border-radius:13px;display:grid;place-items:center}
 .motion #sidePanel .scoreIdentity svg {width:23px;height:23px;filter:drop-shadow(0 2px 3px #0b102b)}
 .motion .scoreIdentity>div {display:grid;gap:2px;min-width:0}
 .motion .scoreIdentity strong {overflow-wrap:anywhere;font-size:17px;line-height:1.3;letter-spacing:-.02em}

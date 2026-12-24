@@ -1,6 +1,7 @@
 import { writeArrangementMidi } from "../midi-writer.js";
 import { restoreProjectState } from "../project-store.js";
 import { action,node } from "./elements.js";
+import { dress } from "../motion/catalog.js";
 
 /** With more pieces than this a search field saves the scrolling. */
 const SEARCH_FROM=6;
@@ -57,6 +58,8 @@ export function shelfList(parent,{midi,remove}) {
       const line=node("div",list,"","studioLine");
       const entry=action(line,item.title+" ",open);
       node("small",entry,savedWhen(item.savedAt));
+      entry.classList.add("withCover");
+      dress(entry,item.title);
       const file=action(line,"MIDI",()=>midi(item),"quiet");
       file.title="Скачать MIDI";
       file.setAttribute("aria-label","Скачать MIDI: "+item.title);

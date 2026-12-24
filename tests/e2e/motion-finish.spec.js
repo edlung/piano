@@ -72,7 +72,10 @@ test("editing a note uses the player's undo stack and restores the lane toolbar"
 test("example search filters by composer and restores the full library in Classic",async({page})=>{
   await launch(page);
   await menu(page,"library");
-  await expect(page.locator("#exampleList .exampleRoll")).toHaveCount(6);
+  // Every piece has a picture of its own.
+  const covers=await page.locator("#exampleList [data-example]").evaluateAll(list=>list.map(b=>getComputedStyle(b,"::before").backgroundImage));
+  expect(new Set(covers).size).toBe(6);
+  expect(covers.every(url=>url.startsWith("url("))).toBe(true);
   const query=page.getByRole("searchbox");
   await query.fill("  бЕТХОВЕН ");
   await expect(page.locator("#exampleList li:visible")).toHaveCount(2);
@@ -83,7 +86,7 @@ test("example search filters by composer and restores the full library in Classi
   await page.locator(".motionDialog header button").click();
   await menu(page,"settings");
   await page.getByRole("button",{name:"Классический интерфейс"}).click();
-  await expect(page.locator("#exampleList li[hidden],.exampleRoll,.exampleSearch")).toHaveCount(0);
+  await expect(page.locator("#exampleList li[hidden],.exampleSearch")).toHaveCount(0);
   await expect(page.locator("#startScreen #exampleList li")).toHaveCount(6);
   await expect(page.locator(".activityWeek,.noteBench,.deskHeader").first()).toBeHidden();
   await page.locator("#toggleSidebarButton").click();

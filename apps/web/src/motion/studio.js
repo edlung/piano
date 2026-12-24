@@ -1,6 +1,7 @@
 import {lessonEntry} from "./lesson-entry.js";
 import { installMarkup } from "./markup.js";
 import {createDesk} from "./desk.js";
+import { coverFor } from "./covers.js";
 import { icon } from "./icons.js";
 import { installTimeline } from "./timeline.js";
 import { createSheets } from "./sheets.js";
@@ -123,8 +124,7 @@ export function installMotion(app) {
     const example = app.examples.find((item) => item.title === doc.song.title);
     $("title").textContent = doc.song.title;
     $("composer").textContent = example?.id === "clair" ? "Учебная обработка" : example?.author || el.songMeta.textContent;
-    const pic = /** @type {HTMLElement} */ (document.querySelector(".ms .cover"));
-    pic.style.filter = "hue-rotate(" + (example?.id === "clair" ? 0 : doc.song.title.length * 19) + "deg)";
+    /** @type {HTMLImageElement} */ (document.querySelector(".ms .cover")).src = coverFor(doc.song.title);
     if (doc.song !== lastSong) {
       lastSong = doc.song;
       queueMicrotask(entry.refresh);

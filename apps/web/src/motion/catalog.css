@@ -25,7 +25,7 @@
   content:"";display:block;flex:none;margin:0 4px 0 auto;width:7px;height:7px;
   border:solid #cfc9e5;border-width:1.5px 1.5px 0 0;rotate:45deg;
 }
-.motion #motionBody :is(button.importChoice,.exampleList button,.openShelf):hover {
+.motion #motionBody :is(button.importChoice,.openShelf):hover {
   border-color:#b39cff9e;background-color:#c5b4ff17;
 }
 .motion #motionBody button.importChoice[aria-pressed=true] {
@@ -77,46 +77,61 @@
 .motion #motionBody .exampleSearch input::placeholder {color:#a7a6c0}
 .motion #motionBody .exampleSearch span {font-size:12px;font-variant-numeric:tabular-nums}
 .motion #motionBody .emptySearch {padding:14px 0 20px;font-size:14px;color:var(--quiet)}
-.motion #motionBody .exampleList,.motion #motionBody .recentList {
-  grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:5px;
-}
+.motion #motionBody .exampleList {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 14px;margin-bottom:8px}
+.motion #motionBody .recentList {grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin-bottom:5px}
 .motion #motionBody .exampleList button {
-  height:100%;background:#e5e1ff08;grid-template-columns:64px minmax(0,1fr);
-  gap:4px 12px;padding:11px;min-height:92px;border:1px solid var(--sheet-line);border-radius:15px;
+  height:100%;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:2px;
+  padding:0 4px 6px;border:0;border-radius:16px;background:none;
 }
-.motion #motionBody .exampleList button:before {content:none}
-.motion #motionBody .exampleList strong {font-size:15px;line-height:1.25;letter-spacing:-.02em;align-self:end}
-.motion #motionBody .exampleList small {margin:0;line-height:1.38}
-.motion #motionBody .exampleList small:nth-of-type(2) {display:none}
-.motion #motionBody .exampleStars {display:block;margin-bottom:2px;letter-spacing:2px}
-.motion .exampleRoll {
-  --sky:#aa99ff;--lake:#3e3478;grid-area:1/1/3/2;position:relative;width:64px;height:64px;
-  align-self:center;border:7px solid transparent;overflow:hidden;border-radius:12px;
-  color:#f7f8ff;background:linear-gradient(154deg,var(--sky),var(--lake)) border-box;
-  box-shadow:inset 0 0 0 80px #1a174014;
+.motion #motionBody .exampleList button:before {
+  content:"";aspect-ratio:16/10;margin:0 -4px 8px;border-radius:15px;background:var(--cover) center 24%/cover;
+  box-shadow:inset 0 0 0 1px #ffffff1a,0 8px 22px #05061266;
 }
-.motion .exampleList li:nth-child(3n+1) .exampleRoll {--sky:#46c6bb;--lake:#235074}
-.motion .exampleList li:nth-child(3n) .exampleRoll {--sky:#d795cc;--lake:#594798}
-.motion .exampleList li:nth-child(4) .exampleRoll {--sky:#82a6ef;--lake:#343784}
-.motion .exampleList li:nth-child(5) .exampleRoll {--sky:#d8a272;--lake:#9e577c}
-.motion .exampleRoll i {height:3px;display:block;position:absolute;background:currentColor;border-radius:5px;box-shadow:0 1px 4px #1e1d5250}
-.motion #motionBody .recentList button[data-recent] {padding-right:38px;white-space:normal;overflow-wrap:anywhere}
+.motion #motionBody .exampleList strong {font-size:15px;line-height:1.3;letter-spacing:-.02em}
+.motion #motionBody .exampleList small {margin:0;line-height:1.4;font-size:12px}
+.motion #motionBody .exampleList small:nth-of-type(2) {margin-top:3px;color:#a2a3b9}
+.motion #motionBody .exampleStars {letter-spacing:2px}
+.motion #motionBody .recentList button[data-recent] {
+  position:relative;display:grid;align-content:center;gap:2px;min-height:62px;border:0;border-radius:13px;
+  background:none;padding:9px 40px 9px 66px;white-space:normal;
+}
+.motion #motionBody .recentList button[data-recent]:hover {background:#ffffff0d}
+.motion #motionBody .recentList button[data-recent]:before {
+  content:"";position:absolute;left:8px;top:50%;translate:0 -50%;width:46px;height:46px;border-radius:11px;
+  background:var(--cover) center/cover;box-shadow:inset 0 0 0 1px #ffffff1a;
+}
+.motion #motionBody .recentList strong {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:14px;
+}
 .motion #motionBody button.recentForget {width:32px!important;min-height:32px!important;font-size:19px;border-radius:50%}
-.motion #motionBody .continueCard {border-radius:15px;overflow-wrap:anywhere}
+.motion #motionBody .recentGone {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:62px;margin:0;padding:9px 12px;
+  border-radius:13px;background:#ffffff08;color:var(--quiet);font-size:13px;overflow-wrap:anywhere;
+}
+.motion #motionBody .recentGone button {min-height:32px;padding:0 10px}
+.motion #motionBody .recentAll {
+  display:block;margin:4px auto 0;min-height:38px;padding:0 18px;border:0;border-radius:99px;background:#ffffff0f;font-size:13px;
+}
+.motion #motionBody .recentAll:hover {background:#ffffff1c}
+.motion #motionBody .continueCard {position:relative;padding-left:92px;min-height:90px;border-radius:15px;overflow-wrap:anywhere}
+.motion #motionBody .continueCard:before {
+  content:"";position:absolute;left:14px;top:50%;translate:0 -50%;width:62px;height:62px;border-radius:13px;
+  background:var(--cover) center/cover;box-shadow:inset 0 0 0 1px #ffffff1f;
+}
 .motion #motionBody .continueCard>div {min-width:0}
 @media(prefers-reduced-motion:no-preference) {
   .motion:not(.reduced) #motionBody .exampleList li {animation:motionReveal .32s var(--sheet-ease) backwards}
   .motion:not(.reduced) #motionBody .exampleList li:nth-child(n+3) {animation-delay:.04s}
   .motion:not(.reduced) #motionBody .exampleList li:nth-child(n+5) {animation-delay:.08s}
-  .motion:not(.reduced) .exampleRoll i {transition:translate .22s var(--sheet-ease)}
-  .motion:not(.reduced) button:hover .exampleRoll i:nth-child(odd) {translate:0 -2px}
+  .motion:not(.reduced) #motionBody .exampleList button:before {transition:translate .4s var(--sheet-ease),box-shadow .4s var(--sheet-ease)}
+  .motion:not(.reduced) #motionBody .exampleList button:hover:before {translate:0 -3px;box-shadow:inset 0 0 0 1px #ffffff40,0 14px 30px #05061299}
 }
 @media(max-width:670px) {
-  .motion #motionBody .exampleList,.motion #motionBody .recentList {grid-template-columns:minmax(0,1fr)}
-  .motion #motionBody .exampleList button {min-height:80px;padding:8px 11px}
+  .motion #motionBody .exampleList {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+  .motion #motionBody .recentList {grid-template-columns:minmax(0,1fr)}
   .motion #motionBody .fileActions button {padding-inline:7px;font-size:13px}
   .motion #motionBody button.openShelf {min-height:68px;padding:12px;font-size:14px}
-  .motion #motionBody .exampleList .exampleStars {display:inline;letter-spacing:1px}
+  .motion #motionBody .exampleList .exampleStars {letter-spacing:1px}
 }
 @media(max-width:380px) {
   .motion #motionBody .importChoice {gap:10px;padding:10px}

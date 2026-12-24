@@ -1,3 +1,4 @@
+import {dress} from "./catalog.js";
 import {loadHistory,dayKey} from "../practice-history.js";
 import {overview,eventsFor,unionEvents} from "../studio/journal.js";
 import {diaryEvents,diaryZone,onDiaryChange} from "../studio/diary.js";
@@ -124,6 +125,7 @@ function fileActions(parent) {
   return (app)=>{
     const {doc}=app;
     name.textContent=doc.song?.title||"Откройте пьесу";
+    dress(hero,doc.song?.title??"");
     details.textContent=doc.arrangement?"Нот в аранжировке · "+(doc.arrangement.leftHand.length+doc.arrangement.rightHand.length):"Выберите файл проекта";
   };
 }

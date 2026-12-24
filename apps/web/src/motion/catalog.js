@@ -1,35 +1,10 @@
-import {parseMidi} from "../midi.js";
 import {node} from "../studio/elements.js";
+import {coverFor} from "./covers.js";
 import {icon} from "./icons.js";
 
-// The miniatures are the first two measures of the bundled scores. Never
-// read a user's files or request a score from the server to draw a cover.
-const excerpts=new Map();
-function excerpt(example) {
-  if(excerpts.has(example.id)) return excerpts.get(example.id);
-  const {notes,timeSignature:meter}=parseMidi(example.createMidi().buffer,example.title);
-  const length=meter.numerator*8/meter.denominator;
-  const opening=notes.filter(n=>n.startBeat<length);
-  const bottom=Math.min(...opening.map(n=>n.pitch));
-  const range=Math.max(8,Math.max(...opening.map(n=>n.pitch))-bottom);
-  const marks=opening.map(n=>({
-    x:n.startBeat*100/length,
-    y:88-(n.pitch-bottom)*76/range,
-    width:Math.max(3,Math.min(length-n.startBeat,n.durationBeats)*100/length-1.7),
-  }));
-  excerpts.set(example.id,marks);
-  return marks;
-}
-
-function cover(button,example) {
-  const roll=node("span",button,"","exampleRoll");
-  roll.setAttribute("aria-hidden","true");
-  for(const mark of excerpt(example)) {
-    const bar=node("i",roll);
-    bar.style.left=mark.x+"%";
-    bar.style.top=mark.y+"%";
-    bar.style.width=mark.width+"%";
-  }
+/** The picture of a piece, for the styles: `background:var(--cover)`. */
+export function dress(element,title) {
+  element.style.setProperty("--cover",'url("'+coverFor(title)+'")');
 }
 
 export function catalog(examples) {
@@ -54,7 +29,7 @@ export function catalog(examples) {
     for(const button of list.querySelectorAll("[data-example]")) {
       const piece=examples.find(e=>e.id===button.getAttribute("data-example"));
       if(!piece)continue;
-      if(!button.querySelector(".exampleRoll"))cover(button,piece);
+      dress(/** @type {HTMLElement} */(button),piece.title);
       const visible=normalize(piece.title+" "+piece.author).includes(term);
       button.parentElement.hidden=!visible;
       if(visible)count++;
@@ -64,17 +39,24 @@ export function catalog(examples) {
     empty.textContent=count?"":"Примеры не найдены. Проверьте название или имя автора.";
   };
   input.oninput=update;
-  // Forgetting a recent project also rebuilds the example list.
-  const watch=new MutationObserver(update);
+  const recent=document.getElementById("recentList");
+  const continued=document.getElementById("continueCard");
+  const pictures=()=>{
+    for(const row of recent.querySelectorAll("[data-recent]"))
+      dress(/** @type {HTMLElement} */(row),row.querySelector("strong").textContent);
+    dress(continued,document.getElementById("continueTitle").textContent);
+  };
+  // The list of recent pieces arrives later; removing one rebuilds the examples too.
+  const watch=new MutationObserver(()=>{update();pictures();});
   watch.observe(list,{childList:true});
-  update();
+  watch.observe(recent,{childList:true});
+  update();pictures();
   return ()=>{
     watch.disconnect();
     search.remove();
     empty.remove();
     for(const item of list.children) {
       item.removeAttribute("hidden");
-      item.querySelector(".exampleRoll")?.remove();
     }
   };
 }
