@@ -97,7 +97,8 @@ async function switchOn(page) {
   await page.getByRole("button", { name: "Настройки", exact: true }).first().click();
   await page.getByRole("button", { name: /Обычное пианино/ }).click();
   await button(page, "Включить микрофон").click();
-  await expect(dialog(page)).toContainText("Сыграйте любую ноту");
+  await expect(dialog(page).locator(".earHeard")).toBeVisible();
+  await expect(dialog(page).locator(".earHeard")).toHaveText("Сыграйте любую ноту");
   await page.evaluate((keys) => /** @type {any} */ (window).room.tune(keys), [...TUNE, 48, 50, 52, 53, 55, 69]);
 }
 

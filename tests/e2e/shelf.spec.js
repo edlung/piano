@@ -116,17 +116,19 @@ test("pieces from before signing in move when asked, and new ones wait for the n
   await close(page);
 
   // Pressed while the piece is on its way, the button adds no double.
-  let slow = 0;
+  let sent = 0, arrive = () => {};
+  const arrived = new Promise((done) => { arrive = () => done(undefined); });
   await page.route("**/api/projects", async (route) => {
-    if (route.request().method() === "POST") { slow++; await new Promise((done) => setTimeout(done, 1500)); }
+    if (route.request().method() === "POST") { sent++; await arrived; }
     await route.continue();
   });
   await load(page, "Gavotte", [74, 76]);
   await openShelf(page);
   await button(page, "Добавить текущую пьесу").click();
+  arrive();
   await expect(button(page, "Синхронизировать сейчас")).toBeEnabled();
   await expect(shelf(page)).toHaveCount(3);
-  expect(slow).toBe(1);
+  expect(sent).toBe(1);
   await page.unroute("**/api/projects");
   await close(page);
 
