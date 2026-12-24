@@ -77,3 +77,9 @@ jobs:
           E2E_FIREFOX: ${{ matrix.browser == 'firefox' && '1' || '' }}
           E2E_WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
         run: npx --no-install playwright test --grep-invert "@visual" --workers=1 --shard=${{ matrix.shard }}/4
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-${{ matrix.browser }}-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7

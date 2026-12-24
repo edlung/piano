@@ -15,7 +15,7 @@ async function putPianoInTheRoom(page, { denied = false } = {}) {
     const folder = "/piano/salamander-multi/";
     const near = (list, pitch, of) =>
       list.reduce((best, one) => (Math.abs(of(one) - pitch) < Math.abs(of(best) - pitch) ? one : best));
-    navigator.mediaDevices.getUserMedia = async () => {
+    const ask = async () => {
       if (refuse) throw new DOMException("Permission denied", "NotAllowedError");
       room.opened += 1;
       const context = new AudioContext();
@@ -54,6 +54,8 @@ async function putPianoInTheRoom(page, { denied = false } = {}) {
       await context.resume();
       return out.stream;
     };
+    // On the prototype: WebKit may forget what is set on the object itself.
+    Object.defineProperty(MediaDevices.prototype, "getUserMedia", { value: ask, configurable: true, writable: true });
   }, denied);
 }
 

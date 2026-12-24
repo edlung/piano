@@ -43,7 +43,9 @@ export default defineConfig({
     use: { ...devices["Desktop Firefox"] },
   }] : process.env.E2E_WEBKIT ? [{
     name: "webkit",
-    use: { ...devices["Desktop Safari"], launchOptions: process.env.E2E_WEBKIT_PATH ? { executablePath: process.env.E2E_WEBKIT_PATH } : {} },
+    // At the density of 2 a machine without a graphics card draws two frames a
+    // second, too few to play in time.  The other engines run at 1 as well.
+    use: { ...devices["Desktop Safari"], deviceScaleFactor: 1, launchOptions: process.env.E2E_WEBKIT_PATH ? { executablePath: process.env.E2E_WEBKIT_PATH } : {} },
   }] : [
     {
       name: "chromium",
