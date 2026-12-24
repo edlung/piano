@@ -58,7 +58,10 @@ test("pieces reach the library by themselves and another device finds, downloads
   await expect(shelf(page)).toHaveCount(5);
   expect(await links()).toBe(5);
   await close(page);
-  await load(page, "Etude", [60, 62, 64, 65]);
+  // Opened again as a new copy, the piece returns to the library.
+  await page.locator("#midiFile").setInputFiles(shortPiece("Etude.mid", [60, 62, 64, 65]));
+  await page.locator('#sameMidi button[value="copy"]').click();
+  await expect(page.locator("#title")).toHaveText("Etude");
   await openShelf(page);
   await expect(async () => {
     await button(page, "Мои пьесы").click();
@@ -112,6 +115,21 @@ test("pieces from before signing in move when asked, and new ones wait for the n
   await expect(button(page, "Перенести в библиотеку · 2")).toHaveCount(0);
   await close(page);
 
+  // Pressed while the piece is on its way, the button adds no double.
+  let slow = 0;
+  await page.route("**/api/projects", async (route) => {
+    if (route.request().method() === "POST") { slow++; await new Promise((done) => setTimeout(done, 1500)); }
+    await route.continue();
+  });
+  await load(page, "Gavotte", [74, 76]);
+  await openShelf(page);
+  await button(page, "Добавить текущую пьесу").click();
+  await expect(button(page, "Синхронизировать сейчас")).toBeEnabled();
+  await expect(shelf(page)).toHaveCount(3);
+  expect(slow).toBe(1);
+  await page.unroute("**/api/projects");
+  await close(page);
+
   await page.route("**/api/projects", (route) => route.abort());
   await load(page, "Vals", [70, 72]);
   await openShelf(page);
@@ -126,5 +144,5 @@ test("pieces from before signing in move when asked, and new ones wait for the n
   await load(page, "Polka", [71, 73]);
   await openShelf(page);
   await expect(button(page, "Добавить текущую пьесу")).toBeEnabled();
-  await expect(shelf(page)).toHaveCount(3);
+  await expect(shelf(page)).toHaveCount(4);
 });

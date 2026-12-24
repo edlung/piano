@@ -38,17 +38,18 @@ jobs:
       - run: python -m ruff check workers/ tests/ tools/offsite_copy.py
       - run: python -m ruff format --check workers/ tests/ tools/offsite_copy.py
       - run: python -m mypy workers/api/ --show-error-codes
-      - run: python -m pytest tests/ -q --tb=short -p no:warnings
+      - if: ${{ !cancelled() }}
+        run: python -m pytest tests/ -q --tb=short -p no:warnings
 
   e2e:
-    name: ${{ matrix.browser }} ${{ matrix.shard }}/3
+    name: ${{ matrix.browser }} ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,10 +63,17 @@ jobs:
       - run: npm ci
       - run: pip install -r requirements.txt
       - run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
-      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      # Chromium brings a silent sound card of its own.  In Firefox and WebKit the
+      # clock of an AudioContext stands still on a runner without one.
+      - name: ffmpeg and a silent sound card
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=silence
+          pactl set-default-sink silence
       - run: npx vite build
       - name: Browser tests
         env:
           E2E_FIREFOX: ${{ matrix.browser == 'firefox' && '1' || '' }}
           E2E_WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
-        run: npx --no-install playwright test --grep-invert "@visual" --workers=1 --shard=${{ matrix.shard }}/3
+        run: npx --no-install playwright test --grep-invert "@visual" --workers=1 --shard=${{ matrix.shard }}/4

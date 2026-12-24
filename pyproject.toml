@@ -54,6 +54,7 @@ module = [
     "celery.*",
     "redis.*",
     "asyncpg.*",
+    "matplotlib.*",
     "aiosqlite.*",
     "uvicorn.*",
     "pydantic.*",

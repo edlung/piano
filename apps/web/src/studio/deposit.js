@@ -106,6 +106,12 @@ export function createDeposit({app,owner,sync,snapshot,openRemote}) {
     running=running.then(locked).catch(()=>{});
     return running;
   }
+  /** Something else that saves pieces, once those on their way have arrived. */
+  function turn(task) {
+    const done=running.then(task);
+    running=done.then(()=>{},()=>{});
+    return done;
+  }
   window.addEventListener("online",()=>void flush());
   document.addEventListener("visibilitychange",()=>{if(!document.hidden) void flush();});
 
@@ -132,5 +138,5 @@ export function createDeposit({app,owner,sync,snapshot,openRemote}) {
     }
     return done;
   }
-  return {offer,flush,automatic,setAutomatic,guests,carry};
+  return {offer,flush,turn,automatic,setAutomatic,guests,carry};
 }

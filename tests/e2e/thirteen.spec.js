@@ -134,7 +134,7 @@ test("a signed-in queue can continue from a different browser",async({page:p,bro
       await page.locator(".studioClose").click();
       if(page===p){
         await importNotes(p,phrase,"River");
-        await pageOf(p,"Мои пьесы");await button(p,"Добавить текущую пьесу").click();
+        await pageOf(p,"Мои пьесы");
         await expect(button(p,"Синхронизировать сейчас")).toBeVisible();
         await p.locator(".studioClose").click();
         await pageOf(p,"Репертуар");await box(p).getByLabel("В работе").check();
@@ -164,10 +164,9 @@ test("a successful take needs a different day for confirmation and survives a fa
     await button(p,"Сыграть целиком без подсказок").click();
     if(i<3) {
       await p.evaluate(async notes=>{
-        const start=performance.now();
+        const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
         for(const [index,n] of notes.entries()) {
-          const delay=start+index*500-performance.now();
-          if(delay>0)await new Promise(r=>setTimeout(r,delay));
+          while(beat()<index)await new Promise(r=>setTimeout(r,8));
           const key=document.querySelector('.key[data-pitch="'+n+'"]');
           for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{pointerId:1,bubbles:true}));
         }

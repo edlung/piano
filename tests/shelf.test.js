@@ -132,6 +132,17 @@ try {
     deposit.offer("profile:u:gone","midi:3:ab");await deposit.flush();
     assert.deepEqual(waiting(),[]);
   }
+  // The button pressed meanwhile waits, and finds the piece already there.
+  {
+    const {app,deposit,seen}=setUp();
+    deposit.offer(HERE,"midi:9:aa");
+    const linked=await deposit.turn(async()=>seen.bound.length);
+    assert.equal(linked,1);
+    await assert.rejects(deposit.turn(async()=>{throw Error("no");}));
+    app.state.currentRecentId="profile:u:midi:2:dd";
+    deposit.offer(app.state.currentRecentId,"midi:2:dd");await deposit.flush();
+    assert.equal(seen.posts.length,2,"a failure does not stop the queue");
+  }
   // Switched off: nothing leaves the device.
   {
     const {deposit,seen}=setUp();

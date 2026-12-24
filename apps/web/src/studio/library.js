@@ -252,13 +252,16 @@ export function createLibrary(app) {
       if(copy)conflictListen(cloud,app,linked().id);
       const send = action(cloud,copy ? "Сохранить отдельную копию" : linked() ? "Синхронизировать сейчас" : "Добавить текущую пьесу",async()=>{
         send.disabled=true;
-        await save(copy,!!transfer?.checked);
+        // The piece may be on its way by itself: the second copy would be a double.
+        void deposit.flush();
+        await deposit.turn(()=>save(copy,!!transfer?.checked));
         if(linked() && transfer?.checked) {
           try {localStorage.setItem("piano:guest-import:"+doc.documentId,"1");} catch { /* private tab */ }
         }
         refresh();
       },"primaryButton");
       send.disabled=!doc.song;
+      if(!copy) app.disposeWithPanel(sync.watch(()=>{if(linked()) send.textContent="Синхронизировать сейчас";}));
       if (linked()) action(cloud,"Отключить автозапись",async()=>{await sync.disconnect(); refresh();});
       const pending=node("div",cloud,"","scoreRows");
       sync.list().then(rows=>{

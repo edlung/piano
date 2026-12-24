@@ -230,7 +230,7 @@ test("private queue is separate from the active ledger across devices",async({pa
         await load(p,"Suite");
         await p.locator("#home").click();
         await btn(p,"Мои пьесы").click();
-        await btn(p,"Добавить текущую пьесу").click();
+        // Opened in the profile, it is already in the library.
         await expect(btn(p,"Синхронизировать сейчас")).toBeVisible();
         await p.locator(".studioClose").click();
         await open(p);

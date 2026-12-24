@@ -55,7 +55,8 @@ for(const {width,height,song} of screens){
       for(const [format,ext] of [["MIDI",".mid"],["MusicXML",".musicxml"]]){
         const pending=page.waitForEvent("download");
         await button(page,"Скачать "+format).click();
-        expect((await pending).suggestedFilename()).toContain("Astra Studio · Две руки · v2"+ext);
+        // WebKit writes underscores for spaces.
+        expect((await pending).suggestedFilename().replaceAll("_"," ")).toContain("Astra Studio · Две руки · v2"+ext);
       }
     }
     expect(requests).toEqual([]);
