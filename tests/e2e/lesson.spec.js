@@ -134,18 +134,18 @@ test("calibration answers every tap and leaves the waiting music alone",async({p
 test("the first start waits for the sound: no note and no beat of the count-in is lost",async({page})=>{
   await page.addInitScript(()=>{
     // A phone or a Bluetooth output: the sound runs some time after it is asked for.
-    const Context=window.AudioContext,log=[];
+    const Context=window.AudioContext,log=[],opened=[];
     const follow=(context,source,kind)=>{
       const start=source.start.bind(source),stop=source.stop.bind(source),entry={kind:kind(),at:0,sound:false,cancelled:false};
       source.start=(at,...rest)=>{Object.assign(entry,{kind:kind(),at,sound:context.state==="running"});log.push(entry);return start(at,...rest);};
       source.stop=at=>{if(at<entry.at)entry.cancelled=true;return stop(at);};
       return source;
     };
-    Object.assign(window,{heard:kind=>log.filter(e=>e.kind===kind && e.sound && !e.cancelled).length,lost:()=>log.filter(e=>!e.sound || e.cancelled).length});
+    Object.assign(window,{openSound:()=>Promise.all(opened.map(open=>open())).then(()=>opened.length),heard:kind=>log.filter(e=>e.kind===kind && e.sound && !e.cancelled).length,lost:()=>log.filter(e=>!e.sound || e.cancelled).length});
     window.AudioContext=class extends Context {
-      // Only the page is told that the sound sleeps. A real suspend() closes the
-      // sound card, and opening it again can take longer than a start waits.
-      constructor() {super();this.awake=false;}
+      // Only the page is told that the sound sleeps. The real one is opened by
+      // the test beforehand: on a server that can take longer than a start waits.
+      constructor() {super();this.awake=false;opened.push(()=>super.resume());}
       get state() {return this.awake?super.state:"suspended";}
       get currentTime() {return this.awake?super.currentTime:0;}
       resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>{this.awake=true;done(super.resume());},500);});}
@@ -157,6 +157,8 @@ test("the first start waits for the sound: no note and no beat of the count-in i
   await loadFile(page);
   await expect(page.locator("#title")).toHaveText("step");
   const heard=kind=>page.evaluate(k=>/** @type {any} */(window).heard(k),kind),lost=()=>page.evaluate(()=>/** @type {any} */(window).lost());
+  await page.locator("body").click({position:{x:1,y:1}});
+  expect(await page.evaluate(()=>/** @type {any} */(window).openSound())).toBeGreaterThan(0);
   // Loading the piece has not started the sound: the key that starts the music does.
   await page.evaluate(()=>{
     /** @type {HTMLElement} */(document.querySelector("#countInToggle")).click();
