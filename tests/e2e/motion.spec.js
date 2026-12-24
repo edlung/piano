@@ -86,7 +86,7 @@ test("a downloaded arrangement opens again from the Files tab", async ({ page })
   const chooser = page.waitForEvent("filechooser");
   await files.getByText("Открыть аранжировку (.json)").click();
   await (await chooser).setFiles(saved);
-  await expect(page.locator("#title")).toContainText("beginner-demo");
+  await expect(page.locator("#title")).toContainText("Beginner demo");
   await expect(page.locator("#play")).toBeEnabled();
   // The small line under the name is for the eye only, as on the buttons beside it.
   await expect(files.locator("#arrangementFile")).toHaveAccessibleName("Открыть аранжировку (.json)");

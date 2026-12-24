@@ -1,4 +1,4 @@
-import { fragmentName } from "../ux-format.js";
+import { fragmentName, readableTitle } from "../ux-format.js";
 import { recentId, relativeDay } from "../recent-store.js";
 import { summarizeProgress } from "../progress-store.js";
 import { EXAMPLES } from "../examples.js";
@@ -109,7 +109,7 @@ export function createLibrary(player) {
       const [latest, ...rest] = entries;
       elements.continueCard.hidden = !latest;
       if (latest) {
-        elements.continueTitle.textContent = latest.title;
+        elements.continueTitle.textContent = readableTitle(latest.title);
         const progress = latest.progress?.total ? ` · освоено ${latest.progress.mastered ?? 0} из ${latest.progress.total}` : "";
         elements.continueMeta.textContent = `${relativeDay(latest.openedAt)}${progress}`;
         elements.continueButton.dataset.recent = latest.id;

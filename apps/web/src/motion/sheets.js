@@ -171,7 +171,7 @@ export function createSheets(app, controls) {
   }
   body.addEventListener("click", (event) => {
     const target = /** @type {HTMLElement} */ (event.target);
-    if (target.closest("[data-example], #continueButton, #recentList button:not(.recentForget)")) close();
+    if (target.closest("[data-example], #continueButton, #recentList [data-recent]")) close();
   });
   function importChoices() {
     const item = (symbol, title, description, run) =>

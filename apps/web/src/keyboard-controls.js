@@ -22,6 +22,7 @@ export function createKeyboardControls({
    * what the decision rules out.
    */
   function buildKeyboard() {
+    setNoteNaming(motion.enabled ? motion.naming : "latin");
     const window = state.pitchWindow;
     const layout = lanes(window, 100, motion.enabled);
     state.expectedKeySignature = "";
@@ -82,7 +83,6 @@ export function createKeyboardControls({
    * Latin letters it was drawn for.
    */
   function renameNotes() {
-    setNoteNaming(motion.enabled ? motion.naming : "latin");
     buildKeyboard();
   }
 

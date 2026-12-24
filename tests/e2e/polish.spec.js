@@ -22,6 +22,8 @@ async function open(page, file, title) {
 /** Press the roll above a key, `above` pixels over the line where notes land. */
 async function pressRoll(page, pitch, above) {
   const roll = page.locator("#rollCanvas");
+  // The lanes slide to the range of a new piece: wait until they rest.
+  await roll.click({ trial: true });
   const key = await page.locator(`.key[data-pitch="${pitch}"]`).boundingBox();
   const box = await roll.boundingBox();
   await roll.click({ position: { x: key.x + key.width / 2 - box.x, y: key.y - box.y - above } });
@@ -64,8 +66,9 @@ test("the library keeps every piece and forgives a slip", async ({ page }) => {
   await page.getByRole("button", { name: "Библиотека" }).click();
   const pieces = page.locator("#recentList [data-recent]");
   await expect(pieces).toHaveCount(6);
-  await page.getByRole("button", { name: /^Показать все · 1[45]$/ }).click();
-  await expect.poll(() => pieces.count()).toBeGreaterThanOrEqual(14);
+  await page.getByRole("button", { name: /^Показать все · 1\d$/ }).click();
+  // The one that is open stands above the list, on the "continue" button.
+  await expect.poll(() => pieces.count()).toBeGreaterThanOrEqual(13);
   const all = await pieces.count();
   const first = page.locator("#recentList li", { hasText: /^Piece 1(?!\d)/ });
   await first.getByRole("button", { name: "Убрать «Piece 1» из недавних" }).click();
@@ -110,7 +113,7 @@ test("starting to play leaves the adding of notes", async ({ page }) => {
 test("notes are named the way the player learnt them, and stay so", async ({ page }) => {
   const key = page.locator('.key[data-pitch="60"]');
   await settings(page);
-  await page.getByText("До Ре Ми", { exact: true }).click();
+  await page.getByLabel("До Ре Ми").check();
   await page.keyboard.press("Escape");
   await expect(key).toHaveAttribute("aria-label", /До4/);
   await page.reload();
@@ -174,10 +177,7 @@ test("menus open from the keyboard and give the focus back", async ({ page }) =>
 
 test("an attempt nobody played gets an explanation, not a zero", async ({ page }) => {
   await open(page, piece("silence.mid", [60, 62, 64, 65, 67, 69], 240), "Silence");
-  await page.locator("#modeSelect").evaluate((/** @type {HTMLSelectElement} */ select) => {
-    select.value = "practice";
-    select.dispatchEvent(new Event("change"));
-  });
+  await choose(page, "#modeSelect", "practice");
   const speed = await page.locator("#tempoSlider").inputValue();
   await page.locator("#play").click();
   const card = page.locator("#resultCard");
@@ -190,28 +190,36 @@ test("an attempt nobody played gets an explanation, not a zero", async ({ page }
   await expect(page.locator(".studioDialog[open]")).toBeVisible();
 });
 
-test("from the last fragment to the whole piece, and to a learned one", async ({ page }) => {
-  test.slow();
-  // Nine bars: a fragment of eight and a fragment of one.
-  const notes = Array.from({ length: 36 }, (_, index) => [60, 62, 64, 65, 67][index % 5]);
-  await open(page, piece("long.mid", notes), "Long");
-  const choose = (id, value) => page.locator(id).evaluate((/** @type {HTMLSelectElement} */ select, next) => {
-    select.value = next;
-    select.dispatchEvent(new Event("change"));
-  }, value);
-  await choose("#modeSelect", "practice");
-  await choose("#chunkSelect", "chunk-2");
-  const card = page.locator("#resultCard");
+/** Nine bars: a fragment of eight and a fragment of one. */
+async function longPiece(page) {
+  await open(page, piece("long.mid", Array.from({ length: 36 }, (_, index) => [60, 62, 64, 65, 67][index % 5])), "Long");
+  await choose(page, "#modeSelect", "practice");
+}
+
+const choose = (page, id, value) => page.locator(id).evaluate((/** @type {HTMLSelectElement} */ select, next) => {
+  select.value = next;
+  select.dispatchEvent(new Event("change"));
+}, value);
+
+test("after the last fragment comes the whole piece", async ({ page }) => {
+  await longPiece(page);
+  await choose(page, "#chunkSelect", "chunk-2");
   await playPerfectly(page);
   await page.locator("#play").click();
-  await expect(card).toBeVisible({ timeout: 25000 });
+  await expect(page.locator("#resultCard")).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "Сыграть целиком" }).click();
   await expect(page.locator("#chunkSelect")).toHaveValue("__full__");
-  await expect(card).toBeHidden();
+  await expect(page.locator("#resultCard")).toBeHidden();
+  await expect(page.locator("#play")).toHaveAttribute("aria-label", "Пауза");
+});
+
+test("a clean run at full speed makes the piece learned and credits its fragments", async ({ page }) => {
+  test.slow();
+  await longPiece(page);
   await playPerfectly(page);
-  await expect(card).toBeVisible({ timeout: 40000 });
+  await page.locator("#play").click();
+  await expect(page.locator("#resultCard")).toBeVisible({ timeout: 40000 });
   await expect(page.locator("#resultTitle")).toHaveText("Пьеса выучена!");
-  // The run through the whole piece credits the fragments it is made of.
   await page.locator("#resultCloseButton").click();
   await page.getByRole("button", { name: "Прогресс", exact: true }).click();
   await expect(page.locator("#masteredCount")).toHaveText("2 из 2");
