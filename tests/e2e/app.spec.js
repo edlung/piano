@@ -1181,13 +1181,14 @@ test.describe("P35 Main user flow", () => {
     await expect(page.locator("#demoSongButton")).not.toBeAttached();
 
     // 3. Assert mode select contains Просмотр, Практика, Разбор
-    const modeOptions = await page.locator("#modeSegment [data-mode]").allTextContents();
+    // (each workspace shows its own word for a mode, the other one is hidden)
+    const modeOptions = (await page.locator("#modeSegment [data-mode]").allTextContents()).join(" ");
     expect(modeOptions).toContain("Просмотр");
     expect(modeOptions).toContain("Практика");
     expect(modeOptions).toContain("Разбор");
     // Verify internal values match expected
-    const demoOptionValue = await page.locator('#modeSegment [data-mode="demo"]').innerText();
-    expect(demoOptionValue).toBe("Просмотр");
+    const demoOptionValue = await page.locator('#modeSegment [data-mode="demo"]').textContent();
+    expect(demoOptionValue).toContain("Просмотр");
 
     // 4. Assert sidebar toggle exists
     const toggle = page.locator("#toggleSidebarButton");
