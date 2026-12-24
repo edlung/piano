@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import {playInTime} from "./helpers.js";
 
 const box=p=>p.locator(".studioDialog");
 const btn=(p,name)=>box(p).getByRole("button",{name,exact:true});
@@ -124,13 +125,10 @@ test("a bridge isolates attacks, offers a full phrase after two repetitions and 
   await expect(btn(page,"Послушать переход")).toHaveAttribute("aria-pressed","true");
   await box(page).getByLabel("Такт отсчёта").uncheck();
   await shot(page,"bridge");
-  await btn(page,"Повторить за тренажёром").click();
   for(let i=0;i<2;i++) {
-    await press(page);
-    await page.waitForTimeout(600);
-    await press(page);
+    // The last note of the first bar and the first of the second, a beat apart.
+    await playInTime(page,[[0,[60]],[1,[60]]],i?page.locator(".pathRecap button").first():btn(page,"Повторить за тренажёром"));
     await expect(page.locator(".pathRecap")).toContainText((i+1)+"/2");
-    if(!i)await page.locator(".pathRecap button").first().click();
   }
   const rows=await history(page);
   expect(rows).toHaveLength(2);
