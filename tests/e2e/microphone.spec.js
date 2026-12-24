@@ -102,6 +102,9 @@ async function switchOn(page) {
   await expect(dialog(page).locator(".earHeard")).toBeVisible();
   await expect(dialog(page).locator(".earHeard")).toHaveText("Сыграйте любую ноту");
   await page.evaluate((keys) => /** @type {any} */ (window).room.tune(keys), [...TUNE, 48, 50, 52, 53, 55, 69]);
+  // The ear takes a quarter of a second to get used to the room (SETTLE_SEC in
+  // piano-ear.js).  Nobody strikes a key sooner after the button, a fast test does.
+  await page.waitForTimeout(400);
 }
 
 test.use({
