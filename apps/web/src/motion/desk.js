@@ -118,7 +118,7 @@ function fileActions(parent) {
   }
   const hero=node("div",parent,"","onlyMotion scoreIdentity");
   parent.prepend(hero);
-  node("span",hero).innerHTML=icon("music");
+  node("span",hero);
   const text=node("div",hero);
   const name=node("strong",text);
   const details=node("small",text);

@@ -206,7 +206,14 @@ export interface AppState {
   ticker: number | null;
   pendingDraw: number | null;
   activePitches: Set<number>;
-  activeComputerKeys: Set<string>;
+  /** How far Z / X moved the computer keyboard's letters, in octaves. */
+  octaveShift: number;
+  /** Letter → the note it started. */
+  activeComputerKeys: Map<string, number>;
+  /** Pointer → the on-screen key it holds. */
+  pressedPointers: Map<number, number>;
+  /** Closes the hint while the next press on the roll adds a note. */
+  addingNote: (() => void)|null;
   /** Pending key-flash timers, cleared when playback stops. */
   flashTimers: Set<number>;
   waitBeat: number;

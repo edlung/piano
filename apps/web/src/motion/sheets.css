@@ -1,65 +1,119 @@
+/* Library, import and settings, plus the dialogs shared with the classic view. */
 .motion dialog {
-  border: 1px solid #ffffff24;
-  border-radius: 22px;
-  background: linear-gradient(145deg, #202132, #131420 85%);
-  box-shadow: 0 16px 70px #01010b85;
+  border: 1px solid #ffffff1f;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #1f2032, #14151f 78%);
+  box-shadow:
+    0 28px 90px #01010bb0,
+    inset 0 1px #ffffff0d;
   color: #f7f6ff;
 }
 .motion dialog[open] {
-  animation: open-sheet 0.25s var(--ease);
+  animation: open-sheet 0.32s var(--ease);
 }
 .motion dialog::backdrop {
-  background: #03040da6;
-  backdrop-filter: blur(9px);
+  background: #05060f99;
+  backdrop-filter: blur(12px) saturate(1.15);
+  animation: dim 0.32s ease-out;
 }
 @keyframes open-sheet {
   from {
     opacity: 0;
-    translate: 0 12px;
+    translate: 0 14px;
+    scale: 0.985;
   }
 }
-.motionDialog {
-  width: min(490px, 94vw);
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+.motion dialog h2 {
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.6px;
+}
+.motion :is(.motionDialog > header, .dialogHeader) > button {
+  flex: none;
+  width: 34px;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
   padding: 0;
-  max-height: min(90dvh, 810px);
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff12;
+  color: #cfcfe0;
+}
+.motion :is(.motionDialog > header, .dialogHeader) > button:hover {
+  background: #ffffff22;
+  color: #fff;
+}
+
+.motionDialog {
+  width: min(500px, calc(100vw - 24px));
+  max-height: min(90dvh, 860px);
+  padding: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+.motionDialog[data-sheet="library"] {
+  width: min(780px, calc(100vw - 24px));
+}
+.motionDialog[data-sheet="settings"] {
+  width: min(860px, calc(100vw - 24px));
 }
 .motionDialog > header {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 23px 16px;
-  background: #1c1d2e;
-}
-.motionDialog h2 {
-  font-size: 22px;
-  letter-spacing: -0.6px;
-}
-.motionDialog > header button {
-  width: 34px;
-  min-height: 34px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  padding: 0;
+  padding: 20px 20px 14px 26px;
+  background: linear-gradient(#1f2032 78%, #1f203200);
 }
 .motionDialog svg {
-  height: 20px;
-  width: 20px;
+  display: block;
+  flex: none;
+  width: 19px;
+  height: 19px;
 }
 #motionBody {
-  padding: 7px 23px 23px;
   display: grid;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
+  padding: 4px 26px 26px;
 }
 #motionBody > * {
   min-width: 0;
   max-width: 100%;
 }
+#motionBody button {
+  -webkit-tap-highlight-color: transparent;
+}
+#motionBody small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* --- Buttons ------------------------------------------------------------- */
+.motion .primaryButton {
+  border-color: transparent;
+  background: var(--accent);
+  color: #1d142e;
+  font-weight: 640;
+}
+.motion .primaryButton:hover:not(:disabled) {
+  border-color: transparent;
+  background: #c9afff;
+}
+.motion .primaryButton:disabled {
+  background: #ffffff14;
+  color: #a5a5b9;
+  opacity: 1;
+}
+/* --- Library, lesson and import: the frame; the looks are in catalog.css ----- */
 #motionBody .startScreen,
 #motionBody .startInner {
   position: static;
@@ -108,65 +162,6 @@
 #motionBody > button {
   padding-block: 9px;
 }
-#motionBody .modeSegment,
-#motionBody .chunkControl,
-#motionBody .zoomControls,
-#motionBody .tempoControl,
-#motionBody .tempoPresets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-#motionBody .chunkControl select {
-  max-width: 100%;
-  flex: 1;
-  width: 0;
-  min-width: 150px;
-}
-#motionBody .modeSegment button {
-  flex: 1;
-  padding-inline: 5px;
-}
-#motionBody .tempoControl,
-#motionBody .zoomControls {
-  align-items: center;
-  justify-content: center;
-}
-#motionBody .tempoControl .tempoPresets {
-  flex-basis: 100%;
-  justify-content: center;
-}
-#motionBody .tempoControl .tempoPreset {
-  min-height: 32px;
-  padding: 0 20px;
-}
-#motionBody .controlLabel {
-  display: inline;
-  color: var(--muted);
-  font-size: 13px;
-}
-#motionBody .option,
-#motionBody .practiceToggle {
-  display: flex;
-  align-items: center;
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  padding: 9px 0;
-  color: var(--text);
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-  cursor: pointer;
-}
-#motionBody :is(input[type="checkbox"], input[type="range"]) {
-  accent-color: var(--accent);
-}
-#motionBody .option input[type="range"] {
-  width: 45%;
-}
-#motionBody .intro {
-  font-size: 14px;
-  line-height: 1.5;
-}
 #motionBody .importChoice {
   display: flex;
   align-items: center;
@@ -192,6 +187,341 @@
   color: var(--muted);
   font-weight: 400;
 }
-.motion .audioImportDialog :is(input, select) {
-  max-width: 100%;
+
+/* --- Settings ------------------------------------------------------------ */
+.settingGroup {
+  display: grid;
+  gap: 8px;
+}
+.settingGroup:last-child {
+  grid-column: 1 / -1;
+}
+.settingGroup h3 {
+  padding-left: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 560;
+}
+.settingGroup > div {
+  overflow: hidden;
+  border-radius: 17px;
+  background: #ffffff0a;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+}
+.settingGroup:last-child > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+#motionBody :is(.settingRow, .option, .practiceToggle) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #ecebf7;
+  font-size: 14px;
+}
+#motionBody .practiceToggle {
+  flex-direction: row-reverse;
+}
+#motionBody :is(.option, .practiceToggle) {
+  cursor: pointer;
+}
+#motionBody .settingGroup > div > * + *:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 16px;
+  height: 1px;
+  background: #ffffff10;
+}
+/* A few named values side by side, the chosen one raised. */
+#motionBody .segments {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 11px;
+  background: #ffffff0d;
+}
+#motionBody .segments label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+#motionBody .segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#motionBody .segments span {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #b7b7ca;
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+#motionBody .segments input:hover + span {
+  color: #fff;
+}
+#motionBody .segments input:checked + span {
+  background: #bb9bff33;
+  color: #e2d4ff;
+}
+#motionBody .segments input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#motionBody .modeSegment {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: #ffffff0d;
+}
+#motionBody .modeSegment button {
+  flex: 1 1 0;
+  min-height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: #b7b7ca;
+  font-size: 13px;
+}
+#motionBody .modeSegment button[aria-checked="true"] {
+  background: #bb9bff33;
+  color: #e2d4ff;
+}
+#motionBody .option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#motionBody .settingRow > span:first-child {
+  flex: none;
+}
+#motionBody .settingRow .controlLabel,
+#motionBody .tempoPresets {
+  display: none;
+}
+#motionBody .chunkControl {
+  flex: 1;
+  justify-content: flex-end;
+}
+#motionBody .chunkControl select {
+  width: 100%;
+  min-width: 0;
+  max-width: 250px;
+  min-height: 36px;
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: #ffffff10;
+  text-overflow: ellipsis;
+}
+#motionBody .tempoControl {
+  gap: 7px;
+}
+#motionBody .tempoControl input {
+  width: 104px;
+}
+#motionBody .tempoValue {
+  min-width: 5ch;
+}
+#motionBody .zoomControls {
+  flex-direction: row-reverse;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+#motionBody .zoomValue {
+  display: inline;
+  overflow: hidden;
+  min-width: 0;
+  margin-right: 6px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#motionBody :is(.stepButton, .zoomButton) {
+  flex: none;
+  inline-size: 32px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff12;
+}
+#motionBody :is(.stepButton, .zoomButton):hover {
+  background: #ffffff24;
+}
+#motionBody .zoomControls #zoomInButton {
+  order: 1;
+}
+#motionBody .zoomControls #zoomFitButton {
+  order: 2;
+}
+#motionBody .zoomControls #zoomOutButton {
+  order: 3;
+}
+#motionBody .zoomControls #zoomValue {
+  order: 4;
+}
+#motionBody .settingLink {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 52px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+  text-align: left;
+}
+#motionBody .settingLink:hover {
+  background: #ffffff0b;
+}
+#motionBody .settingLink > svg:first-child {
+  color: #bfb1e6;
+}
+#motionBody .settingLink > span {
+  flex: 1;
+}
+
+/* A switch says "on / off" at a glance; a checkbox reads like a form. */
+.motion #motionBody input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 25px;
+  border-radius: 99px;
+  background: #ffffff24;
+  transition: background-color 0.24s;
+}
+.motion #motionBody input[type="checkbox"]:after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #0006;
+  transition: translate 0.28s var(--ease);
+}
+.motion #motionBody input[type="checkbox"]:checked {
+  background: var(--accent);
+}
+.motion #motionBody input[type="checkbox"]:checked:after {
+  translate: 17px 0;
+}
+.motion :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--accent);
+}
+/* The same slider as the volume in the player. */
+.motion #motionBody input[type="range"] {
+  appearance: none;
+  height: 28px;
+  margin: 0;
+  background: linear-gradient(90deg, var(--accent) var(--level, 75%), #ffffff24 var(--level, 75%)) no-repeat center /
+    100% 4px;
+  cursor: pointer;
+}
+.motion #motionBody .option input[type="range"] {
+  width: 160px;
+}
+.motion #motionBody input[type="range"]::-webkit-slider-runnable-track {
+  height: 28px;
+  background: none;
+}
+.motion #motionBody input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px #0008;
+}
+.motion #motionBody input[type="range"]::-moz-range-track {
+  background: none;
+}
+.motion #motionBody input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.motion #motionBody :is(input, button, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.motion #motionBody :is(.settingLink, .exampleList button, .recentList button):focus-visible {
+  outline-offset: -2px;
+}
+
+.motion kbd {
+  border-color: #ffffff24;
+  border-radius: 7px;
+  background: #ffffff0f;
+}
+
+
+/* --- Phones: a sheet that rises from the bottom, within the thumb's reach -- */
+@media (max-width: 660px) {
+  .motion dialog:not(#confirmDialog, #unsavedDialog) {
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 90dvh;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  .motion :is(.motionDialog, .studioDialog, #audioImportDialog):not(#confirmDialog, #unsavedDialog) {
+    padding-bottom: 0;
+  }
+  .motion .studioDialog .studioContent {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .motion .audioImportForm .dialogActions {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .motion dialog[open]:not(#confirmDialog) {
+    animation-name: rise-sheet;
+  }
+  .motion #motionBody {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+  .settingGroup:last-child > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@keyframes rise-sheet {
+  from {
+    translate: 0 100%;
+  }
 }

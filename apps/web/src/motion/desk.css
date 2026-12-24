@@ -51,26 +51,28 @@
 .motion .tabPanel .statsGrid div {padding:9px 0;align-items:center;background:#0e0f1a45;border:0;gap:3px}
 .motion .tabPanel .statsGrid dt {font-size:12px}
 .motion .tabPanel .statsGrid dd {font-size:19px}
-.motion .tabPanel .statsGrid div:first-child dd {color:var(--glow)}
+.motion .tabPanel .statsGrid div:first-child dd {color:var(--tint)}
 .motion .sidebarSection .historyChart {height:56px}
+/* Four zeros say nothing before the first attempt. */
+.motion .noAttempt .statsGrid {display:none}
 .motion .tabPanel .activityWeek {
-  background:radial-gradient(ellipse at 96% 100%,#41657c55,transparent 66%),linear-gradient(126deg,#222b3c,#1c2132);
-  border-color:#99eee334;
+  background:radial-gradient(ellipse at 96% 100%,#55478055,transparent 66%),linear-gradient(126deg,#262640,#1d1e32);
+  border-color:#c4adff33;
 }
 .motion .tabPanel :is(.weekHeading,.benchHeading) button {
-  background:#d3d1ff0a;padding:0 13px;min-height:34px;color:var(--glow);border-radius:18px;
+  background:#d3d1ff0a;padding:0 13px;min-height:34px;color:var(--tint);border-radius:18px;
 }
 .motion .weekTotals {display:grid;grid-template-columns:1.1fr .9fr 1fr;gap:8px}
 .motion .weekTotals span {font-size:12px;color:#d0d3e9}
 .motion .weekTotals strong {display:block;font-size:clamp(20px,5vw,26px);font-variant-numeric:tabular-nums;letter-spacing:-.04em;font-weight:590}
-.motion .weekTotals>div:first-child strong {color:var(--glow)}
+.motion .weekTotals>div:first-child strong {color:var(--tint)}
 .motion .activityBars {display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .motion .activityBars button {display:grid;justify-items:center;gap:6px;padding:7px 0 5px;background:none;border-color:transparent;line-height:1.3;font-size:12px;color:var(--quiet)}
-.motion .activityBars button[aria-pressed=true] {background:#80f7da13;color:var(--glow);border-color:#8effec5c}
+.motion .activityBars button[aria-pressed=true] {background:#bb9bff1c;color:#e2d4ff;border-color:#bb9bff66}
 .motion .activityBars button>i {width:min(19px,66%);height:52px;display:flex;align-items:end;background:#edf8ff0c;border-radius:6px}
 .motion .activityBars i>i {display:block;width:100%;border-radius:6px;background:#8992ae}
-.motion .activityBars i.hasPlay {background:linear-gradient(to bottom,#93fbe2,#5cc2bc);transform-origin:bottom}
-.motion .activityDay {font-size:13px;color:#effffa;line-height:1.4}
+.motion .activityBars i.hasPlay {background:linear-gradient(to bottom,#cdb5ff,#8f68ee);transform-origin:bottom}
+.motion .activityDay {font-size:13px;color:#f4f1ff;line-height:1.4}
 .motion .tabPanel .activityWeek>small {font-size:12px;margin-top:-6px;color:#bdc8db}
 
 .motion .tabPanel .noteBench {
@@ -91,7 +93,7 @@
   --note:var(--tint);height:62px;position:relative;padding:0 0 4px;display:flex;justify-content:center;
   align-items:end;border:1px solid transparent;border-radius:8px;color:var(--note);background:#dfddff06;font-size:12px;
 }
-.motion #sidePanel .noteSequence button.left {--note:var(--glow)}
+.motion #sidePanel .noteSequence button.left {--note:var(--left)}
 .motion #sidePanel .noteSequence button[aria-pressed=true] {border-color:var(--note);background:color-mix(in srgb,var(--note) 16%,transparent)}
 .motion .noteSequence i {position:absolute;width:60%;height:9px;border-radius:4px;background:var(--note)}
 .motion .noteSequence [aria-pressed=true] i {box-shadow:0 0 12px color-mix(in srgb,var(--note) 60%,transparent)}
@@ -107,16 +109,15 @@
 .motion .benchTail button {padding-inline:4px}
 .motion .benchHint {text-align:center}
 .motion .handBalance {height:6px;border-radius:4px;overflow:hidden;background:var(--tint)}
-.motion .handBalance span {display:block;height:100%;background:var(--glow);transform-origin:left}
+.motion .handBalance span {display:block;height:100%;background:var(--left);transform-origin:left}
 .motion .scoreMetadata #rightCount {color:var(--tint)}
-.motion .scoreMetadata #leftCount {color:var(--glow)}
+.motion .scoreMetadata #leftCount {color:var(--left)}
 
 .motion .scoreIdentity {
   display:flex;align-items:center;gap:14px;border-radius:16px;padding:15px;
   background:linear-gradient(90deg,#27243ced 35%,#1c1c30bb),url("./art/nocturne.webp") center 61%/cover;
 }
 .motion .scoreIdentity>span {width:52px;height:52px;flex:none;background:var(--cover,url("./art/moon.svg")) center/cover;border-radius:13px;display:grid;place-items:center}
-.motion #sidePanel .scoreIdentity svg {width:23px;height:23px;filter:drop-shadow(0 2px 3px #0b102b)}
 .motion .scoreIdentity>div {display:grid;gap:2px;min-width:0}
 .motion .scoreIdentity strong {overflow-wrap:anywhere;font-size:17px;line-height:1.3;letter-spacing:-.02em}
 .motion .tabPanel :is(.projectActions,.exportActions) {border:none;background:none;padding:6px 0;gap:10px}
@@ -130,16 +131,26 @@
 .motion #sidePanel label.fileChoice {border:1px solid var(--sheet-line);cursor:pointer;transition:background-color .17s,border-color .17s}
 .motion #sidePanel label.fileChoice:hover {border-color:#c8b9ff66;background-color:#d2c3ff16}
 .motion #sidePanel label.fileChoice>span {display:block;min-height:0;padding:0;border:0;background:none;box-shadow:none;font:inherit;white-space:normal}
-.motion #sidePanel label.fileChoice:has(:focus-visible) {outline:2px solid var(--glow);outline-offset:2px}
+.motion #sidePanel label.fileChoice:has(:focus-visible) {outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px}
 .motion #sidePanel .fileChoice small {grid-area:2/2;font-size:12px;font-weight:400;line-height:1.35}
 .motion .fileEmblem {grid-area:1/1/3/2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:var(--tint);background:#c4b0ff19}
 .motion .fileArrow {grid-area:1/3/3/4;color:var(--quiet)}
-.motion #shareCopy .fileEmblem,.motion .exportActions .fileEmblem {background:#76f0d416;color:var(--glow)}
 .motion #personalCopy .fileEmblem {background:#ffcb7c16;color:#ffd18b}
 .motion #sidePanel #saveProjectButton.fileChoice {background:#bc9bff18;border-color:#bfafff44}
 @media(prefers-reduced-motion:no-preference) {
   .motion:not(.reduced) .activityBars i.hasPlay {animation:motionScale .44s var(--sheet-ease) backwards}
   .motion:not(.reduced) .handBalance span {animation:motionSweep .36s var(--sheet-ease)}
+}
+/* With room to spare the drawer stands beside the stage instead of on it: the
+   player stays whole and every note can still be picked for editing.  The
+   stage makes room in one step: redrawing it all along the way would stutter. */
+@media(min-width:1180px) {
+  .motion .shell:not(.sidebarCollapsed) .workspace {margin-right:432px}
+  .motion #sidePanel {width:420px;right:12px}
+}
+/* The header keeps to one line there. */
+@media(min-width:1180px) and (max-width:1330px) {
+  .motion .shell:not(.sidebarCollapsed) .top .import span {display:none}
 }
 @media(max-width:510px) {
   .motion #sidePanel {

@@ -11,7 +11,7 @@
     top: 26px;
   }
 }
-@media (max-width: 1100px) {
+@container (max-width: 1100px) {
   .ms .top {
     gap: 4.2vw;
   }
@@ -32,11 +32,27 @@
   .ms .volume {
     gap: 1px;
   }
-  .ms .extras .text-button {
-    padding: 0 6px;
+  .ms #volume {
+    width: 53px;
+  }
+  .ms .extras .divider {
+    display: none;
   }
 }
-@media (max-width: 960px) {
+/* The deck runs out of room: the other two modes keep only their icon. */
+@container (max-width: 1240px) {
+  .ms .modes button {
+    gap: 7px;
+    padding: 0 10px;
+  }
+  .ms .modes i {
+    display: inline-flex;
+  }
+  .ms .modes button[aria-pressed="false"] span {
+    display: none;
+  }
+}
+@container (max-width: 960px) {
   .ms .top {
     gap: 26px;
   }
@@ -44,9 +60,6 @@
     gap: 6px;
   }
   .ms nav svg {
-    display: none;
-  }
-  .ms .extras .text-button span {
     display: none;
   }
   .ms .tempo,
@@ -66,17 +79,22 @@
     width: 52px;
     height: 52px;
   }
-  .motion .key .keyLabel,
-  .motion .key small {
-    font-size: 11px;
-  }
-  .motion .key .keyLabel span {
-    font-size: 10px;
-  }
   .ms .hands button {
     padding: 0 12px;
     gap: 6px;
     font-size: 13px;
+  }
+}
+/* A stage beside the open drawer: the essentials, without the fine tuning. */
+@container (max-width: 920px) {
+  .ms #bpm,
+  .ms #volume {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .motion .key .keyLabel {
+    font-size: 11px;
   }
 }
 @media (max-width: 820px) {
@@ -236,12 +254,14 @@
     border-radius: 0 0 3px 3px;
     height: 60%;
   }
-  .motion .key .keyLabel,
-  .motion .key small {
+  .motion .key .keyLabel {
     font-size: 10px;
   }
-  .motion .key .keyLabel span {
-    font-size: 8px;
+  /* "До4" is wider than a key here: it stands on its side, like the notes. */
+  .motion.solfege .key .keyLabel {
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    bottom: 7px;
   }
   .ms footer {
     grid-template-rows: 46px 1fr;
@@ -261,7 +281,7 @@
     width: 2px;
   }
   .ms .deck {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto 1fr;
     grid-template-rows: 66px 45px;
     padding-bottom: 7px;
   }
@@ -277,12 +297,16 @@
     grid-area: 2/2/3/3;
     gap: 3px;
   }
-  .ms .extras .text-button span,
-  .ms #beat span {
-    display: inline;
-  }
   .ms #beat {
-    padding-inline: 3px;
+    padding-inline: 6px;
+  }
+  /* The phone has its own volume keys. */
+  .ms .volume {
+    display: none;
+  }
+  .ms .modes button {
+    height: 32px;
+    font-size: 13px;
   }
   .ms .text-button {
     font-size: 12px;
@@ -293,7 +317,7 @@
   }
   .ms #speed svg,
   .ms #beat svg,
-  .ms #learn svg {
+  .ms .modes svg {
     width: 18px;
     height: 18px;
   }
@@ -313,9 +337,8 @@
   .ms nav {
     gap: 6px;
   }
-  .ms #beat span,
-  .ms .extras .text-button span {
-    display: none;
+  .ms .modes button {
+    padding: 0 8px;
   }
   .ms .hands {
     gap: 5px;
@@ -408,7 +431,7 @@
   }
   .ms .hands span,
   .ms .cover,
-  .ms .extras .text-button span,
+  .ms .modes span,
   .ms #beat span,
   .ms #volume {
     display: none;
@@ -433,7 +456,8 @@
   .ms #timeline {
     height: 14px;
   }
-  .ms #cursor:before {
+  .ms #cursor:before,
+  .ms #sections {
     display: none;
   }
   .ms .transport {

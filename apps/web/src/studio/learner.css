@@ -61,7 +61,7 @@
 .monthChart .reached {background:linear-gradient(#91ffea,#4dd2ba)}
 .studioPanel .monthChart button[aria-pressed=true] {background:#ffffff18;outline:1px solid var(--mint)}
 .studioPanel .monthSelection {color:var(--text,#f4f3ff);font-variant-numeric:tabular-nums}
-.studioDialog .studioContent :is(button,input,select):focus-visible {outline:2px solid var(--mint);outline-offset:2px}
+.studioDialog .studioContent :is(button,input,select):focus-visible {outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px}
 @media(max-width:560px) {
   .studioDialog .studioContent {scrollbar-gutter:auto}
   .studioPanel .hubLinks button {flex-direction:column;gap:4px;font-size:12px}

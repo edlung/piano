@@ -1,8 +1,8 @@
 import { isTypingControl, pitchName } from "../piano-utils.js";
-import { keyboardKeyToPitch } from "../keyboard-input.js";
+import { keyboardKeyToPitch, octaveShiftForKey } from "../keyboard-input.js";
 import { elements } from "./elements.js";
 import { applyLatencyCorrection } from "../latency-calibration.js";
-import { transposeArrangementNote, resizeArrangementNote, moveArrangementNote } from "../editor.js";
+import { transposeArrangementNote, resizeArrangementNote, moveArrangementNote, switchArrangementNoteHand } from "../editor.js";
 import { snapTempo } from "../ux-format.js";
 import { createOctaveWatch, octaveText } from "../octave-watch.js";
 
@@ -85,12 +85,22 @@ export function createKeys(player) {
       return;
     }
     const keyName = physicalKeyName(event);
-    const pitch = keyboardKeyToPitch(keyName);
+    const shift = octaveShiftForKey(keyName, state.octaveShift);
+    if (shift !== null) {
+      event.preventDefault();
+      state.octaveShift = shift;
+      player.printKeyLetters();
+      const first = `Буквы начинаются с ноты ${pitchName(keyboardKeyToPitch("a", shift))}`;
+      elements.inputStatus.textContent = first;
+      player.announce(first);
+      return;
+    }
+    const pitch = keyboardKeyToPitch(keyName, state.octaveShift);
     if (pitch === null) {
       return;
     }
     event.preventDefault();
-    state.activeComputerKeys.add(keyName);
+    state.activeComputerKeys.set(keyName, pitch);
     elements.inputStatus.textContent = `Клавиатура компьютера: ${pitchName(pitch)}`;
     triggerInputPitch(pitch, 84);
   }
@@ -100,23 +110,37 @@ export function createKeys(player) {
       return;
     }
     const keyName = physicalKeyName(event);
-    const pitch = keyboardKeyToPitch(keyName);
-    if (pitch === null) {
+    // The key ends the note it started, even if Z or X moved the letters since.
+    const pitch = state.activeComputerKeys.get(keyName);
+    if (pitch === undefined) {
       return;
     }
-    player.studio?.tools.release(pitch);
     state.activeComputerKeys.delete(keyName);
+    releaseInputPitch(pitch);
+  }
+
+  function releaseInputPitch(pitch) {
+    player.studio?.tools.release(pitch);
     state.activePitches.delete(pitch);
     player.updateKeyboard();
   }
 
   function handleVirtualKeyDown(event) {
     const key = event.target.closest(".key");
-    if (!key) {
+    if (!key || event.button > 0) {
       return;
     }
+    // A finger is captured by the key it lands on; let it slide to the next.
+    if (key.hasPointerCapture?.(event.pointerId)) {
+      key.releasePointerCapture(event.pointerId);
+    }
+    pressVirtualKey(event, key);
+  }
+
+  function pressVirtualKey(event, key) {
     const pitch = Number(key.dataset.pitch);
     const wasPlaying = state.playing;
+    state.pressedPointers.set(event.pointerId, pitch);
     elements.inputStatus.textContent = `Экранная клавиатура: ${pitchName(pitch)}`;
     triggerInputPitch(pitch, 84);
     // A final note can open the result during pointerdown. The piano key's
@@ -124,14 +148,24 @@ export function createKeys(player) {
     if (wasPlaying && !elements.resultCard.hidden) event.preventDefault();
   }
 
-  function handleVirtualKeyUp(event) {
+  /** A pressed pointer moved on to another key: a glissando. */
+  function handleVirtualKeySlide(event) {
+    const before = state.pressedPointers.get(event.pointerId);
     const key = event.target.closest(".key");
-    if (!key) {
+    if (before === undefined || !key || Number(key.dataset.pitch) === before) {
       return;
     }
-    player.studio?.tools.release(Number(key.dataset.pitch));
-    state.activePitches.delete(Number(key.dataset.pitch));
-    player.updateKeyboard();
+    releaseInputPitch(before);
+    pressVirtualKey(event, key);
+  }
+
+  function handleVirtualKeyUp(event) {
+    const pitch = state.pressedPointers.get(event.pointerId);
+    if (pitch === undefined) {
+      return;
+    }
+    state.pressedPointers.delete(event.pointerId);
+    releaseInputPitch(pitch);
   }
 
   /**
@@ -320,6 +354,8 @@ export function createKeys(player) {
     if (event.key === "Escape") {
       if (!elements.resultCard.hidden) {
         player.hideResultCard();
+      } else if (state.addingNote) {
+        player.stopAddingNote();
       } else if (state.selectedNoteId) {
         player.clearNoteSelection();
       } else if (state.playing || state.paused) {
@@ -334,6 +370,16 @@ export function createKeys(player) {
     }
     const target = /** @type {HTMLElement|null} */ (event.target);
     const ownsArrows = Boolean(target && ["INPUT", "SELECT"].includes(target.tagName));
+    if (event.code === "KeyC" && state.selectedNoteId && !state.playing) {
+      event.preventDefault();
+      player.editSelected(switchArrangementNoteHand);
+      return true;
+    }
+    if (event.code === "KeyN" && doc.arrangement && !state.playing) {
+      event.preventDefault();
+      player.startAddingNote();
+      return true;
+    }
     if (state.selectedNoteId && !state.playing && !ownsArrows && NOTE_EDIT_KEYS.has(event.key)) {
       event.preventDefault();
       const step = event.shiftKey ? 12 : 1;
@@ -394,7 +440,7 @@ export function createKeys(player) {
 
   return {
     togglePracticeSheet, flashKeyAt, flashKey, syncPracticeControls,
-    triggerInputPitch, evaluatePitch, judgedBeat, handleVirtualKeyDown, handleVirtualKeyUp, NOTE_EDIT_KEYS,
+    triggerInputPitch, evaluatePitch, judgedBeat, handleVirtualKeyDown, handleVirtualKeySlide, handleVirtualKeyUp, NOTE_EDIT_KEYS,
     initKeyboardToggle, setPracticeMode, handleModeSegmentKeyDown, setHandMode,
     openShortcuts, handleComputerKeyDown, handleComputerKeyUp,
   };

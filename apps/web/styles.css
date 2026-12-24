@@ -1453,3 +1453,6 @@ dialog h2 { color: var(--text); font-size: var(--text-lg); }
     transition-duration: 0.001ms !important;
   }
 }
+
+/* The next press puts a note there. */
+.addingNote #rollCanvas { cursor: crosshair; }

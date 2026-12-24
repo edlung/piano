@@ -1180,13 +1180,13 @@ test.describe("P35 Main user flow", () => {
     // 2. Assert no Demo button in header
     await expect(page.locator("#demoSongButton")).not.toBeAttached();
 
-    // 3. Assert mode select contains Просмотр, Практика, Ожидание
+    // 3. Assert mode select contains Просмотр, Практика, Разбор
     const modeOptions = await page.locator("#modeSegment [data-mode]").allTextContents();
     expect(modeOptions).toContain("Просмотр");
     expect(modeOptions).toContain("Практика");
-    expect(modeOptions).toContain("Ожидание");
+    expect(modeOptions).toContain("Разбор");
     // Verify internal values match expected
-    const demoOptionValue = await page.locator('#modeSegment [data-mode="demo"]').textContent();
+    const demoOptionValue = await page.locator('#modeSegment [data-mode="demo"]').innerText();
     expect(demoOptionValue).toBe("Просмотр");
 
     // 4. Assert sidebar toggle exists
@@ -1290,6 +1290,6 @@ test.describe("P35 Main user flow", () => {
 
     // Verify Просмотр label is user-facing text, not "Демо"
     const просмотрOption = page.locator('#modeSegment [data-mode="demo"]');
-    await expect(просмотрOption).toHaveText("Просмотр");
+    await expect(просмотрOption).toHaveText("Просмотр", { useInnerText: true });
   });
 });

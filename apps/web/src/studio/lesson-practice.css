@@ -30,7 +30,7 @@
 #importBudget button {margin-right:6px;border:1px solid #8274a6;border-radius:12px;padding:6px 10px}
 .resultCard .pathRecap button[hidden],#importBudget[hidden],#importBudget button[hidden] {display:none}
 :is(.sectionPractice,.tempoSteps,.queueEdit,#importBudget) button:focus-visible {
-  outline:3px solid var(--mint);outline-offset:2px;
+  outline:3px solid var(--lilac,#c4a9ff);outline-offset:2px;
 }
 @media(max-width:520px) {
   .studioDialog .agenda .queueEdit button {flex:1 0 auto;padding:7px 10px;font-size:13px}

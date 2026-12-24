@@ -112,6 +112,8 @@ export interface Player {
   clearNoteSelection: Editing["clearNoteSelection"];
   editSelected: Editing["editSelected"];
   deleteSelected: Editing["deleteSelected"];
+  startAddingNote: Editing["startAddingNote"];
+  stopAddingNote: Editing["stopAddingNote"];
   startReviewGuide: Editing["startReviewGuide"];
   listenToSelectedNote: Editing["listenToSelectedNote"];
   advanceReviewGuide: Editing["advanceReviewGuide"];
@@ -133,6 +135,7 @@ export interface Player {
   updateStats: Graphics["updateStats"];
   updateEditor: Graphics["updateEditor"];
   updateProgressUi: Graphics["updateProgressUi"];
+  fragments: Graphics["fragments"];
   updateModeHelp: Graphics["updateModeHelp"];
   handleFirstLoad: Graphics["handleFirstLoad"];
   updatePracticeOverlay: Graphics["updatePracticeOverlay"];
@@ -156,6 +159,7 @@ export interface Player {
   judgedBeat: Keys["judgedBeat"];
   handleVirtualKeyDown: Keys["handleVirtualKeyDown"];
   handleVirtualKeyUp: Keys["handleVirtualKeyUp"];
+  handleVirtualKeySlide: Keys["handleVirtualKeySlide"];
   NOTE_EDIT_KEYS: Keys["NOTE_EDIT_KEYS"];
   initKeyboardToggle: Keys["initKeyboardToggle"];
   setPracticeMode: Keys["setPracticeMode"];
@@ -190,6 +194,8 @@ export interface Player {
   audioImport: Panels["audioImport"];
   projectPanel: Panels["projectPanel"];
   buildKeyboard: Panels["buildKeyboard"];
+  printKeyLetters: Panels["printKeyLetters"];
+  renameNotes: Panels["renameNotes"];
   updateReviewUi: Panels["updateReviewUi"];
   updateTutorUi: Panels["updateTutorUi"];
   renderClassicTimeline: Panels["renderClassicTimeline"];

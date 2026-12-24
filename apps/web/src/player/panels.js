@@ -21,9 +21,9 @@ export function createPanels(player) {
   const renderClassicTimeline=classicTimeline({
     state,doc,elements,practice,songEndBeat:player.songEndBeat,songBarCount:player.songBarCount,beatAtBarIndex:player.beatAtBarIndex,chunkProgressMeta,chunkDisplayName:player.chunkDisplayName,
   });
-  const {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi} =
+  const {buildKeyboard,printKeyLetters,renameNotes,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi} =
     createKeyboardControls({
-      state,elements,motion,triggerInputPitch:player.triggerInputPitch,setPitchWindow:player.setPitchWindow,handleVirtualKeyDown:player.handleVirtualKeyDown,handleVirtualKeyUp:player.handleVirtualKeyUp,
+      state,elements,motion,triggerInputPitch:player.triggerInputPitch,setPitchWindow:player.setPitchWindow,handleVirtualKeyDown:player.handleVirtualKeyDown,handleVirtualKeySlide:player.handleVirtualKeySlide,handleVirtualKeyUp:player.handleVirtualKeyUp,
       updateKeyboard:player.updateKeyboard,currentBeat:player.currentBeat,secondsPerBeat:player.secondsPerBeat,isCountingIn:()=>transport.isCountingIn(player.clockTime()),
       releaseKey:pitch=>player.studio?.tools.release(pitch),
     });
@@ -219,7 +219,7 @@ export function createPanels(player) {
 
   return {
     drafts, openAudioImportDialog, audioImport, projectPanel,
-    buildKeyboard, updateReviewUi, updateTutorUi, renderClassicTimeline,
+    buildKeyboard, printKeyLetters, renameNotes, updateReviewUi, updateTutorUi, renderClassicTimeline,
     hideResultCard, partialAttemptSummary, updateLatencyUi, showAttemptResult,
     finishPractice, aids, selectNextLowConfidence, handleLatencyTap,
     closeAudioImportDialog, cancelAudioImport, generateAudioImport, setAudioImportSource,

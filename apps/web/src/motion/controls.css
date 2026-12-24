@@ -1,11 +1,5 @@
 .ms {
-  font:
-    15px/normal -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    "Segoe UI",
-    system-ui,
-    sans-serif;
+  font: 15px/normal var(--font-sans);
   color: #f7f7ff;
   -webkit-user-select: none;
   user-select: none;
@@ -209,6 +203,7 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
+    gap: 16px;
     pointer-events: none;
     animation: arrive 0.7s var(--ease) both;
   }
@@ -218,7 +213,9 @@
   .song {
     text-align: left;
     gap: 16px;
-    max-width: 40%;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 780px;
     justify-content: flex-start;
     text-shadow: 0 1px 7px #060714;
   }
@@ -271,6 +268,7 @@
     letter-spacing: -0.16px;
   }
   .hands {
+    flex: none;
     gap: 10px;
     padding-top: 6px;
   }
@@ -282,10 +280,10 @@
     font-size: 14px;
     font-weight: 540;
     letter-spacing: -0.15px;
-    background: #161725ce;
+    /* Dense rather than blurred: a blur would be redone on every frame. */
+    background: #141522e6;
     border: 1px solid #ffffff27;
     color: #a4a6b9;
-    backdrop-filter: blur(14px);
   }
   .hands svg {
     width: 18px;
@@ -301,7 +299,7 @@
   .hands button[aria-pressed="true"] {
     color: rgb(var(--tint));
     border-color: rgba(var(--tint), 0.29);
-    background: rgba(var(--tint), 0.105);
+    background: color-mix(in srgb, rgb(var(--tint)) 13%, #10111dea);
   }
   .hands button:hover {
     box-shadow: inset 0 0 20px rgba(var(--tint), 0.12);

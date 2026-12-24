@@ -4,7 +4,7 @@
 .dayTask .timeOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .studioPanel .timeOptions button{padding:4px;min-height:44px;font-size:14px;font-variant-numeric:tabular-nums;border-radius:13px}
 .studioPanel .timeOptions [aria-pressed=true]{background:#65dfc51c;color:var(--mint);border-color:#65dfc592}
-.studioPanel .timeOptions :focus-visible,.futureReviews summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.studioPanel .timeOptions :focus-visible,.futureReviews summary:focus-visible{outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px}
 .dayHero .dayTask>.dayStart{inline-size:100%;min-width:0;overflow-wrap:anywhere;white-space:normal;grid-row:3}
 .voteHistory:not(:empty),.splitTheme[open]{display:grid;gap:8px;min-width:0;padding:9px;border:1px solid #ac97ff47;border-radius:14px;overflow-wrap:anywhere}
 .splitTheme summary{min-height:44px;cursor:pointer;padding:12px 0}

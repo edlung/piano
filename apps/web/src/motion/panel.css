@@ -1,0 +1,507 @@
+/* Everything drawn over the stage: live score, prompts, the result, note
+   editing, messages — and the progress drawer. */
+
+/* --- Live score and prompts ---------------------------------------------- */
+.motion :is(.practiceHud, .waitPrompt, .noteToolbar, .reviewGuide, .toast) {
+  border: 1px solid #ffffff1f;
+  background: #14152299;
+  background: color-mix(in srgb, #141522 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow:
+    0 12px 36px #03040d80,
+    inset 0 1px #ffffff0d;
+}
+.motion .practiceHud {
+  gap: 0;
+  padding: 9px 6px;
+  border-radius: 18px;
+  transition:
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
+.motion .practiceHud > div {
+  min-width: 66px;
+  padding: 0 14px;
+}
+.motion .practiceHud > div + div {
+  border-left: 1px solid #ffffff17;
+}
+.motion .practiceHud small {
+  margin-top: 3px;
+  font-size: 11px;
+}
+.motion #hudAccuracy {
+  min-width: 3.6ch;
+  font-size: 23px;
+  font-weight: 660;
+  letter-spacing: -0.6px;
+  text-align: center;
+}
+.motion #hudStreak {
+  color: #ffd88a;
+  font-size: 23px;
+  font-weight: 660;
+}
+.motion .hudCounts {
+  display: grid !important;
+  gap: 1px;
+  font-size: 12px;
+}
+.motion .hudCounts b {
+  color: #efeefa;
+  font-weight: 600;
+}
+.motion .practiceHud.flashGood {
+  border-color: #61e6a477;
+  transition-duration: 0.04s;
+}
+.motion .practiceHud.flashBad {
+  border-color: #ff7d8c77;
+  transition-duration: 0.04s;
+}
+.motion .waitPrompt {
+  padding: 10px 20px;
+  border-color: #bb9bff66;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+/* These two stay up while the music moves under them: no blur to redo. */
+.motion :is(.practiceHud, .waitPrompt) {
+  background: #141522eb;
+  backdrop-filter: none;
+}
+
+/* --- Result --------------------------------------------------------------- */
+.motion .resultCard {
+  gap: 7px;
+  padding: 26px 26px 22px;
+  border: 1px solid #ffffff1f;
+  border-radius: 26px;
+  background: linear-gradient(165deg, #25263b, #14151f 75%);
+  box-shadow:
+    0 30px 90px #01010bcc,
+    inset 0 1px #ffffff12;
+  animation: result-in 0.45s var(--ease);
+}
+@keyframes result-in {
+  from {
+    opacity: 0;
+    translate: -50% calc(-50% - var(--keyboard-height) / 2 + 22px);
+    scale: 0.96;
+  }
+}
+.motion .resultClose {
+  top: 14px;
+  right: 14px;
+  border-radius: 50%;
+}
+.motion .resultClose:hover {
+  background: #ffffff17;
+}
+.motion .resultStars {
+  display: flex;
+  gap: 5px;
+  color: #ffd27a;
+  font-size: 34px;
+  letter-spacing: 0;
+  line-height: 1.1;
+}
+.motion .resultStars span {
+  animation: star 0.5s var(--ease) backwards;
+  text-shadow: 0 0 24px #ffc85c73;
+}
+.motion .resultStars span:nth-child(2) {
+  animation-delay: 0.11s;
+}
+.motion .resultStars span:nth-child(3) {
+  animation-delay: 0.22s;
+}
+.motion .resultStars .off {
+  color: #ffffff1f;
+  text-shadow: none;
+}
+@keyframes star {
+  from {
+    opacity: 0;
+    scale: 0.3;
+    rotate: -35deg;
+  }
+}
+.motion .resultCard h2 {
+  font-size: 19px;
+  text-wrap: balance;
+  font-weight: 640;
+  letter-spacing: -0.5px;
+}
+.motion #resultAccuracy {
+  font-size: 50px;
+  font-weight: 680;
+  letter-spacing: -2px;
+  line-height: 1.1;
+}
+.motion .resultAccuracy small {
+  margin-left: 7px;
+}
+.motion .resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 12px;
+}
+/* Words stay whole: a long way on takes a row of its own. */
+.motion .resultActions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding-inline: 10px;
+  white-space: nowrap;
+  border-radius: 13px;
+}
+.motion .resultActions button:not(.primaryButton) {
+  border-color: #ffffff1c;
+  background: #ffffff0d;
+}
+.motion .burst {
+  position: absolute;
+  top: calc((100% - var(--keyboard-height)) / 2);
+  left: 50%;
+  z-index: 7;
+  pointer-events: none;
+}
+.motion .burst i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 14px currentColor;
+}
+/* Low screens: the card may cover the keys, but never loses its buttons. */
+@media (max-height: 720px) {
+  .motion:has(.resultCard:not([hidden])) .rollArea {
+    z-index: 20;
+  }
+  .motion .resultCard {
+    position: fixed;
+    gap: 5px;
+    max-height: calc(100dvh - 20px);
+    padding: 18px 22px;
+    translate: -50% -50%;
+    animation-name: result-in-low;
+  }
+  .motion .resultStars {
+    font-size: 27px;
+  }
+  .motion .resultCard h2 {
+    font-size: 17px;
+  }
+  .motion #resultAccuracy {
+    font-size: 38px;
+  }
+  .motion .resultActions {
+    margin-top: 8px;
+  }
+}
+@keyframes result-in-low {
+  from {
+    opacity: 0;
+    translate: -50% calc(-50% + 22px);
+  }
+}
+.motion .linkButton {
+  color: #cdb7ff;
+  text-decoration-color: #cdb7ff66;
+}
+
+/* --- Note editing --------------------------------------------------------- */
+.motion .noteToolbar {
+  gap: 2px;
+  padding: 5px;
+  border-radius: 15px;
+}
+.motion .noteToolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 13px;
+}
+.motion .noteToolbar button:hover:not(:disabled) {
+  background: #ffffff17;
+}
+.motion .noteToolbar .dangerGhost:hover:not(:disabled) {
+  background: #ff667a26;
+}
+.motion .noteToolbarLabel {
+  padding: 0 10px;
+  font-size: 13px;
+}
+/* The hand is told by its colour, here as everywhere. */
+.motion #switchHandButton {
+  color: #cdb7ff;
+  white-space: nowrap;
+}
+.motion #switchHandButton[data-hand="left"] {
+  color: #7fead9;
+}
+/* On a phone: the note and what becomes of it, then where and how long. */
+@media (max-width: 660px) and (min-height: 516px) {
+  .motion .noteToolbar:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(38px, 1fr)) repeat(2, minmax(max-content, 1.6fr));
+    width: calc(100% - 16px);
+    max-width: 400px;
+  }
+  .motion .noteToolbarLabel {
+    grid-area: 1 / 1 / 2 / 3;
+    align-self: center;
+  }
+  .motion #switchHandButton {
+    grid-area: 1 / 3 / 2 / 5;
+  }
+  .motion #deleteNoteButton {
+    grid-area: 1 / 5 / 2 / 6;
+  }
+  .motion #noteToolbarClose {
+    grid-area: 1 / -2 / 2 / -1;
+    justify-self: end;
+  }
+  .motion .noteToolbar button {
+    min-height: 40px;
+    padding: 0 4px;
+  }
+}
+/* The note in question waits just above the keys: the question stays clear of it. */
+.motion .reviewGuide {
+  top: 92px;
+  bottom: auto;
+  width: min(580px, calc(100% - 24px));
+  padding: 14px 16px;
+  gap: 8px;
+  border-radius: 18px;
+}
+.motion .reviewGuideText {
+  flex: 1 0 100%;
+  margin-bottom: 2px;
+  text-align: center;
+  text-wrap: balance;
+}
+.motion .reviewGuide button {
+  min-height: 38px;
+  padding-inline: 14px;
+  border-radius: 11px;
+}
+/* The guide has its own way to delete the note and to leave it. */
+.motion .rollArea:has(.reviewGuide:not([hidden])) :is(#deleteNoteButton, #noteToolbarClose) {
+  display: none;
+}
+@media (max-height: 515px) {
+  .motion .reviewGuide {
+    top: 8px;
+  }
+  .motion .rollArea:has(.reviewGuide:not([hidden])) .noteToolbar {
+    display: none;
+  }
+}
+/* There the toolbar is a grid: its cells stay, only empty. */
+@media (max-width: 660px) {
+  .motion .rollArea:has(.reviewGuide:not([hidden])) :is(#deleteNoteButton, #noteToolbarClose) {
+    display: block;
+    visibility: hidden;
+  }
+}
+
+/* --- Messages: clear of the keys and of the notes about to land ----------- */
+/* Under the title: a recording may be called anything, at any length. */
+.motion .toastRegion {
+  top: calc(var(--head) + 104px);
+  bottom: auto;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 24px));
+  justify-items: center;
+}
+.motion.focus .toastRegion {
+  top: 18px;
+}
+/* The invitation to a lesson keeps its place: messages go below it, and it
+   leaves while a note is being corrected or added. */
+.motion:has(.lessonEntry:not([hidden])) .toastRegion {
+  top: calc(var(--head) + 190px);
+}
+.motion.addingNote .toastRegion.toastRegion {
+  top: calc(var(--head) + 104px);
+}
+.motion.addingNote .lessonEntry,
+.motion .rollArea:has(.noteToolbar:not([hidden])) .lessonEntry {
+  display: none;
+}
+/* Narrow screens: under the title of the piece. */
+@media (max-width: 900px) {
+  .motion .toastRegion {
+    top: calc(var(--head) + 84px);
+  }
+  .motion:has(:is(.practiceHud, .waitPrompt):not([hidden])) .toastRegion {
+    top: calc(var(--head) + 158px);
+  }
+  .motion:has(.lessonEntry:not([hidden])) .toastRegion {
+    top: calc(var(--head) + 238px);
+  }
+}
+@media (max-height: 515px) {
+  .motion .toastRegion,
+  .motion:has(:is(.practiceHud, .waitPrompt, .lessonEntry):not([hidden])) .toastRegion {
+    top: calc(var(--head) + 52px);
+  }
+}
+.motion .toast {
+  padding: 9px 9px 9px 17px;
+  border-radius: 16px;
+  background: #1d1e2df2;
+  animation: toast-in 0.34s var(--ease);
+}
+.motion .toast.error {
+  border-color: #ff7d8c66;
+}
+.motion .toast.success {
+  border-color: #61e6a455;
+}
+.motion .toast button {
+  min-height: 34px;
+  border-radius: 10px;
+}
+.motion .toast .toastClose {
+  width: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  color: #b4b4c6;
+}
+.motion .toast .toastClose:hover {
+  background: #ffffff17;
+}
+.motion .toast.leaving {
+  opacity: 0;
+  translate: 0 -8px;
+  transition:
+    opacity 0.18s,
+    translate 0.18s;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+}
+
+/* --- Progress drawer ------------------------------------------------------ */
+.motion .panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 95;
+  width: min(480px, 100vw);
+  border-left: 1px solid #ffffff17;
+  background: #14151ff2;
+  backdrop-filter: blur(26px) saturate(1.3);
+  box-shadow: -30px 0 90px #03040dcc;
+  animation: drawer 0.36s var(--ease);
+}
+@keyframes drawer {
+  from {
+    opacity: 0;
+    translate: 60px;
+  }
+}
+.motion .fragmentList button {
+  grid-template-columns: 22px 1fr auto;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+}
+.motion .fragmentList button:hover {
+  background: #ffffff0d;
+}
+.motion .fragmentList button[aria-current="true"] {
+  background: #bb9bff1c;
+}
+/* The best result as a ring that closes; a mastered fragment is filled. */
+.motion .fragmentMark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--best, 0) * 1%), #ffffff24 0);
+  mask: radial-gradient(circle, transparent 7px, #000 7.6px);
+  font-size: 0;
+}
+.motion .fragmentMark.mastered {
+  background: var(--good);
+  mask: none;
+  color: #0e2a1b;
+  font-size: 13px;
+  font-weight: 800;
+}
+.motion .fragmentMark.good {
+  color: var(--good);
+}
+.motion .fragmentMark.needs-practice {
+  color: #ffb86b;
+}
+.motion .fragmentScore {
+  font-size: 13px;
+}
+.motion .historyChart {
+  gap: 5px;
+  height: 74px;
+}
+.motion .historyBar {
+  min-height: 5px;
+  border-radius: 5px;
+  background: #ffffff14;
+}
+.motion .historyBar.active {
+  background: linear-gradient(#cdb5ff, #8f68ee);
+}
+.motion .historyBar.today {
+  outline: 0;
+}
+.motion .historyBar.today:not(.active) {
+  background: #bb9bff66;
+}
+.motion select {
+  border-color: #ffffff1c;
+  border-radius: 11px;
+  /* Drawn here in full: Safari tints its own select in its own way. */
+  appearance: none;
+  padding-right: 34px;
+  background: #ffffff0d
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9c9da' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    right 11px center / 15px no-repeat;
+}
+@media (hover: none) {
+  .motion .keysHint {
+    display: none;
+  }
+}
+.motion select option {
+  background: #1d1e2d;
+}
+.motion .chordStrip {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #ffffff0a;
+  font-size: 13px;
+  font-weight: 560;
+}
+
+.motion .resultClose {
+  display: grid;
+  place-items: center;
+}

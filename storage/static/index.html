@@ -55,10 +55,28 @@
         });
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-DoMne5UT.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-0dg_EjnY.css">
+    <script type="module" crossorigin src="/assets/index-D9mWBkz9.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Dk3U3FbV.css">
   </head>
   <body class="neothesiaSkin">
+    <script>
+      // The new workspace is assembled by a module that arrives after this
+      // page.  Until then the stand stays dark instead of flashing the classic
+      // layout; studio.js removes "booting" once the first piece is up.
+      (function () {
+        var enabled = true;
+        try {
+          enabled = JSON.parse(localStorage.getItem("piano-trainer:motion") || "{}").enabled !== false;
+        } catch (e) {
+          // private mode or a broken record: the default workspace
+        }
+        if (enabled) document.body.classList.add("motion", "booting");
+      })();
+    </script>
+    <div class="boot" aria-hidden="true">
+      <img src="data:image/svg+xml,%3csvg%20width='40'%20height='40'%20viewBox='0%200%2040%2040'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cdefs%3e%3clinearGradient%20id='m'%20x1='4'%20y1='4'%20x2='34'%20y2='34'%20gradientUnits='userSpaceOnUse'%3e%3cstop%20stop-color='%23decbff'/%3e%3cstop%20offset='1'%20stop-color='%239973ff'/%3e%3c/linearGradient%3e%3c/defs%3e%3cg%20fill='url(%23m)'%20transform='translate(6)%20skewX(-16)'%3e%3crect%20x='2'%20y='14'%20width='5.9'%20height='19'%20rx='2.95'/%3e%3crect%20x='10.5'%20y='4'%20width='5.9'%20height='29'%20rx='2.95'/%3e%3crect%20x='19'%20y='9'%20width='5.9'%20height='27'%20rx='2.95'/%3e%3crect%20x='27.5'%20y='5'%20width='5.9'%20height='19'%20rx='2.95'/%3e%3c/g%3e%3c/svg%3e" width="58" height="58" alt="">
+      <p>Загрузка идёт дольше обычного. Проверьте интернет или обновите страницу.</p>
+    </div>
     <a class="skipLink" href="#lessonLaunch">Перейти к занятию</a>
     <a class="skipLink" href="#mainStage">Перейти к нотам</a>
     <a class="skipLink" href="#sidePanel">Перейти к панели прогресса</a>
@@ -238,6 +256,7 @@
               <button id="timeForwardButton" type="button" title="Позже (→)" aria-label="Сдвинуть позже" disabled>→</button>
               <button id="shorterButton" type="button" title="Короче (Shift+←)" disabled>Короче</button>
               <button id="longerButton" type="button" title="Длиннее (Shift+→)" disabled>Длиннее</button>
+              <button id="switchHandButton" type="button" title="Отдать ноту другой руке (C)" disabled>К правой</button>
               <button id="deleteNoteButton" type="button" class="dangerGhost" title="Удалить (Delete)" disabled>Удалить</button>
               <button id="noteToolbarClose" type="button" aria-label="Снять выделение" title="Снять выделение (Esc)">×</button>
             </div>
@@ -262,14 +281,14 @@
 
           <div class="practiceBar" id="practiceBar" role="group" aria-label="Режим практики">
             <div class="modeSegment" id="modeSegment" role="radiogroup" aria-label="Режим">
-              <button type="button" role="radio" data-mode="demo" aria-checked="true" title="Слушать и смотреть, без оценки">Просмотр</button>
-              <button type="button" role="radio" data-mode="practice" aria-checked="false" title="Играть вместе с музыкой, ошибки считаются">Практика</button>
-              <button type="button" role="radio" data-mode="wait" aria-checked="false" title="Песня ждёт, пока вы нажмёте правильные клавиши">Ожидание</button>
+              <button type="button" role="radio" data-mode="demo" aria-checked="true" title="Слушать и смотреть, без оценки"><span class="classicTabLabel">Просмотр</span><span class="onlyMotion">Слушаю</span></button>
+              <button type="button" role="radio" data-mode="practice" aria-checked="false" title="Играть вместе с музыкой, ошибки считаются"><span class="classicTabLabel">Практика</span><span class="onlyMotion">С оценкой</span></button>
+              <button type="button" role="radio" data-mode="wait" aria-checked="false" title="Песня ждёт, пока вы нажмёте правильные клавиши">Разбор</button>
             </div>
             <select id="modeSelect" hidden aria-hidden="true" tabindex="-1">
               <option value="demo">Просмотр</option>
               <option value="practice">Практика</option>
-              <option value="wait">Ожидание</option>
+              <option value="wait">Разбор</option>
             </select>
             <button id="practiceSettingsButton" class="practiceSettingsButton" type="button" aria-expanded="false" aria-controls="practiceExtras" title="Руки, отсчёт, метроном, клавиатура">⚙ <span>Настройки</span></button>
             <div class="practiceExtras" id="practiceExtras">
@@ -314,7 +333,7 @@
 
         <div id="panelPractice" class="tabPanel" role="tabpanel" aria-labelledby="tabPractice">
           <button type="button" class="studioLink" data-studio="plan">План занятия и карта ошибок</button>
-          <section class="sidebarSection">
+          <section class="sidebarSection noAttempt" id="lastAttempt">
             <h2>Последняя попытка</h2>
             <dl class="stats statsGrid">
               <div><dt>Верно</dt><dd id="hitCount">0</dd></div>
@@ -322,7 +341,7 @@
               <div><dt>Лишние</dt><dd id="extraCount">0</dd></div>
               <div><dt>Точность</dt><dd id="accuracyValue">0 %</dd></div>
             </dl>
-            <p class="practiceSummary" id="practiceSummary" role="status">Выберите режим «Практика» и нажмите ▶.</p>
+            <p class="practiceSummary" id="practiceSummary" role="status">Выберите режим <span class="classicTabLabel">«Практика»</span><span class="onlyMotion">«С оценкой»</span> и нажмите ▶.</p>
           </section>
 
           <section class="sidebarSection">
@@ -459,8 +478,11 @@
           <section class="sidebarSection">
             <h2>Правка нот</h2>
             <p class="editorStatus" id="editorStatus">Нажмите на ноту — рядом появится панель правки.</p>
-            <p class="sidebarHint">Клавиши: ↑ ↓ — высота, ← → — сдвиг, Shift + ← → — длительность, Delete — удалить, Ctrl+Z — отменить.</p>
-            <button id="undoButton" type="button" disabled>Отменить последнюю правку</button>
+            <p class="sidebarHint">Клавиши: ↑ ↓ — высота, ← → — сдвиг, Shift + ← → — длительность, Delete — удалить, C — другая рука, N — новая нота, Ctrl+Z — отменить.</p>
+            <div class="buttonColumn">
+              <button id="addNoteButton" type="button">Добавить ноту</button>
+              <button id="undoButton" type="button" disabled>Отменить последнюю правку</button>
+            </div>
           </section>
 
           <section class="sidebarSection" id="audioPreviewPanel" hidden>
@@ -518,11 +540,14 @@
         <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Темп медленнее / быстрее</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Повторять фрагмент</dd></div>
         <div><dt><kbd>M</kbd></dt><dd>Метроном</dd></div>
-        <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Просмотр / Практика / Ожидание</dd></div>
-        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Перемотка на долю (на холсте)</dd></div>
+        <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd><span class="classicTabLabel">Просмотр / Практика / Разбор</span><span class="onlyMotion">Слушаю / С оценкой / Разбор</span></dd></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Перемотка на 5 секунд, с <kbd>Shift</kbd> — на долю</dd></div>
         <div><dt><kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> …</dt><dd>Играть ноты с клавиатуры компьютера</dd></div>
-        <div><dt>Нота выбрана: <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Высота на полутон</dd></div>
-        <div><dt>Нота выбрана: <kbd>←</kbd> <kbd>→</kbd></dt><dd>Сдвиг на ¼ доли, с <kbd>Shift</kbd> — длительность</dd></div>
+        <div><dt><kbd>Z</kbd> <kbd>X</kbd></dt><dd>Эти же клавиши октавой ниже / выше</dd></div>
+        <div><dt><kbd>N</kbd></dt><dd>Добавить ноту</dd></div>
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Выбранная нота: выше / ниже на полутон</dd></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Выбранная нота: сдвиг на ¼ доли, с <kbd>Shift</kbd> — длительность</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Выбранная нота: другой руке</dd></div>
         <div><dt><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>Z</kbd></dt><dd>Удалить ноту, отменить правку</dd></div>
         <div><dt><kbd>?</kbd></dt><dd>Эта справка</dd></div>
       </dl>

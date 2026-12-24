@@ -120,9 +120,11 @@ export function createGraphics(player) {
   function updateStats() {
     const expected = player.targetNotes().length;
     const summary = practice.summarize(expected, Number(elements.tempoSlider.value));
-    elements.hitCount.textContent = String(practice.stats.hits);
-    elements.missCount.textContent = String(practice.stats.misses);
-    elements.extraCount.textContent = String(practice.stats.extras);
+    const { hits, misses, extras } = practice.stats;
+    elements.lastAttempt.classList.toggle("noAttempt", hits + misses + extras === 0);
+    elements.hitCount.textContent = String(hits);
+    elements.missCount.textContent = String(misses);
+    elements.extraCount.textContent = String(extras);
     elements.accuracyValue.textContent = `${summary.accuracy} %`;
     renderHud(
       {
@@ -147,7 +149,7 @@ export function createGraphics(player) {
     player.syncPracticeControls();
     updatePracticeOverlay();
     // Announce mode change to screen readers
-    const modeLabels = { demo: "Режим Просмотр", practice: "Режим Практика", wait: "Режим Ожидание" };
+    const modeLabels = { demo: "Режим Просмотр", practice: "Режим Практика", wait: "Режим Разбор" };
     if (modeLabels[mode]) {
       player.announce(modeLabels[mode]);
     }
@@ -175,6 +177,7 @@ export function createGraphics(player) {
       elements.timeForward,
       elements.shorter,
       elements.longer,
+      elements.switchHand,
       elements.deleteNote,
     ]) {
       button.disabled = !hasNote;
@@ -186,6 +189,10 @@ export function createGraphics(player) {
     elements.noteToolbar.hidden = !note || state.playing;
     if (note) {
       elements.noteToolbarLabel.textContent = `${pitchName(note.pitch)} · ${note.hand === "left" ? "левая" : "правая"}`;
+      const other = note.hand === "left" ? "правой" : "левой";
+      elements.switchHand.textContent = `К ${other}`;
+      elements.switchHand.title = `Отдать ноту ${other} руке (C)`;
+      elements.switchHand.dataset.hand = note.hand === "left" ? "right" : "left";
       player.positionNoteToolbar();
     }
     player.updateReviewUi();
@@ -204,17 +211,7 @@ export function createGraphics(player) {
     elements.resetProgress.disabled = !practice.progressKey || summary.attempts === 0;
     renderFragmentList(
       elements.fragmentList,
-      chunks.map((chunk) => {
-        const meta = chunkProgressMeta(practice.progress, chunk.id, chunk.name);
-        const record = practice.progress.chunks?.[chunk.id];
-        return {
-          id: chunk.id,
-          name: player.chunkDisplayName(chunk),
-          state: meta.state,
-          best: record?.attempts ? (record.bestAccuracy ?? 0) : null,
-          current: chunk.id === selected.id,
-        };
-      }),
+      fragments(),
       (id) => {
         elements.chunkSelect.value = id;
         elements.chunkSelect.dispatchEvent(new Event("change"));
@@ -222,6 +219,23 @@ export function createGraphics(player) {
       },
     );
     player.syncPracticeControls();
+  }
+
+  /** Every fragment of the piece with its best result: the list and the line under the wave. */
+  function fragments() {
+    const selected = player.selectedChunk();
+    return (doc.arrangement?.practiceChunks ?? []).map((chunk) => {
+      const record = practice.progress.chunks?.[chunk.id];
+      return {
+        id: chunk.id,
+        name: player.chunkDisplayName(chunk),
+        startBeat: chunk.startBeat,
+        endBeat: chunk.endBeat,
+        state: chunkProgressMeta(practice.progress, chunk.id, chunk.name).state,
+        best: record?.attempts ? (record.bestAccuracy ?? 0) : null,
+        current: chunk.id === selected.id,
+      };
+    });
   }
 
   function updateHarmonyUi() {
@@ -289,7 +303,7 @@ export function createGraphics(player) {
   }
 
   /**
-   * Light up the keys to press next in the hand's colour; in Ожидание also say
+   * Light up the keys to press next in the hand's colour; in Разбор also say
    * which notes the song is waiting for.  Runs on the transport tick, and only
    * touches the DOM when the set of keys changes.
    */
@@ -369,7 +383,7 @@ export function createGraphics(player) {
 
   return {
     updateAudioJobUi, draw, scheduleDraw, updateHarmonyUi,
-    updateStats, updateEditor, updateProgressUi, updateModeHelp,
+    updateStats, updateEditor, updateProgressUi, fragments, updateModeHelp,
     handleFirstLoad, updatePracticeOverlay, clearExpectedKeys, updateKeyboard,
     updateExpectedKeys, flashHud, flashKeyResult, updateSaveWarning,
     toggleSidebar, resetProgress, fitWaitChord,

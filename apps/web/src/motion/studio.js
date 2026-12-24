@@ -8,7 +8,8 @@ import { createSheets } from "./sheets.js";
 import { savePreferences } from "./preferences.js";
 
 const $ = (id) => document.getElementById(id);
-const speedText = (value) => (value / 100).toFixed(value % 10 === 0 ? 1 : 2) + "×";
+const speedText = (value) => value + " %";
+const landscape = new URL("./art/nocturne.webp", import.meta.url).href;
 
 function symbol(id, name, label, shortcut = "") {
   const node = $(id);
@@ -27,7 +28,7 @@ function menus() {
   function setup(id, menuId, title, options, pick) {
     const opener = $(id),
       menu = $(menuId);
-    opener.onclick = () => {
+    opener.onclick = (event) => {
       const opening = menu.hidden;
       close();
       if (!opening) return;
@@ -45,14 +46,30 @@ function menus() {
         };
         menu.append(button);
       }
+      // Opened from the keyboard, the menu takes the arrows at once.
+      const chosen = /** @type {HTMLElement} */ (menu.querySelector('[aria-pressed="true"]') ?? menu.querySelector("button"));
+      if (event.detail === 0) chosen?.focus();
+    };
+    menu.onkeydown = (event) => {
+      const items = [...menu.querySelectorAll("button")];
+      const at = items.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      items[(to + items.length) % items.length].focus();
     };
   }
   document.addEventListener("click", (e) => {
     if (!(e.target instanceof Element) || !e.target.closest(".popup-anchor")) close();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && document.querySelector(".ms .popup:not([hidden])")) {
+    const open = document.querySelector(".ms .popup:not([hidden])");
+    if (e.key === "Escape" && open) {
       e.preventDefault();
+      if (open.contains(document.activeElement)) {
+        /** @type {HTMLElement} */ (open.closest(".popup-anchor").querySelector("[aria-haspopup]")).focus();
+      }
       close();
     }
   });
@@ -65,12 +82,13 @@ export function installMotion(app) {
   const entry=lessonEntry(app);
   const desk=createDesk(app);
   const track = installTimeline(app, seek);
-  const sheets = createSheets(app, { volume, apply, changeView, sidebar });
+  const sheets = createSheets(app, { volume, apply, changeView, sidebar, midiConnected: () => midiLinked });
   const importAnchor = document.createComment("import progress");
   el.importPill.before(importAnchor);
   let oldVolume = prefs.volume || 70;
   let lastSong;
   let focus = false;
+  let midiLinked = false;
   let sidebarOpener = null;
   const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
   systemMotion.addEventListener("change", () => {
@@ -82,6 +100,7 @@ export function installMotion(app) {
     document.body.classList.toggle("motion", prefs.enabled);
     document.body.classList.toggle("plain", !prefs.bg);
     document.body.classList.toggle("reduced", prefs.reduced);
+    document.body.classList.toggle("solfege", prefs.naming === "solfege");
     savePreferences(prefs);
     app.renderer.invalidateLayout();
     app.renderer.invalidateTheme();
@@ -157,6 +176,12 @@ export function installMotion(app) {
     $("learn").querySelector("span").textContent = wait ? "Слушать" : "Разбор";
     $("learn").title = wait ? "Послушать без оценки" : "Разбор по нотам";
     $("learn").setAttribute("aria-label", $("learn").title);
+    // Letters on the keys matter only to someone about to play them.
+    document.body.classList.toggle(
+      "typing",
+      el.modeSelect.value !== "demo" && !midiLinked && !app.listening(),
+    );
+    track.sections();
   }
   function changeView(enabled) {
     if (!el.shell.classList.contains("sidebarCollapsed")) app.toggleSidebar();
@@ -164,10 +189,11 @@ export function installMotion(app) {
     prefs.enabled = enabled;
     desk.layout();
     entry.refresh();
-    if (changed) app.buildKeyboard();
+    if (changed) app.renameNotes();
     apply();
     if (enabled) {
       $("motionTop").append(el.importPill);
+      showLandscape();
       app.preview();
       songChanged();
     } else {
@@ -175,6 +201,22 @@ export function installMotion(app) {
       setFocus(false);
     }
     app.updateTimelineUi();
+  }
+  /** The picture fades in whole; drawn as it arrives it would unroll in strips. */
+  function showLandscape() {
+    const picture = new Image();
+    picture.src = landscape;
+    picture
+      .decode()
+      .catch(() => {})
+      .then(() => document.body.classList.add("scenery"));
+  }
+  /** The stand is set: lift the dark sheet index.html drew over it. */
+  function reveal() {
+    const boot = document.querySelector(".boot");
+    document.body.classList.remove("booting");
+    boot?.classList.add("lifted");
+    setTimeout(() => boot?.remove(), 450);
   }
   function sidebar(id) {
     const shown = !el.shell.classList.contains("sidebarCollapsed");
@@ -346,11 +388,17 @@ export function installMotion(app) {
         return;
       if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
-        skip(e.key === "ArrowLeft" ? -5 : 5);
+        const step = e.key === "ArrowLeft" ? -1 : 1;
+        if (e.shiftKey) seek(app.currentBeat() + step);
+        else skip(5 * step);
       }
     });
     volume(prefs.volume);
-    changeView(prefs.enabled);
+    try {
+      changeView(prefs.enabled);
+    } finally {
+      reveal();
+    }
   }
   return {
     desk,
@@ -359,9 +407,11 @@ export function installMotion(app) {
     songChanged,
     position: track.position,
     midi(connected, label) {
+      midiLinked = connected;
       const button = document.querySelector(".ms .midi");
       button.classList.toggle("linked", connected);
       button.setAttribute("title", label);
+      sync();
     },
   };
 }

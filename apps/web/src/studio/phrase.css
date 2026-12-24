@@ -113,7 +113,7 @@
 .phraseFeedback>small {max-width:222px;}
 .phraseLead {display:flex;gap:7px;align-items:center;color:var(--faint);font-size:13px;cursor:pointer;}
 .phraseLead input[type=checkbox] {margin:0;flex-basis:17px;width:17px;height:17px;}
-.phraseLead:has(input:focus-visible) {outline:2px solid var(--mint);outline-offset:3px;}
+.phraseLead:has(input:focus-visible) {outline:2px solid var(--lilac,#c4a9ff);outline-offset:3px;}
 .phraseFeedback p {margin-top:3px;}
 .phraseFeedback button span {display:block;font-weight:500;font-size:12px;opacity:.78;}
 .phraseNotes {display:grid;gap:5px;}

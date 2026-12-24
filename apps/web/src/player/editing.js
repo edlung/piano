@@ -1,7 +1,7 @@
 import { elements } from "./elements.js";
 import { pitchName, beatToRollY, noteVisualHeight, playheadY } from "../piano-utils.js";
 import { lanes } from "../motion/geometry.js";
-import { deleteArrangementNote, findArrangementNote } from "../editor.js";
+import { addArrangementNote, deleteArrangementNote, findArrangementNote, placeNote } from "../editor.js";
 import { recommendTranspose } from "../transpose.js";
 import { lowConfidenceNotes } from "../review.js";
 
@@ -167,6 +167,10 @@ export function createEditing(player) {
       return;
     }
     const pos = pointerPos(event);
+    if (state.addingNote) {
+      addNoteAt(pos.x, pos.y);
+      return;
+    }
     const hit = hitTestNote(pos.x, pos.y);
     state.selectedNoteId = hit?.id ?? null;
     if (hit) {
@@ -208,37 +212,108 @@ export function createEditing(player) {
     return Math.max(0, Math.min(Math.max(0, player.songBarCount() - 1), player.barIndexAtBeat(beat)));
   }
 
-  function editSelected(operation) {
-    const noteId = state.selectedNoteId;
-    if (!noteId || !doc.edit((base) => operation(base, noteId))) {
-      return;
-    }
+  /** Closes "Нота удалена. Вернуть": it stands for the last correction only. */
+  let forgetDeletion = null;
+
+  function afterEdit() {
+    forgetDeletion?.();
+    forgetDeletion = null;
     player.afterArrangementChanged();
     player.updateUi();
     player.draw();
   }
 
+  function editSelected(operation) {
+    const noteId = state.selectedNoteId;
+    if (!noteId || !doc.edit((base) => operation(base, noteId))) {
+      return;
+    }
+    afterEdit();
+  }
+
   function deleteSelected() {
     const noteId = state.selectedNoteId;
-    if (!noteId || !doc.edit((base) => deleteArrangementNote(base, noteId))) {
+    const note = noteId ? findArrangementNote(doc.arrangement, noteId) : null;
+    if (!note || !doc.edit((base) => deleteArrangementNote(base, noteId))) {
       return;
     }
     state.selectedNoteId = null;
-    player.afterArrangementChanged();
-    player.updateUi();
+    afterEdit();
+    // The guide asks about the next note at once: its own words are enough.
+    if (state.reviewGuideActive) return;
+    const version = doc.version;
+    forgetDeletion = notify(`Нота ${pitchName(note.pitch)} удалена.`, {
+      action: {
+        label: "Вернуть",
+        // After another correction "undo" would take back that one instead.
+        run: () => { if (doc.version === version) undoEdit(); },
+      },
+      timeout: 7000,
+    });
+  }
+
+  /** The next press on the roll puts a note there. */
+  function startAddingNote() {
+    if (!doc.arrangement || state.addingNote) {
+      return;
+    }
+    if (state.playing) {
+      player.togglePause();
+    }
+    state.selectedNoteId = null;
+    player.updateEditor();
     player.draw();
+    document.body.classList.add("addingNote");
+    state.addingNote = notify("Нажмите там, где не хватает ноты: по ширине — клавиша, по высоте — время.", {
+      action: { label: "Отмена", run: stopAddingNote },
+      timeout: 0,
+    });
+  }
+
+  function stopAddingNote() {
+    state.addingNote?.();
+    state.addingNote = null;
+    document.body.classList.remove("addingNote");
+  }
+
+  function addNoteAt(x, y) {
+    const { width, height, pxPerPitch, pxPerBeat, playheadOffset } = renderer.geometry(state.pitchWindow);
+    const beat = player.currentBeat() + (playheadY(height, playheadOffset) - y) / pxPerBeat;
+    let pitch = state.pitchWindow.low + Math.floor(x / pxPerPitch);
+    if (motion.enabled) {
+      // The lanes are as wide as the keys under them, and the black ones overlap.
+      let nearest = Infinity;
+      for (const [candidate, lane] of lanes(state.pitchWindow, width)) {
+        const distance = Math.abs(lane.x - x);
+        if (distance < nearest) {
+          nearest = distance;
+          pitch = candidate;
+        }
+      }
+    }
+    if (beat < 0 || beat >= player.songEndBeat()) {
+      notify("Здесь пьеса уже не звучит. Нажмите между её началом и концом.");
+      return;
+    }
+    const id = `added-${Date.now().toString(36)}`;
+    const note = placeNote(doc.allNotes(), { pitch, beat });
+    stopAddingNote();
+    if (!doc.edit((base) => addArrangementNote(base, { ...note, id, pitch: note.pitch - doc.transpose }))) return;
+    state.selectedNoteId = id;
+    afterEdit();
+    audio.playNote(note.pitch, note.durationBeats * player.secondsPerBeat(), note.velocity);
+    player.flashKey(note.pitch);
+    player.announce(`Добавлена нота ${pitchName(note.pitch)}, ${player.barRangeText(note.startBeat)}.`);
   }
 
   function undoEdit() {
     if (!doc.undo()) {
       return;
     }
-    player.afterArrangementChanged();
     if (state.selectedNoteId && !findArrangementNote(doc.baseArrangement, state.selectedNoteId)) {
       state.selectedNoteId = null;
     }
-    player.updateUi();
-    player.draw();
+    afterEdit();
   }
 
   function downloadBlob(data, fileName, type) {
@@ -359,7 +434,7 @@ export function createEditing(player) {
 
   return {
     selectedTransposeSemitones, downloadBlob, positionNoteToolbar, undoEdit,
-    clearNoteSelection, editSelected, deleteSelected, startReviewGuide,
+    clearNoteSelection, editSelected, deleteSelected, startAddingNote, stopAddingNote, startReviewGuide,
     listenToSelectedNote, advanceReviewGuide, endReviewGuide, handleTimelinePointerDown,
     handleTimelinePointerMove, handleRangePointerUp, selectNoteAtPointer, handleRollPointerDown,
     handleRollPointerMove, handleRollPointerUp, handleRollWheel,

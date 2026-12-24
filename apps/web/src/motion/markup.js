@@ -69,7 +69,8 @@ export function installMarkup() {
       <time id="position">0:00</time>
       <div id="timeline" role="slider" tabindex="0" aria-label="Позиция" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <canvas id="wave" aria-hidden="true"></canvas>
-        <div id="loop-range" hidden></div>
+        <div id="sections" aria-hidden="true"></div>
+        <div id="loop-range" hidden><i data-edge="start" title="Потяните, чтобы сдвинуть начало"></i><i data-edge="end" title="Потяните, чтобы сдвинуть конец"></i></div>
         <div id="cursor"></div>
         <output id="hover-time" hidden></output>
       </div>
@@ -78,13 +79,13 @@ export function installMarkup() {
     <div class="deck">
       <div class="tempo">
         <div class="popup-anchor">
-          <button id="speed" class="text-button" aria-label="Скорость воспроизведения" aria-expanded="false" aria-controls="speeds" title="Скорость воспроизведения">
-            <i data-icon="gauge"></i><span>1.0×</span><i data-icon="down"></i>
+          <button id="speed" class="text-button" aria-label="Скорость воспроизведения" aria-haspopup="true" aria-expanded="false" aria-controls="speeds" title="Скорость: медленнее [ , быстрее ]">
+            <i data-icon="gauge"></i><span>100 %</span><i data-icon="down"></i>
           </button>
           <div class="popup" id="speeds" hidden></div>
         </div>
         <span class="divider"></span>
-        <button class="text-button" id="beat" title="Метроном (M)" aria-label="Метроном" aria-pressed="false"><i data-icon="metro"></i><span id="bpm">72 BPM</span></button>
+        <button class="text-button" id="beat" title="Метроном (M)" aria-label="Метроном" aria-pressed="false"><i data-icon="metro"></i><span id="bpm">72 уд/мин</span></button>
       </div>
       <div class="transport" aria-label="Плеер">
         <button id="restart" class="square" title="Стоп и в начало (Esc)" aria-label="Стоп и в начало"><i data-icon="start"></i></button>
@@ -92,7 +93,7 @@ export function installMarkup() {
         <button id="play" aria-label="Воспроизвести" title="Воспроизвести (Пробел)"><i data-icon="play"></i></button>
         <button id="forward" class="square step" title="Вперёд на 5 секунд (→)" aria-label="Вперёд на 5 секунд"><i data-icon="forward"></i></button>
         <div class="popup-anchor">
-          <button id="loop" class="square" title="Повтор фрагмента (R)" aria-label="Повтор фрагмента" aria-pressed="false" aria-expanded="false" aria-controls="loops"><i data-icon="repeat"></i></button>
+          <button id="loop" class="square" title="Повтор фрагмента (R)" aria-label="Повтор фрагмента" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="loops"><i data-icon="repeat"></i></button>
           <div class="popup" id="loops" hidden></div>
         </div>
       </div>

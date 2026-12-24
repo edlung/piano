@@ -1,9 +1,28 @@
 body.motion {
+  /* On a layer of its own: the notes move, the keys mostly do not. */
+  #rollCanvas {
+    will-change: transform;
+  }
+  /* The keys at rest are two still pictures (keyplate.js), the white one under
+     the buttons and the black one between the white and the black buttons:
+     hence no stacking context around them. */
+  .keyPlate {
+    position: absolute;
+    left: 0;
+    bottom: 3px;
+    width: 100%;
+    height: calc(var(--keyboard-height) - 3px);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .keyPlate.black {
+    z-index: 2;
+  }
   #keyboard {
     height: var(--keyboard-height);
     border-top: 0;
     position: absolute;
-    isolation: isolate;
+    z-index: auto;
     touch-action: none;
     background: #070711;
     border-bottom: 3px solid #080912;
@@ -21,6 +40,20 @@ body.motion {
       0 0 5px #bb91ffcb,
       0 -2px 16px #9867ffba;
     pointer-events: none;
+    transition: box-shadow 0.25s;
+  }
+  /* Keyboard focus on the music lights the line the notes land on: a frame
+     around the whole stage would cover the picture. */
+  #rollCanvas:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .rollArea:has(#rollCanvas:focus-visible) #keyboard:before {
+    height: 4px;
+    background: #f1e8ff;
+    box-shadow:
+      0 0 9px #cdb0ff,
+      0 -3px 30px #a77bff;
   }
   .key {
     position: absolute;
@@ -38,13 +71,14 @@ body.motion {
       inset 0 -5px 1px white,
       inset 0 4px 10px #19183733;
     color: #68687f;
-    transition: transform 0.12s var(--ease);
+    z-index: 2;
+    transition: none;
   }
   .key:focus-visible {
     outline-offset: -4px;
   }
   .key.black {
-    z-index: 1;
+    z-index: 3;
     height: 62%;
     border: 1px solid #040409;
     border-top: 0;
@@ -72,13 +106,24 @@ body.motion {
     inset: 0;
     border-radius: inherit;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     background: linear-gradient(to bottom, var(--glow), var(--fill) 69%, var(--base));
     box-shadow:
       inset 0 0 8px #ffffff8c,
       inset 0 -5px 0 #37315835,
       0 -8px 24px var(--light);
-    transition: opacity 0.24s ease-out;
+    transition:
+      opacity 0.24s ease-out,
+      visibility 0.24s;
+  }
+  .plated .key {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .plated .key.black:before {
+    content: none;
   }
   .key,
   .key[data-hand="right"] {
@@ -98,6 +143,7 @@ body.motion {
   }
   .key:is(.lit, .expected, .active, .wrong, .correct):after {
     opacity: 1;
+    visibility: visible;
     transition: opacity 0.035s;
   }
   .key:active:not(:disabled) {
@@ -106,6 +152,7 @@ body.motion {
   @media (hover: hover) {
     .key:hover:not(.lit):after {
       opacity: 0.25;
+      visibility: visible;
     }
   }
 
@@ -118,6 +165,48 @@ body.motion {
     color: #616177;
     padding: 0;
     z-index: 1;
+  }
+  /* A key can be narrower than its name: a plate keeps the edges out of it. */
+  @media (max-width: 660px) {
+    .keyboard .keyLabel {
+      padding: 1px 2px;
+      border-radius: 3px;
+      background: #f3f3fb;
+    }
+  }
+  /* Which letter of the computer keyboard plays this key: a tiny keycap. */
+  .typeKey {
+    display: none;
+    position: absolute;
+    left: 50%;
+    /* On low keys the caps shrink and sink, clear of the black keys. */
+    bottom: calc(10% + min(25px, var(--keyboard-height) * 0.15));
+    z-index: 1;
+    place-items: center;
+    width: min(21px, 82%);
+    height: min(21px, var(--keyboard-height) * 0.125);
+    border: 1px solid #b9b9cc;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: #ffffffc4;
+    color: #5d5d74;
+    font:
+      650 11px/1 system-ui,
+      sans-serif;
+    pointer-events: none;
+    translate: -50% 0;
+  }
+  .key.black .typeKey {
+    width: min(21px, 96%);
+    bottom: 15%;
+    border-color: #ffffff36;
+    background: #2b2b3a;
+    color: #c9cadd;
+  }
+  .key:is(.lit, .expected, .active) .typeKey {
+    border-color: #17162e66;
+    background: #ffffff8c;
+    color: #17162e;
   }
   .key.lit .keyLabel,
   .key.expected .keyLabel {
@@ -135,5 +224,11 @@ body.motion {
   .keyboard.tooNarrow:after,
   .rotateHint {
     display: none;
+  }
+}
+/* Letters are for a computer keyboard: no room and no use on a phone. */
+@media (hover: hover) and (min-width: 821px) {
+  body.motion.typing .typeKey {
+    display: grid;
   }
 }

@@ -18,11 +18,28 @@ const KEYBOARD_MAP = new Map([
   [";", 76],
 ]);
 
-export function keyboardKeyToPitch(key) {
-  return KEYBOARD_MAP.get(key.toLowerCase()) ?? null;
+/** The letters start on middle C and may move three octaves either way. */
+export const MAX_OCTAVE_SHIFT = 3;
+
+/**
+ * @param {string} key the letter of the physical key
+ * @param {number} [octave] how far Z / X moved the letters, in octaves
+ */
+export function keyboardKeyToPitch(key, octave = 0) {
+  const pitch = KEYBOARD_MAP.get(key.toLowerCase());
+  return pitch === undefined ? null : pitch + octave * 12;
 }
 
-export function keyboardLegend() {
-  return [...KEYBOARD_MAP.entries()].map(([key, pitch]) => ({ key, pitch }));
+/** Z moves the letters an octave down, X up; null for any other key. */
+export function octaveShiftForKey(key, octave) {
+  const step = { z: -1, x: 1 }[key.toLowerCase()];
+  if (!step) {
+    return null;
+  }
+  return Math.max(-MAX_OCTAVE_SHIFT, Math.min(MAX_OCTAVE_SHIFT, octave + step));
+}
+
+export function keyboardLegend(octave = 0) {
+  return [...KEYBOARD_MAP.entries()].map(([key, pitch]) => ({ key, pitch: pitch + octave * 12 }));
 }
 

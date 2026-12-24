@@ -9,7 +9,7 @@
 .assignmentTile summary,.songJourney summary{cursor:pointer;line-height:1.45;padding-block:10px}
 .assignmentTile input{border:1px solid #879ab466;background:#111729;border-radius:10px;padding-inline:7px;color-scheme:dark}
 .assignmentTile details[open]{display:grid;gap:6px}
-.repeatAgenda :focus-visible,.attemptPair :focus-visible,.pianoBox :is(.themeMap,.songJourney,.repairNotes):focus{outline:2px solid var(--mint);outline-offset:2px}
+.repeatAgenda :focus-visible,.attemptPair :focus-visible,.pianoBox :is(.themeMap,.songJourney,.repairNotes):focus{outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px}
 .pianoBox :is(.themeMap,.songJourney,.handSettings,.phraseNav){scroll-margin-top:9px}
 .pianoBox .themeMap:focus,.songJourney:focus{background:#98a7ff0a}
 .songJourney[open] > :not(summary),.assignmentTile details[open] > :not(summary){margin-block:5px}

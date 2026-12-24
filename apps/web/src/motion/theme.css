@@ -2,9 +2,10 @@
 @import "./transport.css";
 @import "./keys.css";
 @import "./sheets.css";
+@import "./panel.css";
 
 body:not(.motion) .ms,
-body:not(.motion) #motionClose,
+body:not(.motion) :is(#motionClose, .keyPlate),
 body.motion :is(.appHeader, .practiceBar, .timelineBar, #switchToMotion, #handLegend) {
   display: none;
 }
@@ -16,12 +17,15 @@ body.motion {
   --surface-3: #10111b;
   --muted: #b4b4c6;
   --secondary: #a8a9bc;
-  --good: #67e5d5;
+  --good: #61e6a4;
   --right: #b89aff;
   --left: #53e3d5;
   --roll-selection: #b897ff0d;
   --roll-selection-line: #c7afff55;
   --accent: #bb9bff;
+  --focus-ring: 0 0 0 2px var(--accent);
+  /* One voice for the stage and for every sheet over it. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
   --aqua: #5aebd9;
   --edge: clamp(24px, 3.05vw, 64px);
   --head: clamp(66px, 8.65vh, 84px);
@@ -30,6 +34,61 @@ body.motion {
   --deck: clamp(134px, 17.8vh, 175px);
   --ease: cubic-bezier(0.2, 0.75, 0.15, 1);
   background: var(--ink);
+}
+/* --- Arrival ---------------------------------------------------------------
+   Nothing of either workspace shows until the first piece is on the stand. */
+body.booting .shell {
+  visibility: hidden;
+}
+.boot {
+  display: none;
+}
+body.motion .boot {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 26px;
+  background: radial-gradient(circle at 50% 44%, #1a1a2d, #0e0f17 62%);
+  transition: opacity 0.4s ease-out;
+}
+body.motion .boot.lifted {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Fast loads never get to see the mark; slow ones get an explanation. */
+.boot img {
+  animation:
+    boot-in 0.5s 0.25s ease-out backwards,
+    boot-breathe 2.4s 0.75s ease-in-out infinite;
+}
+.boot p {
+  max-width: 34ch;
+  margin: 0;
+  color: #b4b4c6;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  animation: boot-in 0.6s 9s ease-out backwards;
+}
+@keyframes boot-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes boot-breathe {
+  50% {
+    opacity: 0.55;
+    scale: 0.95;
+  }
+}
+
+/* The header, the stage captions and the deck fit the room they have, which is
+   less than the window while the drawer is open beside them. */
+.ms {
+  container-type: inline-size;
 }
 #motionTop {
   flex: 0 0 var(--head);
@@ -46,6 +105,15 @@ body.motion {
   inset: 0 0 var(--keyboard-height);
   pointer-events: none;
   z-index: 3;
+}
+/* Notes pass behind the title; the shade keeps it readable. */
+#motionMeta::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: min(620px, 78%);
+  height: 190px;
+  background: radial-gradient(ellipse at 0 0, #090b17f0 0%, #090b17b8 34%, #090b1700 71%);
 }
 body.motion.focus #motionTop {
   display: none;
@@ -66,31 +134,12 @@ body.motion .rollArea {
   mask-image: linear-gradient(transparent, black 24%);
   transition: opacity 0.6s;
 }
-body.motion.plain .rollArea::before {
+body.motion:is(.plain, :not(.scenery)) .rollArea::before {
   opacity: 0;
-}
-.motion #motionClose {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  width: 34px;
-  color: #cacbe0;
 }
 #motionClose svg {
   width: 18px;
   height: 18px;
-}
-.motion .panelTabs {
-  grid-template-columns: repeat(3, 1fr) auto;
-}
-.motion .panel {
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(400px, 100vw);
-  z-index: 95;
-  box-shadow: -24px 0 76px #0007;
-  animation: drawer 0.3s var(--ease);
 }
 .motion .shell {
   grid-template-columns: minmax(0, 1fr);
@@ -111,6 +160,12 @@ body.motion.plain .rollArea::before {
 }
 .motion:has(.waitPrompt:not([hidden])) .practiceHud {
   display: none;
+}
+/* The score and the prompt share a line with the title: it gives way. */
+@media (min-width: 901px) {
+  .motion:has(:is(.practiceHud, .waitPrompt):not([hidden])) .song {
+    max-width: calc(50% - 170px);
+  }
 }
 .motion #importProgressPill {
   position: absolute;
@@ -134,11 +189,6 @@ body.motion.plain .rollArea::before {
 }
 #switchToMotion {
   margin: 10px 12px 4px;
-}
-@keyframes drawer {
-  from {
-    translate: 100%;
-  }
 }
 body.motion.reduced *,
 body.motion.reduced *:after,

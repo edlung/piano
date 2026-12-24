@@ -36,7 +36,7 @@
 .lessonFields :is(input,select) {color:inherit;background:#202132;width:100%;min-width:0;
   height:42px;padding:6px 10px;font-size:16px;border:1px solid #ffffff26;border-radius:9px;color-scheme:dark;}
 .lessonFields input[aria-invalid=true] {border-color:#ffac98;}
-.lessonEditor :is(input,select):focus-visible {outline:2px solid var(--mint);outline-offset:2px;}
+.lessonEditor :is(input,select):focus-visible {outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px;}
 .lessonSpeed input {min-width:40px;flex:1;height:34px;margin:0 4px;}
 .lessonSpeed strong {min-width:90px;font-variant-numeric:tabular-nums;}
 .lessonCount {display:flex;align-items:center;gap:8px;cursor:pointer;min-height:35px;}

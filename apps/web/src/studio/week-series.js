@@ -58,7 +58,7 @@ function details(panel,plan,older) {
     const row=node("li",list);
     const values=node("div",row);
     node("b",values,t.title);node("small",values,passage(t));
-    node("small",values,t.mode==="wait"?"Ожидание":"Ритм "+pct(best.rhythm)+" · Темп "+pct(best.minimum));
+    node("small",values,t.mode==="wait"?"Разбор":"Ритм "+pct(best.rhythm)+" · Темп "+pct(best.minimum));
     const mark=node("strong",row,pct(best.accuracy));
     mark.setAttribute("aria-label","Точность "+pct(best.accuracy));
   }

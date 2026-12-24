@@ -4,7 +4,7 @@ import { snapTempo, toggleHand } from "../ux-format.js";
 import { initTabs } from "../app-ui.js";
 import { waitOnset } from "../motion/geometry.js";
 import { panPitchWindow } from "../pitch-window.js";
-import { transposeArrangementNote, moveArrangementNote, resizeArrangementNote } from "../editor.js";
+import { transposeArrangementNote, moveArrangementNote, resizeArrangementNote, switchArrangementNoteHand } from "../editor.js";
 import { retryHistory } from "../practice-history.js";
 
 /** @param {import("./api.ts").Player} player */
@@ -276,6 +276,12 @@ export function createBindings(player) {
   elements.shorter.addEventListener("click", () => player.editSelected((arrangement, noteId) => resizeArrangementNote(arrangement, noteId, -0.25)));
   elements.longer.addEventListener("click", () => player.editSelected((arrangement, noteId) => resizeArrangementNote(arrangement, noteId, 0.25)));
   elements.deleteNote.addEventListener("click", player.deleteSelected);
+  elements.switchHand.addEventListener("click", () => player.editSelected(switchArrangementNoteHand));
+  elements.addNote.addEventListener("click", () => {
+    // On a phone the panel lies over the roll that has to be pressed.
+    if (matchMedia("(max-width: 900px)").matches && !elements.shell.classList.contains("sidebarCollapsed")) player.toggleSidebar();
+    player.startAddingNote();
+  });
   elements.undo.addEventListener("click", player.undoEdit);
   elements.resetProgress.addEventListener("click", player.resetProgress);
   elements.latencyButton.addEventListener("click", player.toggleLatencyCalibration);

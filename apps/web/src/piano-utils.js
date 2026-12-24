@@ -9,15 +9,28 @@
 // Pitch & note helpers
 // ---------------------------------------------------------------------------
 
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOTE_NAMES = {
+  latin: ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"],
+  solfege: ["До", "До#", "Ре", "Ре#", "Ми", "Фа", "Фа#", "Соль", "Соль#", "Ля", "Ля#", "Си"],
+};
+let noteNames = NOTE_NAMES.latin;
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
 
 /**
+ * How notes are called everywhere on screen: "latin" (C D E) or "solfege"
+ * (До Ре Ми).  One setting for the whole page, so the falling notes, the keys
+ * and the prompts can never disagree.
+ */
+export function setNoteNaming(naming) {
+  noteNames = NOTE_NAMES[naming] ?? NOTE_NAMES.latin;
+}
+
+/**
  * Convert a MIDI pitch number to a human-readable note name.
- * Examples: 60 → "C4", 61 → "C#4", 48 → "C3"
+ * Examples: 60 → "C4", 61 → "C#4", 48 → "C3"; with solfège 60 → "До4".
  */
 export function pitchName(pitch) {
-  return `${NOTE_NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
+  return `${noteNames[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 }
 
 /**
@@ -260,4 +273,17 @@ export function patchChordAtPosition(harmony, chord, patch) {
  */
 export function reviewedNote(note) {
   return { ...note, confidence: 1, source: "manual" };
+}
+
+/** Write a text or an attribute only when it differs: most ticks change nothing. */
+export function putText(node, text) {
+  if (node.textContent !== text) {
+    node.textContent = text;
+  }
+}
+
+export function putAttribute(node, name, value) {
+  if (node.getAttribute(name) !== value) {
+    node.setAttribute(name, value);
+  }
 }

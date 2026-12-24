@@ -1,5 +1,6 @@
 import {lanes} from "./motion/geometry.js";
-import {pitchName,isBlackPitch} from "./piano-utils.js";
+import {pitchName,isBlackPitch,setNoteNaming} from "./piano-utils.js";
+import {keyboardLegend} from "./keyboard-input.js";
 import {pitchWindowContains,revealPitch} from "./pitch-window.js";
 import {
   applyLatencyCorrection,cancelLatencyCalibration,createLatencyProfile,formatLatencyMs,latencyProgress,recordLatencyTap,saveLatencyMs,startLatencyCalibration,
@@ -9,7 +10,7 @@ const LOW_NOTE = 21;
 const HIGH_NOTE = 108;
 
 export function createKeyboardControls({
-  state,elements,motion,triggerInputPitch,setPitchWindow,handleVirtualKeyDown,handleVirtualKeyUp,
+  state,elements,motion,triggerInputPitch,setPitchWindow,handleVirtualKeyDown,handleVirtualKeySlide,handleVirtualKeyUp,
   updateKeyboard,currentBeat,secondsPerBeat,isCountingIn,releaseKey,
 }) {
   /**
@@ -50,13 +51,39 @@ export function createKeyboardControls({
       key.addEventListener("pointerdown", handleVirtualKeyDown);
       key.addEventListener("pointerup", handleVirtualKeyUp);
       key.addEventListener("pointercancel", handleVirtualKeyUp);
-      key.addEventListener("pointerleave", handleVirtualKeyUp);
+      key.addEventListener("pointerenter", handleVirtualKeySlide);
       key.addEventListener("focus", () => {
         state.focusedKeyPitch = pitch;
       });
       elements.keyboard.append(key);
     }
+    printKeyLetters();
     updateKeyboard();
+  }
+
+  /** Print the computer keyboard's letters on the keys they play (new workspace). */
+  function printKeyLetters() {
+    const letters = new Map(keyboardLegend(state.octaveShift).map(({ key, pitch }) => [pitch, key.toUpperCase()]));
+    for (const key of elements.keyboard.children) {
+      key.querySelector(".typeKey")?.remove();
+      const letter = letters.get(Number(/** @type {HTMLElement} */ (key).dataset.pitch));
+      if (letter && motion.enabled) {
+        const hint = document.createElement("small");
+        hint.className = "typeKey";
+        hint.textContent = letter;
+        hint.setAttribute("aria-hidden", "true");
+        key.append(hint);
+      }
+    }
+  }
+
+  /**
+   * Show every note name in the chosen naming.  The classic workspace keeps the
+   * Latin letters it was drawn for.
+   */
+  function renameNotes() {
+    setNoteNaming(motion.enabled ? motion.naming : "latin");
+    buildKeyboard();
   }
 
   /** Move the single tab stop to `pitch`, revealing it if it is out of view. */
@@ -177,5 +204,5 @@ export function createKeyboardControls({
     elements.latencyReset.hidden = state.latency.active || Math.round(state.latency.latencyMs) === 0;
   }
 
-  return {buildKeyboard,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi};
+  return {buildKeyboard,printKeyLetters,renameNotes,handleKeyboardGroupKeyDown,toggleLatencyCalibration,resetLatency,handleLatencyTap,updateLatencyUi};
 }

@@ -159,9 +159,9 @@ player.view = installMotion({
   drafts:player.drafts,
   studio:player.studio,updateEditor:player.updateEditor,listenToSelectedNote:player.listenToSelectedNote,
   prefs: motion, elements, doc, state, audio, renderer, draw:player.draw, currentBeat:player.currentBeat, seekToBeat:player.seekToBeat, applyAudioPolicy:player.applyAudioPolicy,
-  songEndBeat:player.songEndBeat, togglePlayback:player.togglePlayback, togglePause:player.togglePause, stopPlayback:player.stopPlayback, startPlayback:player.startPlayback, setPracticeMode:player.setPracticeMode, buildKeyboard:player.buildKeyboard,
+  songEndBeat:player.songEndBeat, togglePlayback:player.togglePlayback, togglePause:player.togglePause, stopPlayback:player.stopPlayback, startPlayback:player.startPlayback, setPracticeMode:player.setPracticeMode, renameNotes:player.renameNotes, listening:()=>player.listening.on,
   selectBarRange:player.selectBarRange, resetBarSelection:player.resetBarSelection, setLoopEnabled:player.setLoopEnabled, loopEnabled:player.loopEnabled, selectedChunk:player.selectedChunk,
-  barIndexAtBeat:player.barIndexAtBeat, setTempoPercent:player.setTempoPercent, toggleSidebar:player.toggleSidebar, renderStartScreen:player.renderStartScreen,
+  barIndexAtBeat:player.barIndexAtBeat, beatAtBarIndex:player.beatAtBarIndex, fragments:player.fragments, setTempoPercent:player.setTempoPercent, toggleSidebar:player.toggleSidebar, renderStartScreen:player.renderStartScreen,
   openAudioImportDialog:player.openAudioImportDialog, setAudioImportSource:player.setAudioImportSource, openShortcuts:player.openShortcuts, connectMidi:player.connectMidi,
   examples: EXAMPLES, updateTimelineUi:player.updateTimelineUi, notify, importRunning: () => player.audioImport.isRunning(),
   preview() {

@@ -22,7 +22,7 @@
  transition: background .16s ease, border-color .16s ease; }
 .studioDialog button:hover:not(:disabled) { background:#b195ff1a; border-color:#c9b7ff61; }
 .studioDialog button:disabled { opacity:.45; cursor:default; }
-.studioDialog button:focus-visible { outline:2px solid var(--mint);outline-offset:1px; }
+.studioDialog button:focus-visible { outline:2px solid var(--lilac,#c4a9ff);outline-offset:1px; }
 .studioDialog button.primaryButton { background:var(--lilac);color:#161427;font-weight:650; }
 .studioDialog button.primaryButton:hover:not(:disabled) {background:#d5c3ff;}
 .studioDialog button.studioClose {font-size:22px;min-width:38px;min-height:38px;line-height:1;padding:5px;border-radius:50%;}

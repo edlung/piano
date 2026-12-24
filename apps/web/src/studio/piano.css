@@ -28,7 +28,7 @@
 .pianoBox .pianoStrip canvas{display:block;height:60px;object-fit:fill;background:none}
 .pianoStrip::after{content:"";position:absolute;background:#fff;top:0;bottom:0;width:2px;left:var(--at);pointer-events:none}
 .pianoBox .pianoStrip .listenBar{inset:0;position:absolute;height:100%;opacity:0;cursor:pointer;margin:0}
-.pianoStrip:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+.pianoStrip:focus-within{outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px}
 #audioMixField[hidden],.pianoGoals [hidden],.pianoBox[hidden],.pianoBox [hidden]{display:none}
 .pianoBox{min-width:0;overflow-wrap:anywhere}
 .pianoBox :is(input:not([type=range]),select),.pianoGoals select{box-sizing:border-box;min-height:44px;padding:8px 9px;max-width:100%;width:100%;min-width:0;border-radius:12px;color:inherit;background:#111522;border:1px solid #8893c14d;font:inherit;font-size:16px}
@@ -38,7 +38,7 @@
 .pianoRibbon button{flex:1 1 64px;padding:6px;min-height:40px;font-size:13px}
 .pianoBox [aria-pressed=true]{background:#7ee7d127;color:#92ffe9;border-color:#90e2cfaa}
 .pianoBox .pianoCursor{display:none}
-.pianoBox :focus-visible,.pianoGoals :focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.pianoBox :focus-visible,.pianoGoals :focus-visible{outline:2px solid var(--lilac,#c4a9ff);outline-offset:3px}
 .pianoBox summary,.audioImportForm summary{cursor:pointer;padding:8px 0}
 .pianoBox>small,.pianoBox p,#linkPermission{font-size:13px;line-height:1.45;white-space:normal}
 .pianoBox h3:focus{outline:none}

@@ -1,9 +1,10 @@
 .motion .motionDialog {width:min(522px,96vw);overflow-x:hidden}
 .motion .motionDialog[data-sheet=library] {width:min(738px,96vw)}
-.motion .motionDialog[data-sheet=settings] {width:min(552px,96vw)}
+.motion .motionDialog[data-sheet=settings] {width:min(880px,96vw)}
 .motion #motionBody {
   padding:17px var(--sheet-pad) var(--sheet-pad);gap:10px;grid-template-columns:minmax(0,1fr);
 }
+.motion [data-sheet=settings] #motionBody {grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;align-items:start}
 .motion #motionBody button {border-radius:12px;white-space:normal;line-height:1.35}
 .motion #motionBody button svg {flex:none}
 .motion #motionBody :is(.fileActions button,button.importChoice,button.openShelf),.motion #motionBody>button {
@@ -32,32 +33,12 @@
   background:linear-gradient(115deg,#9a7edf30,#a48bff0d);border-color:#b59cfb9c;
 }
 .motion #motionBody button.importChoice[aria-pressed=true]:after {
-  width:6px;height:12px;border-width:0 2px 2px 0;border-color:var(--glow);margin-right:7px;
+  width:6px;height:12px;border-width:0 2px 2px 0;border-color:var(--tint);margin-right:7px;
 }
 .motion #motionBody :is(.importChoice,.openShelf) b {font-size:15px;font-weight:650}
 .motion #motionBody .importChoice small {line-height:1.4;font-size:13px}
-.motion #motionBody button.importChoice:nth-child(3) svg,.motion [data-sheet=import] #motionBody .importChoice:nth-child(4) svg {
-  background:#6ff3d819;color:var(--glow);
-}
 .motion [data-sheet=lesson] #motionBody>button:not(.importChoice,.primaryButton) {justify-content:start;text-align:left}
 .motion [data-sheet=lesson] #motionBody>button:not(.importChoice) svg {color:var(--tint)}
-.motion #motionBody .option,.motion #motionBody .practiceToggle {gap:12px;min-height:44px;line-height:1.45}
-.motion #motionBody :is(.option,.practiceToggle) input[type=checkbox] {
-  appearance:none;display:block;border:1px solid #dadcff38;width:42px;height:24px;flex:none;
-  border-radius:18px;background:#35364b;cursor:pointer;position:relative;margin:0;
-  transition:background .2s;
-}
-.motion #motionBody :is(.option,.practiceToggle) input[type=checkbox]:before {
-  content:"";position:absolute;inset:2px auto auto 2px;width:18px;height:18px;border-radius:50%;
-  background:#d6d6e8;box-shadow:0 1px 4px #0a0b1836;transition:translate .22s var(--sheet-ease);
-}
-.motion #motionBody :is(.option,.practiceToggle) input:checked {background:var(--tint)}
-.motion #motionBody :is(.option,.practiceToggle) input:checked:before {translate:18px 0;background:#241f36}
-.motion #motionBody .tempoControl {padding:10px;border-radius:14px;background:#0e0e1c75}
-.motion #motionBody :is(.tempoControl,.zoomControls) button {min-width:38px}
-.motion #motionBody .tempoControl input {max-width:100%}
-.motion #motionBody .tempoControl .tempoPreset {padding:0 12px}
-.motion #motionBody .modeSegment button {font-size:13px}
 .motion #motionBody button.openShelf {
   justify-content:start;text-align:left;padding:17px;border:1px solid #baa6ef50;font-size:16px;font-weight:650;
   min-height:82px;border-radius:16px;background:linear-gradient(98deg,#282447 6%,#23213eb8 59%,#191a3085),
@@ -65,12 +46,12 @@
 }
 .motion #motionBody .openShelf svg:first-child {color:var(--tint);width:25px;height:25px}
 .motion #motionBody .openShelf svg:last-child {margin-left:auto}
-.motion #motionBody .startSubtitle {margin:8px 0 10px}
+.motion #motionBody .startSubtitle {margin:8px 0 10px;text-transform:none}
 .motion #motionBody .exampleSearch {
   border:1px solid var(--sheet-line);display:flex;align-items:center;gap:10px;background:#10111d99;
   border-radius:12px;margin-bottom:12px;padding:0 13px;color:var(--quiet);
 }
-.motion #motionBody .exampleSearch:focus-within {outline:2px solid var(--glow);outline-offset:1px}
+.motion #motionBody .exampleSearch:focus-within {outline:2px solid var(--lilac,#c4a9ff);outline-offset:1px}
 .motion #motionBody .exampleSearch input {
   flex:1;min-width:0;height:42px;border:0;background:none;padding:0;outline:none;box-shadow:none;
 }
@@ -126,6 +107,9 @@
   .motion:not(.reduced) #motionBody .exampleList button:before {transition:translate .4s var(--sheet-ease),box-shadow .4s var(--sheet-ease)}
   .motion:not(.reduced) #motionBody .exampleList button:hover:before {translate:0 -3px;box-shadow:inset 0 0 0 1px #ffffff40,0 14px 30px #05061299}
 }
+@media(max-width:780px) {
+  .motion [data-sheet=settings] #motionBody {grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:670px) {
   .motion #motionBody .exampleList {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
   .motion #motionBody .recentList {grid-template-columns:minmax(0,1fr)}
@@ -140,6 +124,6 @@
   .motion #motionBody .continueCard {display:grid;grid-template-columns:minmax(0,1fr)}
 }
 @media(forced-colors:active) {
-  .motion #motionBody :is(.option,.practiceToggle) input[type=checkbox] {appearance:auto}
-  .motion #motionBody :is(.option,.practiceToggle) input[type=checkbox]:before {content:none}
+  .motion #motionBody input[type=checkbox] {appearance:auto}
+  .motion #motionBody input[type=checkbox]:after {content:none}
 }

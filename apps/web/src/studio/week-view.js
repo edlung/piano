@@ -13,7 +13,7 @@ const dateAt=(day,i)=>{
 const shortDate=d=>d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
 const pct=x=>x+" %";
 const taskLine=t=>rangeName(t.first,t.last)+" · "+hands[t.hand]+" · "+
-  (t.mode==="wait"?"Ожидание":"С оценкой")+" · "+pct(t.tempo);
+  (t.mode==="wait"?"Разбор":"С оценкой")+" · "+pct(t.tempo);
 
 function launch(app,plan,index,prior,leadIn,owner) {
   if(scope()!==owner || !app.checkpoints.focusWeek(plan,index,prior?.id??null,leadIn)) {

@@ -38,7 +38,7 @@ body:has(#resultCard:not([hidden])) .lessonEntry,body.focus .lessonEntry {displa
 .syncHelp summary {cursor:pointer;padding:6px 0;font-size:14px;color:var(--mint)}
 .syncHelp p {max-width:62ch}
 .resultCard .resultActions[hidden] {display:none!important}
-.resultCard .dayNext:focus-visible {outline:2px solid var(--mint);outline-offset:3px}
+.resultCard .dayNext:focus-visible {outline:2px solid var(--lilac,#c4a9ff);outline-offset:3px}
 @media(max-width:660px) and (min-height:481px){
   .lessonEntry:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px;padding:7px 7px 2px;top:clamp(84px,18%,138px)}
   .lessonEntry .lessonLaunch {grid-column:1/-1;min-width:0;padding:10px 16px;gap:10px}

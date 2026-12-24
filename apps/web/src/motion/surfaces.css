@@ -11,6 +11,7 @@ body.motion {
   --sheet-line:#d7d6ff20;
   --tint:#c6afff;
   --glow:#75ecd8;
+  --left:#75ecd8;
   --sheet-radius:22px;
   --sheet-pad:clamp(15px,3.7vw,24px);
   --panel-wash:radial-gradient(ellipse at 96% 0,#8278c724,transparent 60%),linear-gradient(150deg,#1d1e2e,#13141f);
@@ -24,7 +25,7 @@ body.motion :is(dialog,.panel,.resultCard) {
 .motion :is(dialog,.panel,.resultCard) :is(button,input,textarea,select) {font-family:inherit}
 .motion :is(dialog,.panel,.resultCard) button:not([disabled]) {touch-action:manipulation}
 .motion :is(dialog,.panel,.resultCard,.noteToolbar) :focus-visible {
-  outline:2px solid var(--glow);outline-offset:2px
+  outline:2px solid var(--lilac,#c4a9ff);outline-offset:2px
 }
 .motion :is(.panel,.motionDialog,.audioImportDialog,.studioDialog,.resultCard,.noteToolbar) button {
   transition:background-color .17s,border-color .17s,color .17s,box-shadow .17s,scale .18s var(--sheet-ease);
@@ -96,7 +97,7 @@ body.motion :is(.studioDialog,.motionDialog) h2,.motion #audioImportDialogTitle,
   box-shadow:var(--sheet-shadow);border-radius:20px;
 }
 .motion .resultCard button {border-radius:11px}
-.motion .resultCard #resultAccuracy {color:var(--glow);font-variant-numeric:tabular-nums}
+.motion .resultCard #resultAccuracy {color:#fff;font-variant-numeric:tabular-nums}
 .motion .noteToolbar {border-color:#b3a3ee50;background:#1e2034f7;box-shadow:0 10px 40px #0908188a;border-radius:15px}
 .motion .noteToolbar button {border-radius:9px;min-height:36px}
 .motion .noteToolbarLabel {color:var(--tint)}

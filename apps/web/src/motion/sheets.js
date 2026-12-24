@@ -21,12 +21,12 @@ export function createSheets(app, controls) {
   function restore() {
     while (pending.length) pending.pop()();
   }
-  function borrow(selector) {
-    const node = document.querySelector(selector);
+  function borrow(selector, parent = body) {
+    const control = document.querySelector(selector);
     const marker = document.createComment(selector);
-    node.before(marker);
-    body.append(node);
-    pending.push(() => marker.replaceWith(node));
+    control.before(marker);
+    parent.append(control);
+    pending.push(() => marker.replaceWith(control));
   }
   function close() {
     restore();
@@ -52,25 +52,81 @@ export function createSheets(app, controls) {
   function section(title) {
     node("h3",body,title,"sheetSection");
   }
-  function option(name, title) {
+  /** A titled card of settings. */
+  function group(title) {
+    const block = node("section",body,"","settingGroup");
+    node("h3",block,title);
+    return node("div",block);
+  }
+  /** A titled row around borrowed controls that have no wording of their own. */
+  function row(card, title, selector) {
+    const line = node("div",card,"","settingRow");
+    node("span",line,title);
+    borrow(selector, line);
+  }
+  function option(card, name, title, note = "") {
     const label = document.createElement("label");
     label.className = "option";
+    const text = node("span",label,title);
+    if (note) node("small",text,note);
     const input = document.createElement("input");
-    input.type = name === "volume" ? "range" : "checkbox";
-    input.checked = !!prefs[name];
-    if (input.type === "range") input.value = String(prefs.volume);
+    if (name === "volume") {
+      input.type = "range";
+      input.value = String(prefs.volume);
+      input.style.setProperty("--level", prefs.volume + "%");
+    } else {
+      input.type = "checkbox";
+      input.checked = !!prefs[name];
+    }
+    input.setAttribute("aria-label", title);
     input.oninput = () => {
-      if (name === "volume") controls.volume(Number(input.value));
-      else {
-        prefs[name] = input.checked;
-        if (name === "reduced") prefs.motionOverride = input.checked;
-        if (name === "economy") app.applyAudioPolicy();
-        controls.apply();
+      if (name === "volume") {
+        controls.volume(Number(input.value));
+        input.style.setProperty("--level", input.value + "%");
+        return;
       }
+      prefs[name] = input.checked;
+      if (name === "reduced") prefs.motionOverride = input.checked;
+      if (name === "economy") app.applyAudioPolicy();
+      controls.apply();
+      if (name === "reduced") followSystem();
     };
-    label.append(input, title);
-    body.append(label);
+    label.append(input);
+    card.append(label);
   }
+  /** One of a few named values, all in sight. */
+  function choice(card, title, options, value, pick) {
+    const line = node("div",card,"","settingRow");
+    line.setAttribute("role", "radiogroup");
+    line.setAttribute("aria-label", title);
+    node("span",line,title);
+    const segments = node("div",line,"","segments");
+    for (const [text, id] of options) {
+      const item = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "segments-" + title;
+      input.checked = id === value;
+      input.onchange = () => pick(id);
+      item.append(input);
+      node("span",item,text);
+      segments.append(item);
+    }
+  }
+  function nameNotes(naming) {
+    prefs.names = naming !== "off";
+    if (prefs.names) prefs.naming = naming;
+    app.renameNotes();
+    controls.apply();
+  }
+  function link(card, symbol, title, run, value = "") {
+    action(icon(symbol) + "<span></span><small></small>" + icon("chevron"), run, "settingLink", card);
+    const button = card.lastElementChild;
+    button.querySelector("span").textContent = title;
+    button.querySelector("small").textContent = value;
+  }
+  /** The way back to the system's own setting, once the player chose another. */
+  let followSystem = () => {};
   function lesson() {
     const choose = (mode, beginning = false) => {
       const cursor = beginning ? 0 : app.currentBeat();
@@ -136,45 +192,59 @@ export function createSheets(app, controls) {
     }
   }
   function settings() {
-    action(icon("metro")+" Устройство и умный метроном",()=>app.studio.open("device"));
-    action(icon("hand")+" Мой профиль и цели",()=>app.studio.open("profile"));
-    section("Воспроизведение");
-    borrow("#modeSegment");
-    borrow(".chunkControl");
-    borrow(".tempoControl");
-    borrow(".zoomControls");
-    borrow('label[for="countInToggle"]');
-    option("volume", "Громкость");
-    section("Клавиатура и дорожка");
-    option("names", "Названия нот");
-    option("fingers", "Подсказки пальцев · 1 — большой, 5 — мизинец");
-    option("follow", "Следовать за нотами при увеличении");
-    option("bg", "Ночной пейзаж");
-    option("sparks", "Искры");
-    section("Трафик и анимация");
-    option("economy", "Экономить трафик аудио");
-    option("reduced", "Уменьшить движение");
+    const practice = group("Занятие");
+    borrow("#modeSegment", node("div",practice,"","settingRow"));
+    row(practice, "Фрагмент", ".chunkControl");
+    row(practice, "Темп", ".tempoControl");
+    borrow('label[for="countInToggle"]', practice);
+    option(practice, "volume", "Громкость");
+    link(practice, "metro", "Устройство и умный метроном", () => app.studio.open("device"));
+
+    const look = group("Клавиши и дорожка");
+    row(look, "Диапазон", ".zoomControls");
+    choice(
+      look,
+      "Названия нот",
+      [
+        ["Нет", "off"],
+        ["C D E", "latin"],
+        ["До Ре Ми", "solfege"],
+      ],
+      prefs.names ? prefs.naming : "off",
+      nameNotes,
+    );
+    option(look, "fingers", "Подсказки пальцев", "1 — большой, 5 — мизинец");
+    option(look, "follow", "Следовать за нотами", "Когда на экране не вся клавиатура");
+    option(look, "bg", "Ночной пейзаж");
+    option(look, "sparks", "Искры");
+
+    const piano = group("Пианино");
+    link(piano, "midi", "MIDI-клавиатура", app.connectMidi, controls.midiConnected() ? "Подключена" : "");
+    link(piano, "mic", "Обычное пианино", () => app.studio.open("acoustic"), app.listening() ? "Слушаю" : "Через микрофон");
+
+    const calm = group("Трафик и анимация");
+    option(calm, "economy", "Экономить трафик аудио");
+    option(calm, "reduced", "Уменьшить движение");
     const system = document.createElement("button");
-    system.textContent = "Движение как в системе";
-    system.setAttribute("aria-pressed", String(prefs.motionOverride == null));
+    system.className = "settingLink";
+    node("span",system,"Движение как в системе");
     system.onclick = () => {
       prefs.motionOverride = null;
       prefs.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       controls.apply();
       open("settings");
     };
-    body.append(system);
-    section("Инструменты");
-    action(icon("midi") + " MIDI-клавиатура", app.connectMidi);
-    action(icon("mic") + " Обычное пианино · через микрофон", () => app.studio.open("acoustic"));
-    const row = document.createElement("div");
-    row.className = "fileActions";
-    body.append(row);
-    action("Песня и редактор", () => controls.sidebar("tabSong"), "", row);
-    action("Файлы и экспорт", () => controls.sidebar("tabFiles"), "", row);
-    action("Состояние Mac mini",()=>app.studio.open("host"));
-    action("Горячие клавиши", app.openShortcuts);
-    action("Классический интерфейс", () => controls.changeView(false));
+    calm.append(system);
+    followSystem = () => { system.hidden = prefs.motionOverride == null; };
+    followSystem();
+
+    const more = group("Ещё");
+    link(more, "hand", "Мой профиль и цели", () => app.studio.open("profile"));
+    link(more, "music", "Песня и редактор", () => controls.sidebar("tabSong"));
+    link(more, "folder", "Файлы и экспорт", () => controls.sidebar("tabFiles"));
+    link(more, "chart", "Состояние Mac mini", () => app.studio.open("host"));
+    if (!matchMedia("(hover: none)").matches) link(more, "code", "Горячие клавиши", app.openShortcuts);
+    link(more, "sliders", "Классический интерфейс", () => controls.changeView(false));
   }
   function open(name) {
     if (app.state.playing) app.togglePause();

@@ -22,7 +22,7 @@ test("day, teacher and seven playable days open a scoped task",async({page})=>{
   await expect(page.locator(".dayRail button")).toHaveCount(7);
   await expect(page.locator('.dayRail button[aria-current="date"]')).toHaveCount(1);
   await page.locator(".dayRail button").nth(1).click();
-  await expect(page.locator(".dayDetail")).toContainText("Ожидание");
+  await expect(page.locator(".dayDetail")).toContainText("Разбор");
   await measure(page,"week");
   await click(page,"Сыграть задание");
   await expect(box(page)).toBeHidden();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   pitchName,
+  setNoteNaming,
   isBlackPitch,
   formatBeat,
   safeFileName,
@@ -30,6 +31,11 @@ import {
 
 {
   assert.equal(pitchName(60), "C4", "MIDI 60 = C4");
+  setNoteNaming("solfege");
+  assert.equal(pitchName(60), "До4", "the same key in solfège");
+  assert.equal(pitchName(68), "Соль#4");
+  setNoteNaming("something else");
+  assert.equal(pitchName(60), "C4", "an unknown naming falls back to letters");
   assert.equal(pitchName(61), "C#4", "MIDI 61 = C#4");
   assert.equal(pitchName(62), "D4", "MIDI 62 = D4");
   assert.equal(pitchName(63), "D#4", "MIDI 63 = D#4");

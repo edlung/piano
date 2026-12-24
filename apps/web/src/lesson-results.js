@@ -56,7 +56,7 @@ export function createLessonResults({
     const scored = practice.summarize(expected, tempo);
     const summary = state.attempt.shortened ? scored : assess(scored, tempo, setting);
     updateStats();
-    const modeLabel = elements.modeSelect.value === "wait" ? "Ожидание" : loopStatus(state.currentRepeat, state.repeatCount);
+    const modeLabel = elements.modeSelect.value === "wait" ? "Разбор" : loopStatus(state.currentRepeat, state.repeatCount);
     elements.practiceSummary.textContent = `${modeLabel} · ${summary.accuracy}% · ${summary.message}`;
     // Announce practice result (only final, not every repeat iteration)
     if (state.attempt.shortened) {

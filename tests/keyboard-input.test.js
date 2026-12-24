@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { keyboardKeyToPitch, keyboardLegend } from "../apps/web/src/keyboard-input.js";
+import { keyboardKeyToPitch, keyboardLegend, octaveShiftForKey } from "../apps/web/src/keyboard-input.js";
 
 // ===========================================================================
 // keyboardKeyToPitch
@@ -42,6 +42,19 @@ assert.equal(keyboardKeyToPitch("1"), null, "1 → null");
 assert.equal(keyboardKeyToPitch(""), null, "Empty string → null");
 assert.equal(keyboardKeyToPitch(" "), null, "Space → null");
 assert.equal(keyboardKeyToPitch("."), null, ". → null");
+
+// ===========================================================================
+// octave shift (Z / X)
+// ===========================================================================
+
+assert.equal(keyboardKeyToPitch("a", -1), 48, "a, an octave down → C3");
+assert.equal(keyboardKeyToPitch(";", 1), 88, "; an octave up → E6");
+assert.equal(keyboardKeyToPitch("q", 1), null, "an unmapped key stays unmapped");
+assert.equal(octaveShiftForKey("z", 0), -1, "Z moves down");
+assert.equal(octaveShiftForKey("X", 0), 1, "X moves up, in either case");
+assert.equal(octaveShiftForKey("x", 3), 3, "and stops at the last octave");
+assert.equal(octaveShiftForKey("a", 0), null, "a note letter is not a shift");
+assert.equal(keyboardLegend(1)[0].pitch, 72, "the legend moves with the letters");
 
 // ===========================================================================
 // keyboardLegend

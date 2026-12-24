@@ -14,6 +14,7 @@ export function readPreferences() {
     bg: true,
     sparks: true,
     names: true,
+    naming: "latin",
     fingers: true,
     follow: true,
     volume: 70,
