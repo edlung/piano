@@ -150,6 +150,32 @@ test("seeking closes the recorded take and keeps only the played part",async({pa
   await expect(page.locator(".phraseEvent")).toHaveCount(1);
 });
 
+test("a key struck while the sound is still starting belongs to the take",async({page})=>{
+  await page.addInitScript(()=>{
+    // A phone or a Bluetooth output: the sound runs some time after it is asked for.
+    const Context=window.AudioContext;
+    window.AudioContext=class extends Context {
+      constructor() {super();this.awake=false;}
+      get state() {return this.awake?super.state:"suspended";}
+      get currentTime() {return this.awake?super.currentTime:0;}
+      resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>{this.awake=true;done(super.resume());},700);});}
+    };
+  });
+  await load(page,[note(60,0),note(62,4),note(64,8)],80);
+  await record(page);
+  await action(page,"Записать с оценкой").evaluate(async start=>{
+    Object.assign(window,{mayStart:true});
+    /** @type {HTMLElement} */(start).click();
+    await new Promise(done=>setTimeout(done,250));
+    for(const type of ["pointerdown","pointerup"])document.querySelector('.key[data-pitch="60"]').dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
+  });
+  await page.locator(".stopTake").click();
+  await expect(page.locator("#resultCounts")).toContainText("Верно 1");
+  await action(page,"Разобрать по нотам").click({timeout:5000});
+  await expect(page.locator(".phraseStats .miss strong")).toHaveText("0");
+  await expect(page.locator(".phraseEvent")).toHaveCount(1);
+});
+
 test("a manual seek leaves the exercise and cancels remaining repeats",async({page})=>{
   await load(page,[note(60,0,2.5)],150);
   await perform(page);

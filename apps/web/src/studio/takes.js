@@ -40,8 +40,10 @@ export function takes(app) {
     held.delete(pitch);
   }
   // A key heard by the microphone is told of `lag` seconds after it was struck.
+  // Only keys that were judged come here.  One struck while the sound is still
+  // starting is among them: the take stands at its beginning, and so does the key.
   function note(pitch,velocity,beat,result,lag=0) {
-    if(!take || take.pause!=null) return;
+    if(!take) return;
     release(pitch);
     const expected=result?.note;
     const delta=expected ? state.attempt.secondsAt(doc.timeMap,beat)-state.attempt.secondsAt(doc.timeMap,expected.startBeat) : null;
