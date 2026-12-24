@@ -29,10 +29,9 @@ export default defineConfig({
   expect: { timeout: 10000 },
   fullyParallel: false,
   workers: 1,
-  // On GitHub Firefox and WebKit run without a graphics card and may stall for
-  // half a second in the middle of a bar.  A test that needed a second try is
-  // listed as flaky; the real check of WebKit runs on the Mac mini.
-  retries: process.env.CI && (process.env.E2E_FIREFOX || process.env.E2E_WEBKIT) ? 2 : 0,
+  // On GitHub Firefox runs without a graphics card and may stall in the middle
+  // of a bar.  A test that needed a second try is listed as flaky.
+  retries: process.env.CI && process.env.E2E_FIREFOX ? 1 : 0,
   reporter: "list",
   use: {
     baseURL: BASE_URL,
