@@ -1,16 +1,16 @@
 {
   "index.html": {
-    "file": "assets/index-B7-vpXVl.js",
+    "file": "assets/index-CDOgKZu-.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "css": [
-      "assets/index-BUa2YT5w.css"
+      "assets/index-xRqrgGOP.css"
     ],
     "assets": [
-      "assets/mark-DoHYX2dl.svg",
       "assets/nocturne-Cn_uBZsW.webp",
-      "assets/manifest-C1bit9hk.json"
+      "assets/manifest-C1bit9hk.json",
+      "assets/mark-DoHYX2dl.svg"
     ]
   },
   "manifest.json": {

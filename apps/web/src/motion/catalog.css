@@ -85,11 +85,6 @@
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:14px;
 }
 .motion #motionBody button.recentForget {width:32px!important;min-height:32px!important;font-size:19px;border-radius:50%}
-.motion #motionBody .recentGone {
-  display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:62px;margin:0;padding:9px 12px;
-  border-radius:13px;background:#ffffff08;color:var(--quiet);font-size:13px;overflow-wrap:anywhere;
-}
-.motion #motionBody .recentGone button {min-height:32px;padding:0 10px}
 .motion #motionBody .recentAll {
   display:block;margin:4px auto 0;min-height:38px;padding:0 18px;border:0;border-radius:99px;background:#ffffff0f;font-size:13px;
 }
@@ -127,3 +122,14 @@
   .motion #motionBody input[type=checkbox] {appearance:auto}
   .motion #motionBody input[type=checkbox]:after {content:none}
 }
+
+/* A piece just taken away: one line with the way back, not a card of its own. */
+.motion #motionBody .recentGone {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:8px 8px 8px 14px;min-height:44px;
+  border-radius:13px;background:#ffffff08;color:var(--quiet);font-size:13px;
+}
+.motion #motionBody .recentGone .linkButton {
+  display:inline-flex;align-items:center;flex:none;width:auto;min-height:36px;margin:0;padding:0 12px;
+  border:0;border-radius:10px;background:#bb9bff1f;color:#e2d4ff;text-decoration:none;
+}
+.motion #motionBody .recentGone .linkButton:hover {background:#bb9bff33}
