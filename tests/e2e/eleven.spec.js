@@ -73,7 +73,7 @@ test("five durations and a short override keep the profile unchanged",async({pag
 });
 
 test("a signed-in course travels offline and two outboxes converge without sharing titles",async({page,browser,baseURL})=>{
-  test.setTimeout(48000);
+  test.setTimeout(75000);
   const user="day-"+randomUUID(),pass=randomUUID();
   const second=await browser.newContext({baseURL,viewport:{width:390,height:844}});
   const other=await second.newPage();
@@ -103,7 +103,9 @@ test("a signed-in course travels offline and two outboxes converge without shari
     }
     for(const p of [page,other]) {
       await p.context().setOffline(false);
-      await expect.poll(async()=> (await read(p)).queue.length).toBe(0);
+      // Firefox under test does not tell the page that the network is back:
+      // the diary finds out at its next try, twelve seconds later at most.
+      await expect.poll(async()=> (await read(p)).queue.length,{timeout:20000}).toBe(0);
     }
     for(const p of [page,other]){
       await click(p,'[data-hub="month"]');

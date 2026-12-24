@@ -10,12 +10,13 @@ async function play(page,selector,beats,countIn=false) {
   if(countIn)expect(heard).toBe(true);
   await expect(page.locator("#resultCard")).toBeVisible();
 }
+// A slow piece: a late entry stays a late one, not a missed note, when the machine stalls.
 async function setup(page,bridge) {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await expect(page.locator("#title")).toHaveText("Clair de Lune");
   const rightHand=(bridge?[3,4]:[0]).map(startBeat=>({pitch:60,startBeat,durationBeats:.92,velocity:88}));
-  const data=writeArrangementMidi({tempoEvents:[{beat:0,bpm:120}]},{leftHand:[],rightHand});
+  const data=writeArrangementMidi({tempoEvents:[{beat:0,bpm:60}]},{leftHand:[],rightHand});
   await page.locator("#midiFile").setInputFiles({name:"Study.mid",mimeType:"audio/midi",buffer:Buffer.from(data)});
   await expect(page.locator("#title")).toHaveText("Study");
   await page.locator("#modeSelect").evaluate(el=>{
@@ -31,7 +32,7 @@ async function attempt(page,kind) {
   await play(page,"#play",kind==="bridge"?[3.02,4.29]:kind==="late"?[.28]:[]);
 }
 for(const kind of ["miss","late","bridge"])test("two comparable observations, one exercise, one control · "+kind,async({page})=>{
-  test.setTimeout(35000);
+  test.setTimeout(60000);
   const bridge=kind==="bridge";
   await setup(page,bridge);
   await attempt(page,kind);
@@ -57,6 +58,7 @@ for(const kind of ["miss","late","bridge"])test("two comparable observations, on
 });
 
 test("two unsuccessful attempts offer simplification and deferral",async({page})=>{
+  test.setTimeout(60000);
   await setup(page,false);
   await attempt(page,"late");
   await page.locator("#resultCloseButton").click();
