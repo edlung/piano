@@ -85,7 +85,7 @@ def fetch(host: str | None, root: str, database: str, store: Path, previous: Pat
         stdout=subprocess.PIPE,
     )
     for tree in present.stdout.decode().split():
-        command = ["rsync", "-a", "--no-links", "--chmod=D700,F600"]
+        command = ["rsync", "-a", "--no-links", "--chmod=u=rwX,go="]
         if host:
             command += ["-e", shlex.join(SSH)]
         if previous and (previous / "storage" / tree).is_dir():
