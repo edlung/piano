@@ -87,6 +87,8 @@ class ProjectSummary(BaseModel):
     title: str
     savedAt: str = ""
     sourceType: str = "midi"
+    # The same file opened on another device is recognised by its contents.
+    sourceKey: str | None = None
 
 
 class SaveResponse(BaseModel):

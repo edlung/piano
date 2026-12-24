@@ -33,12 +33,16 @@ export function createLibrary(player) {
     return `такт ${player.barIndexAtBeat(beat) + 1}`;
   }
 
-  function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия",separate=false) {
-    const id = player.drafts.newId(recentId(kind, idSource)+(separate?"-"+crypto.randomUUID():""));
+  function rememberRecent(kind, idSource, payload, title = doc.song?.title ?? "Без названия",separate=false,{shelve=kind!=="example"}={}) {
+    const source = recentId(kind, idSource);
+    const id = player.drafts.newId(source+(separate?"-"+crypto.randomUUID():""));
     state.currentRecentId = id;
+    // The same file is recognised in the shared library from another device.
+    if (shelve && doc.provenance) doc.provenance.sourceKey ??= source;
     player.drafts.snapshot();
     recent.remember({ id, kind, title, payload })
       .then(updateRecentProgress)
+      .then(() => { if (shelve) player.studio?.library.offer(id, doc.provenance?.sourceKey, separate && kind === "midi"); })
       .catch((error) => console.warn("Недавние: не удалось сохранить", error));
   }
 

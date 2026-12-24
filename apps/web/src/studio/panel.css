@@ -87,3 +87,11 @@
   .studioTabs {margin-top:0;}
   .studioTabs button {min-height:32px;padding-bottom:4px;}
 }
+.studioPanel .shelfSearch {width:100%;box-sizing:border-box;background:#10111c;color:#fff;border:1px solid #ffffff24;border-radius:10px;font-size:16px;padding:11px 13px;}
+.motion .studioPanel .shelfList>.studioLine {flex-wrap:nowrap;align-items:stretch;gap:6px;}
+.shelfList .studioLine[hidden] {display:none;}
+.shelfList .studioLine small {display:block;margin-top:3px;font-size:12px;color:#aaa8c4;}
+.studioPanel .shelfList .studioLine>button:first-child {flex:1 1 0;}
+.studioPanel .shelfList .studioLine>button.quiet {flex:none;min-width:44px;min-height:44px;padding:8px 10px;text-align:center;font-size:13px;}
+.studioPanel .shelfSearch+.shelfList+p:empty {display:none;}
+.motion .studioDialog .whoami>button {flex:none;white-space:nowrap;}

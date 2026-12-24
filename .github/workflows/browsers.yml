@@ -1,0 +1,71 @@
+name: Browsers
+
+# The whole browser suite in the engines of Chrome, Firefox and Safari, next to
+# the quick checks.  WebKit on Linux is close to Safari, but no replacement for
+# a try on an iPhone.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["listen-on-2.7"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: npm ci
+      - run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio httpx mypy ruff
+      - run: node tests/run-all.mjs
+      - run: npm run typecheck
+      - run: python -m ruff check workers/ tests/ tools/offsite_copy.py
+      - run: python -m ruff format --check workers/ tests/ tools/offsite_copy.py
+      - run: python -m mypy workers/api/ --show-error-codes
+      - run: python -m pytest tests/ -q --tb=short -p no:warnings
+
+  e2e:
+    name: ${{ matrix.browser }} ${{ matrix.shard }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: npm ci
+      - run: pip install -r requirements.txt
+      - run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npx vite build
+      - name: Browser tests
+        env:
+          E2E_FIREFOX: ${{ matrix.browser == 'firefox' && '1' || '' }}
+          E2E_WEBKIT: ${{ matrix.browser == 'webkit' && '1' || '' }}
+        run: npx --no-install playwright test --grep-invert "@visual" --workers=1 --shard=${{ matrix.shard }}/3

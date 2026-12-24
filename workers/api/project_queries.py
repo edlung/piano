@@ -40,6 +40,7 @@ class ProjectQueries:
             "title": row["title"],
             "sourceType": row["source_type"],
             "savedAt": self._ts_out(row["updated_at"]),
+            "sourceKey": row["source_key"] if isinstance(row["source_key"], str) else None,
         }
 
     async def db_practice_overview(self, user_id: str) -> list[dict[str, Any]]:
@@ -85,24 +86,28 @@ class ProjectQueries:
             async with self._pg_connection() as conn:
                 if user_id:
                     rows = await conn.fetch(
-                        "SELECT id, title, source_type, updated_at FROM projects WHERE user_id = $1 ORDER BY updated_at DESC",
+                        "SELECT id, title, source_type, updated_at, data#>>'{provenance,sourceKey}' AS source_key "
+                        "FROM projects WHERE user_id = $1 ORDER BY updated_at DESC",
                         user_id,
                     )
                 else:
                     rows = await conn.fetch(
-                        "SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC"
+                        "SELECT id, title, source_type, updated_at, data#>>'{provenance,sourceKey}' AS source_key "
+                        "FROM projects ORDER BY updated_at DESC"
                     )
                 return [self._project_summary_from_row(row) for row in rows]
         db = await self._sqlite_get_db()
         try:
             if user_id:
                 rows = await db.execute(
-                    "SELECT id, title, source_type, updated_at FROM projects WHERE user_id = ? ORDER BY updated_at DESC",
+                    "SELECT id, title, source_type, updated_at, json_extract(data,'$.provenance.sourceKey') AS source_key "
+                    "FROM projects WHERE user_id = ? ORDER BY updated_at DESC",
                     (user_id,),
                 )
             else:
                 rows = await db.execute(
-                    "SELECT id, title, source_type, updated_at FROM projects ORDER BY updated_at DESC"
+                    "SELECT id, title, source_type, updated_at, json_extract(data,'$.provenance.sourceKey') AS source_key "
+                    "FROM projects ORDER BY updated_at DESC"
                 )
             return [self._project_summary_from_row(row) for row in await rows.fetchall()]
         finally:

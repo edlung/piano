@@ -71,6 +71,7 @@ export function createSession(player) {
     currentRepeat: 1,
     repeatCount: 1,
     beatAtStart: 0,
+    attemptClock: 0,
     tempoPercent: Number(elements.tempoSlider.value),
     animation: null,
     ticker: null,

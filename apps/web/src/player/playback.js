@@ -26,7 +26,9 @@ export function createPlayback(player) {
     player.drafts.started();
     state.currentRepeat = 1;
     state.repeatCount = normalizeRepeatCount(loopEnabled() ? "infinite" : passes);
-    state.passCountIn = leadIn ?? player.studio?.memory.leadIn() ?? player.studio?.duet.leadIn() ?? player.studio?.guide.leadIn();
+    // From the screen to an ordinary piano the hands need a bar's time.
+    const reach = player.listening.on && elements.modeSelect.value === "practice" ? true : undefined;
+    state.passCountIn = leadIn ?? player.studio?.memory.leadIn() ?? player.studio?.duet.leadIn() ?? player.studio?.guide.leadIn() ?? reach;
     player.enablePerformanceSamples();
     await beginChunkAttempt();
   }
@@ -128,6 +130,7 @@ export function createPlayback(player) {
     player.studio?.duet.restart();
     Object.assign(state, {
       playing: true,
+      attemptClock: now,
       paused: false,
       pausedBeat: 0,
       beatAtStart: startBeat,
@@ -288,6 +291,7 @@ export function createPlayback(player) {
     const generation = transport.start({ beat: startBeat+remaining, now, countInBeats:remaining });
     Object.assign(state, {
       playing: true,
+      attemptClock: now,
       beatAtStart: startBeat,
       waitBeat: elements.modeSelect.value === "wait" ? startBeat : state.waitBeat,
       waitRest: null,

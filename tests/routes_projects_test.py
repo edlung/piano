@@ -91,6 +91,16 @@ class ProjectRoutesTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["id"], "test-001")
         self.assertEqual(result[0]["title"], "Hello")
+        self.assertIsNone(result[0]["sourceKey"])
+
+    def test_list_names_the_file_a_piece_came_from(self):
+        """Another device recognises the same file by this key."""
+        for number, key in enumerate(["midi:120:ab12", {"odd": 1}]):
+            document = {"version": 3, "song": {"title": "Etude"}, "provenance": {"sourceKey": key}}
+            asyncio.run(db_module.db_create_project(f"key-{number}", document, MOCK_USER["user_id"]))
+        keys = {row["id"]: row["sourceKey"] for row in asyncio.run(self._list())}
+        self.assertEqual(keys["key-0"], "midi:120:ab12")
+        self.assertIsInstance(keys["key-1"], (str, type(None)))
 
     # ------------------------------------------------------------------
     # save_project (create)

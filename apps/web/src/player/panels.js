@@ -212,6 +212,7 @@ export function createPanels(player) {
       if(!player.studio?.probe(pitch,velocity)) player.triggerInputPitch(pitch,velocity,false,true);
     },pitchName,notify,view:()=>player.view,
     onPorts:ports=>player.studio?.desk?.kit.ports(ports),
+    onListen:()=>player.studio?.open("acoustic"),
     onLost:()=>player.studio?.desk?.lost(),onCommand:n=>player.studio?.desk?.command(n),
     onRelease:pitch=>{player.studio?.releaseProbe(pitch);player.studio?.tools?.release(pitch);},onPedal:down=>player.studio?.tools?.pedal(down),
   });

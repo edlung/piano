@@ -80,7 +80,6 @@
 .motion .rollArea:has(.duetStrip:not([hidden])) .practiceHud {top:70px;}
 body.withSource:has(.duetStrip:not([hidden])) .sourceOff {display:none;}
 @media(max-width:700px) {
-  .motion.listening:has(.duetStrip:not([hidden])) .micOff {top:calc(126px + env(safe-area-inset-top,0px));}
   .motion.listening .rollArea:has(.duetStrip:not([hidden])) .practiceHud {display:none;}
 }
 .motion.hasStaff .rollArea:has(.duetStrip:not([hidden])) .practiceHud,

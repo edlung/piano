@@ -42,6 +42,7 @@ const icons = {
   check: '<path d="m4 12 5 5L20 6"/>',
   upload: '<path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3m-8 0V3m-5 5 5-5 5 5"/>',
   midi: '<circle cx="12" cy="12" r="9.5"/><path stroke-width="2.6" d="M6.5 12v.1m11-.1v.1M8 8v.1m8-.1v.1M12 6.5v.1M12 17v1"/>',
+  mic: '<rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3m-3.5 0h7"/>',
   music:
     '<path d="M9 17V6l12-3v11M9 10l12-3"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="14.5" rx="3" ry="2.5"/>',
 };

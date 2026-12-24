@@ -129,6 +129,11 @@ export function createRecentStore(adapter = browserAdapter(), { now = () => new 
   return {
     list,
 
+    /** Songs opened without signing in, wherever the list looks now. */
+    async guests() {
+      return (await adapter.getAll()).filter((row) => typeof row?.id === "string" && !row.id.startsWith("profile:"));
+    },
+
     /**
      * Remember that a song was opened (keeps its earlier progress summary).
      * @param {Omit<RecentEntry, 'openedAt'|'progress'>} entry

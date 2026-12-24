@@ -125,7 +125,7 @@ export function createStudio(api) {
   connectDiary();
   connectQueue();
   const labels={plan:"Занятие",tools:"Игра",compare:"Запись",shelf:"Мои пьесы",host:"Сервер"};
-  const pages={arrange:renderPiano,bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
+  const pages={arrange:renderPiano,bridge:renderBridge,change:day.change,course:course.render,profile:renderProfile,device:renderDevice,month:renderMonth,home:renderHome,teacher:renderTeacher,week:panel=>renderTeacher(panel,app,true),technique:renderTechnique,ear:renderEar,passages:training.render,repertoire:renderRepertoire,expression:panel=>renderExpression(panel,app,inspection??state.lastResult?.review),mastery:renderMap,memory:memory.render,duet:duet.render,phrase:panel=>renderPhrase(panel,app,inspection),tools:tools.render,acoustic:tools.mic.render,mentor:renderMentor,takes:tools.recorder.render,batch:batch.render,plan:renderPlan,compare:renderRecording,shelf:library.render,host:server};
   for (const [id,name] of Object.entries(labels)) action(tabs,name,()=>open(id)).dataset.page=id;
   function close() {release(); dialog.close();}
   dialog.addEventListener("cancel",event=>{

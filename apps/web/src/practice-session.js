@@ -107,7 +107,7 @@ export function createPracticeSession({ storage = null } = {}) {
 
     /**
      * Judge one note-on against the notes in play.
-     * @returns {{type: string, noteId?: string, deltaBeats?: number}}
+     * @returns {{type: string, note?: any, timingErrorBeats?: number}}
      */
     noteOn(notes, { pitch, beat, mode }) {
       const result = judgeNoteOn(evaluation, notes, { pitch, beat, mode });

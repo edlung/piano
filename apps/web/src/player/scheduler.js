@@ -123,7 +123,7 @@ export function createScheduler(player) {
       markMisses(beat);
     }
     player.updateExpectedKeys(beat);
-    if (beat >= chunk.endBeat) {
+    if (beat >= chunk.endBeat && !player.listening.stillHearing(beat)) {
       state.playing = false;
       // Everything still queued belongs to this chunk (the scheduler never looks
       // past its end), so the queue is left to drain instead of being cut.
@@ -218,6 +218,9 @@ export function createScheduler(player) {
     }
     // On the same clock as the key presses: with a measured delay a press made
     // in time arrives later and must not find its note already missed.
+    // Through a microphone a note is known a moment after it was struck.
+    const { evaluation } = practice;
+    evaluation.missAfterBeats = evaluation.toleranceBeats + player.listening.patience(beat);
     const missed = practice.missesAt(player.targetNotes(), player.judgedBeat(beat));
     if (missed.length > 0) {
       player.studio?.memory.missed(missed.length);

@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy the Piano library once a day, whenever the Mac mini answers
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -38,7 +38,10 @@ export default defineConfig({
     video: "off",
     trace: "off",
   },
-  projects: process.env.E2E_WEBKIT ? [{
+  projects: process.env.E2E_FIREFOX ? [{
+    name: "firefox",
+    use: { ...devices["Desktop Firefox"] },
+  }] : process.env.E2E_WEBKIT ? [{
     name: "webkit",
     use: { ...devices["Desktop Safari"], launchOptions: process.env.E2E_WEBKIT_PATH ? { executablePath: process.env.E2E_WEBKIT_PATH } : {} },
   }] : [

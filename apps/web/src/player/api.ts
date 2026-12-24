@@ -12,6 +12,7 @@ type Samples = ReturnType<typeof import("./samples.js").createSamples>;
 type Library = ReturnType<typeof import("./library.js").createLibrary>;
 type Panels = ReturnType<typeof import("./panels.js").createPanels>;
 type Dialogs = ReturnType<typeof import("./dialogs.js").createDialogs>;
+type Listening = ReturnType<typeof import("./listening.js").createListening>;
 
 export interface Player {
   studio: ReturnType<typeof import("../studio/panel.js").createStudio>;
@@ -151,6 +152,7 @@ export interface Player {
   flashKey: Keys["flashKey"];
   syncPracticeControls: Keys["syncPracticeControls"];
   triggerInputPitch: Keys["triggerInputPitch"];
+  evaluatePitch: Keys["evaluatePitch"];
   judgedBeat: Keys["judgedBeat"];
   handleVirtualKeyDown: Keys["handleVirtualKeyDown"];
   handleVirtualKeyUp: Keys["handleVirtualKeyUp"];
@@ -225,6 +227,9 @@ export interface Player {
   handleOpenProjectDialog: Panels["handleOpenProjectDialog"];
   renderHistoryUi: Panels["renderHistoryUi"];
   setMidiStatus: Panels["setMidiStatus"];
+
+  // Listening
+  listening: Listening["listening"];
 
   // Dialogs
   announce: Dialogs["announce"];

@@ -56,6 +56,19 @@ export function createSync({owner,app,snapshot}) {
     last=JSON.stringify(app.drafts.position());
     current={...descriptor,song:doc.song,writer:uid(),conflict:false};emit();
   }
+  /** Remember where a piece that is no longer open was saved. */
+  function record(link) {write({pianoBase:null,owner:owner(),confirmed:Date.now(),...link});}
+  /** A piece deleted from the library is no longer synchronised from here. */
+  async function forget(id) {
+    if(linked()?.id===id) await disconnect();
+    const mine=prefix+owner()+":";
+    for(const key of Object.keys(localStorage)) {
+      if(!key.startsWith(mine)) continue;
+      const local=key.slice(mine.length);
+      if(read(owner(),local)?.id===id) localStorage.removeItem(key);
+    }
+    for(const row of await list()) if(row.project===id && !row.delivered) await outbox.remove(row.id);
+  }
   function restore(local) {
     const saved=read(owner(),local);
     if (saved?.owner===owner() && owner() && saved?.source===doc.documentId) {
@@ -225,5 +238,5 @@ export function createSync({owner,app,snapshot}) {
     if(last && last!==stamp) schedule();
     last=stamp;
   },15000);
-  return {watch,bind,restore,detach,linked,schedule,flush,disconnect,list,discard:id=>outbox.remove(id)};
+  return {watch,bind,record,forget,known:local=>Boolean(read(owner(),local)),restore,detach,linked,schedule,flush,disconnect,list,discard:id=>outbox.remove(id)};
 }

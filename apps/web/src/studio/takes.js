@@ -39,13 +39,14 @@ export function takes(app) {
     if(n && take) n.length=Math.max(.06,at()-n.time);
     held.delete(pitch);
   }
-  function note(pitch,velocity,beat,result) {
+  // A key heard by the microphone is told of `lag` seconds after it was struck.
+  function note(pitch,velocity,beat,result,lag=0) {
     if(!take || take.pause!=null) return;
     release(pitch);
     const expected=result?.note;
     const delta=expected ? state.attempt.secondsAt(doc.timeMap,beat)-state.attempt.secondsAt(doc.timeMap,expected.startBeat) : null;
     const bar=doc.barIndexAtBeat(expected?.startBeat??Math.max(beat,state.attempt.start));
-    const n={pitch,velocity,time:at(),length:.2,delta,bar,expectedId:expected?.id,offset:result?.timingErrorBeats};
+    const n={pitch,velocity,time:Math.max(0,at()-lag),length:.2,delta,bar,expectedId:expected?.id,offset:result?.timingErrorBeats};
     take.notes.push(n);held.set(pitch,n);
   }
   function pedal(down) {

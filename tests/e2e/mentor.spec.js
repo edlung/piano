@@ -183,25 +183,6 @@ test("closing page delegates a queued change to the worker without storing its t
   })).toBe(2);
 });
 
-test("microphone processes a synthetic A4 and releases the stream",async({page})=>{
-  await visit(page);
-  await page.evaluate(()=>{
-    const source=new AudioContext(),wave=source.createOscillator(),dest=source.createMediaStreamDestination();
-    wave.frequency.value=440;wave.connect(dest);
-    Object.defineProperty(navigator,"mediaDevices",{value:{getUserMedia:async()=>{
-      await source.resume();wave.start();return dest.stream;
-    }}});
-    window.addEventListener("mic-check",()=>document.body.dataset.stopped=dest.stream.getTracks()[0].readyState);
-  });
-  await open(page);
-  await button(page,"Включить микрофон").click();
-  await expect(page.locator("body")).toHaveClass(/listening/);
-  await expect(page.locator("#inputStatus")).toContainText("Микрофон");
-  await page.locator(".micOff").click();
-  await page.evaluate(()=>window.dispatchEvent(new Event("mic-check")));
-  await expect(page.locator("body")).toHaveAttribute("data-stopped","ended");
-});
-
 test("filter only the checked notes on one page",async({page})=>{
   await visit(page);
   await page.evaluate(()=>{

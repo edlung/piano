@@ -2,7 +2,7 @@ import {lanes} from "./motion/geometry.js";
 import {pitchName,isBlackPitch} from "./piano-utils.js";
 import {pitchWindowContains,revealPitch} from "./pitch-window.js";
 import {
-  cancelLatencyCalibration,createLatencyProfile,formatLatencyMs,latencyProgress,recordLatencyTap,saveLatencyMs,startLatencyCalibration,
+  applyLatencyCorrection,cancelLatencyCalibration,createLatencyProfile,formatLatencyMs,latencyProgress,recordLatencyTap,saveLatencyMs,startLatencyCalibration,
 } from "./latency-calibration.js";
 
 const LOW_NOTE = 21;
@@ -143,7 +143,8 @@ export function createKeyboardControls({
     return elements.modeSelect.value === "wait";
   }
 
-  function handleLatencyTap() {
+  /** @param {number} [lagMs] how long ago the key went down */
+  function handleLatencyTap(lagMs = 0) {
     if (!state.latency.active || musicWaits()) {
       return false;
     }
@@ -151,7 +152,8 @@ export function createKeyboardControls({
       elements.inputStatus.textContent = "Калибровка: сначала нажмите ▶, затем нажимайте клавишу на каждый щелчок.";
       return true;
     }
-    const result = recordLatencyTap(state.latency, currentBeat(), secondsPerBeat(currentBeat()));
+    const now = currentBeat();
+    const result = recordLatencyTap(state.latency, applyLatencyCorrection(now, lagMs, secondsPerBeat(now)), secondsPerBeat(now));
     state.latency = result.profile;
     if (!result.accepted) {
       elements.inputStatus.textContent = "Задержка: нажимайте ближе к щелчку метронома.";

@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
-import { detectPitch } from "../apps/web/src/studio/microphone.js";
 import { progression,recurring,reviewDates,simplify,technique,weekly } from "../apps/web/src/studio/mentor.js";
 import { compareTake } from "../apps/web/src/studio/takes.js";
-
-const tone=f=>Float32Array.from({length:1024},(_,i)=>.4*Math.sin(2*Math.PI*f*i/11025));
-assert.equal(detectPitch(tone(0),11025),null);
-for(const [hz,midi] of [[110,45],[261.63,60],[440,69],[880,81]]) assert.equal(detectPitch(tone(hz),11025),midi);
 
 const exercise=progression();
 assert.equal(exercise.length,16);

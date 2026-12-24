@@ -19,6 +19,7 @@ import { createLibrary } from "./player/library.js";
 import { createPanels } from "./player/panels.js";
 import { createDialogs } from "./player/dialogs.js";
 import { createBindings } from "./player/bindings.js";
+import { createListening } from "./player/listening.js";
 
 // One player per page. Compose controllers before binding DOM events or opening a score.
 const player = /** @type {import("./player/api.ts").Player} */ ({});
@@ -35,6 +36,7 @@ Object.assign(player, createSamples(player));
 Object.assign(player, createLibrary(player));
 Object.assign(player, createDialogs(player));
 Object.assign(player, createPanels(player));
+Object.assign(player, createListening(player));
 createBindings(player);
 const { renderer, audio, doc, transport, state, practice, recent, motion, notify } = player;
 
@@ -122,10 +124,10 @@ player.setMidiStatus("Подключить клавиатуру", false, "Под
 
 // The two layouts share the same document, audio clock and practice session.
 player.studio = createStudio({
-  doc,state,elements,drafts:player.drafts,practice,recent,motion,notify,currentBeat:player.currentBeat,selectBarRange:player.selectBarRange,setHandMode:player.setHandMode,
+  doc,state,elements,drafts:player.drafts,practice,recent,motion,notify,confirm:player.showConfirmDialog,currentBeat:player.currentBeat,selectBarRange:player.selectBarRange,setHandMode:player.setHandMode,
   setTempoPercent:player.setTempoPercent,setLoopEnabled:player.setLoopEnabled,resetBarSelection:player.resetBarSelection,seekToBeat:player.seekToBeat,setPracticeMode:player.setPracticeMode,startPlayback:player.startPlayback,togglePause:player.togglePause,
   stopPlayback:player.stopPlayback,hideResultCard:player.hideResultCard,toggleSidebar:player.toggleSidebar,updateUi:player.updateUi,renderHistoryUi:player.renderHistoryUi,afterArrangementChanged:player.afterArrangementChanged,draw:player.draw,
-  updateEditor:player.updateEditor,undoEdit:player.undoEdit,pitchName,openAudioImportDialog:player.openAudioImportDialog,downloadBlob:player.downloadBlob,audio,triggerInputPitch:player.triggerInputPitch,updateKeyboard:player.updateKeyboard,
+  updateEditor:player.updateEditor,undoEdit:player.undoEdit,pitchName,openAudioImportDialog:player.openAudioImportDialog,downloadBlob:player.downloadBlob,audio,listening:player.listening,triggerInputPitch:player.triggerInputPitch,updateKeyboard:player.updateKeyboard,
   selectedChunk:player.selectedChunk,openRecent:player.openRecent,loopEnabled:player.loopEnabled,
   audioImport:player.audioImport,loadExample:player.loadExample,
   async study(bytes,title,exercise=null){
@@ -133,7 +135,7 @@ player.studio = createStudio({
     player.studio.close();player.hideResultCard();
     const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
     player.loadMidiBuffer(buffer,title+".mid",exercise);
-    player.rememberRecent("midi",buffer,buffer.slice(0),title);
+    player.rememberRecent("midi",buffer,buffer.slice(0),title,false,{shelve:false});
     if(exercise) player.setHandMode(exercise.side);
     player.setPracticeMode(exercise?.mode??"wait");
     player.setTempoPercent(exercise?100:80);

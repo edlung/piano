@@ -4,10 +4,12 @@ import { elements } from "./elements.js";
 import { applyLatencyCorrection } from "../latency-calibration.js";
 import { transposeArrangementNote, resizeArrangementNote, moveArrangementNote } from "../editor.js";
 import { snapTempo } from "../ux-format.js";
+import { createOctaveWatch, octaveText } from "../octave-watch.js";
 
 /** @param {import("./api.ts").Player} player */
 export function createKeys(player) {
   const { doc, state, audio, transport, practice } = player;
+  const octaves = createOctaveWatch();
 
   /**
    * Keyboard toggle removed — keyboard/pianoroll is always visible.
@@ -146,8 +148,11 @@ export function createKeys(player) {
       player.updateKeyboard();
       return;
     }
-    evaluatePitch(pitch,velocity,midi);
-    if(!silent) audio.playNote(pitch, 0.22, velocity);
+    evaluatePitch(pitch,{velocity,midi});
+    if(!silent) {
+      player.listening.ownSound();
+      audio.playNote(pitch, 0.22, velocity);
+    }
     player.updateKeyboard();
   }
 
@@ -157,16 +162,23 @@ export function createKeys(player) {
    * holds the expected note until the key comes: a correction would only move
    * the press before that note.
    */
-  function judgedBeat(beat) {
+  function judgedBeat(beat, lagMs = 0) {
     return elements.modeSelect.value === "wait" ? beat
-      : applyLatencyCorrection(beat, state.latency.latencyMs, player.secondsPerBeat(beat));
+      : applyLatencyCorrection(beat, state.latency.latencyMs + lagMs, player.secondsPerBeat(beat));
   }
 
-  function evaluatePitch(pitch,velocity=84,midi=false) {
+  /**
+   * Judge one key.  `heard`: it was named by the microphone, `lagMs` after it
+   * had been struck.
+   * @param {number} pitch
+   * @param {{velocity?: number, midi?: boolean, heard?: boolean, lagMs?: number}} [press]
+   */
+  function evaluatePitch(pitch,{velocity=84,midi=false,heard=false,lagMs=0}={}) {
     if (!state.playing || !["practice", "wait"].includes(elements.modeSelect.value) || transport.isCountingIn(player.clockTime())) {
-      return;
+      return null;
     }
-    const beat = judgedBeat(player.currentBeat());
+    const beat = judgedBeat(player.currentBeat(), lagMs);
+    const due = expectedAround(beat);
     const result = practice.noteOn(player.targetNotes(), {
       pitch,
       beat,
@@ -174,7 +186,7 @@ export function createKeys(player) {
     });
     if(midi) player.studio?.tools.midi.attack(pitch,velocity,result);
     player.studio?.tools.feedback.rhythm(result,pitch,midi?velocity:null,beat);
-    player.studio?.tools.recorder.note(pitch,velocity,beat,result);
+    player.studio?.tools.recorder.note(pitch,velocity,beat,result,lagMs/1000);
     if (result.type === "hit") {
       player.studio?.memory.hit();
       player.studio?.tools.display.hit(pitch);
@@ -188,8 +200,27 @@ export function createKeys(player) {
       player.flashKeyResult(pitch, "wrong");
       player.flashHud("bad");
     }
+    if (midi || heard || !state.activeComputerKeys.size) hintOctave(pitch, result.type === "hit", due);
     player.updateStats();
     player.updateExpectedKeys(player.currentBeat());
+    return result;
+  }
+
+  /** The notes a key struck at `beat` could have been meant for. */
+  function expectedAround(beat) {
+    const reach = elements.modeSelect.value === "wait" ? 0.001 : practice.evaluation.toleranceBeats;
+    return player.targetNotes().filter((note) => Math.abs(note.startBeat - beat) <= reach
+      && !practice.judgedNotes.has(note.id));
+  }
+
+  /**
+   * A hand an octave away plays the right tune and gets nothing but mistakes.
+   * Say so once, unless the attempt is a check without help.
+   */
+  function hintOctave(pitch, hit, due) {
+    const found = octaves.press(practice.evaluation, { pitch, hit, due });
+    if (!found || player.studio?.memory.active() || player.studio?.workshop.blind()) return;
+    player.notify(octaveText(found), { type: "info" });
   }
 
   /** Flash a key once its scheduled onset arrives (lookahead can be ahead). */
@@ -363,7 +394,7 @@ export function createKeys(player) {
 
   return {
     togglePracticeSheet, flashKeyAt, flashKey, syncPracticeControls,
-    triggerInputPitch, judgedBeat, handleVirtualKeyDown, handleVirtualKeyUp, NOTE_EDIT_KEYS,
+    triggerInputPitch, evaluatePitch, judgedBeat, handleVirtualKeyDown, handleVirtualKeyUp, NOTE_EDIT_KEYS,
     initKeyboardToggle, setPracticeMode, handleModeSegmentKeyDown, setHandMode,
     openShortcuts, handleComputerKeyDown, handleComputerKeyUp,
   };

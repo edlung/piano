@@ -3,9 +3,10 @@ import { midiCapture } from "./expression.js";
 import { performanceView } from "../motion/performance.js";
 import { accompaniment } from "./accompaniment.js";
 import { takes } from "./takes.js";
-import { microphone } from "./microphone.js";
+import { acousticPiano } from "./acoustic.js";
 import { node,action } from "./elements.js";
 import { exportScore } from "./musicxml.js";
+import { icon } from "../motion/icons.js";
 
 export function studioTools(app) {
   const {doc,state}=app;
@@ -13,16 +14,11 @@ export function studioTools(app) {
   const recorder=takes(app);
   const midi=midiCapture(app);
   const backing=accompaniment(app);
-  const mic=microphone(app,pitch=>{
-    if(!state.playing || app.elements.modeSelect.value==="demo") return;
-    app.elements.inputStatus.textContent="Микрофон · "+app.pitchName(pitch);
-    app.triggerInputPitch(pitch,78,true);
-  },pitch=>{
-    state.activePitches.delete(pitch);
-    recorder.release(pitch);
-    app.updateKeyboard();
-  });
-  action(document.body,"Выключить микрофон",mic.stop,"micOff");
+  const mic=acousticPiano(app);
+  const quiet=action(document.body,"",mic.stop,"micOff");
+  quiet.innerHTML=icon("mic")+"<span>Выключить микрофон</span>";
+  quiet.title="Выключить микрофон";
+  quiet.setAttribute("aria-label",quiet.title);
   action(document.body,"Остановить запись",()=>{
     app.stopPlayback({showPartial:true,keepSelection:true});
     app.open("takes");
@@ -49,18 +45,7 @@ export function studioTools(app) {
     action(controls,"Скачать MusicXML",()=>{
       if(doc.song) app.downloadBlob(exportScore(doc),"Piano.musicxml","application/vnd.recordare.musicxml+xml");
     });
-    const sound=node("section",panel,"","studioBlock");
-    node("h3",sound,"Акустическое пианино");
-    node("p",sound,"Экспериментальный режим. Включите микрофон и сыграйте по одной ноте в наушниках. Звук анализируется на устройстве и не отправляется на сервер.");
-    action(sound,mic.active()?"Отключить микрофон":"Включить микрофон",async()=>{
-      if(mic.active()) {mic.stop();app.open("tools");return;}
-      const retain=app.disposeWithPanel(mic.stop);
-      await mic.start();
-      if(mic.active()){
-        retain();
-        app.prepare();app.setPracticeMode("wait");app.startPlayback();
-      }
-    });
+    mic.render(panel);
   }
   const guide=feedback(app);
   return {feedback:guide,display,recorder,backing,mic,midi,render,

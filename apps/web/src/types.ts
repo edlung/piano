@@ -198,6 +198,8 @@ export interface AppState {
   repeatCount: number;
   passCountIn?: boolean;
   beatAtStart: number;
+  /** On the audio clock: strikes heard before it belong to nothing. */
+  attemptClock: number;
   tempoPercent: number;
   animation: number | null;
   /** D3: scheduler interval id — audio runs off rAF. */

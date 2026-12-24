@@ -125,3 +125,30 @@ export async function classicWorkspace({ page }) {
     localStorage.setItem("piano-trainer:motion", JSON.stringify({ enabled: false }));
   });
 }
+
+/**
+ * A MIDI file of quarter notes, one after another, for tests that need a piece
+ * short enough to be played to its end.
+ *
+ * @param {string} name
+ * @param {number[]} [notes]
+ * @param {number} [perMinute]
+ */
+export function shortPiece(name, notes = [60, 62, 64, 65], perMinute = 120) {
+  return chords(name, notes.map((pitch) => [pitch]), perMinute);
+}
+
+/** The same with several keys at once. @param {string} name @param {number[][]} steps */
+export function chords(name, steps, perMinute = 60) {
+  const quarter = Math.round(60e6 / perMinute);
+  const track = steps.flatMap((keys) => [
+    ...keys.flatMap((pitch) => [0, 0x90, pitch, 80]),
+    ...keys.flatMap((pitch, i) => [...(i ? [0] : [0x83, 0x60]), 0x80, pitch, 0]),
+  ]);
+  const body = [0, 0xff, 0x51, 3, quarter >> 16, (quarter >> 8) & 255, quarter & 255, ...track, 0, 0xff, 0x2f, 0];
+  const bytes = [
+    ...Buffer.from("MThd"), 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0,
+    ...Buffer.from("MTrk"), 0, 0, body.length >> 8, body.length & 255, ...body,
+  ];
+  return { name, mimeType: "audio/midi", buffer: Buffer.from(bytes) };
+}

@@ -19,6 +19,8 @@ export class AudioEngine {
   constructor() {
     this.context = null;
     this.volume = 1;
+    /** While the app listens to a piano, its own clicks stay out of the way. */
+    this.clicksAbovePiano = false;
     this.master = null;
     this.sampleManifestUrl = PIANO_SAMPLE_MANIFEST;
     this.samples = null;          // Map: pitch → [{velocityLayer, buffer}]
@@ -977,9 +979,12 @@ export class AudioEngine {
     const time = Number.isFinite(startTime) ? Math.max(now, startTime) : now;
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
-    oscillator.type = "square";
-    oscillator.frequency.value = accent ? 1320 : 880;
-    gain.gain.setValueAtTime(accent ? 0.16 : 0.09, time);
+    // Square clicks at the pitch of A5 and E6 would be heard as keys.  A thin
+    // tick far above the piano's top overtones is not.
+    const above = this.clicksAbovePiano;
+    oscillator.type = above ? "sine" : "square";
+    oscillator.frequency.value = above ? (accent ? 8200 : 7200) : (accent ? 1320 : 880);
+    gain.gain.setValueAtTime((accent ? 0.16 : 0.09) * (above ? 1.8 : 1), time);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
     oscillator.connect(gain).connect(this.output());
     oscillator.start(time);

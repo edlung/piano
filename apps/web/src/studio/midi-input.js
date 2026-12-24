@@ -1,5 +1,5 @@
 // Keep the access object alive and refresh bindings when a USB port returns.
-export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal,onLost=()=>{},onCommand=(_n)=>{},onPorts=(_ports)=>{}}) {
+export function createMidiInput({elements,state,refresh,play,pitchName,notify,view,onRelease,onPedal,onLost=()=>{},onCommand=(_n)=>{},onListen=()=>{},onPorts=(_ports)=>{}}) {
   const switches=new WeakMap();
   const held=new Map();
   const pedals=new Set();
@@ -74,7 +74,8 @@ export function createMidiInput({elements,state,refresh,play,pitchName,notify,vi
     if(!navigator.requestMIDIAccess) {
       elements.midiButton.textContent="MIDI не поддерживается";
       status("MIDI не поддерживается",false,"Подойдут Chrome или Edge.");
-      notify("Этот браузер не умеет работать с MIDI-клавиатурами. Откройте приложение в Chrome или Edge.",{type:"error"});
+      notify("Этот браузер не умеет работать с MIDI-клавиатурами. Откройте приложение в Chrome или Edge. Обычное пианино можно слушать через микрофон.",
+        {type:"error",timeout:9000,action:{label:"Слушать пианино",run:onListen}});
       return;
     }
     try {

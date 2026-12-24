@@ -2,9 +2,12 @@ import {conflictListen} from "./conflict-listen.js";
 import {diaryStatus,watchDiary,syncDiary} from "./diary.js";
 import {icon} from "../motion/icons.js";
 import { createSync } from "./sync.js";
+import { createDeposit } from "./deposit.js";
+import { pieceMidi,shelfList } from "./shelf-list.js";
+import { safeFileName } from "../piano-utils.js";
 import { shelfSessions } from "./lesson-path.js";
 import { register, login, logout, getStoredUser, isAuthenticated, expiredOwner } from "../auth-client.js";
-import { listProjects, saveProject, loadProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
+import { listProjects, saveProject, loadProject, deleteProject, buildProjectSnapshot, createProjectDocumentId } from "../project-store.js";
 import { guestHistory,loadHistory, mergeHistory } from "../practice-history.js";
 import {pinKey,pins} from "./offline.js";
 import {scope} from "./import-cache.js";
@@ -64,6 +67,7 @@ export function createLibrary(app) {
   const {doc,drafts,practice,notify} = app;
   const sync=createSync({app,owner,snapshot});
   const {linked,detach:unbind,schedule}=sync;
+  const deposit=createDeposit({app,owner,sync,snapshot,openRemote:id=>openRemote(id)});
   function snapshot(adding=false) {
     const project = buildProjectSnapshot({...doc.snapshotFields(),progress:practice.progress});
     project.song.tracks ??= [];
@@ -142,6 +146,39 @@ export function createLibrary(app) {
     return true;
   }
 
+  async function openRemote(id) {
+    const user=owner();
+    try {
+      const project=await loadProject(id);
+      if(owner()===user) await resume(project,true);
+    } catch {notify("Пьеса недоступна. Проверьте соединение с Mac mini.",{type:"error"});}
+  }
+
+  /** Pieces from before signing in: they move only when asked to. */
+  async function renderGuests(parent,shelf,refresh) {
+    const rows=await deposit.guests(shelf);
+    if(!rows.length || !parent.isConnected) return;
+    node("small",parent,"На этом устройстве есть пьесы, открытые без входа. С ними перейдут правки и прогресс, а здесь останутся их копии.");
+    const carry=action(parent,"Перенести в библиотеку · "+rows.length,async()=>{
+      carry.disabled=true;
+      try {
+        await deposit.carry(rows);
+        notify("Пьесы теперь в библиотеке на Mac mini.");
+      } catch {notify("Перенесены не все пьесы. Проверьте соединение и повторите.",{type:"error"});}
+      refresh();
+    });
+  }
+
+  async function removeRemote(item) {
+    app.elements.confirmDialogOk.textContent="Удалить из библиотеки";
+    app.elements.confirmDialogCancel.textContent="Отмена";
+    if(!await app.confirm("Удалить «"+item.title+"» из библиотеки?",
+      "Пьеса исчезнет из библиотеки на всех устройствах, вместе с сохранёнными там правками. Копии в недавних пьесах останутся.")) return false;
+    await deleteProject(item.id);
+    await sync.forget(item.id);
+    return true;
+  }
+
   async function render(panel) {
     const refresh = ()=>{ if (panel.isConnected) app.open("shelf"); };
     const message = node("p",panel,"","notice");
@@ -189,7 +226,7 @@ export function createLibrary(app) {
       watchDiary(app,()=>{status.textContent=diaryStatus();});
       action(cloud,"Обновить дневник",()=>syncDiary());
       const info=fetchOverview().catch(()=>overview());
-      const row = node("div",cloud,"","studioLine");
+      const row = node("div",cloud,"","studioLine whoami");
       node("strong",row,getStoredUser()?.username);
       action(row,"Выйти",async()=>{
         if(!await drafts.allowChange())return;
@@ -241,11 +278,30 @@ export function createLibrary(app) {
           });
         }
       }).catch(()=>{message.textContent="Очередь синхронизации недоступна.";});
-      const list = node("div",cloud,"","scoreRows");
+      const self=node("label",cloud,"","carryHistory");
+      const automatic=/** @type {HTMLInputElement} */(node("input",self));
+      automatic.type="checkbox";
+      automatic.checked=deposit.automatic();
+      automatic.onchange=()=>deposit.setAutomatic(automatic.checked);
+      node("span",self,"Новые пьесы добавлять автоматически");
+      const older = node("div",cloud,"","scoreRows");
+      const list = shelfList(cloud,{
+        midi:async item=>{
+          try {app.downloadBlob(pieceMidi(await loadProject(item.id)),safeFileName(item.title)+".mid","audio/midi");}
+          catch {message.textContent="MIDI не скачался. Проверьте соединение.";}
+        },
+        remove:async item=>{
+          try {
+            const gone=await removeRemote(item);
+            if(gone) refresh();
+          } catch {message.textContent="Пьеса не удалена. Проверьте соединение.";}
+        },
+      });
       listProjects().then(rows=>{
         if (owner()!==account) return;
+        renderGuests(older,rows,refresh).catch(()=>{});
         for (const item of rows) {
-          const entry=action(list,item.title+"  ·  "+new Date(item.savedAt).toLocaleString("ru-RU"),async()=>{
+          const entry=list.add(item,async()=>{
             try {
               const project=await loadProject(item.id);
               if (owner()===account && panel.isConnected) await resume(project,true);
@@ -255,7 +311,7 @@ export function createLibrary(app) {
             if(entry.isConnected && owner()===account) scoreBadge(entry,items.find(r=>r.id===item.id)?.journal);
           });
         }
-        if (!rows.length) node("p",list,"Здесь пока нет сохранённых пьес.");
+        list.done("Здесь пока нет сохранённых пьес.");
       }).catch(()=>{
         if (!owner()) refresh();
         else message.textContent="Mac mini недоступен. Можно открыть закреплённую копию.";
@@ -271,5 +327,6 @@ export function createLibrary(app) {
       }
     } catch { message.textContent="В этом браузере локальные копии недоступны."; }
   }
-  return {render,schedule,unbind,resume,linked,watch:sync.watch,restore:sync.restore,flush:sync.flush};
+  return {render,schedule,unbind,resume,linked,watch:sync.watch,restore:sync.restore,offer:deposit.offer,
+    flush:()=>{void deposit.flush();return sync.flush();}};
 }

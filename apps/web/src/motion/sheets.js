@@ -166,6 +166,7 @@ export function createSheets(app, controls) {
     body.append(system);
     section("Инструменты");
     action(icon("midi") + " MIDI-клавиатура", app.connectMidi);
+    action(icon("mic") + " Обычное пианино · через микрофон", () => app.studio.open("acoustic"));
     const row = document.createElement("div");
     row.className = "fileActions";
     body.append(row);
