@@ -1,11 +1,14 @@
 import { test,expect } from "@playwright/test";
 import { writeArrangementMidi } from "../../apps/web/src/midi-writer.js";
 import { randomUUID } from "node:crypto";
+import { playInTime } from "./helpers.js";
 const dialog=page=>page.locator(".studioDialog");
 const button=(page,name)=>dialog(page).getByRole("button",{name,exact:true});
 const step=(page,index)=>page.locator(".trainingStep").nth(index);
 const next=page=>page.locator(".lessonContinue");
 const key=(page,pitch=60)=>page.locator('.key[data-pitch="'+pitch+'"]');
+/** Start with `trigger` and press the key on the first beat. */
+const pass=(trigger,pitch=60)=>playInTime(trigger.page(),[[0,[pitch]]],trigger);
 const note=(pitch=60,startBeat=0,durationBeats=.9)=>({pitch,startBeat,durationBeats,velocity:78});
 const diary=page=>page.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
 async function shot(page,name) {
@@ -46,8 +49,7 @@ test("one measure requires three passes and resumes the exact next step offline"
   await expect(next(page)).toContainText("Готово 1 из 3");
   await expect(next(page)).toBeFocused();
   await shot(page,"next");
-  await next(page).click();
-  await key(page).click({force:true});
+  await pass(next(page));
   await expect(next(page)).toContainText("Готово 2 из 3");
   await expect(next(page)).toContainText("Шаг 3");
   await context.setOffline(true);
@@ -59,8 +61,7 @@ test("one measure requires three passes and resumes the exact next step offline"
   await expect(step(page,2)).toContainText("85 %");
   await expect(page.locator(".lessonTarget")).toContainText("Без отсчёта");
   await shot(page,"resume");
-  await step(page,2).click();
-  await key(page).click({force:true});
+  await pass(step(page,2));
   await expect(next(page)).toContainText("Занятие завершено");
   await next(page).click();
   await expect(page.locator(".trainingStep .done")).toHaveCount(3);
@@ -72,8 +73,7 @@ test("one measure requires three passes and resumes the exact next step offline"
 test("one timed pass never counts as two even at the minimum tempo",async({page})=>{
   await visit(page);
   await settings(page,"40");
-  await step(page,2).click();
-  await key(page).click({force:true});
+  await pass(step(page,2));
   await expect(next(page)).toContainText("Готово 1 из 3");
   await expect(next(page)).toContainText("Шаг 1");
   await page.locator("#resultCloseButton").click();
@@ -104,10 +104,9 @@ test("a missed left note, successful hand warmup and changing goals keep the ear
 });
 
 test("slowing mid-run and returning to the goal cannot earn a timed step",async({page})=>{
-  await visit(page,[note(60,0,1.6)]);
+  await visit(page,[note(60,0,4)]);
   await settings(page);
-  await step(page,2).click();
-  await key(page).click({force:true});
+  await pass(step(page,2));
   await page.keyboard.press("BracketLeft");
   await expect(page.locator("#tempoSlider")).toHaveValue("95");
   await page.waitForTimeout(160);
@@ -116,8 +115,7 @@ test("slowing mid-run and returning to the goal cannot earn a timed step",async(
   await expect(next(page)).toContainText("Держите темп от 100 %");
   await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
   expect((await diary(page))[0].insight.lesson.minimum).toBe(95);
-  await next(page).click();
-  await key(page).click({force:true});
+  await pass(next(page));
   await expect(next(page)).toContainText("Готово 1 из 3");
 });
 

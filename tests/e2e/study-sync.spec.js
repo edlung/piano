@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 
 const memory="Наизусть · Игра без подсказок";
 const duet="Дуэт · Игра с другой рукой";
@@ -13,7 +14,8 @@ const historyOf=p=>p.evaluate(()=>{
   const key="piano-trainer:history:v1"+(profile?":"+profile.user_id:"");
   return JSON.parse(localStorage.getItem(key)||"[]");
 });
-const hit=(p,pitch)=>p.locator('.key[data-pitch="'+pitch+'"]').click({force:true});
+/** Start with `trigger` and press the keys on the first beat. */
+const pass=(trigger,...pitches)=>playInTime(trigger.page(),[[0,pitches]],trigger);
 async function shot(p,name) {
   if(process.env.PIANO_PREVIEW) await p.screenshot({path:process.env.PIANO_PREVIEW+"/study-"+name+".png",animations:"disabled"});
 }
@@ -41,12 +43,11 @@ async function startMemory(p,stage) {
   await dialog(p).getByLabel("Темп, %").fill("85");
   await p.locator(".recallSteps button").nth(stage-1).click();
   await dialog(p).getByLabel("Такт отсчёта",{exact:true}).uncheck();
-  await p.locator(".duetStart button").click();
+  return p.locator(".duetStart button");
 }
 
 async function firstPass(p,stage=1) {
-  await startMemory(p,stage);
-  await hit(p,60);
+  await pass(await startMemory(p,stage),60);
   await expect(p.locator(".recallRecap")).toContainText("Пройдено");
   await p.locator(".recallRecap").getByText("К пьесе").click();
 }
@@ -97,8 +98,7 @@ test("the next memory stage and an older bar survive a 24-entry shelf and a seco
     await button(other,"Карта освоения").click();
     await expect(other.locator('.masteryGrid button[data-side="left"][data-bar="1"]')).toHaveText("75 %");
     await button(other,"Наизусть").click();
-    await resume(other,"memory").click();
-    await hit(other,60);
+    await pass(resume(other,"memory"),60);
     await expect(other.locator(".recallRecap")).toContainText("Пройдено");
     await other.locator(".recallRecap").getByText("К пьесе").click();
     await open(other);await button(other,"Мои пьесы").click();
@@ -119,8 +119,7 @@ async function rightHand(page) {
   await dialog(page).getByLabel("По такт").fill("1");
   await dialog(page).getByLabel("Такт отсчёта",{exact:true}).uncheck();
   await dialog(page).getByLabel("Умный дуэт").check();
-  await button(page,"Начать дуэт").click();
-  await hit(page,60);
+  await pass(button(page,"Начать дуэт"),60);
   await expect(page.locator(".autoPart")).toContainText("Левая");
   await page.getByLabel("Остановить автопереход").click();
   await page.locator(".duetOptions").getByText("К пьесе").click();
@@ -139,7 +138,7 @@ test("a paused passage syncs both modes without granting a score or starting on 
     await rightHand(page);
     const transfer=page.waitForResponse(res=>res.request().method()==="PUT" &&
       res.request().postDataJSON()?.provenance?.lesson?.study?.routes?.memory?.options?.stage===3);
-    await startMemory(page,3);
+    await (await startMemory(page,3)).click();
     await page.locator("#play").click();
     const response=await transfer;
     expect(response.status()).toBe(200);
@@ -154,8 +153,7 @@ test("a paused passage syncs both modes without granting a score or starting on 
     await expect(resume(other,"memory")).toBeInViewport({ratio:.98});
     await expect(resume(other,"duet")).toBeInViewport({ratio:.98});
     await shot(other,"compact");
-    await resume(other,"duet").click();
-    await hit(other,48);
+    await pass(resume(other,"duet"),48);
     await expect(other.locator(".duetScores strong")).toHaveText(["100 %","100 %","—"]);
   } finally {await second.close();}
 });
@@ -170,15 +168,13 @@ test("smart duet resumes the other hand and its prior score without restarting o
   await expect(resume(page,"duet")).toContainText("Левая");
   await expect(resume(page,"memory")).toContainText("2/4");
   await shot(page,"both");
-  await resume(page,"duet").click();
-  await hit(page,48);
+  await pass(resume(page,"duet"),48);
   await expect(page.locator(".duetScores strong")).toHaveText(["100 %","100 %","—"]);
   await expect(page.locator(".autoPart")).toContainText("Обе руки");
   await page.locator(".duetOptions").getByText("К пьесе").click();
   await open(page,duet);
   await expect(resume(page,"duet")).toContainText("Обе руки");
-  await resume(page,"duet").click();
-  await hit(page,60);await hit(page,48);
+  await pass(resume(page,"duet"),60,48);
   await expect(page.locator(".autoPart")).toContainText("Готово");
   await page.locator(".duetOptions").getByText("К пьесе").click();
   await open(page);
@@ -197,8 +193,7 @@ test("memory resumes from an offline pause, resolves stage four and stays within
   await expect(page.locator("#title")).toHaveText("Andante");
   await open(page,memory);
   await expect(resume(page,"memory")).toContainText("4/4");
-  await resume(page,"memory").click();
-  await hit(page,60);
+  await pass(resume(page,"memory"),60);
   await expect(page.locator(".recallRecap")).toContainText("Пройдено");
   await page.locator(".recallNext").click();
   await button(page,"Наизусть").click();

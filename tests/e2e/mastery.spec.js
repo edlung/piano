@@ -4,19 +4,24 @@ import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
 const dialog=p=>p.locator(".studioDialog");
 const btn=(p,name)=>dialog(p).getByRole("button",{name,exact:true});
 const note=(pitch,startBeat=0,durationBeats=1.25,velocity=80)=>({pitch,startBeat,durationBeats,velocity});
-const hit=(p,pitch)=>p.locator('.key[data-pitch="'+pitch+'"]').click({force:true});
 // A click sent from outside can miss the beat on a busy machine: press in the page.
-// Tells whether the result card was out of the way.
-const hitOnTime=(p,hand,...pitches)=>p.evaluate(async([side,notes])=>{
+// Tells what the page showed at that moment. `button` starts the music first.
+const hitOnTime=(p,hand,pitches,button="")=>p.evaluate(async([side,notes,start])=>{
   const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
   const select=/** @type {HTMLSelectElement} */(document.getElementById("handModeSelect"));
+  if(start)/** @type {HTMLElement} */(document.querySelector(start)).click();
   while(select.value!==side || beat()<0)await new Promise(r=>setTimeout(r,8));
-  const clear=/** @type {HTMLElement} */(document.getElementById("resultCard")).hidden;
+  const seen={
+    result:!(/** @type {HTMLElement} */(document.getElementById("resultCard")).hidden),
+    stage:document.querySelector(".recallStrip")?.textContent??"",
+    help:document.querySelectorAll(".key.expected,.key.lit,.fingerHint").length,
+    alone:document.body.classList.contains("independentPlay"),
+  };
   const keys=notes.map(n=>document.querySelector('.key[data-pitch="'+n+'"]'));
   for(const type of ["pointerdown","pointerup"])keys.forEach((key,i)=>
     key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:i+1,pointerType:"touch"})));
-  return clear;
-},[hand,pitches]);
+  return seen;
+},[hand,pitches,button]);
 const historyOf=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
 async function shot(p,name) {
   if(process.env.PIANO_PREVIEW) await p.screenshot({path:process.env.PIANO_PREVIEW+"/master-"+name+".png",animations:"disabled"});
@@ -35,35 +40,35 @@ async function setup(p,notes=[note(60)],leftHand=[note(48)],bpm=75) {
   await p.locator("#midiFile").setInputFiles({name:"Allegretto.mid",mimeType:"audio/midi",buffer:Buffer.from(data)});
   await expect(p.locator("#title")).toHaveText("Allegretto");
 }
-async function start(p,stage=1) {
+const go=".studioDialog .duetStart button";
+async function prepare(p,stage=1) {
   await p.locator(".recallSteps button").nth(stage-1).click();
   await dialog(p).getByLabel("Такт отсчёта",{exact:true}).uncheck();
-  await p.locator(".duetStart button").click();
+}
+async function start(p,stage=1) {
+  await prepare(p,stage);
+  await p.locator(go).click();
 }
 async function smart(p) {
   await open(p,"Дуэт · Игра с другой рукой");
   await dialog(p).getByLabel("Такт отсчёта",{exact:true}).uncheck();
   await dialog(p).getByLabel("Умный дуэт").check();
   await shot(p,"smart");
-  await btn(p,"Начать дуэт").click();
 }
 
 test("four memory passes keep scoring both hands, hide cues and open the exact bar from the map",async({page})=>{
-  await setup(page);await open(page);await start(page);
+  await setup(page);await open(page);await prepare(page);
   for(let i=1;i<=4;i++) {
-    await expect(page.locator(".recallStrip")).toContainText(i+"/4");
-    if(i===4) {
-      await expect(page.locator(".key.expected,.key.lit,.fingerHint")).toHaveCount(0);
-      await expect(page.locator("body")).toHaveClass(/independentPlay/);
-    }
-    await hit(page,60);await hit(page,48);
+    const seen=await hitOnTime(page,"both",[60,48],i===1?go:".recallNext");
+    expect(seen.stage).toContain(i+"/4");
+    if(i===4)expect(seen).toMatchObject({help:0,alone:true});
     await expect(page.locator(".recallRecap")).toContainText("Пройдено");
     await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
     await expect(page.locator("#resultExpression")).toBeHidden();
     await expect(page.locator(".recallNext")).toBeFocused();
-    if(i===4) await shot(page,"complete");
-    await page.locator(".recallNext").click();
   }
+  await shot(page,"complete");
+  await page.locator(".recallNext").click();
   await expect(page.locator(".masteryGrid button[data-side=memory]")).toHaveText("100 %");
   await expect(page.locator(".masteryGrid button[data-side=both]")).toHaveText("100 %");
   await expect(page.locator(".masteryGrid button[data-side=left]")).toHaveText("—");
@@ -126,14 +131,14 @@ test("the release and velocity of MIDI hits are compared to the reference and th
 test("smart duet fades accompaniment, switches automatically and joins both hands",async({page})=>{
   test.setTimeout(30000);
   await setup(page);await smart(page);
-  await hit(page,60);
+  await hitOnTime(page,"right",[60],go);
   await expect(page.locator(".duetMute")).not.toContainText("60 %");
   await expect(page.locator(".autoPart")).toContainText("Левая");
   await shot(page,"transition");
-  await hitOnTime(page,"left",48);
+  await hitOnTime(page,"left",[48]);
   await expect(page.locator(".autoPart")).toContainText("Обе руки");
   // A written chord is one onset.
-  expect(await hitOnTime(page,"both",48,60)).toBe(true);
+  expect(await hitOnTime(page,"both",[48,60])).toMatchObject({result:false});
   await expect(page.locator(".autoPart")).toContainText("Готово");
   await expect(page.locator(".duetScores strong")).toHaveText(["100 %","100 %","100 %"]);
   await expect(page.locator(".autoPart button")).toBeHidden();
@@ -141,10 +146,10 @@ test("smart duet fades accompaniment, switches automatically and joins both hand
 
 test("a weak hand is selected after a missed chord and an automatic transition can be cancelled",async({page})=>{
   await setup(page);await smart(page);
-  await hit(page,60);
+  await hitOnTime(page,"right",[60],go);
   await expect(page.locator(".duetRecap")).toBeVisible();
   await page.locator(".duetOptions").getByText("Обеими руками").click();
-  await hit(page,60);
+  await hitOnTime(page,"both",[60]);
   await expect(page.locator(".autoPart")).toContainText("Левая");
   await page.getByLabel("Остановить автопереход").click();
   await expect(page.locator(".autoPart")).toHaveText(/Автопереход остановлен/);
