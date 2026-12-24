@@ -77,8 +77,13 @@ jobs:
   # E2E: Playwright browser tests
   # ---------------------------------------------------------------------------
   test-e2e:
+    name: test-e2e ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 22
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -108,7 +113,7 @@ jobs:
       - name: Run E2E tests
         env:
           E2E_PYTHON: python3
-        run: npx --no-install playwright test --config=playwright.config.js --grep-invert "@visual"
+        run: npx --no-install playwright test --config=playwright.config.js --grep-invert "@visual" --workers=1 --shard=${{ matrix.shard }}/4
 
   # ---------------------------------------------------------------------------
   # Docker: build image + verify non-root user + basic health smoke
