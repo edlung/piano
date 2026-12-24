@@ -26,7 +26,11 @@ export async function importMidi(player,buffer,name) {
   const entries=await recent.list().catch(()=>[]);
   if(song!==doc.song || scope()!==who)return;
   // Prefer the first import. A deliberately created copy has an independent id.
-  const matching=entries.filter(r=>r.kind==="midi" && sameMidi(r.payload,buffer));
+  const matching=[];
+  for(const row of entries)if(row.kind==="midi" && row.id.includes(id)) {
+    const kept=await recent.read(row.id).catch(()=>null);
+    if(kept && sameMidi(kept.payload,buffer))matching.push(kept);
+  }
   const saved=matching.find(r=>r.id===drafts.scopedId(id))??matching[0];
   const draft=saved && await drafts.read(saved.id);
   if(song!==doc.song || scope()!==who)return;

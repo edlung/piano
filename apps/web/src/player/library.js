@@ -56,7 +56,7 @@ export function createLibrary(player) {
 
   async function openRecent(id) {
     try {
-      const entry = (await recent.list()).find((candidate) => candidate.id === id);
+      const entry = await recent.read(id);
       if (!entry) {
         notify("Этой песни больше нет в списке недавних.", { type: "error" });
         renderStartScreen();
@@ -120,10 +120,20 @@ export function createLibrary(player) {
           if ((await player.drafts.read(forgetId))?.dirty) {
             elements.confirmDialogOk.textContent = "Удалить черновик";
             elements.confirmDialogCancel.textContent = "Отмена";
-            if (!await player.showConfirmDialog("Удалить правки?", "Эта пьеса содержит локальные изменения. Черновик будет удалён с устройства.")) return;
+            if (!await player.showConfirmDialog("Удалить правки?", "Эта пьеса содержит локальные изменения. Черновик будет удалён с устройства.")) return undefined;
           }
-          await player.drafts.forget(forgetId);
-          await recent.forget(forgetId);
+          try {
+            const draft = await player.drafts.forget(forgetId);
+            const entry = await recent.forget(forgetId);
+            return entry && { entry, draft };
+          } catch (error) {
+            notify(`Не удалось убрать пьесу. ${error.message}`, { type: "error" });
+            return undefined;
+          }
+        },
+        onRestore: async ({ entry, draft }) => {
+          await recent.restore(entry);
+          if (draft) await player.drafts.putBack(entry.id, draft);
           renderStartScreen();
         },
       });

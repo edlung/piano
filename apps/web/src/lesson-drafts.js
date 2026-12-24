@@ -152,22 +152,35 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
   function last() {
     try { return localStorage.getItem(lastKey()); } catch { return null; }
   }
+  /** @returns {Promise<object|null>} what was removed, for `putBack` */
   async function forget(id) {
     await writes;
-    let blocked=false;
+    let blocked=false,removed=null;
     await transact("readwrite", store => {
       const req=store.get(id);
       req.onsuccess=()=>{
         if(heldElsewhere(req.result,state.currentRecentId===id?opened.base:null))blocked=true;
-        else store.delete(id);
+        else {removed=req.result??null;store.delete(id);}
       };
       return req;
     });
     if(blocked)throw Error("Черновик изменён в другой вкладке");
+    const place=quickPosition(id);
     try {
       localStorage.removeItem(positionKey(id));
       if (last() === id) localStorage.removeItem(lastKey());
     } catch { /* optional */ }
+    return removed && {data:removed,place};
+  }
+  /** Undo `forget`, unless the piece has been opened again since. */
+  async function putBack(id,{data,place}) {
+    await writes;
+    await transact("readwrite", store => {
+      const req=store.get(id);
+      req.onsuccess=()=>{ if(!req.result)store.put(data,id); };
+      return req;
+    });
+    try { if(place && !quickPosition(id))localStorage.setItem(positionKey(id),JSON.stringify(place)); } catch { /* optional */ }
   }
   async function allowChange() {
     if (!dirty) return true;
@@ -207,12 +220,6 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     try { return JSON.parse(localStorage.getItem(positionKey(id)) ?? "null"); }
     catch { return null; }
   }
-  async function prune(id) {
-    const draft = await read(id);
-    if (draft?.dirty) return false;
-    await forget(id);
-    return true;
-  }
   async function restore(id, draft, seek, bars) {
     const pos = draft.position;
     if (["left","right","both"].includes(pos.hand)) controls.handModeSelect.value = pos.hand;
@@ -240,7 +247,7 @@ export function createLessonDrafts({ doc, state, practice, controls, currentBeat
     if (dirty && !durable) { e.preventDefault(); e.returnValue = true; }
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) bookmark(); });
-  return { position, start, saved, adoptProfile, bookmark, snapshot, allowChange, last, read, restore, forget, prune, newId,
+  return { position, start, saved, adoptProfile, bookmark, snapshot, allowChange, last, read, restore, forget, putBack, newId,
     quickPosition, restorePosition, scopedId,
     started() { if (!state.currentRecentId) registerPreview(); },
     edited() { document.body.classList.add("hasEdits"); edited(); },

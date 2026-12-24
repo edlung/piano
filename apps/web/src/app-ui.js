@@ -164,15 +164,34 @@ export function renderExamples(list, examples, onPick) {
 }
 
 /**
+ * @template T
  * @param {{block: HTMLElement, list: HTMLElement}} els
  * @param {{id: string, title: string, kind: string, openedAt: string,
  *   progress?: {mastered?: number, total?: number}|null}[]} entries newest first
- * @param {{onOpen: (id: string) => void, onForget: (id: string) => void, now?: Date}} handlers
+ * @param {{onOpen: (id: string) => void, onForget: (id: string) => Promise<T|null|undefined>,
+ *   onRestore: (removed: T) => void, now?: Date}} handlers `onForget` gives what puts
+ *   the piece back, null when nothing is left of it, undefined when it stays
  */
-export function renderRecent({ block, list }, entries, { onOpen, onForget, now = new Date() }) {
+export function renderRecent({ block, list }, entries, { onOpen, onForget, onRestore, now = new Date() }) {
   list.replaceChildren();
   block.hidden = entries.length === 0;
-  for (const entry of entries.slice(0, 6)) {
+  block.querySelector(".recentAll")?.remove();
+  // The latest are what one comes for; the rest are a press away.
+  const shown = entries.length <= RECENT_SHOWN + 1 ? entries.length : RECENT_SHOWN;
+  list.append(...entries.slice(0, shown).map(recentItem));
+  if (shown < entries.length) {
+    const all = el("button", "recentAll", `Показать все · ${entries.length}`);
+    all.type = "button";
+    all.addEventListener("click", () => {
+      const rest = entries.slice(shown).map(recentItem);
+      list.append(...rest);
+      all.remove();
+      rest[0].querySelector("button")?.focus();
+    });
+    block.append(all);
+  }
+
+  function recentItem(entry) {
     const item = el("li", "recentItem");
     const button = el("button");
     button.type = "button";
@@ -196,14 +215,30 @@ export function renderRecent({ block, list }, entries, { onOpen, onForget, now =
     forget.type = "button";
     forget.title = "Убрать из списка";
     forget.setAttribute("aria-label", `Убрать «${entry.title}» из недавних`);
-    forget.addEventListener("click", (event) => {
+    forget.addEventListener("click", async (event) => {
       event.stopPropagation();
-      onForget(entry.id);
+      const removed = await onForget(entry.id);
+      if (removed === undefined) {
+        return;
+      }
+      // A recording takes minutes to recognise: a slip must not cost it.
+      const note = el("p", "recentGone", `«${entry.title}» убрана.`);
+      note.setAttribute("role", "status");
+      if (removed) {
+        const back = el("button", "linkButton", "Вернуть");
+        back.type = "button";
+        back.addEventListener("click", () => onRestore(removed));
+        note.append(" ", back);
+      }
+      item.replaceChildren(note);
+      note.querySelector("button")?.focus();
     });
     item.append(button, forget);
-    list.append(item);
+    return item;
   }
 }
+
+const RECENT_SHOWN = 6;
 
 const KIND_TEXT = {
   midi: "MIDI",

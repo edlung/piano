@@ -4,16 +4,16 @@
  * Every visit used to start on an empty roll: a project only existed as a
  * downloaded file.  The last songs the user opened are kept in the browser
  * (IndexedDB, which can hold the MIDI bytes; memory when it is unavailable),
- * so the start screen can offer "Продолжить" and a short list to reopen.
+ * so the start screen can offer "Продолжить" and a list to reopen.
  *
- * The store is an adapter over three async calls so tests run without a
+ * The store is an adapter over a few async calls so tests run without a
  * browser.
  *
  * @module recent-store
  */
 
-export const MAX_RECENT = 12;
 const DB_NAME = "piano-trainer";
+const CONTENTS_DB_NAME = "piano-trainer-pieces";
 const STORE = "recent";
 
 /**
@@ -22,15 +22,16 @@ const STORE = "recent";
  * @property {'midi'|'example'|'audio'|'arrangement'|'project'} kind
  * @property {string} title
  * @property {string} openedAt ISO time
- * @property {ArrayBuffer|string|object|null} payload what reopens it
+ * @property {ArrayBuffer|string|object|null} [payload] what reopens it
  * @property {{percent?: number, mastered?: number, total?: number,
  *             lastAccuracy?: number, fragmentId?: string, fragmentName?: string}} [progress]
  */
 
 /**
  * @typedef {object} RecentAdapter
- * @property {() => Promise<RecentEntry[]>} getAll
- * @property {(entry: RecentEntry) => Promise<void>} put
+ * @property {() => Promise<any[]>} getAll
+ * @property {(id: string) => Promise<any>} get
+ * @property {(entry: any) => Promise<void>} put
  * @property {(id: string) => Promise<void>} remove
  */
 
@@ -39,6 +40,7 @@ export function memoryAdapter() {
   const map = new Map();
   return {
     getAll: async () => [...map.values()].map((entry) => ({ ...entry })),
+    get: async (id) => (map.has(id) ? { ...map.get(id) } : null),
     put: async (entry) => { map.set(entry.id, { ...entry }); },
     remove: async (id) => { map.delete(id); },
   };
@@ -47,9 +49,10 @@ export function memoryAdapter() {
 /**
  * IndexedDB when the browser offers it, memory otherwise (private mode,
  * blocked storage, tests).
+ * @param {string} [name] database
  * @returns {RecentAdapter}
  */
-export function browserAdapter() {
+export function browserAdapter(name = DB_NAME) {
   const idb = globalThis.indexedDB;
   if (!idb) {
     return memoryAdapter();
@@ -58,7 +61,7 @@ export function browserAdapter() {
   /** @type {Promise<IDBDatabase|null>} */
   const opened = new Promise((resolve) => {
     try {
-      const request = idb.open(DB_NAME, 1);
+      const request = idb.open(name, 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore(STORE, { keyPath: "id" });
       };
@@ -92,6 +95,10 @@ export function browserAdapter() {
       const rows = await run("readonly", (store) => store.getAll());
       return Array.isArray(rows) ? rows : fallback.getAll();
     },
+    get: async (id) => {
+      const row = await run("readonly", (store) => store.get(id));
+      return row && typeof row === "object" ? row : fallback.get(id);
+    },
     put: async (entry) => {
       const done = await run("readwrite", (store) => store.put(entry));
       if (done === null) {
@@ -107,11 +114,30 @@ export function browserAdapter() {
   };
 }
 
+/** The part of the browser's storage that holds the notes themselves. */
+export function browserContents() {
+  return browserAdapter(CONTENTS_DB_NAME);
+}
+
 /**
- * @param {RecentAdapter} [adapter]
- * @param {{now?: () => Date, canPrune?: (id:string) => Promise<boolean>, visible?: (id:string) => boolean}} [options]
+ * Every opened piece stays until the user removes it.  The list is read often
+ * and holds a line per piece; what reopens a piece (a recording has a megabyte
+ * of notes) lies apart and is read only with the piece itself.
+ *
+ * @param {RecentAdapter} [adapter] the list
+ * @param {{now?: () => Date, contents?: RecentAdapter, visible?: (id:string) => boolean}} [options]
  */
-export function createRecentStore(adapter = browserAdapter(), { now = () => new Date(), canPrune = null, visible = (id) => true } = {}) {
+export function createRecentStore(adapter = browserAdapter(), { now = () => new Date(), contents = memoryAdapter(), visible = (id) => true } = {}) {
+  // Changes read a row and write it back: one at a time, or two of the same
+  // moment would overwrite each other.
+  let last = Promise.resolve();
+  /** @template T @param {() => Promise<T>} job @returns {Promise<T>} */
+  function inTurn(job) {
+    const result = last.then(job);
+    last = result.then(() => {}, () => {});
+    return result;
+  }
+
   async function list() {
     const rows = await adapter.getAll();
     return rows
@@ -119,15 +145,23 @@ export function createRecentStore(adapter = browserAdapter(), { now = () => new 
       .sort((a, b) => String(b.openedAt).localeCompare(String(a.openedAt)));
   }
 
-  async function prune() {
-    const rows = await list();
-    for (const row of rows.slice(MAX_RECENT)) {
-      if (!canPrune || await canPrune(row.id)) await adapter.remove(row.id);
-    }
+  /** Pieces saved before the contents moved out still carry them in the list. */
+  async function read(id) {
+    const [row, content] = await Promise.all([adapter.get(id), contents.get(id)]);
+    return row ? { ...row, payload: content?.payload ?? row.payload ?? null } : null;
+  }
+
+  /** @param {RecentEntry} entry */
+  async function write({ payload, ...row }) {
+    await contents.put({ id: row.id, payload: payload ?? null });
+    await adapter.put(row);
   }
 
   return {
     list,
+
+    /** One piece with what reopens it. @param {string} id @returns {Promise<RecentEntry|null>} */
+    read: (id) => inTurn(() => read(id)),
 
     /** Songs opened without signing in, wherever the list looks now. */
     async guests() {
@@ -138,29 +172,29 @@ export function createRecentStore(adapter = browserAdapter(), { now = () => new 
      * Remember that a song was opened (keeps its earlier progress summary).
      * @param {Omit<RecentEntry, 'openedAt'|'progress'>} entry
      */
-    async remember(entry) {
-      const existing = (await adapter.getAll()).find((row) => row.id === entry.id);
-      await adapter.put({
-        ...entry,
-        openedAt: now().toISOString(),
-        progress: existing?.progress ?? {},
-      });
-      await prune();
-    },
+    remember: (entry) => inTurn(async () => {
+      const existing = await adapter.get(entry.id);
+      await write({ ...entry, openedAt: now().toISOString(), progress: existing?.progress ?? {} });
+    }),
 
     /** @param {string} id @param {RecentEntry['progress']} progress */
-    async updateProgress(id, progress) {
-      const existing = (await adapter.getAll()).find((row) => row.id === id);
-      if (!existing) {
-        return;
+    updateProgress: (id, progress) => inTurn(async () => {
+      const row = await adapter.get(id);
+      if (row) {
+        await adapter.put({ ...row, progress: { ...row.progress, ...progress } });
       }
-      await adapter.put({ ...existing, progress: { ...existing.progress, ...progress } });
-    },
+    }),
 
-    /** @param {string} id */
-    async forget(id) {
+    /** Take a piece off the list; what was removed can be put back. @param {string} id */
+    forget: (id) => inTurn(async () => {
+      const removed = await read(id);
       await adapter.remove(id);
-    },
+      await contents.remove(id);
+      return removed;
+    }),
+
+    /** Put a removed piece in its place, as it was. @param {RecentEntry} entry */
+    restore: (entry) => inTurn(() => write(entry)),
   };
 }
 

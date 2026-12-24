@@ -1,6 +1,6 @@
 import { createToasts } from "../app-ui.js";
 import { elements } from "./elements.js";
-import { createRecentStore, browserAdapter } from "../recent-store.js";
+import { createRecentStore, browserAdapter, browserContents } from "../recent-store.js";
 import { createDocumentController } from "../document-controller.js";
 import { createPracticeSession } from "../practice-session.js";
 import { fullPitchWindow } from "../pitch-window.js";
@@ -22,7 +22,7 @@ export function createSession(player) {
 
   // Recently opened songs (IndexedDB) and the practice diary (localStorage).
   const recent = createRecentStore(browserAdapter(), {
-    canPrune: id => player.drafts.prune(id),
+    contents: browserContents(),
     visible: id => {
       const prefix=player.drafts.scopedId("");
       return prefix ? id.startsWith(prefix) : !id.startsWith("profile:");
