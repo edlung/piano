@@ -143,8 +143,10 @@ test("the first start waits for the sound: no note and no beat of the count-in i
     };
     Object.assign(window,{heard:kind=>log.filter(e=>e.kind===kind && e.sound && !e.cancelled).length,lost:()=>log.filter(e=>!e.sound || e.cancelled).length});
     window.AudioContext=class extends Context {
-      constructor() {super();void this.suspend();}
-      resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>done(super.resume()),500);});}
+      constructor() {super();this.awake=false;void this.suspend();}
+      // Firefox runs a new context for a moment before it obeys suspend().
+      get state() {return this.awake?super.state:"suspended";}
+      resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>{this.awake=true;done(super.resume());},500);});}
       createBufferSource() {return follow(this,super.createBufferSource(),()=>"note");}
       createOscillator() {const source=super.createOscillator();return follow(this,source,()=>source.type==="square"?"click":"note");}
     };

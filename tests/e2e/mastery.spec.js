@@ -6,13 +6,17 @@ const btn=(p,name)=>dialog(p).getByRole("button",{name,exact:true});
 const note=(pitch,startBeat=0,durationBeats=1.25,velocity=80)=>({pitch,startBeat,durationBeats,velocity});
 const hit=(p,pitch)=>p.locator('.key[data-pitch="'+pitch+'"]').click({force:true});
 // A click sent from outside can miss the beat on a busy machine: press in the page.
-const hitOnTime=(p,hand,pitch)=>p.evaluate(async([side,n])=>{
+// Tells whether the result card was out of the way.
+const hitOnTime=(p,hand,...pitches)=>p.evaluate(async([side,notes])=>{
   const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
   const select=/** @type {HTMLSelectElement} */(document.getElementById("handModeSelect"));
   while(select.value!==side || beat()<0)await new Promise(r=>setTimeout(r,8));
-  const key=document.querySelector('.key[data-pitch="'+n+'"]');
-  for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1,pointerType:"touch"}));
-},[hand,pitch]);
+  const clear=/** @type {HTMLElement} */(document.getElementById("resultCard")).hidden;
+  const keys=notes.map(n=>document.querySelector('.key[data-pitch="'+n+'"]'));
+  for(const type of ["pointerdown","pointerup"])keys.forEach((key,i)=>
+    key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:i+1,pointerType:"touch"})));
+  return clear;
+},[hand,pitches]);
 const historyOf=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
 async function shot(p,name) {
   if(process.env.PIANO_PREVIEW) await p.screenshot({path:process.env.PIANO_PREVIEW+"/master-"+name+".png",animations:"disabled"});
@@ -128,15 +132,8 @@ test("smart duet fades accompaniment, switches automatically and joins both hand
   await shot(page,"transition");
   await hitOnTime(page,"left",48);
   await expect(page.locator(".autoPart")).toContainText("Обе руки");
-  await expect(page.locator("#handModeSelect")).toHaveValue("both",{timeout:6500});
-  await expect(page.locator("#resultCard")).toBeHidden();
-  // A written chord is one onset. Avoid two serial Playwright round trips
-  // consuming the timing window under load.
-  await page.evaluate(()=>{
-    const keys=[48,60].map(n=>document.querySelector('.key[data-pitch="'+n+'"]'));
-    for(const type of ["pointerdown","pointerup"]) keys.forEach((key,i)=>
-      key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:i+1,pointerType:"touch"})));
-  });
+  // A written chord is one onset.
+  expect(await hitOnTime(page,"both",48,60)).toBe(true);
   await expect(page.locator(".autoPart")).toContainText("Готово");
   await expect(page.locator(".duetScores strong")).toHaveText(["100 %","100 %","100 %"]);
   await expect(page.locator(".autoPart button")).toBeHidden();
