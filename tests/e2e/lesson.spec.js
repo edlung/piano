@@ -143,9 +143,11 @@ test("the first start waits for the sound: no note and no beat of the count-in i
     };
     Object.assign(window,{heard:kind=>log.filter(e=>e.kind===kind && e.sound && !e.cancelled).length,lost:()=>log.filter(e=>!e.sound || e.cancelled).length});
     window.AudioContext=class extends Context {
-      constructor() {super();this.awake=false;void this.suspend();}
-      // Firefox runs a new context for a moment before it obeys suspend().
+      // Only the page is told that the sound sleeps. A real suspend() closes the
+      // sound card, and opening it again can take longer than a start waits.
+      constructor() {super();this.awake=false;}
       get state() {return this.awake?super.state:"suspended";}
+      get currentTime() {return this.awake?super.currentTime:0;}
       resume() {return new Promise(done=>{if(/** @type {any} */(window).mayStart)setTimeout(()=>{this.awake=true;done(super.resume());},500);});}
       createBufferSource() {return follow(this,super.createBufferSource(),()=>"note");}
       createOscillator() {const source=super.createOscillator();return follow(this,source,()=>source.type==="square"?"click":"note");}

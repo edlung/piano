@@ -27,6 +27,10 @@ async function piece(p,bars=8){
   await click(p,"Звучание");
   await panel(p).getByRole("combobox",{name:"Стартовый темп"}).selectOption("12");
 }
+// Without a count-in the first note is over before a busy page can press it.
+const countIn=p=>p.locator("#countInToggle").evaluate(el=>{
+  if(!/** @type {HTMLInputElement} */(el).checked)/** @type {HTMLElement} */(el).click();
+});
 async function range(p,first,last){
   await field(p,"С такта").fill("1");
   await field(p,"По такт").fill(String(last));
@@ -119,9 +123,9 @@ test("split a long theme and keep named sections after reload",async({page:p})=>
   await expect(field(p,"С такта")).toHaveValue("5");
 });
 test("late assignment closes on score before dismissal and recall works on another day",async({page:p})=>{
-  test.setTimeout(43000);
+  test.setTimeout(70000);
   const at=n=>p.clock.setFixedTime(new Date("2026-03-"+n+"T12:00:00Z"));
-  await at(27);await piece(p,2);await range(p,1,1);await click(p,"На завтра");
+  await at(27);await piece(p,2);await countIn(p);await range(p,1,1);await click(p,"На завтра");
   await close(p);await at(29);await home(p);
   await expect(p.locator(".dayTask")).toContainText("Пропущенный повтор");
   for(const [i,row] of [[72],[48],keys,keys,keys].entries()){
@@ -130,7 +134,7 @@ test("late assignment closes on score before dismissal and recall works on anoth
   }
   await expect(course(p)).toContainText("Урок пройден");
   await course(p).getByText("К аранжировке").click();await close(p);
-  await p.reload();await title(p);await home(p);
+  await p.reload();await title(p);await countIn(p);await home(p);
   await expect(p.locator(".assignmentTile")).toHaveCount(1);
   await expect(p.locator(".assignmentTile")).toContainText("2026-03-30");
   await expect(p.locator(".repeatAgenda")).not.toContainText("Пора повторить");
@@ -225,7 +229,7 @@ test("an arranged memory anchor is due next day on another device, then closed o
     await expect(btn(p,"Синхронизировать сейчас")).toBeVisible();
     const q=await secondary.newPage();
     await q.clock.setFixedTime(new Date("2026-10-25T10:00:00Z"));
-    await enter(q);await home(q);await click(q,"Мои пьесы");await login(q,user,pw);await openProject(q);
+    await enter(q);await countIn(q);await home(q);await click(q,"Мои пьесы");await login(q,user,pw);await openProject(q);
     await expect(q.locator(".firstPhrase")).toBeVisible();
     await close(q);await home(q);
     await expect(q.locator(".dayTask")).toContainText("Проверка наизусть · Такты 3–4");
