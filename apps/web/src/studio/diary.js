@@ -181,7 +181,8 @@ export function connectDiary() {
        (flight && (scope()!==flight.who || flight.token!==getToken()))) reset();
     if(event.key===key(scope()))changed();
   });
-  window.addEventListener("online",()=>schedule(0));
+  // The pauses grew while there was no network: do not wait the last one out.
+  window.addEventListener("online",()=>{failures=0;schedule(0);});
   window.addEventListener("pageshow",()=>schedule());
   window.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule();});
   schedule();

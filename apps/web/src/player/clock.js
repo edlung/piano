@@ -1,5 +1,40 @@
 
 
+/** The longest step of the audio clock that is bridged, in seconds. */
+const STEP_LIMIT = 0.25;
+
+/**
+ * The audio clock moves in steps: one buffer of the output at a time.  That is
+ * a few milliseconds on most devices and over a tenth of a second on some,
+ * where the notes would move in jerks, a key pressed in time would be judged
+ * late, and a step longer than the scheduling window would drop what is in it.
+ * So the wall clock carries the time from one step to the next.
+ *
+ * @returns {(seconds: number, wall: number) => number} the audio time at `wall`,
+ *   when the audio clock reads `seconds`; never earlier than it said before
+ */
+export function steadyClock() {
+  let read = NaN;
+  let lead = NaN; // how far the audio clock is ahead of the wall clock
+  let last = -Infinity;
+  return (seconds, wall) => {
+    if (seconds !== read) {
+      if (seconds < read) last = -Infinity; // a new context counts from zero
+      read = seconds;
+      const now = seconds - wall;
+      // A step seen late says too little, never too much: follow the earliest
+      // ones, and give way slowly after the sound has stuttered.  After a sleep
+      // the old lead means nothing.
+      const near = Math.abs(now - lead) <= STEP_LIMIT;
+      lead = near && now < lead ? lead + (now - lead) * 0.1 : now;
+    }
+    const ahead = wall + lead - read;
+    // A clock that stands still for longer has stopped, and the music with it.
+    last = Math.max(last, ahead > 1e-6 ? read + Math.min(ahead, STEP_LIMIT) : read);
+    return last;
+  };
+}
+
 /** @param {import("./api.ts").Player} player */
 export function createClock(player) {
   const { audio, transport, state, doc } = player;
@@ -20,6 +55,7 @@ export function createClock(player) {
   let clockSeconds = 0;
   let heldUntil = 0;
   let soundRefused = false;
+  let steady = steadyClock();
 
   function audioClockRunning() {
     const context = audio.context;
@@ -53,7 +89,8 @@ export function createClock(player) {
     if (source === "held" && clockSource === "held") {
       return clockSeconds;
     }
-    const seconds = source === "audio" ? audio.context.currentTime : wall;
+    if (source === "audio" && clockSource !== "audio") steady = steadyClock();
+    const seconds = source === "audio" ? steady(audio.context.currentTime, wall) : wall;
     if (clockSource !== null && source !== clockSource) {
       transport.rebase(clockSeconds, seconds);
       releaseScheduledAudio();
