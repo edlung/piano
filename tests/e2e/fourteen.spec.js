@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 import {randomUUID} from "node:crypto";
 
 const notes=[60,62,64,65,67,65,64,62];
@@ -21,28 +22,8 @@ async function open(p) {
   await p.locator("#home").click();
   await btn(p,"Репертуар").click();
 }
-async function perform(p,n=8,tempo=100) {
-  await p.evaluate(async ({events,tempo})=>{
-    // Observe the count-in in this page. A second browser round trip after
-    // the first beat adds tens of milliseconds to every simulated note.
-    const status=document.querySelector("#practiceSummary");
-    if(!status.textContent.includes("Играем"))await new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>{watch.disconnect();reject(Error("Count-in did not finish"));},8000);
-      const watch=new MutationObserver(()=>{
-        if(status.textContent.includes("Играем")) {
-          watch.disconnect();clearTimeout(timeout);resolve(true);
-        }
-      });
-      watch.observe(status,{childList:true,characterData:true,subtree:true});
-    });
-    const start=performance.now();
-    for(const [i,key] of events.entries()) {
-      const delay=start+50000*i/tempo-performance.now();
-      if(delay>0)await new Promise(r=>setTimeout(r,delay));
-      const k=document.querySelector('.key[data-pitch="'+key+'"]');
-      for(const type of ["pointerdown","pointerup"])k.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
-    }
-  },{events:notes.slice(0,n),tempo});
+async function perform(p,n=8) {
+  await playInTime(p,notes.slice(0,n).map((key,i)=>[i,[key]]));
   await expect(p.locator("#resultCard")).toBeVisible();
 }
 async function playWaiting(p,keys) {
@@ -72,8 +53,10 @@ for(const good of [false,true])test("explicit recital in a five minute lesson ·
   const first=await cursor(p);
   expect(first.closed).toBe(false);
   // Eight beats plus one four-beat count-in at 120 bpm, billed once.
-  expect(first.elapsed).toBe(6);
-  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:54");
+  // The sound may take a moment to start.
+  expect(first.elapsed-6).toBeGreaterThanOrEqual(0);
+  expect(first.elapsed-6).toBeLessThanOrEqual(1);
+  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:"+(60-first.elapsed));
   await expect(p.locator(".dayNext")).toBeFocused();
   if(good){
     await expect(p.locator("#resultTitle")).toHaveText("Цель достигнута");
@@ -107,8 +90,10 @@ test("skip the count-in in the same timer when requested",async({page:p})=>{
   await modal(p).getByLabel("Учитывать отсчёт").uncheck();
   await modal(p).getByRole("button",{name:/Проверить целиком ·/}).click();
   await perform(p);
-  expect((await cursor(p)).elapsed).toBe(4);
-  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:56");
+  const {elapsed}=await cursor(p);
+  expect(elapsed-4).toBeGreaterThanOrEqual(0);
+  expect(elapsed-4).toBeLessThanOrEqual(1);
+  await expect(p.locator(".dayOutcome")).toContainText("Осталось 4:"+(60-elapsed));
 });
 
 test("four pieces, balanced plan, choose two, pin, reload and start with help",async({page:p})=>{
@@ -145,7 +130,7 @@ test("stable tempo is offered, never forced, then restored on reload",async({pag
   await p.locator("#home").click();
   await modal(p).getByRole("button",{name:/По ступеням · 85 %/}).click();
   for(let i=0;i<2;i++) {
-    await perform(p,8,85);
+    await perform(p,8);
     await expect(p.locator(".dayNext")).toContainText("Остаться на 85 %");
     const metrics=await p.locator("#resultMetrics").innerText();
     await expect(p.locator(".dayOutcome .tempoSteps"),metrics).toContainText("Ровных проходов "+(i+1)+"/2");

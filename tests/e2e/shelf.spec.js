@@ -146,3 +146,41 @@ test("pieces from before signing in move when asked, and new ones wait for the n
   await expect(button(page, "Добавить текущую пьесу")).toBeEnabled();
   await expect(shelf(page)).toHaveCount(4);
 });
+
+test("a piece opened while another is still arriving does not overwrite it", async ({ page }) => {
+  test.slow();
+  await visit(page);
+  await sign(page, account(), true);
+  await close(page);
+  for (const [i, name] of ["Etude", "Largo"].entries()) await load(page, name, [60 + i, 62]);
+  await openShelf(page);
+  await expect(async () => {
+    await button(page, "Мои пьесы").click();
+    await expect(shelf(page)).toHaveCount(2, { timeout: 1500 });
+  }).toPass();
+  // The next piece arrives the moment the title of the first is on screen.
+  const next = shortPiece("Vals.mid", [70, 72]).buffer.toString("base64");
+  await page.evaluate((data) => {
+    const input = /** @type {HTMLInputElement} */ (document.querySelector("#midiFile"));
+    new MutationObserver((_, watcher) => {
+      if (document.querySelector("#title")?.textContent !== "Etude") return;
+      watcher.disconnect();
+      const files = new DataTransfer();
+      files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "Vals.mid", { type: "audio/midi" }));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }).observe(/** @type {Node} */ (document.querySelector("#title")), { childList: true, characterData: true, subtree: true });
+  }, next);
+  await shelf(page).filter({ hasText: "Etude" }).locator("button").first().click();
+  await expect(page.locator("#title")).toHaveText("Vals");
+  const saved = () => page.evaluate(async () => {
+    const headers = { Authorization: "Bearer " + localStorage.getItem("piano_auth_token") };
+    const rows = await (await fetch("/api/projects", { headers })).json();
+    const pieces = await Promise.all(rows.map(async (row) => (await fetch("/api/projects/" + row.id, { headers })).json()));
+    return pieces.map((piece) => piece.song.title + " " + piece.song.notes.map((note) => note.pitch)).sort();
+  });
+  await expect.poll(saved, { timeout: 15000 }).toEqual(["Etude 60,62", "Largo 61,62", "Vals 70,72"]);
+  // Both openings of the first piece and the two others know their copies.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+    .filter((key) => key.startsWith("piano:sync:1:")).length)).toBe(4);
+});

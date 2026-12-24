@@ -2,6 +2,7 @@ import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 
 test.use({viewport:{width:390,height:844},timezoneId:"UTC",reducedMotion:"reduce"});
 test.beforeEach(({page})=>{page.on("pageerror",err=>{throw err;});});
@@ -37,17 +38,8 @@ async function correct(p,compact=false){
   const start=button(p,"Исполнить для цели");
   if(!await start.isVisible())await p.locator(".concertGoal summary").click();
   async function play(btn,count,lead,miss=false){
-    await btn.evaluate(async(el,[count,lead,miss])=>{
-      el.click();
-      if(lead){for(let i=0;i<260&&!document.querySelector("#practiceSummary").textContent.includes("Играем.");i++)await new Promise(r=>setTimeout(r,12));}
-      for(let i=0;i<count;i++)setTimeout(()=>{
-        for(const n of (miss&&i===2?[48]:[48,72])){
-          const key=document.querySelector('.key[data-pitch="'+n+'"]');
-          for(const type of ["pointerdown","pointerup"])
-            key.dispatchEvent(new PointerEvent(type,{pointerId:n,bubbles:true}));
-        }
-      },(lead?4:28)+i*240000/158);
-    },[count,lead,miss]);
+    const heard=await playInTime(p,Array.from({length:count},(_,i)=>[4*i,miss&&i===2?[48]:[48,72]]),btn);
+    expect(heard).toBe(!!lead);
     await expect(course).toBeVisible({timeout:13000});
 
   }
@@ -196,15 +188,7 @@ test("a second profile session recovers the programme and a pending entry, witho
   await click(p,"Сохранить цель");
   const play=button(p,"Исполнить для цели");
   if(!await play.isVisible())await p.locator(".concertGoal summary").click();
-  await play.evaluate(el=>{
-    el.click();
-    for(let i=0;i<4;i++)setTimeout(()=>{
-      for(const n of i===2?[48]:[48,72]){
-        const key=document.querySelector('.key[data-pitch="'+n+'"]');
-        for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{pointerId:n,bubbles:true}));
-      }
-    },30+i*240000/158);
-  });
+  await playInTime(p,[[0,[48,72]],[4,[48,72]],[8,[48]],[12,[48,72]]],play);
   const result=p.locator(".phraseCourse");
   await expect(result).toContainText("Повторить вход");
   await result.getByText("Продолжить позже").click();

@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 import {courseExercise} from "../../apps/web/src/studio/course.js";
 import {durations} from "../../apps/web/src/studio/learner.js";
 
@@ -173,15 +174,7 @@ for(const [style,expected] of [["classic","Ода к радости"],["jazz","�
     },style);
     await visit(page);await home(page);await click(page,".courseEntry");
     const exercise=courseExercise({style,level:"regular"},8);
-    await page.evaluate(async({notes,bpm})=>{
-      /** @type {HTMLElement} */(document.querySelector('[data-start-step="8"]')).click();
-      const start=performance.now()+35;
-      for(const n of notes){
-        await new Promise(r=>setTimeout(r,Math.max(0,start+(4+n.startBeat)*60000/bpm-performance.now())));
-        const key=document.querySelector('.key[data-pitch="'+n.pitch+'"]');
-        for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
-      }
-    },exercise);
+    await playInTime(page,exercise.notes.map(n=>[n.startBeat,[n.pitch]]),page.locator('[data-start-step="8"]'));
     await expect(page.locator(".courseBridge")).toBeVisible();
     await click(page,".courseBridge");await expect(page.locator(".bridgeExample")).toContainText(expected);
     await click(page,".bridgeExample");await expect(page.locator(".bridgeSetup")).toContainText(expected);

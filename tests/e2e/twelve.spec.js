@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 
 const cursor=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano:diary:1:local")||"{}").cursor);
 const history=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
@@ -146,16 +147,7 @@ test("five minute session offers bars 5–8 and keeps an early finish",async({pa
   await p.locator(".dayStart").click();
   for(const n of notes)await note(p,n);
   await p.locator(".dayNext").click();
-  await p.waitForFunction(()=>document.querySelector("#practiceSummary")?.textContent.includes("Играем"));
-  await p.evaluate(async pitches=>{
-    const start=performance.now();
-    for(const [i,n] of pitches.entries()) {
-      const wait=start+500*i-performance.now();
-      if(wait>0)await new Promise(r=>setTimeout(r,wait));
-      const k=document.querySelector('.key[data-pitch="'+n+'"]');
-      for(const type of ["pointerdown","pointerup"])k.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
-    }
-  },notes);
+  await playInTime(p,notes.map((n,i)=>[i,[n]]));
   await expect(p.locator(".dayNext")).toContainText("Такты 5–8");
   const row=await cursor(p);
   expect(row).toMatchObject({minutes:5,first:4,last:7,steps:2,closed:false});

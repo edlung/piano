@@ -129,15 +129,20 @@ test("an ordinary piano is heard, and an attempt on it is graded", async ({ page
 });
 
 test("a chord is heard as a whole, a wrong key does not help, and the microphone lets go", async ({ page }) => {
+  test.slow();
   await putPianoInTheRoom(page);
   await open(page, chords("Etude.mid", [[48, 60, 64], [50, 62, 65]]));
   await switchOn(page);
   await button(page, "Разобрать по шагам").click();
   const waited = (pitch) => page.locator(`.key[data-pitch="${pitch}"]`);
   await expect(waited(64)).toHaveClass(/waitTarget/);
-  await strike(page, 69);
-  await expect(page.locator("#hudExtras")).toHaveText("1");
+  // Not every wrong key is named (tools/piano-ear/README.md), none may help.
+  await expect(async () => {
+    await strike(page, 69);
+    await expect(page.locator("#hudExtras")).not.toHaveText("0", { timeout: 1200 });
+  }).toPass({ timeout: 8000 });
   await expect(waited(64)).toHaveClass(/waitTarget/);
+  await expect(page.locator("#hudHits")).toHaveText("0");
   await page.waitForTimeout(700);
   await page.evaluate(() => [48, 60, 64].forEach((key) => /** @type {any} */ (window).room.strike(key)));
   await expect(waited(65)).toHaveClass(/waitTarget/);

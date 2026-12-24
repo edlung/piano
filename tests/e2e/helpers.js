@@ -127,6 +127,39 @@ export async function classicWorkspace({ page }) {
 }
 
 /**
+ * Press keys in time with the music, by its own clock.  The sound may start a
+ * second after the button, and a click sent from outside comes late on a busy
+ * machine: neither may turn into a mistake of the player.
+ *
+ * @param {import("@playwright/test").Page} page
+ * @param {any[][]} steps pairs: beats since the first one, and the keys
+ * @param {import("@playwright/test").Locator} [trigger] the button that starts the music
+ * @returns {Promise<boolean>} whether a count-in was heard before the first key
+ */
+export async function playInTime(page, steps, trigger) {
+  return (trigger ?? page.locator("body")).evaluate(async (element, { steps, click }) => {
+    const { beat } = /** @type {any} */ (window).__PIANO_TRAINER_TEST__;
+    if (click) /** @type {HTMLElement} */ (element).click();
+    let countIn = false;
+    for (const [at, keys] of steps) {
+      const limit = performance.now() + 20000;
+      for (let now = beat(); now < at; now = beat()) {
+        if (now < -0.05 && now > -Infinity) countIn = true;
+        if (performance.now() > limit) throw Error("The music did not reach beat " + at);
+        await new Promise((next) => setTimeout(next, 4));
+      }
+      for (const pitch of keys) {
+        const key = document.querySelector('.key[data-pitch="' + pitch + '"]');
+        for (const type of ["pointerdown", "pointerup"]) {
+          key?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: pitch }));
+        }
+      }
+    }
+    return countIn;
+  }, { steps, click: Boolean(trigger) });
+}
+
+/**
  * A MIDI file of quarter notes, one after another, for tests that need a piece
  * short enough to be played to its end.
  *

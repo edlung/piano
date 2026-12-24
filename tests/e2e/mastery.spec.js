@@ -5,6 +5,14 @@ const dialog=p=>p.locator(".studioDialog");
 const btn=(p,name)=>dialog(p).getByRole("button",{name,exact:true});
 const note=(pitch,startBeat=0,durationBeats=1.25,velocity=80)=>({pitch,startBeat,durationBeats,velocity});
 const hit=(p,pitch)=>p.locator('.key[data-pitch="'+pitch+'"]').click({force:true});
+// A click sent from outside can miss the beat on a busy machine: press in the page.
+const hitOnTime=(p,hand,pitch)=>p.evaluate(async([side,n])=>{
+  const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
+  const select=/** @type {HTMLSelectElement} */(document.getElementById("handModeSelect"));
+  while(select.value!==side || beat()<0)await new Promise(r=>setTimeout(r,8));
+  const key=document.querySelector('.key[data-pitch="'+n+'"]');
+  for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1,pointerType:"touch"}));
+},[hand,pitch]);
 const historyOf=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("piano-trainer:history:v1")||"[]"));
 async function shot(p,name) {
   if(process.env.PIANO_PREVIEW) await p.screenshot({path:process.env.PIANO_PREVIEW+"/master-"+name+".png",animations:"disabled"});
@@ -89,7 +97,11 @@ test("the release and velocity of MIDI hits are compared to the reference and th
   await expect(page.locator("#midiStatusButton")).toHaveClass(/connected/);
   await page.locator("#practice").click();
   await page.getByText("Сыграть с оценкой",{exact:true}).click();
-  await send(0x90,60,100);await send(0x90,48,60);await send(0xb0,64,127);
+  await page.evaluate(async()=>{
+    const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
+    while(beat()<0)await new Promise(r=>setTimeout(r,8));
+    for(const detail of [[0x90,60,100],[0x90,48,60],[0xb0,64,127]])window.dispatchEvent(new CustomEvent("device",{detail}));
+  });
   await expect(page.locator(".timingHint")).toBeVisible();
   await page.waitForTimeout(220);
   await send(0x80,60,0);await send(0x90,48,0);await send(0xb0,64,0);
@@ -114,8 +126,7 @@ test("smart duet fades accompaniment, switches automatically and joins both hand
   await expect(page.locator(".duetMute")).not.toContainText("60 %");
   await expect(page.locator(".autoPart")).toContainText("Левая");
   await shot(page,"transition");
-  await expect(page.locator("#handModeSelect")).toHaveValue("left",{timeout:6500});
-  await hit(page,48);
+  await hitOnTime(page,"left",48);
   await expect(page.locator(".autoPart")).toContainText("Обе руки");
   await expect(page.locator("#handModeSelect")).toHaveValue("both",{timeout:6500});
   await expect(page.locator("#resultCard")).toBeHidden();

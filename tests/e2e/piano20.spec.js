@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 const panel=p=>p.locator(".studioDialog");
 const btn=(p,name)=>panel(p).getByRole("button",{name,exact:true});
 const click=(p,name)=>btn(p,name).click();
@@ -36,17 +37,7 @@ async function sections(p,split=2,last=8){
   for(const [i,value] of [1,split,last].entries())await p.locator(".songJourney input").nth(i).fill(String(value));
 }
 async function play(p,trigger,notes){
-  await trigger.evaluate((button,rows)=>{
-    const start=performance.now();
-    button.click();
-    rows.forEach((keys,i)=>setTimeout(()=>{
-      for(const n of keys){
-        const key=document.querySelector('.key[data-pitch="'+n+'"]');
-        for(const type of ["pointerdown","pointerup"])
-          key.dispatchEvent(new PointerEvent(type,{pointerId:n,bubbles:true}));
-      }
-    },Math.max(0,start+25+i*240000/158-performance.now())));
-  },notes);
+  await playInTime(p,notes.map((keys,i)=>[4*i,keys]),trigger);
   await expect(course(p)).toBeVisible({timeout:21000});
 }
 

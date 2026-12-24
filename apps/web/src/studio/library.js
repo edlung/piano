@@ -130,6 +130,7 @@ export function createLibrary(app) {
     // Each open keeps its own base version. A conflict cannot overwrite a different tab.
     unbind();
     await drafts.restore(id,{project:payload,position:pos,dirty:false},app.seekToBeat,app.selectBarRange);
+    const opened = doc.song, source = doc.documentId;
     const rows = lesson?.sessions;
     if (Array.isArray(rows)) {
       mergeHistory(localStorage,rows.filter(row=>row?.title===doc.song.title).map(row=>({...row,documentId:doc.documentId,localRecent:id})));
@@ -139,7 +140,12 @@ export function createLibrary(app) {
     keep(doc.documentId,lesson?.journal);
     await app.recent.remember({id,kind:"project",title:doc.song.title,payload:JSON.stringify(payload)});
     await drafts.snapshot();
-    if (remote) sync.bind(project.id,project.documentId,project.revision,Date.parse(project.savedAt)||Date.now());
+    if (remote) {
+      const link=/** @type {const} */([project.id,project.documentId,project.revision,Date.parse(project.savedAt)||Date.now()]);
+      if (doc.song===opened) sync.bind(...link);
+      // Another piece opened meanwhile must not be sent over this one.
+      else sync.record({local:id,source,id:link[0],documentId:link[1],revision:link[2],confirmed:link[3]});
+    }
     app.updateUi();
     app.close();
     if(payload.provenance?.piano17?.format===1)app.open("arrange");

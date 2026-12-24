@@ -100,8 +100,10 @@ document.addEventListener("visibilitychange", () => {
   // without driving the dialog, so the job lifecycle and the app's handling of
   // its result are tested separately.
   loadAudioImportResult: (result) => player.loadAudioImportResultImpl(result),
-  // A test that plays in time has to follow the clock of the music.
-  beat: () => player.state.playing ? player.currentBeat() : -1,
+  // A test that plays in time has to follow the clock of the music: beats since
+  // the first one, negative in the count-in, nothing until the sound runs.
+  beat: () => player.state.playing && !player.clockHeld()
+    ? player.currentBeat() - player.transport.startBeat : -Infinity,
 };
 
 // --- start-up ---------------------------------------------------------------------

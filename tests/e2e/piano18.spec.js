@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 test.use({serviceWorkers:"block",reducedMotion:"reduce"});
 
 const panel=p=>p.locator(".studioDialog");
@@ -11,7 +12,6 @@ async function click(p,name){
   await button(p,name).click();
 }
 const field=(p,name)=>panel(p).getByLabel(name,{exact:true});
-const press=(p,key)=>p.locator('.key[data-pitch="'+key+'"]').click({force:true});
 async function enter(p){
   await p.goto("/");
   await expect(p.locator("#title")).toHaveText("Clair de Lune");
@@ -46,10 +46,9 @@ test("two assignments retain the played range, matching takes and the old editio
   await field(page,"По такт").fill("1");
   await click(page,"Звучание");
   await panel(page).getByRole("combobox",{name:"Стартовый темп"}).selectOption("10");
-  await click(page,"Урок по фразе");
   const course=page.locator(".phraseCourse");
   for(const [i,keys] of [[72],[48],[72,48],[72,48],[72,48]].entries()){
-    for(const key of keys)await press(page,key);
+    await playInTime(page,[[0,keys]],i?course.locator("button").first():button(page,"Урок по фразе"));
     await expect(course).toBeVisible({timeout:8800});
     await expect(page.locator("#resultAccuracy")).toHaveText("100 %");
     if(i===3){
@@ -58,8 +57,8 @@ test("two assignments retain the played range, matching takes and the old editio
         await b.click();await expect(b).toHaveAttribute("aria-pressed","true");
       }
     }else await expect(course.locator(".attemptPair")).toHaveCount(0);
-    await course.locator("button").first().click();
   }
+  await course.locator("button").first().click();
   await click(page,"Повтор на завтра · Такт 1");
   await field(page,"По такт").fill("2");await field(page,"С такта").fill("2");
   await click(page,"Тише");await click(page,"Принять правку");await click(page,"На завтра");
@@ -163,7 +162,7 @@ for(const order of ["edit","assignment"])test("offline devices combine a bass ed
     await field(page,"По такт").fill("2");await field(page,"С такта").fill("2");
     await click(page,"Тише");await click(page,"Принять правку");
     await click(other,"На завтра");await click(other,"Повтор на завтра · Такт 1");
-    await click(other,"Урок по фразе");await press(other,72);
+    await playInTime(other,[[0,[72]]],button(other,"Урок по фразе"));
     await expect(other.locator(".phraseCourse")).toContainText("Дальше · Бас",{timeout:9000});
     await other.locator(".phraseCourse").getByText("К аранжировке").click();
     await expect(button(other,"Продолжить урок · Бас")).toBeVisible();

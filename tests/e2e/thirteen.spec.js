@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 import {randomUUID} from "node:crypto";
 
 const box=p=>p.locator(".studioDialog");
@@ -25,17 +26,14 @@ const diary=p=>p.evaluate(()=>{
   return JSON.parse(localStorage.getItem("piano:diary:1:"+who)||"{}");
 });
 async function play(p,notes,timed=false) {
-  if(timed)await p.waitForFunction(()=>document.querySelector("#practiceSummary")?.textContent.includes("Играем"));
-  await p.evaluate(async ({notes,timed})=>{
-    const start=performance.now();
-    for(const [i,n] of notes.entries()){
-      const t=start+500*i-performance.now();
-      if(timed&&t>0)await new Promise(r=>setTimeout(r,t));
+  if(timed)await playInTime(p,notes.map((n,i)=>[i,[n]]));
+  else await p.evaluate(notes=>{
+    for(const n of notes){
       const key=document.querySelector('.key[data-pitch="'+n+'"]');
-      if(!timed&&!key?.classList.contains('waitTarget'))throw Error('Missing target '+n);
+      if(!key?.classList.contains('waitTarget'))throw Error('Missing target '+n);
       for(const type of ['pointerdown','pointerup'])key.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
     }
-  },{notes,timed});
+  },notes);
   await expect(p.locator(".dayNext")).toBeVisible();
 }
 for(const warm of [true,false])test("fifth bar after finishing the day, warm-up "+warm,async({page:p})=>{
@@ -163,14 +161,7 @@ test("a successful take needs a different day for confirmation and survives a fa
     await box(p).getByLabel("Такт отсчёта").uncheck();
     await button(p,"Сыграть целиком без подсказок").click();
     if(i<3) {
-      await p.evaluate(async notes=>{
-        const {beat}=/** @type {any} */(window).__PIANO_TRAINER_TEST__;
-        for(const [index,n] of notes.entries()) {
-          while(beat()<index)await new Promise(r=>setTimeout(r,8));
-          const key=document.querySelector('.key[data-pitch="'+n+'"]');
-          for(const type of ["pointerdown","pointerup"])key.dispatchEvent(new PointerEvent(type,{pointerId:1,bubbles:true}));
-        }
-      },[...one,...one]);
+      await playInTime(p,[...one,...one].map((n,i)=>[i,[n]]));
     }
     await expect(p.locator("#resultTitle")).toHaveText(i===3?"Нет входных нот":"Цель достигнута");
     await p.locator(".pathRecap").getByText("К пьесе").click();

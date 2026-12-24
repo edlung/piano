@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { MAKE_WAV } from "./wav.js";
+import { playInTime } from "./helpers.js";
 
 const dialog=page=>page.locator(".studioDialog");
 const button=(page,name)=>dialog(page).getByRole("button",{name,exact:true});
@@ -66,7 +67,7 @@ test("record keystrokes, compare with reference and reload saved take",async({pa
   await button(page,"Записать исполнение").click();
   await button(page,"Записать с оценкой").click();
   await expect(page.locator(".stopTake")).toBeVisible();
-  await page.locator('.key[data-pitch="60"]').click({force:true});
+  await playInTime(page,[[0,[60]]]);
   await page.locator(".stopTake").click();
   await expect(dialog(page).locator(".takeChart")).toBeVisible();
   await shot(page,"take");

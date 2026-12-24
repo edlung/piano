@@ -1,31 +1,13 @@
 import {test,expect} from "@playwright/test";
 import {writeArrangementMidi} from "../../apps/web/src/midi-writer.js";
+import { playInTime } from "./helpers.js";
 
 const key="piano-trainer:history:v1";
 const history=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||"[]"),key);
-async function play(page,selector,times,countIn=false) {
-  await page.evaluate(async({selector,times,countIn})=>{
-    /** @type {HTMLElement} */(document.querySelector(selector)).click();
-    // Count-in uses the audio clock. The browser can start or resume it
-    // after the click, so schedule offsets from the actual first beat.
-    const status=document.querySelector("#practiceSummary");
-    if(countIn) {
-      if(!status.textContent.includes("Отсчёт"))throw Error("Expected count-in");
-      const deadline=performance.now()+6000;
-      while(status.textContent.includes("Отсчёт")) {
-        if(performance.now()>deadline)throw Error("Count-in did not finish");
-        await new Promise(resolve=>requestAnimationFrame(resolve));
-      }
-    }
-    if(!status.textContent.includes("Играем"))throw Error("Playback did not start");
-    const start=performance.now();
-    for(const time of times){
-      const delay=start+time-performance.now();
-      if(delay>0)await new Promise(r=>setTimeout(r,delay));
-      for(const type of ["pointerdown","pointerup"])document.querySelector('.key[data-pitch="60"]')
-        .dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
-    }
-  },{selector,times,countIn});
+async function play(page,selector,beats,countIn=false) {
+  const steps=beats.length?beats.map(beat=>[beat,[60]]):[[0,[]]];
+  const heard=await playInTime(page,steps,page.locator(selector));
+  if(countIn)expect(heard).toBe(true);
   await expect(page.locator("#resultCard")).toBeVisible();
 }
 async function setup(page,bridge) {
@@ -46,7 +28,7 @@ async function attempt(page,kind) {
     /** @type {HTMLInputElement} */(el).value="100";
     el.dispatchEvent(new Event("input"));
   });
-  await play(page,"#play",kind==="bridge"?[1510,2145]:kind==="late"?[140]:[]);
+  await play(page,"#play",kind==="bridge"?[3.02,4.29]:kind==="late"?[.28]:[]);
 }
 for(const kind of ["miss","late","bridge"])test("two comparable observations, one exercise, one control · "+kind,async({page})=>{
   test.setTimeout(35000);
@@ -58,13 +40,13 @@ for(const kind of ["miss","late","bridge"])test("two comparable observations, on
   await attempt(page,kind);
   await expect(page.locator(".repairStart")).toBeVisible();
   if(process.env.ACADEMY_PREVIEW)await page.screenshot({path:process.env.ACADEMY_PREVIEW+"/eleven-"+kind+".png"});
-  await play(page,".repairStart",bridge?[0,60000/(120*.85)]:[0],kind!=="miss");
+  await play(page,".repairStart",bridge?[0,1]:[0],kind!=="miss");
   const rows=await history(page);
   expect(rows[2].insight.support).toBe(kind);
   expect(rows[2].insight.passage.short).toBe(true);
   expect(rows[2].insight.week).toBeUndefined();
   await expect(page.locator(".repairCheck")).toBeVisible();
-  await play(page,".repairCheck",bridge?[1500,2000]:[0],true);
+  await play(page,".repairCheck",bridge?[3,4]:[0],true);
   await expect(page.locator(".repairPanel")).toContainText("Ошибка не повторилась");
   const last=(await history(page)).at(-1);
   for(const field of ["score","mode","first","last","hand"])expect(last.insight[field]).toBe(rows[0].insight[field]);
